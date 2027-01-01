@@ -79,7 +79,8 @@ impl QuillApp {
                 this.close_live_stars_box(cx);
             });
         app.update(cx, |this, cx| {
-            let (Some(session), Some(boxed)) = (this.session(), this.stories.live.stars.boxed())
+            let (Some(session), Some(boxed)) =
+                (this.window_session(), this.stories.live.stars.boxed())
             else {
                 return dialog.on_close(on_close);
             };
@@ -276,7 +277,7 @@ impl QuillApp {
             // else's comment (tdesktop `canModerate`).
             let moderate = this.live_story_admin()
                 && this
-                    .session()
+                    .window_session()
                     .and_then(|s| s.live_story_sender())
                     .is_none_or(|me| me != delete.sender);
             let check =

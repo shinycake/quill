@@ -35,7 +35,7 @@ impl QuillApp {
             input.focus(window, cx);
         });
         self.enter_selector_mode(PanelMode::Status(StatusTarget { position }));
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // The installed emoji packs, and the statuses to list.
             let _ = live.driver.open_media_panel();
             if live.driver.load_emoji_status_choices().is_err() {
@@ -49,7 +49,7 @@ impl QuillApp {
 
     /// The status the account has now (`0`: none).
     pub(super) fn current_status_id(&self) -> i64 {
-        self.session()
+        self.window_session()
             .and_then(|s| s.my_user_id.and_then(|id| s.user(id)))
             .map_or(0, |user| user.emoji_status_id)
     }
@@ -57,7 +57,7 @@ impl QuillApp {
     /// The cell of an emoji that has loaded, by its custom emoji id.
     fn status_cell(&self, id: i64) -> Option<PanelCell> {
         let ix = self
-            .session()?
+            .window_session()?
             .stickers
             .emoji
             .custom_emoji_stickers
@@ -74,7 +74,7 @@ impl QuillApp {
     pub(super) fn build_status_rows(&self, query: &str) -> (Vec<PanelRow>, Vec<PanelSection>) {
         let mut rows = Vec::new();
         let mut sections = Vec::new();
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return (rows, sections);
         };
         let emoji = &session.stickers.emoji;
@@ -172,7 +172,7 @@ impl QuillApp {
         secs: i32,
         cx: &mut Context<Self>,
     ) {
-        let premium = self.session().is_some_and(|s| s.my_is_premium());
+        let premium = self.window_session().is_some_and(|s| s.my_is_premium());
         self.close_media_panel(cx);
         match pick(id, secs, premium) {
             StatusPick::PremiumPreview => {

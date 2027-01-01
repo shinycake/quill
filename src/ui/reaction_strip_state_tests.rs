@@ -7,6 +7,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::menu_states::MessageMenuState;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -64,7 +65,7 @@ fn show_menu_with(
     state: Option<MessageReactionsState>,
 ) {
     cx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_message_menu(
                 MessageMenuState {
                     chat_id: CHAT,
@@ -74,7 +75,7 @@ fn show_menu_with(
                 window,
                 cx,
             );
-            if let Some(session) = app.demo_session.as_mut() {
+            if let Some(session) = app.clients.main_demo_mut() {
                 let book = &mut session.stickers.message_reaction_options;
                 match state {
                     Some(state) => book.set(CHAT, MESSAGE, state),
@@ -131,8 +132,8 @@ fn strip_shows_once_the_options_are_ready(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     show_menu_with(&app, vcx, None);
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             crate::ui::demos::reaction_fixtures::seed_reaction_options(session, CHAT, MESSAGE);
         }
         cx.notify();
@@ -147,8 +148,8 @@ fn ready_options_of_another_message_draw_no_strip(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     show_menu_with(&app, vcx, None);
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             crate::ui::demos::reaction_fixtures::seed_reaction_options(
                 session,
                 CHAT,
@@ -168,7 +169,7 @@ fn opening_the_menu_shows_the_strip_and_closing_it_resets_the_options(cx: &mut T
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_message_menu(
                 MessageMenuState {
                     chat_id: CHAT,
@@ -182,12 +183,12 @@ fn opening_the_menu_shows_the_strip_and_closing_it_resets_the_options(cx: &mut T
     });
     frames(vcx);
     assert!(has(vcx, "reaction-strip"));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         assert!(app.close_context_menus(cx));
     });
     frames(vcx);
-    let state = app.read_with(vcx, |app, _| {
-        app.demo_session.as_ref().map(|s| {
+    let state = app.peek(vcx, |app, _| {
+        app.main_demo().map(|s| {
             s.stickers
                 .message_reaction_options
                 .state(CHAT, MESSAGE)
@@ -212,10 +213,10 @@ fn clicking_away_resets_the_options_like_escape(cx: &mut TestAppContext) {
     assert!(has(vcx, "reaction-strip-loading"));
     vcx.simulate_click(point(px(20.), px(20.)), Modifiers::default());
     frames(vcx);
-    let (menu_open, state) = app.read_with(vcx, |app, _| {
+    let (menu_open, state) = app.peek(vcx, |app, _| {
         (
             app.message_ui.menu.is_open(),
-            app.demo_session.as_ref().map(|s| {
+            app.main_demo().map(|s| {
                 s.stickers
                     .message_reaction_options
                     .state(CHAT, MESSAGE)
@@ -309,10 +310,10 @@ const OUTGOING: MessageId = MessageId(102);
 
 fn make_secret(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
     cx.update(|_, cx| {
-        app.update(cx, |app, _| {
+        app.act(cx, |app, _| {
             if let Some(chat) = app
-                .demo_session
-                .as_mut()
+                .clients
+                .main_demo_mut()
                 .and_then(|session| session.chats.get_mut(&CHAT.0))
             {
                 chat.kind = quill::telegram::envelope::ChatKind::Secret {
@@ -326,7 +327,7 @@ fn make_secret(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
 
 fn open_menu(app: &Entity<QuillApp>, cx: &mut VisualTestContext, message_id: MessageId) {
     cx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_message_menu(
                 MessageMenuState {
                     chat_id: CHAT,
@@ -385,7 +386,7 @@ fn a_secret_chat_selection_offers_no_forward(cx: &mut TestAppContext) {
 
 fn select_message(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
     cx.update(|_, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.close_message_menu();
             app.toggle_forward_select(CHAT, MESSAGE, false, cx);
         });
@@ -401,15 +402,15 @@ fn a_secret_chat_ignores_the_quick_reaction(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     make_secret(&app, vcx);
     let chips = |app: &QuillApp| {
-        let session = app.demo_session.as_ref().expect("demo session");
+        let session = app.main_demo().expect("demo session");
         session.histories[&CHAT.0].messages[&OUTGOING.0]
             .interaction_info
             .clone()
     };
     vcx.update(|_, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             let before = chips(app);
-            if let Some(session) = app.demo_session.as_mut() {
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.stickers.default_reaction =
                     Some(quill::state::ReactionChoice::Emoji("👍".to_string()));
             }

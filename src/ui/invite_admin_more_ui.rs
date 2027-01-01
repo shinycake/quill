@@ -51,7 +51,7 @@ impl QuillApp {
     pub(super) fn open_admin_links(&mut self, chat_id: ChatId, admin: i64, cx: &mut Context<Self>) {
         self.screen.connection.set_note_for(
             &self.screen.windows,
-            match self.live.as_mut() {
+            match self.clients.of_window_mut(self.screen.windows.in_place) {
                 Some(live) => match live.driver.open_admin_invite_links(chat_id, admin) {
                     Ok(Some(_)) => StatusNote::default(),
                     // Only the owner may list another administrator's links.
@@ -71,16 +71,16 @@ impl QuillApp {
     /// They are one value (`InvitePages`), so nothing is left to clear by
     /// hand. A late answer finds no page and is dropped.
     pub(super) fn drop_invite_link_pages(&mut self) {
-        if let Some(session) = self.session_mut() {
+        if let Some(session) = self.window_session_mut() {
             session.groups.invite_pages.clear();
             session.groups.revoked_invite_links.clear();
         }
     }
 
     fn close_admin_links(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.close_admin_invite_links(chat_id);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.groups.invite_pages.close_admin_links(chat_id.0);
         }
         cx.notify();
@@ -113,7 +113,7 @@ impl QuillApp {
                     let _ = app.update(cx, |this, cx| {
                         this.screen.connection.set_note_for(
                             &this.screen.windows,
-                            match this.live.as_mut() {
+                            match this.clients.of_window_mut(this.screen.windows.in_place) {
                                 Some(live) => {
                                     match live.driver.delete_all_revoked_admin_links(chat_id, admin)
                                     {
@@ -200,7 +200,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let state = self
-            .session()?
+            .window_session()?
             .groups
             .invite_pages
             .admin_links(chat_id.0)?
@@ -298,10 +298,10 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let open = self
-            .session()
+            .window_session()
             .and_then(|s| s.groups.invite_pages.join_requests(chat_id.0))
             .is_some_and(|state| state.invite_link == invite_link);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if open {
                 live.driver.close_link_join_requests(chat_id);
             } else if !live
@@ -313,7 +313,7 @@ impl QuillApp {
                     keys::Q_CHAT_COULD_NOT_LOAD_JOIN_REQUESTS,
                 )));
             }
-        } else if open && let Some(session) = self.demo_session.as_mut() {
+        } else if open && let Some(session) = self.window_demo_mut() {
             session.groups.invite_pages.close_join_requests(chat_id.0);
         }
         cx.notify();
@@ -322,7 +322,7 @@ impl QuillApp {
     fn process_link_requests(&mut self, chat_id: ChatId, approve: bool, cx: &mut Context<Self>) {
         self.screen.connection.set_note_for(
             &self.screen.windows,
-            match self.live.as_mut() {
+            match self.clients.of_window_mut(self.screen.windows.in_place) {
                 Some(live) => match live.driver.process_link_join_requests(chat_id, approve) {
                     Ok(Some(_)) => StatusNote::default(),
                     Ok(None) => StatusNote::info(tr(keys::Q_PEOPLE_REQUEST_ALREADY_IN_FLIGHT)),
@@ -335,7 +335,7 @@ impl QuillApp {
     }
 
     fn load_more_link_requests(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.load_more_link_join_requests(chat_id);
         }
         cx.notify();
@@ -349,7 +349,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let state = self
-            .session()?
+            .window_session()?
             .groups
             .invite_pages
             .join_requests(chat_id.0)

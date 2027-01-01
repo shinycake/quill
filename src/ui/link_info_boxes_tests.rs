@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::ids::RequestId;
@@ -47,8 +48,8 @@ fn info() -> GiftCodeInfoData {
 }
 
 fn stage_of(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<GiftCodeStage> {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|session| session.payments.gift_code.as_ref())
             .map(|lookup| lookup.stage.clone())
     })
@@ -62,8 +63,8 @@ fn close_keeps_a_gift_code_that_is_applying_and_closes_one_that_is_not(cx: &mut 
         request: RequestId(7),
         info: info(),
     };
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.gift_code = Some(GiftCodeLookup {
                 code: "abc".into(),
                 stage: applying.clone(),
@@ -76,8 +77,8 @@ fn close_keeps_a_gift_code_that_is_applying_and_closes_one_that_is_not(cx: &mut 
         Some(applying),
         "the apply keeps its box and its answer"
     );
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.gift_code = Some(GiftCodeLookup {
                 code: "abc".into(),
                 stage: GiftCodeStage::Known(info()),
@@ -96,8 +97,8 @@ fn a_second_gift_link_while_applying_says_it_was_left(cx: &mut TestAppContext) {
         request: RequestId(7),
         info: info(),
     };
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.gift_code = Some(GiftCodeLookup {
                 code: "first".into(),
                 stage: applying.clone(),
@@ -106,6 +107,6 @@ fn a_second_gift_link_while_applying_says_it_was_left(cx: &mut TestAppContext) {
         app.open_gift_code_link("second".into(), cx);
     });
     assert_eq!(stage_of(&app, vcx), Some(applying), "the first code stays");
-    let note = app.read_with(vcx, |app, _| app.connection.note().text().to_string());
+    let note = app.peek(vcx, |app, _| app.connection.note().text().to_string());
     assert_eq!(note, "Wait for the current gift code");
 }

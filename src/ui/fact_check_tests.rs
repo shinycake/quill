@@ -4,6 +4,7 @@
 #![cfg(feature = "demo-capture")]
 
 use super::task_rig_tests::*;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::TestAppContext;
 use quill::ids::MessageId;
 use serde_json::json;
@@ -12,7 +13,7 @@ use serde_json::json;
 fn an_edited_fact_check_keeps_its_formatting_and_says_a_refusal(cx: &mut TestAppContext) {
     let mut rig = Live::new(cx);
     rig.open(CHANNEL);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         let markup = quill::composer::entities_to_markup(
             "read the source",
             &[quill::text::TextEntity {
@@ -44,7 +45,7 @@ fn an_edited_fact_check_keeps_its_formatting_and_says_a_refusal(cx: &mut TestApp
     );
     let noted = rig
         .app
-        .read_with(&rig.vcx, |app, _| app.connection.status_note().to_string());
+        .peek(&rig.vcx, |app, _| app.connection.status_note().to_string());
     assert!(noted.contains("Couldn't save the fact check"), "{noted}");
 }
 
@@ -57,7 +58,7 @@ fn the_fact_check_limit_is_on_the_text_not_the_markup(cx: &mut TestAppContext) {
     // 5 links of 4 shown characters each, then filler up to `total`.
     let markup = |total: usize| format!("{}{}", link.repeat(5), "x".repeat(total - 20));
     let submit = |rig: &mut Live, text: String| {
-        rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+        rig.app.act_in(&mut rig.vcx, |app, window, cx| {
             app.open_fact_check(CHANNEL, MessageId(1_048_576), String::new(), window, cx);
             if let Some(dialog) = app.message_ui.fact_check_dialog.as_ref() {
                 dialog
@@ -68,7 +69,7 @@ fn the_fact_check_limit_is_on_the_text_not_the_markup(cx: &mut TestAppContext) {
             app.submit_fact_check(cx);
         });
         frames(&mut rig.vcx);
-        rig.app.read_with(&rig.vcx, |app, _| {
+        rig.app.peek(&rig.vcx, |app, _| {
             app.message_ui.fact_check_dialog.is_some()
         })
     };

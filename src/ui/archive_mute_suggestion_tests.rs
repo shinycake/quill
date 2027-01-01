@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -40,15 +41,14 @@ fn shown_dialog(shell: &Entity<QuillShell>, vcx: &mut VisualTestContext) -> Opti
 }
 
 fn suggested(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| {
-        app.demo_session
-            .as_ref()
+    app.peek(vcx, |app, _| {
+        app.main_demo()
             .is_some_and(|s| s.chat_list.suggestions.actions.contains(ACTION))
     })
 }
 
 fn on_privacy_page(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.settings.open() && app.settings.page() == Some(Page::Privacy)
     })
 }
@@ -98,8 +98,8 @@ fn escape_dismisses_too(cx: &mut TestAppContext) {
 fn no_box_while_the_setting_is_on(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut()
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut()
             && let Some(settings) = session.chat_list.archive_settings.data_mut()
         {
             settings.archive_and_mute_new_chats_from_unknown_users = true;
@@ -124,8 +124,8 @@ fn the_privacy_switch_shows_when_allowed_or_premium(cx: &mut TestAppContext) {
         })
     };
     let seed = |vcx: &mut VisualTestContext, premium: bool, allowed: bool| {
-        app.update(vcx, |app, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act(vcx, |app, cx| {
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.chat_list.suggestions.actions.remove(ACTION);
                 session.payments.premium_option = Some(premium);
                 session.chat_list.archive_mute.apply_option(

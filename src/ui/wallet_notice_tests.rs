@@ -4,6 +4,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
@@ -60,8 +61,8 @@ fn click(vcx: &mut VisualTestContext, selector: &str) {
 }
 
 fn notice(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<WalletSurface> {
-    app.read_with(vcx, |app, _| {
-        app.session().and_then(|s| s.ton_wallet.notice)
+    app.peek(vcx, |app, _| {
+        app.main_session().and_then(|s| s.ton_wallet.notice)
     })
 }
 
@@ -88,7 +89,7 @@ fn transfer(id: &str, encrypted: bool) -> WalletTx {
 }
 
 fn seed_wallet(app: &mut QuillApp, with_wallet: bool) {
-    let session = app.demo_session.as_mut().expect("demo session");
+    let session = app.clients.main_demo_mut().expect("demo session");
     let wallet = &mut session.ton_wallet;
     wallet.set_can_use(true);
     wallet.own = quill::state::fetch::Fetch::Ready(OwnWallet {
@@ -106,8 +107,8 @@ fn seed_wallet(app: &mut QuillApp, with_wallet: bool) {
 /// What the open Money page shows: a transfer and an NFT.
 fn seed_money_lists(app: &mut QuillApp) {
     let Some(money) = app
-        .demo_session
-        .as_mut()
+        .clients
+        .main_demo_mut()
         .and_then(|session| session.ton_wallet.money.as_mut())
     else {
         return;
@@ -127,7 +128,7 @@ fn seed_money_lists(app: &mut QuillApp) {
 }
 
 fn add_service(app: &mut QuillApp, id: i64, action: ServiceAction) {
-    let session = app.demo_session.as_mut().expect("demo session");
+    let session = app.clients.main_demo_mut().expect("demo session");
     session.open_chat(OPEN);
     let history = session.histories.get_mut(&OPEN.0).expect("open history");
     let mut message = history
@@ -151,7 +152,7 @@ fn the_button_opens_the_official_apps_page_and_ok_opens_nothing(cx: &mut TestApp
     let vcx = &mut vcx;
     frames(vcx);
     assert_eq!(dialog(&shell, vcx), None);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.show_wallet_notice(WalletSurface::Send, cx)
     });
     frames(vcx);
@@ -168,7 +169,7 @@ fn the_button_opens_the_official_apps_page_and_ok_opens_nothing(cx: &mut TestApp
         "OK never opens the browser"
     );
 
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.show_wallet_notice(WalletSurface::Receive, cx)
     });
     frames(vcx);
@@ -185,7 +186,7 @@ fn the_button_opens_the_official_apps_page_and_ok_opens_nothing(cx: &mut TestApp
 fn the_money_page_actions_open_the_notice_and_the_page_returns(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         seed_wallet(app, true);
         app.open_money(cx);
         seed_money_lists(app);
@@ -214,7 +215,7 @@ fn the_money_page_actions_open_the_notice_and_the_page_returns(cx: &mut TestAppC
 fn a_missing_wallet_offers_create_which_opens_the_notice(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         seed_wallet(app, false);
         app.open_money(cx);
         seed_money_lists(app);
@@ -229,7 +230,7 @@ fn a_missing_wallet_offers_create_which_opens_the_notice(cx: &mut TestAppContext
 fn details_open_the_notice_for_send_and_encrypted_comments(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         seed_wallet(app, true);
         app.open_money(cx);
         seed_money_lists(app);
@@ -242,7 +243,7 @@ fn details_open_the_notice_for_send_and_encrypted_comments(cx: &mut TestAppConte
     assert_eq!(notice(&app, vcx), Some(WalletSurface::EncryptedComment));
     click(vcx, "wallet-notice-ok");
 
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.money_back(cx);
         app.select_wallet_nft(Some("EQnft".into()), cx);
     });
@@ -255,7 +256,7 @@ fn details_open_the_notice_for_send_and_encrypted_comments(cx: &mut TestAppConte
 fn the_first_grams_hint_send_opens_the_notice(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         seed_wallet(app, true);
         app.open_money(cx);
         seed_money_lists(app);
@@ -279,7 +280,7 @@ fn chat_surfaces_open_the_notice(cx: &mut TestAppContext) {
     let card = 90_000_000_021;
     let pending = 90_000_000_022;
     let answered = 90_000_000_023;
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         seed_wallet(app, true);
         add_service(
             app,
@@ -325,7 +326,7 @@ fn chat_surfaces_open_the_notice(cx: &mut TestAppContext) {
     assert_eq!(notice(&app, vcx), Some(WalletSurface::ConnectRequest));
     click(vcx, "wallet-notice-ok");
 
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.queue_link(LinkTarget::TonAddress(ADDRESS.into()), (OPEN.0, 1), cx);
     });
     frames(vcx);
@@ -337,7 +338,7 @@ fn chat_surfaces_open_the_notice(cx: &mut TestAppContext) {
 fn the_address_menu_offers_no_send_money_while_the_wallet_is_off(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.queue_link(LinkTarget::TonAddress(ADDRESS.into()), (OPEN.0, 1), cx);
     });
     frames(vcx);
@@ -350,8 +351,8 @@ fn a_profile_shows_send_money_and_the_card_balance(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
     let user_id = 4_242;
-    app.update_in(vcx, |app, window, cx| {
-        let session = app.demo_session.as_mut().unwrap();
+    app.act_in(vcx, |app, window, cx| {
+        let session = app.clients.main_demo_mut().unwrap();
         session.users.insert(
             user_id,
             quill::telegram::envelope::ParsedUser {
@@ -381,16 +382,16 @@ fn move_to_my_wallet_opens_the_notice_once_the_gift_is_unlocked(cx: &mut TestApp
     let vcx = &mut vcx;
     vcx.run_until_parked();
     assert_eq!(dialog(&shell, vcx), Some(DialogKind::GiftTransfer));
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         if let Some(wallet) = app.ton_wallet_mut() {
             wallet.set_can_use(true);
         }
         app.tap_transfer_export(cx);
     });
     assert_eq!(notice(&app, vcx), None);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.transfer_step_back(window, cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             for gift in session.payments.hub.received.rows.iter_mut() {
                 gift.manage.mint_date = 1;
             }
@@ -408,7 +409,7 @@ fn the_encrypted_comment_and_review_request_do_nothing_while_the_wallet_is_off(
     let vcx = &mut vcx;
     let card = 90_000_000_031;
     let pending = 90_000_000_032;
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         add_service(
             app,
             card,
@@ -443,8 +444,8 @@ fn a_bot_profile_has_no_send_money(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
     let user_id = 4_243;
-    app.update_in(vcx, |app, window, cx| {
-        let session = app.demo_session.as_mut().unwrap();
+    app.act_in(vcx, |app, window, cx| {
+        let session = app.clients.main_demo_mut().unwrap();
         let json = r#"{"@type":"updateUser","user":{"id":4243,"first_name":"Helper","type":{"@type":"userTypeBot"}}}"#;
         let envelope = quill::telegram::envelope::parse_envelope(json).unwrap();
         let seq = session.last_seq + 1;

@@ -409,7 +409,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         use super::settings::SettingsPage;
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.main_demo_mut() else {
             return;
         };
         let newsfeed = &mut session.newsfeed;
@@ -508,13 +508,15 @@ impl QuillApp {
                 window.on_next_frame(move |window, cx| {
                     let _ = view.update(cx, |app, cx| {
                         app.newsfeed.scroll.set_offset(point(px(0.), px(-120.)));
-                        app.newsfeed_open_message(
-                            ChatId(TECH_CHANNEL),
-                            MessageId(2002),
-                            None,
-                            window,
-                            cx,
-                        );
+                        app.in_helper_window(cx, |app, cx| {
+                            app.newsfeed_open_message(
+                                ChatId(TECH_CHANNEL),
+                                MessageId(2002),
+                                None,
+                                window,
+                                cx,
+                            );
+                        });
                     });
                 });
             });

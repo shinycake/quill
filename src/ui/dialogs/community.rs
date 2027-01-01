@@ -117,7 +117,7 @@ pub fn build_create_community_dialog(
         };
         let query = EditProfileDialog::text(&dialog_state.search_input, cx);
         let rows = this
-            .session()
+            .window_session()
             .map(|session| community_chat_rows(session, &query))
             .unwrap_or_default();
         let selected = dialog_state.chat_id;
@@ -194,7 +194,7 @@ pub fn build_create_community_dialog(
         }
         let sending = dialog_state
             .submit
-            .is_sending(this.session().map(|session| &session.requests));
+            .is_sending(this.window_session().map(|session| &session.requests));
         body = body.child(
             div()
                 .id("g10-create-hide")
@@ -272,7 +272,7 @@ pub fn build_community_hub_dialog(
     app.update(cx, |this, cx| {
         let dialog = dialog.overlay(true);
         let communities: Vec<(i64, String)> = this
-            .session()
+            .window_session()
             .map(|session| {
                 // An inaccessible community (`have_access = false`, e.g.
                 // right after `deleteCommunity`) can't be passed to any
@@ -378,7 +378,7 @@ pub fn render_community_info_panel(
     community_id: i64,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
-    let session = app.session();
+    let session = app.window_session();
     let Some(community) = session.and_then(|s| s.groups.communities.get(&community_id).cloned())
     else {
         return div()
@@ -578,7 +578,7 @@ crate::ui::shell::register_dialogs! {
 impl QuillApp {
     /// Retry of the community info panel after its ask failed.
     fn retry_community_full_info(&mut self, community_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && let Err(err) = live.driver.get_community_full_info(community_id)
         {
             self.set_note(StatusNote::error(user_error_for(

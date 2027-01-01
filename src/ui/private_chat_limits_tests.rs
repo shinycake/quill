@@ -3,6 +3,7 @@
 #![cfg(feature = "demo-capture")]
 
 use super::task_rig_tests::*;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::TestAppContext;
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use quill::ids::ChatId;
@@ -40,7 +41,7 @@ fn rig(cx: &mut TestAppContext) -> Live {
 /// (heard once, scheduled) in `chat`.
 fn takes(rig: &mut Live, chat: ChatId) -> (bool, bool) {
     rig.open(chat);
-    rig.app.read_with(&rig.vcx, |app, _| {
+    rig.app.peek(&rig.vcx, |app, _| {
         (
             app.once_allowed_in(Some(chat)),
             app.open_chat_takes_scheduled(),

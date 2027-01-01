@@ -29,7 +29,7 @@ impl QuillApp {
     pub(super) fn open_payment_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut dialog = PaymentDialog::new(window, cx);
         if let Some(form) = self
-            .session()
+            .window_session()
             .and_then(|s| s.payments.checkout.form().cloned())
         {
             dialog.prefill_from_form(&form, window, cx);
@@ -45,7 +45,7 @@ impl QuillApp {
     pub(super) fn close_payment_dialog(&mut self, cx: &mut Context<Self>) {
         // A giveaway that was paid is paid: its form closes with the
         // checkout, so Start cannot pay for it a second time.
-        let paid_giveaway = self.session().is_some_and(|s| {
+        let paid_giveaway = self.window_session().is_some_and(|s| {
             s.payments.checkout.is_paid()
                 && s.payments
                     .checkout
@@ -56,7 +56,7 @@ impl QuillApp {
         if paid_giveaway && self.giveaway.form.is_some() {
             self.close_giveaway_form(cx);
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.close_checkout();
         }
         cx.notify();
@@ -94,7 +94,7 @@ impl QuillApp {
 
     /// Slice P1: close the receipt dialog.
     pub(super) fn close_payment_receipt(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // box-host: closing the receipt, nothing to host
             live.driver.session.payments.receipt = quill::state::ReceiptStage::Closed;
         }
@@ -312,7 +312,7 @@ impl QuillApp {
                                 )
                             }))
                             .on_click(cx.listener(move |this, &ix: &usize, _, cx| {
-                                if let Some(live) = this.live.as_mut()
+                                if let Some(live) = this.window_client_mut()
                                     && let Some(id) = shipping_ids.get(ix)
                                 {
                                     live.driver
@@ -429,7 +429,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.window_client_mut().map(|live| {
             live.driver.session.payments.receipt = quill::state::ReceiptStage::Closed;
             live.driver.fetch_payment_receipt(chat_id, message_id)
         });
@@ -448,7 +448,7 @@ impl QuillApp {
     pub(super) fn validate_payment_order(&mut self, cx: &mut Context<Self>) {
         let order = self.payments.dialog.as_ref().map(|dialog| dialog.order(cx));
         let request = self
-            .session()
+            .window_session()
             .and_then(|session| session.payments.checkout.invoice().cloned());
         let allow_save = self
             .payments
@@ -462,7 +462,7 @@ impl QuillApp {
             cx.notify();
             return;
         };
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.window_client_mut().map(|live| {
             live.driver.session.payments.checkout.set_note(None);
             live.driver
                 .validate_payment_order_info(&request.invoice, &order, allow_save)
@@ -480,7 +480,7 @@ impl QuillApp {
     /// token, saved only when the form allows saving, counting a password
     /// set since the form loaded (tdesktop's `send`).
     pub(super) fn submit_payment(&mut self, cx: &mut Context<Self>) {
-        let snapshot = self.session().map(|session| {
+        let snapshot = self.window_session().map(|session| {
             (
                 session.payments.checkout.form().cloned(),
                 session.payments.checkout.invoice().cloned(),
@@ -536,7 +536,7 @@ impl QuillApp {
             .map(|validated| validated.order_info_id.as_str())
             .unwrap_or("");
         let shipping_option_id = shipping_id.as_deref().unwrap_or("");
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.window_client_mut().map(|live| {
             live.driver.session.payments.checkout.set_note(None);
             live.driver.submit_payment_form(
                 &request.invoice,
@@ -623,7 +623,7 @@ impl QuillApp {
             cx.notify();
             return;
         };
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.window_client_mut().map(|live| {
             live.driver
                 .send_login_url(&confirm.request, confirm.request_write_access)
         });
@@ -816,7 +816,7 @@ crate::ui::shell::register_dialogs! {
 
     PaymentReceipt => DialogSpec::new(
         3600,
-        |app| app.session().is_some_and(|s| s.payments.receipt.is_open()),
+        |app| app.window_session().is_some_and(|s| s.payments.receipt.is_open()),
         QuillApp::build_payment_receipt_dialog,
     )
 
@@ -826,7 +826,7 @@ crate::ui::shell::register_dialogs! {
     // management dialog.
     Subscriptions => DialogSpec::new(
         3700,
-        |app| app.session().is_some_and(|s| s.payments.subscriptions.is_open()),
+        |app| app.window_session().is_some_and(|s| s.payments.subscriptions.is_open()),
         QuillApp::build_subscriptions_dialog,
     )
     .close(|app, _, cx| app.close_subscriptions(cx)),

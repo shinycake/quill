@@ -105,7 +105,9 @@ impl PasscodeUi {
             // held back reaches every window itself (`in_every_window`).
             cx.subscribe_in(input, window, |this, _, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::PressEnter { .. }) {
-                    this.submit_passcode_form(window, cx);
+                    this.in_window_of(window, cx, |this, window, cx| {
+                        this.submit_passcode_form(window, cx);
+                    });
                 }
             })
             .detach();

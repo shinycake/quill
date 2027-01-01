@@ -27,14 +27,14 @@ impl QuillApp {
             return;
         }
         let group_call_id = self
-            .session()
+            .window_session()
             .and_then(|s| s.chats.get(&chat_id.0))
             .and_then(|c| c.video_chat.clone())
             .map(|vc| vc.group_call_id);
         if let Some(group_call_id) = group_call_id {
             // A live stream joins in its window once it is tracked.
             self.note_stream_join_intent(StreamJoinIntent::Call(group_call_id));
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.window_client_mut() {
                 let note = match live.driver.fetch_group_call(group_call_id) {
                     Ok(_) => StatusNote::silent(tr(keys::Q_AV_JOINING_VOICE_CHAT)),
                     Err(_) => {
@@ -47,7 +47,7 @@ impl QuillApp {
                 self.screen
                     .connection
                     .set_note_for(&self.screen.windows, note);
-            } else if let Some(session) = self.demo_session.as_mut() {
+            } else if let Some(session) = self.window_demo_mut() {
                 // Screenshot demo: no live TDLib — the fixture already
                 // tracks the call; just surface the overlay.
                 let _ = session;
@@ -79,7 +79,7 @@ impl QuillApp {
     /// connection refused it).
     pub(super) fn send_group_call_join(&mut self) -> Option<super::group_call_state::JoinSent> {
         let id = self
-            .session()
+            .window_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .map(|c| c.id);
         let Some(id) = id else {
@@ -88,7 +88,7 @@ impl QuillApp {
         };
         // Group video chats join with the microphone muted by default
         // (matching tdesktop's `MuteState::Muted`).
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // The join carries the mute: the tracked mark follows it once the
             // join goes out, and a join that never leaves (refused, or its
             // offer failing) leaves the call as it was.
@@ -104,7 +104,7 @@ impl QuillApp {
                 }
             });
             sent
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             // As the driver's join: it starts muted and without the last error.
             session.set_group_call_self_muted(true);
             if let Some(call) = session.calls.active_group_call.as_mut() {
@@ -122,14 +122,14 @@ impl QuillApp {
 
     /// Phase C3a: leave the tracked voice chat.
     pub(super) fn leave_active_group_call(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let result = live.driver.leave_group_call();
             live.driver.drop_group_call_locally();
             self.set_note(match result {
                 Ok(_) => StatusNote::silent(tr(keys::Q_AV_LEFT_THE_VOICE_CHAT)),
                 Err(_) => StatusNote::silent(tr(keys::Q_AV_LEFT_THE_VOICE_CHAT_LOCAL)),
             });
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             session.leave_group_call_local();
             self.set_note(StatusNote::silent(tr(
                 keys::Q_AV_SCREENSHOT_DEMO_LEFT_THE_VOICE,
@@ -140,7 +140,7 @@ impl QuillApp {
 
     /// Phase C3a: rejoin after `need_rejoin`.
     pub(super) fn rejoin_active_group_call(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.main_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.rejoin_group_call(true) {
@@ -150,7 +150,7 @@ impl QuillApp {
                     }
                 },
             );
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             session.clear_group_call_reconnecting();
             self.set_note(StatusNote::silent(tr(keys::Q_AV_SCREENSHOT_DEMO_REJOINED)));
         }
@@ -160,11 +160,11 @@ impl QuillApp {
     /// Toggle your microphone: the driver applies it to the engine and
     /// tells Telegram (`set_group_call_self_mute`).
     pub(super) fn toggle_group_call_self_mute(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             if let Err(err) = live.driver.toggle_group_call_self_mute() {
                 self.note_self_mute_failure(&err);
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             let muted = !session
                 .calls
                 .active_group_call
@@ -179,7 +179,7 @@ impl QuillApp {
     /// fixture's participant flag.
     pub(super) fn toggle_group_call_self_hand(&mut self, raise: bool, cx: &mut Context<Self>) {
         let me = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .and_then(|c| {
                 c.participants
@@ -191,7 +191,7 @@ impl QuillApp {
             cx.notify();
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.main_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.toggle_group_call_participant_hand(me, raise) {
@@ -205,7 +205,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_AV_COULDNT_CHANGE_THE_HAND_STATE)),
                 },
             );
-        } else if let Some(session) = self.demo_session.as_mut()
+        } else if let Some(session) = self.main_demo_mut()
             && let Some(call) = session.calls.active_group_call.as_mut()
             && let Some(p) = call
                 .participants
@@ -222,7 +222,7 @@ impl QuillApp {
     /// C2g applies the flag to the native camera capture in the driver
     /// pump once the transport is connected.
     pub(super) fn toggle_group_call_video(&mut self, cx: &mut Context<Self>) {
-        let turning_on = self.live.as_ref().is_some_and(|live| {
+        let turning_on = self.main_client().is_some_and(|live| {
             live.driver
                 .session
                 .calls
@@ -238,7 +238,7 @@ impl QuillApp {
     }
 
     fn flip_group_call_video(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.main_mut() {
             let turning_on = live
                 .driver
                 .session
@@ -277,7 +277,7 @@ impl QuillApp {
     /// stops at once.
     pub(super) fn toggle_group_call_screen_share(&mut self, cx: &mut Context<Self>) {
         let sharing = self
-            .session()
+            .main_session()
             .and_then(|session| session.calls.active_group_call.as_ref())
             .is_some_and(|call| call.screen_share.is_on());
         if !sharing && self.open_screen_chooser(super::screen_share_state::ScreenFor::Group, cx) {
@@ -289,7 +289,7 @@ impl QuillApp {
     /// Start or stop sharing the screen in the voice chat (the driver
     /// toggles).
     pub(super) fn share_group_call_screen(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.main_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.toggle_group_call_screen_share() {
@@ -316,7 +316,7 @@ impl QuillApp {
         mute: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.main_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live
@@ -348,7 +348,7 @@ impl QuillApp {
         raise: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.main_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live
@@ -375,7 +375,7 @@ impl QuillApp {
         if !self.open_call_box(CallBox::Invite) {
             return;
         }
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.main_client_mut()
             && live.driver.session.users_state.contacts.data().is_none()
         {
             let _ = live.driver.fetch_contacts();
@@ -385,7 +385,7 @@ impl QuillApp {
 
     /// Retry on the invite picker's failed contacts line.
     pub(super) fn retry_group_call_contacts(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let _ = live.driver.fetch_contacts();
         }
         cx.notify();
@@ -396,7 +396,7 @@ impl QuillApp {
     /// `group_call_error` (shown on the overlay) when it is not a
     /// success.
     pub(super) fn invite_group_call_participant(&mut self, user_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.main_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.invite_group_call_participant(user_id) {
@@ -404,7 +404,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_AV_COULDNT_INVITE_TO_THE_VOICE)),
                 },
             );
-        } else if self.demo_session.is_some() {
+        } else if self.main_demo().is_some() {
             self.set_note(StatusNote::silent(tr(
                 keys::Q_AV_SCREENSHOT_DEMO_INVITATION_SENT_INJECTED,
             )));
@@ -419,7 +419,7 @@ impl QuillApp {
     /// Phase C2f: `banGroupCallParticipants` for one participant
     /// (owner-gated by the driver on `groupCall.is_owned`).
     pub(super) fn ban_group_call_participant(&mut self, user_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.main_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.ban_group_call_participant(user_id) {
@@ -427,7 +427,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_AV_COULDNT_BAN_THE_PARTICIPANT)),
                 },
             );
-        } else if self.demo_session.is_some() {
+        } else if self.main_demo().is_some() {
             self.set_note(StatusNote::silent(tr(
                 keys::Q_AV_SCREENSHOT_DEMO_PARTICIPANT_BANNED_INJECTED,
             )));
@@ -447,7 +447,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let current = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .and_then(|call| {
                 call.participants
@@ -470,7 +470,7 @@ impl QuillApp {
     ) -> Option<quill::ids::RequestId> {
         let level = level.clamp(1, 20000);
         let mut sent = None;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.main_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.set_group_call_participant_volume(sender, level) {
@@ -486,7 +486,7 @@ impl QuillApp {
                     }
                 },
             );
-        } else if self.demo_session.is_some() {
+        } else if self.main_demo().is_some() {
             self.set_note(StatusNote::silent(tr_with(
                 keys::Q_AV_SCREENSHOT_DEMO_VOLUME_INJECTED_NO,
                 &[("level_100", &(level / 100).to_string())],
@@ -510,12 +510,12 @@ impl QuillApp {
     ) {
         // A join already on its way: the press is a repeat, not a new ask.
         if self
-            .session()
+            .window_session()
             .is_some_and(|s| s.calls.pending_conference.is_some())
         {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live
@@ -526,7 +526,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_AV_COULDNT_JOIN_THE_VOICE_CHAT)),
                 },
             );
-        } else if self.demo_session.is_some() {
+        } else if self.main_demo().is_some() {
             self.set_note(StatusNote::silent(tr(
                 keys::Q_AV_SCREENSHOT_DEMO_INVITATION_ACCEPTED_INJECTED,
             )));
@@ -544,7 +544,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live
@@ -555,7 +555,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_AV_COULDNT_DECLINE_THE_INVITATION)),
                 },
             );
-        } else if self.demo_session.is_some() {
+        } else if self.main_demo().is_some() {
             self.set_note(StatusNote::silent(tr(
                 keys::Q_AV_SCREENSHOT_DEMO_INVITATION_DECLINED_INJECTED,
             )));
@@ -568,12 +568,12 @@ impl QuillApp {
     /// Slice G1: dismiss the member-action error line on the
     /// member-management dialog.
     pub(super) fn dismiss_member_action_error(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             live.driver
                 .session
                 .groups
                 .dismiss_member_action_error(chat_id.0);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             session.groups.dismiss_member_action_error(chat_id.0);
         }
         cx.notify();
@@ -581,9 +581,9 @@ impl QuillApp {
 
     /// Phase C2f: dismiss the group-call error line on the overlay.
     pub(super) fn dismiss_group_call_error(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             live.driver.session.calls.group_call_error = None;
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             session.calls.group_call_error = None;
         }
         cx.notify();
@@ -591,7 +591,7 @@ impl QuillApp {
 
     /// Phase C3a: `endGroupCall` (admin).
     pub(super) fn end_active_group_call(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.main_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.end_group_call() {
@@ -599,7 +599,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_AV_COULDNT_END_THE_VOICE_CHAT)),
                 },
             );
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             session.leave_group_call_local();
             self.set_note(StatusNote::silent(tr(keys::Q_AV_ENDING_VOICE_CHAT)));
         } else {
@@ -615,7 +615,7 @@ impl QuillApp {
     /// participants leave directly.
     pub(super) fn group_call_leave_clicked(&mut self, cx: &mut Context<Self>) {
         let Some((joined, can_end)) = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .map(|c| {
                 (
@@ -639,7 +639,7 @@ impl QuillApp {
     /// Open the leave/end confirmation box with "End video chat" pre-checked.
     pub(super) fn open_group_call_end_dialog(&mut self, cx: &mut Context<Self>) {
         let can_end = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .is_some_and(|c| c.can_be_managed || (c.is_conference() && c.is_owned));
         if !can_end {
@@ -651,7 +651,7 @@ impl QuillApp {
 
     /// Phase C3a: `toggleVideoChatMuteNewParticipants`.
     pub(super) fn toggle_video_chat_mute_new(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.main_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.toggle_video_chat_mute_new() {
@@ -667,7 +667,7 @@ impl QuillApp {
 
     /// Phase C3a: `loadGroupCallParticipants` — page more participants.
     pub(super) fn load_more_group_call_participants(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let _ = live.driver.load_more_group_call_participants();
         }
         cx.notify();
@@ -685,7 +685,7 @@ impl QuillApp {
             return;
         }
         let current = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .map(|c| c.title.clone())
             .unwrap_or_default();
@@ -706,7 +706,7 @@ impl QuillApp {
             return;
         };
         let title = dialog.title_input.read(cx).value().to_string();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let note = match live.driver.set_video_chat_title(title) {
                 Ok(_) => StatusNote::silent(tr(keys::Q_AV_RENAMING_VOICE_CHAT)),
                 Err(_) => {
@@ -730,7 +730,7 @@ impl QuillApp {
     /// Phase C2h: revoke the video-chat invite link
     /// (`revokeGroupCallInviteLink`); the cached link clears on `ok`.
     pub(super) fn revoke_group_call_invite_link(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.main_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.revoke_video_chat_invite_link() {
@@ -749,15 +749,15 @@ impl QuillApp {
     /// `record_duration` indicator refreshes via `updateGroupCall`.
     pub(super) fn toggle_group_call_recording(&mut self, cx: &mut Context<Self>) {
         let recording = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .is_some_and(|c| c.record_duration > 0);
         let title = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .map(|c| c.title.clone())
             .unwrap_or_default();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.main_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 if recording {
@@ -785,7 +785,7 @@ impl QuillApp {
     /// `can_be_managed`). Failures surface via the group-call error
     /// line on the card.
     pub(super) fn start_scheduled_video_chat(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.start_scheduled_video_chat() {
@@ -804,7 +804,7 @@ impl QuillApp {
     /// tracked `enabled_start_notification` flag; the honest value
     /// arrives back as `updateGroupCall`.
     pub(super) fn toggle_video_chat_start_notification(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.toggle_video_chat_start_notification() {
@@ -822,7 +822,7 @@ impl QuillApp {
 
     /// Phase C2h: `getVideoChatRtmpUrl` — fetch the RTMP URL + key.
     pub(super) fn fetch_video_chat_rtmp_url(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.main_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.fetch_video_chat_rtmp_url() {
@@ -844,7 +844,7 @@ impl QuillApp {
         if self.refused_while_locked() {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.main_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.replace_video_chat_rtmp_url() {
@@ -946,7 +946,7 @@ impl QuillApp {
         if text.trim().is_empty() {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             match live.driver.send_group_call_message(text) {
                 Ok(_) => {
                     composer.update(cx, |input, cx| {
@@ -967,7 +967,7 @@ impl QuillApp {
 
     /// Phase C2h: `toggleGroupCallAreMessagesAllowed`.
     pub(super) fn toggle_group_call_chat(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.main_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.toggle_group_call_are_messages_allowed() {

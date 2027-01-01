@@ -4,6 +4,7 @@
 //! feature for gpui-kit's test support).
 use super::wheel_ui_tests::{new_app, notch, settle};
 use crate::ui::app::QuillApp;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
 use quill::ids::{FileId, MessageId};
 use quill::media_viewer::{ZoomLevels, wheel_zoom_factor};
@@ -14,8 +15,8 @@ use quill::telegram::envelope::{MessageContent, PhotoContent, PhotoSizeView};
 const WIDE: (i32, i32) = (1600, 1000);
 
 fn add_photo(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: i64, size: (i32, i32)) {
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let history = session.histories.get_mut(&11).expect("history");
         let mut message = history.messages.get(&101).expect("a message").clone();
         message.id = MessageId(id);
@@ -43,7 +44,7 @@ fn add_photo(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: i64, size:
 /// message, so the app's key bindings dispatch.
 fn open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: i64) {
     super::wheel_ui_tests::open(app, vcx, id);
-    app.update_in(vcx, |app, window, cx| window.focus(&app.focus_sidebar, cx));
+    app.act_in(vcx, |app, window, cx| window.focus(&app.focus_sidebar, cx));
     settle(vcx);
 }
 
@@ -53,17 +54,17 @@ fn press(vcx: &mut VisualTestContext, keys: &str) {
 }
 
 fn levels(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> ZoomLevels {
-    app.read_with(vcx, |app, _| app.viewer.zoom.levels.expect("a zoom ladder"))
+    app.peek(vcx, |app, _| app.viewer.zoom.levels.expect("a zoom ladder"))
 }
 
 /// The zoom against the photo's natural size.
 fn scale(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> f32 {
     let fit = levels(app, vcx).fit();
-    app.read_with(vcx, |app, _| app.viewer.zoom.zoom * fit)
+    app.peek(vcx, |app, _| app.viewer.zoom.zoom * fit)
 }
 
 fn label(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> i32 {
-    app.read_with(vcx, |app, _| app.viewer.zoom.percent().round() as i32)
+    app.peek(vcx, |app, _| app.viewer.zoom.percent().round() as i32)
 }
 
 fn close(a: f32, b: f32) -> bool {
@@ -96,7 +97,7 @@ fn plus_from_fit_reaches_the_next_level_and_minus_steps_back_past_fit(cx: &mut T
 
     press(vcx, "- -");
     assert_eq!(
-        app.read_with(vcx, |app, _| app.viewer.zoom.zoom),
+        app.peek(vcx, |app, _| app.viewer.zoom.zoom),
         1.0,
         "back at fit"
     );
@@ -112,7 +113,7 @@ fn cmd_wheel_still_zooms_continuously(cx: &mut TestAppContext) {
     add_photo(&app, vcx, 8911, WIDE);
     open(&app, vcx, 8911);
     let (bounds, _) = app
-        .update_in(vcx, |app, window, cx| app.viewer_media_bounds(window, cx))
+        .act_in(vcx, |app, window, cx| app.viewer_media_bounds(window, cx))
         .expect("the media box");
     notch(
         vcx,
@@ -120,7 +121,7 @@ fn cmd_wheel_still_zooms_continuously(cx: &mut TestAppContext) {
         1.,
         crate::ui::host_os::secondary_key(),
     );
-    let zoom = app.read_with(vcx, |app, _| app.viewer.zoom.zoom);
+    let zoom = app.peek(vcx, |app, _| app.viewer.zoom.zoom);
     assert!(
         close(zoom, wheel_zoom_factor(40.0)),
         "one notch is one wheel step, not a ladder stop: {zoom}"
@@ -145,7 +146,7 @@ fn primary_zero() -> &'static str {
 }
 
 fn at_fit(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| app.viewer.zoom.zoom == 1.0)
+    app.peek(vcx, |app, _| app.viewer.zoom.zoom == 1.0)
 }
 
 #[gpui_kit::test]
@@ -166,7 +167,7 @@ fn zero_and_primary_zero_toggle_fit_and_natural_size(cx: &mut TestAppContext) {
     press(vcx, primary_zero());
     assert!(at_fit(&app, vcx));
     assert!(
-        app.read_with(vcx, |app, _| app.viewer.state.is_open()),
+        app.peek(vcx, |app, _| app.viewer.state.is_open()),
         "the viewer kept the chord from Saved Messages"
     );
 
@@ -186,18 +187,18 @@ fn a_drag_released_off_the_picture_stops_panning(cx: &mut TestAppContext) {
     open(&app, vcx, 8915);
     press(vcx, "+");
     press(vcx, "+");
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.viewer.pointer = crate::ui::viewer_parts::Pointer::Panning((100., 100.));
         app.viewer_drag_moved((90., 95.), true, cx);
     });
-    let (panned, drag) = app.read_with(vcx, |app, _| {
+    let (panned, drag) = app.peek(vcx, |app, _| {
         (app.viewer.zoom.pan, app.viewer.pointer.anchor())
     });
     assert_eq!(drag, Some((90., 95.)), "a held drag pans and follows");
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.viewer_drag_moved((40., 40.), false, cx)
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(
             app.viewer.pointer.anchor(),
             None,
@@ -205,12 +206,9 @@ fn a_drag_released_off_the_picture_stops_panning(cx: &mut TestAppContext) {
         );
         assert_eq!(app.viewer.zoom.pan, panned, "no pan without the button");
     });
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.viewer.pointer = crate::ui::viewer_parts::Pointer::Panning((1., 1.));
         app.close_media_viewer(cx);
     });
-    assert_eq!(
-        app.read_with(vcx, |app, _| app.viewer.pointer.anchor()),
-        None
-    );
+    assert_eq!(app.peek(vcx, |app, _| app.viewer.pointer.anchor()), None);
 }

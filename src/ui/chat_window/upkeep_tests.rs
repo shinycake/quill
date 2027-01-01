@@ -5,6 +5,7 @@
 
 use super::tests::{Harness, OPEN, OTHER, OTHER_LAST, new_app, new_demo_app};
 use crate::ui::app::QuillApp;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AnyWindowHandle, AppContext, Context, TestAppContext, Window};
 use quill::ids::ChatId;
@@ -19,8 +20,8 @@ fn in_window<R>(
     let app = h.app.clone();
     let result = cx
         .update_window(handle, |_, window, cx| {
-            app.update(cx, |app, cx| {
-                app.in_window_scope(chat, cx, |app, cx| f(app, window, cx))
+            app.act(cx, |app, cx| {
+                app.in_window_scope(app.window_at(chat), cx, |app, cx| f(app, window, cx))
             })
         })
         .unwrap()
@@ -43,7 +44,9 @@ fn read<R>(
     f: impl FnOnce(&mut QuillApp, &mut Context<QuillApp>) -> R,
 ) -> R {
     h.app
-        .update(cx, |app, cx| app.in_window_scope(chat, cx, f))
+        .act(cx, |app, cx| {
+            app.in_window_scope(app.window_at(chat), cx, f)
+        })
         .expect("the window's state")
 }
 
@@ -92,7 +95,9 @@ fn a_topic_switch_in_a_forum_window_leaves_the_old_topics_text(cx: &mut TestAppC
     });
     draw(chat_window, cx);
     let (text, topic) = read(&h, Some(FORUM_CHAT), cx, |app, cx| {
-        let topic = app.session().and_then(|session| session.open_forum_topic());
+        let topic = app
+            .main_session()
+            .and_then(|session| session.open_forum_topic());
         (app.composer.read(cx).value().to_string(), topic)
     });
     assert_eq!(topic, Some(RELEASES_TOPIC));
@@ -123,8 +128,8 @@ fn an_ai_answer_for_a_chat_window_lands_in_its_composer(cx: &mut TestAppContext)
             markup: "fixd text".into(),
         };
     });
-    h.app.update(cx, |app, _| {
-        if let Some(session) = app.session_mut() {
+    h.app.act(cx, |app, _| {
+        if let Some(session) = app.main_session_mut() {
             session
                 .messages
                 .ai_answers
@@ -158,8 +163,8 @@ fn an_ai_answer_goes_to_the_window_that_asked(cx: &mut TestAppContext) {
     });
     // The main window asked (for the same chat): the chat window's frame
     // does not take the answer.
-    h.app.update(cx, |app, _| {
-        if let Some(session) = app.session_mut() {
+    h.app.act(cx, |app, _| {
+        if let Some(session) = app.main_session_mut() {
             session
                 .messages
                 .ai_answers
@@ -172,8 +177,8 @@ fn an_ai_answer_goes_to_the_window_that_asked(cx: &mut TestAppContext) {
         composer.read_with(cx, |field, _| field.value().to_string()),
         "fixd text"
     );
-    assert!(h.app.read_with(cx, |app, _| {
-        app.session()
+    assert!(h.app.peek(cx, |app, _| {
+        app.main_session()
             .is_some_and(|session| !session.messages.ai_answers.is_empty())
     }));
 }
@@ -234,14 +239,14 @@ fn a_main_dialog_stays_open_while_the_pointer_is_in_a_chat_window(cx: &mut TestA
             suspicious: Vec::new(),
             from_poll_option: false,
         });
-        app.note_window_press(None);
+        app.note_window_press(app.window_at(None));
         cx.notify();
     });
     draw(h.main, cx);
     assert!(h.shell.read_with(cx, |shell, _| shell.dialog_open()));
     // The pointer moves into the chat window, then the main window draws.
-    h.app.update(cx, |app, cx| {
-        app.note_window_press(Some(OTHER));
+    h.app.act(cx, |app, cx| {
+        app.note_window_press(app.window_at(Some(OTHER)));
         cx.notify();
     });
     draw(h.main, cx);
@@ -276,7 +281,7 @@ fn a_forward_from_a_chat_window_answers_there(cx: &mut TestAppContext) {
         forwarded_ids: vec![quill::ids::MessageId(1)],
     };
     h.app
-        .update(cx, |app, cx| app.present_forward_answer(result, cx));
+        .act(cx, |app, cx| app.present_forward_answer(result, cx));
     let main = read(&h, None, cx, |app, _| {
         (
             app.share.forward.draft().is_some(),
@@ -404,11 +409,11 @@ fn a_chat_windows_history_tracks_its_own_screen_reader_focus(cx: &mut TestAppCon
 fn a_saved_messages_window_is_titled_saved_messages(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let _chat_window = h.open_in_new_window(OTHER, cx);
-    let title = h.app.update(cx, |app, cx| {
-        if let Some(session) = app.session_mut() {
+    let title = h.app.act(cx, |app, cx| {
+        if let Some(session) = app.main_session_mut() {
             session.my_user_id = Some(OTHER.0);
         }
-        app.chat_window_title(OTHER, cx)
+        app.chat_window_title(app.window_at(OTHER), cx)
     });
     let saved = quill::lang::tr(quill::lang::keys::SAVED_MESSAGES).to_string();
     assert!(title.starts_with(&saved), "{title:?}");
@@ -426,13 +431,13 @@ fn a_forum_windows_title_names_its_open_topic(cx: &mut TestAppContext) {
     });
     draw(chat_window, cx);
     let topic = read(&h, Some(FORUM_CHAT), cx, |app, _| {
-        app.session()
+        app.main_session()
             .and_then(|session| session.open_topic_info(FORUM_CHAT))
             .map(|topic| topic.name)
     })
     .expect("the window's open topic");
-    let title = h
-        .app
-        .update(cx, |app, cx| app.chat_window_title(FORUM_CHAT, cx));
+    let title = h.app.act(cx, |app, cx| {
+        app.chat_window_title(app.window_at(FORUM_CHAT), cx)
+    });
     assert!(title.starts_with(&topic), "{title:?} names {topic:?}");
 }

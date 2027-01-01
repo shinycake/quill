@@ -78,13 +78,8 @@ impl BoxView {
 impl QuillApp {
     /// The market state of the live or demo session.
     pub(super) fn gift_market_mut(&mut self) -> Option<&mut GiftMarketState> {
-        match self.live.as_mut() {
-            Some(live) => Some(&mut live.driver.session.payments.gift_market),
-            None => self
-                .demo_session
-                .as_mut()
-                .map(|session| &mut session.payments.gift_market),
-        }
+        self.window_session_mut()
+            .map(|session| &mut session.payments.gift_market)
     }
 
     /// Opens `next` above the current box.
@@ -100,7 +95,7 @@ impl QuillApp {
     /// render.
     fn ask_info_preview(&mut self, next: &MarketBox) {
         if let MarketBox::AuctionInfo { gift_id } = next
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             let _ = live.driver.fetch_gift_upgrade_preview(*gift_id);
         }
@@ -174,7 +169,7 @@ impl QuillApp {
             .map(|recipient| recipient.sender)
             .or_else(|| {
                 let state = self
-                    .session()?
+                    .window_session()?
                     .payments
                     .gift_market
                     .auctions
@@ -186,7 +181,7 @@ impl QuillApp {
                 }
             })
             .or_else(|| {
-                let me = self.session()?.my_user_id?;
+                let me = self.window_session()?.my_user_id?;
                 Some(MessageSender::User { user_id: me })
             })
     }
@@ -204,14 +199,14 @@ impl QuillApp {
         // Every open sets its recipient: the send box's, or the user.
         let recipient = match from {
             OpeningFrom::SendBox => self
-                .session()
+                .window_session()
                 .map(|s| &s.payments.gifts_manage.send)
                 .filter(|send| send.is_open())
                 .and_then(|send| send.recipient().cloned()),
             OpeningFrom::Elsewhere => None,
         };
         self.gift_market.flow.set_recipient(recipient);
-        match self.live.as_mut() {
+        match self.window_client_mut() {
             Some(live) => match live.driver.fetch_gift_auction(auction_id) {
                 Ok(request) => self.gift_market.flow.begin_opening(request, from),
                 Err(_) => {
@@ -229,7 +224,7 @@ impl QuillApp {
     pub(super) fn show_auction_box(&mut self, gift_id: i64, cx: &mut Context<Self>) {
         let recipient = self.auction_recipient(gift_id);
         let Some(state) = self
-            .session()
+            .window_session()
             .and_then(|s| s.payments.gift_market.auctions.get(&gift_id))
         else {
             return;
@@ -270,11 +265,11 @@ impl QuillApp {
                     gift_id
                 })
             });
-            let loading = self.session().is_some_and(|s| {
+            let loading = self.window_session().is_some_and(|s| {
                 s.payments.gift_market.auction == (AuctionFetch::Loading { request })
             });
             let send_box_open = self
-                .session()
+                .window_session()
                 .is_some_and(|s| s.payments.gifts_manage.send.is_open());
             if from == OpeningFrom::SendBox && !send_box_open {
                 // The send box the auction was asked from is closed: the
@@ -289,7 +284,7 @@ impl QuillApp {
         }
         let bought = self.gift_market.top() == Some(&MarketBox::Buy)
             && self
-                .session()
+                .window_session()
                 .is_some_and(|s| s.payments.gift_market.buy.is_none());
         if bought {
             self.market_back(cx);
@@ -315,7 +310,7 @@ impl QuillApp {
             .filter(|file| !self.gift_market.refused_files.is_refused(*file))
             .collect();
         let mut refused = Vec::new();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.follow_gift_auction(follow);
             for file in asks {
                 if live.driver.download_file(file, 8).is_err() {
@@ -359,7 +354,7 @@ impl QuillApp {
 
     /// The sticker files the top box and the chat-list bar show.
     fn market_sticker_files(&self) -> Vec<FileId> {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return Vec::new();
         };
         let market = &session.payments.gift_market;
@@ -621,7 +616,7 @@ crate::ui::shell::register_dialogs! {
         3860,
         |app| {
             !app.gift_market.stack.is_empty()
-                && !app.session().is_some_and(|s| s.payments.hub.premium_open())
+                && !app.window_session().is_some_and(|s| s.payments.hub.premium_open())
         },
         QuillApp::build_gift_market_dialog,
     )

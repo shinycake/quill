@@ -142,8 +142,7 @@ impl QuillApp {
             return Some(backend);
         }
         let enabled = self
-            .live
-            .as_ref()
+            .main_client()
             .is_some_and(|live| live.driver.call_screen().enabled());
         native_backend().filter(|_| enabled)
     }
@@ -156,7 +155,7 @@ impl QuillApp {
     /// The source being shared now (tdesktop
     /// `chooseSourceActiveDeviceId`).
     pub(super) fn active_screen_source(&self) -> Option<SourceId> {
-        match self.live.as_ref() {
+        match self.main_client() {
             Some(live) => {
                 let screen = live.driver.call_screen();
                 screen.source().cloned().or_else(|| {
@@ -185,7 +184,7 @@ impl QuillApp {
     /// Whether the chooser offers "Share System Audio" (tdesktop
     /// `LoopbackAudioCaptureSupported`).
     pub(super) fn offers_system_audio(&self) -> bool {
-        match self.live.as_ref() {
+        match self.main_client() {
             Some(live) => live.driver.call_screen().system_audio_enabled(),
             None => self.screen_share.demo_system_audio,
         }
@@ -194,7 +193,7 @@ impl QuillApp {
     /// Whether the running share includes system audio (tdesktop
     /// `chooseSourceActiveWithAudio`).
     fn active_screen_audio(&self) -> bool {
-        match self.live.as_ref() {
+        match self.main_client() {
             Some(live) => live.driver.call_screen().with_audio(),
             None => self
                 .screen_share
@@ -361,7 +360,7 @@ impl QuillApp {
     }
 
     pub(super) fn tracked_group_call_id(&self) -> Option<i32> {
-        self.session()
+        self.main_session()
             .and_then(|session| session.calls.active_group_call.as_ref())
             .map(|call| call.id)
     }
@@ -372,7 +371,7 @@ impl QuillApp {
         match target.for_call {
             ScreenFor::Group => self.tracked_group_call_id() == target.group_call,
             ScreenFor::Private(id) => self
-                .session()
+                .main_session()
                 .and_then(|session| session.calls.active_call.as_ref())
                 .is_some_and(|call| call.id == id),
         }
@@ -450,7 +449,7 @@ impl QuillApp {
             return;
         }
         let with_audio = with_audio && self.offers_system_audio();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             live.driver.choose_call_screen_source(id, with_audio);
             let session = &live.driver.session;
             let sharing = match for_call {
@@ -487,7 +486,7 @@ impl QuillApp {
     }
 
     fn stop_screen_source_for(&mut self, for_call: ScreenFor, cx: &mut Context<Self>) {
-        if self.live.is_some() {
+        if self.main_client().is_some() {
             self.stop_screen_share(for_call, cx);
         } else {
             self.screen_share.demo_active = None;
@@ -504,7 +503,7 @@ impl QuillApp {
     }
 
     fn stop_screen_share(&mut self, for_call: ScreenFor, cx: &mut Context<Self>) {
-        let sharing = self.session().is_some_and(|session| match for_call {
+        let sharing = self.main_session().is_some_and(|session| match for_call {
             ScreenFor::Group => session
                 .calls
                 .active_group_call
@@ -526,7 +525,7 @@ impl QuillApp {
     }
 
     fn set_demo_screen_sharing(&mut self, for_call: ScreenFor, on: bool) {
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.main_demo_mut() else {
             return;
         };
         match for_call {
@@ -911,7 +910,14 @@ impl Render for ScreenChooserView {
             window.remove_window();
             return div().into_any_element();
         };
-        owner.update(cx, |app, cx| app.screen_chooser_body(cx))
+        let body = owner.update(cx, |app, cx| {
+            app.in_helper_window(cx, |app, cx| app.screen_chooser_body(cx))
+        });
+        div()
+            .size_full()
+            .child(super::chat_window::helper_probe(self.owner.clone()))
+            .child(body)
+            .into_any_element()
     }
 }
 

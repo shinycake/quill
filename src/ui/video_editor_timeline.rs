@@ -571,7 +571,7 @@ impl QuillApp {
     ) -> AnyElement {
         let app = cx.entity().downgrade();
         // A reload asked for by the paint below is for this window's editor.
-        let scope = self.windows.scope;
+        let scope = self.windows.in_place;
         let screen = self.screen_epoch();
         let bounds_cell = editor.motion.timeline_bounds.clone();
         let timeline = editor.timeline();

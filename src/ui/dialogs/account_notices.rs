@@ -97,7 +97,7 @@ fn prevented_warning() -> &'static str {
 impl QuillApp {
     /// The notice to show, if any.
     pub(crate) fn account_notice(&self) -> Option<AccountNotice> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         if session.settings.notices.terms.terms().is_some() {
             Some(AccountNotice::Terms)
         } else if !session.settings.notices.service.is_empty() {
@@ -121,7 +121,7 @@ impl QuillApp {
         // A notice whose condition cleared (the freeze lifted, the age check
         // done) is closed for good: it must not open again unasked when the
         // condition comes back.
-        let condition = self.session().map(|session| {
+        let condition = self.main_session().map(|session| {
             (
                 session.sync.freeze.is_some(),
                 session.sync.age_verification.is_some(),
@@ -136,14 +136,13 @@ impl QuillApp {
         // Terms accepted (here or on another device): the prompt is over.
         if self.auth_ui.terms_prompt.is_some()
             && self
-                .session()
+                .main_session()
                 .is_none_or(|session| session.settings.notices.terms.terms().is_none())
         {
             self.auth_ui.terms_prompt = None;
         }
         let outcome = self
-            .live
-            .as_mut()
+            .main_client_mut()
             .and_then(|live| live.driver.session.settings.notices.review.take_outcome());
         match outcome {
             Some(LoginReview::Allowed) => {
@@ -162,7 +161,7 @@ impl QuillApp {
     /// "Someone just got access to your messages!" strip with the two
     /// answers, above the chat list (tdesktop's top-bar suggestion).
     pub(crate) fn unconfirmed_login_banner(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let notices = &self.session()?.settings.notices;
+        let notices = &self.window_session()?.settings.notices;
         if notices.unconfirmed_entries().is_empty() {
             return None;
         }
@@ -175,7 +174,7 @@ impl QuillApp {
     /// The outer function repeats this body's first check; keep the two in step.
     #[inline(never)]
     fn unconfirmed_login_banner_body(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let notices = &session.settings.notices;
         if notices.unconfirmed_entries().is_empty() {
             return None;
@@ -240,16 +239,16 @@ impl QuillApp {
         // "No" ends in the prevented-login box, which the answer sets; the
         // box opens only once the request went out, so a refused send does
         // not leave an empty box behind.
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let sent = live.driver.review_unconfirmed_sessions(confirmed).is_ok();
             if sent && !confirmed {
                 self.open_box(DialogKind::AccountNotice);
             }
-        } else if self.demo_session.is_some() {
+        } else if self.main_demo().is_some() {
             if !confirmed {
                 self.open_box(DialogKind::AccountNotice);
             }
-            if let Some(demo) = self.demo_session.as_mut() {
+            if let Some(demo) = self.window_demo_mut() {
                 demo.settings.notices.unconfirmed = None;
             }
             if !confirmed {
@@ -267,7 +266,7 @@ impl QuillApp {
             Some(AccountNotice::Service) => {
                 // A force-logout notice ends in Log out and nothing else:
                 // no close, Esc or backdrop pops it.
-                let forced = self.session().is_some_and(|session| {
+                let forced = self.window_session().is_some_and(|session| {
                     session
                         .settings
                         .notices
@@ -275,9 +274,9 @@ impl QuillApp {
                         .front()
                         .is_some_and(|notice| notice.is_force_logout())
                 });
-                if !forced && let Some(live) = self.live.as_mut() {
+                if !forced && let Some(live) = self.window_client_mut() {
                     live.driver.session.dismiss_service_notice();
-                } else if !forced && let Some(demo) = self.demo_session.as_mut() {
+                } else if !forced && let Some(demo) = self.window_demo_mut() {
                     demo.dismiss_service_notice();
                 }
             }
@@ -341,7 +340,7 @@ impl QuillApp {
         &self,
         cx: &mut Context<Self>,
     ) -> (SharedString, AnyElement, AnyElement, bool) {
-        let session = self.session();
+        let session = self.window_session();
         let terms = session
             .as_ref()
             .and_then(|s| s.settings.notices.terms.terms().cloned());
@@ -445,11 +444,11 @@ impl QuillApp {
                                             &terms_id,
                                             TermsStage::Terms(AgeLine::Missing),
                                         );
-                                    } else if let Some(live) = this.live.as_mut() {
+                                    } else if let Some(live) = this.window_client_mut() {
                                         // A failed send lands in `terms`,
                                         // which the box draws.
                                         let _ = live.driver.accept_terms();
-                                    } else if let Some(demo) = this.demo_session.as_mut() {
+                                    } else if let Some(demo) = this.window_demo_mut() {
                                         demo.settings.notices.terms.dismiss();
                                     }
                                     cx.notify();
@@ -540,7 +539,7 @@ impl QuillApp {
                                 // `deleteAccount` with this reason.
                                 // A send that did not go out says so in the box
                                 // (`account_error`), so Delete now can be pressed again.
-                                if let Some(live) = this.live.as_mut()
+                                if let Some(live) = this.window_client_mut()
                                     && live
                                         .driver
                                         .delete_account(tr(keys::Q_OPS_DECLINE_TOS_UPDATE), "")
@@ -570,7 +569,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> (SharedString, AnyElement, AnyElement, bool) {
         let notice = self
-            .session()
+            .window_session()
             .and_then(|s| s.settings.notices.service.front().cloned());
         let Some(notice) = notice else {
             return (
@@ -597,7 +596,7 @@ impl QuillApp {
                         // An account that is no longer signed in (already
                         // logging out, closed) has nothing to log out of:
                         // the notice goes, or it could never be dismissed.
-                        let sent = this.live.as_mut().map(|live| {
+                        let sent = this.window_client_mut().map(|live| {
                             if !matches!(
                                 live.driver.session.auth,
                                 quill::telegram::envelope::AuthorizationState::Ready
@@ -623,9 +622,9 @@ impl QuillApp {
                     .label(tr(keys::BOX_OK))
                     .primary()
                     .on_click(cx.listener(|this, _, _, cx| {
-                        if let Some(live) = this.live.as_mut() {
+                        if let Some(live) = this.window_client_mut() {
                             live.driver.session.dismiss_service_notice();
-                        } else if let Some(demo) = this.demo_session.as_mut() {
+                        } else if let Some(demo) = this.window_demo_mut() {
                             demo.dismiss_service_notice();
                         }
                         cx.notify();

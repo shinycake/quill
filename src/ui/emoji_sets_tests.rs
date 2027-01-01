@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::component::input::InputEvent;
 use gpui_kit::test::TestWindowExt;
@@ -45,8 +46,8 @@ fn has(vcx: &mut VisualTestContext, id: String) -> bool {
 }
 
 fn tab(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> EmojiSetTab {
-    app.read_with(vcx, |app, _| {
-        app.demo_session.as_ref().expect("demo").stickers.emoji.tab
+    app.peek(vcx, |app, _| {
+        app.main_demo().expect("demo").stickers.emoji.tab
     })
 }
 
@@ -72,7 +73,7 @@ fn the_trending_tab_offers_add_for_packs_not_yet_added(cx: &mut TestAppContext) 
     let (app, _shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.select_emoji_sets_tab(EmojiSetTab::Trending, window, cx)
         })
     });
@@ -88,7 +89,7 @@ fn the_trending_tab_offers_add_for_packs_not_yet_added(cx: &mut TestAppContext) 
 fn typing_searches_after_a_pause_and_clearing_goes_back(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
-    let input = app.read_with(vcx, |app, _| app.pickers.emoji_set_search_input.clone());
+    let input = app.peek(vcx, |app, _| app.pickers.emoji_set_search_input.clone());
     vcx.update(|window, cx| {
         input.update(cx, |input, cx| {
             input.set_value("trav", window, cx);
@@ -120,7 +121,7 @@ fn typing_searches_after_a_pause_and_clearing_goes_back(cx: &mut TestAppContext)
 fn clearing_the_field_before_the_pause_drops_the_waiting_search(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
-    let input = app.read_with(vcx, |app, _| app.pickers.emoji_set_search_input.clone());
+    let input = app.peek(vcx, |app, _| app.pickers.emoji_set_search_input.clone());
     for text in ["trav", ""] {
         vcx.update(|window, cx| {
             input.update(cx, |input, cx| {
@@ -143,7 +144,7 @@ fn clearing_the_field_before_the_pause_drops_the_waiting_search(cx: &mut TestApp
 fn closing_the_box_cancels_the_search_waiting_on_its_pause(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
-    let input = app.read_with(vcx, |app, _| app.pickers.emoji_set_search_input.clone());
+    let input = app.peek(vcx, |app, _| app.pickers.emoji_set_search_input.clone());
     vcx.update(|window, cx| {
         input.update(cx, |input, cx| {
             input.set_value("trav", window, cx);
@@ -151,7 +152,7 @@ fn closing_the_box_cancels_the_search_waiting_on_its_pause(cx: &mut TestAppConte
         })
     });
     frames(vcx);
-    app.update(vcx, |app, cx| app.close_emoji_sets(cx));
+    app.act(vcx, |app, cx| app.close_emoji_sets(cx));
     vcx.executor().advance_clock(Duration::from_millis(400));
     frames(vcx);
     assert_eq!(tab(&app, vcx), EmojiSetTab::Installed, "no search went out");
@@ -163,10 +164,10 @@ fn remove_asks_before_removing_and_a_row_opens_the_pack(cx: &mut TestAppContext)
     let vcx = &mut vcx;
     vcx.update(|window, cx| window.click("emoji-pack-open-2".to_string(), cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.sticker_set_open()));
+    assert!(app.peek(vcx, |app, _| app.sticker_set_open()));
     vcx.update(|window, cx| window.click("emoji-pack-remove-1".to_string(), cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.admin.group_confirm_dialog.is_some()));
+    assert!(app.peek(vcx, |app, _| app.admin.group_confirm_dialog.is_some()));
 }
 
 /// Sweep 09-077: the box opens with an empty search field, as its list
@@ -176,7 +177,7 @@ fn the_box_reopens_with_an_empty_search(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.pickers
                 .emoji_set_search_input
                 .update(cx, |input, cx| input.set_value("cat", window, cx));
@@ -185,7 +186,7 @@ fn the_box_reopens_with_an_empty_search(cx: &mut TestAppContext) {
         });
     });
     frames(vcx);
-    let text = app.read_with(vcx, |app, cx| {
+    let text = app.peek(vcx, |app, cx| {
         app.pickers
             .emoji_set_search_input
             .read(cx)

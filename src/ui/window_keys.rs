@@ -32,7 +32,7 @@ impl QuillApp {
     /// Which of the app's windows `window` is.
     pub(in crate::ui) fn key_window(&self, window: &Window) -> KeyWindow {
         let id = window.window_handle().window_id();
-        if self.window_scope_of(window).is_some() {
+        if !self.windows.key_of(window).is_main() {
             KeyWindow::Chat
         } else if self
             .main_window

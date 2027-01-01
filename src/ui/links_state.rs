@@ -2,6 +2,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::*;
+use crate::ui::chat_window::WindowKey;
 use quill::ids::{ChatId, RequestId};
 
 /// A chat a link resolved to, with what to do there, waiting for render
@@ -41,9 +42,10 @@ pub(crate) struct QueuedLink {
     /// takes). A link clicked in an account's chat names that account's
     /// chats and bots: another account never follows it.
     pub(super) account: Option<quill::ids::AccountKey>,
-    /// The chat window it was clicked in, or whose request it answers
-    /// (`None`: the main window).
-    pub(super) window: Option<ChatId>,
+    /// The window it was clicked in, or whose request it answers (`None`:
+    /// from outside Quill, for the main window of whichever account takes
+    /// it).
+    pub(super) window: Option<WindowKey>,
     /// A step the UI driver injected queued it (`guard::injecting`): it
     /// is checked as the agent's, not followed as the user's.
     pub(super) by_agent: bool,
@@ -85,25 +87,24 @@ pub(super) enum ResolvedStep {
     Ui(quill::deep_link_types::DeepLinkUi),
 }
 
-/// A resolved link waiting for render, with the chat window it was clicked
-/// in (`None`: the main window): the boxes it opens belong to it. One value,
+/// A resolved link waiting for render, with the window it was clicked in: the boxes it opens belong to it. One value,
 /// so a link never waits with another's window, and a newer one replaces it
 /// whole.
 pub(super) struct ResolvedLink {
-    pub(super) window: Option<ChatId>,
+    pub(super) window: WindowKey,
     pub(super) step: ResolvedStep,
 }
 
 #[cfg(test)]
 impl ResolvedLink {
-    pub(super) fn open(open: PendingOpen, window: Option<ChatId>) -> Self {
+    pub(super) fn open(open: PendingOpen, window: WindowKey) -> Self {
         Self {
             window,
             step: ResolvedStep::Open(open),
         }
     }
 
-    pub(super) fn ui(ui: quill::deep_link_types::DeepLinkUi, window: Option<ChatId>) -> Self {
+    pub(super) fn ui(ui: quill::deep_link_types::DeepLinkUi, window: WindowKey) -> Self {
         Self {
             window,
             step: ResolvedStep::Ui(ui),
@@ -174,7 +175,7 @@ impl crate::ui::on_screen::Farewell for LinkUi {
         cx: &mut gpui_kit::Context<QuillApp>,
     ) {
         if app
-            .session()
+            .main_session()
             .is_some_and(|session| session.settings.language_link.is_some())
         {
             app.close_language_box(cx);
@@ -184,7 +185,7 @@ impl crate::ui::on_screen::Farewell for LinkUi {
         // still resolving, popped up on the switch back (`pump_deep_link`).
         // Kit `close_all_dialogs` runs no `on_close`, so the invite's
         // cancel never runs on a switch.
-        if let Some(session) = app.session_mut() {
+        if let Some(session) = app.main_session_mut() {
             session.chats_state.end_deep_link_flow();
         }
     }

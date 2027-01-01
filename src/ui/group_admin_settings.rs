@@ -31,7 +31,7 @@ use std::rc::Rc;
 
 impl QuillApp {
     fn is_channel_chat(&self, chat_id: ChatId) -> bool {
-        self.session()
+        self.window_session()
             .and_then(|s| s.chats.get(&chat_id.0))
             .is_some_and(|chat| {
                 matches!(
@@ -51,7 +51,7 @@ impl QuillApp {
         view: GroupSettingsView,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.refresh_group_admin(chat_id);
         }
         // Each open of the Administrators page starts with an empty search.
@@ -120,7 +120,7 @@ impl QuillApp {
             self.start_event_log_poll(chat_id, cx);
             self.hook_event_log_scroll(cx);
         }
-        let refused = self.live.as_mut().is_some_and(|live| {
+        let refused = self.window_client_mut().is_some_and(|live| {
             let driver = &mut live.driver;
             match view {
                 GroupSettingsView::Discussion if channel => {
@@ -178,7 +178,7 @@ impl QuillApp {
         action: GroupSettingsAction,
         cx: &mut Context<Self>,
     ) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_PEOPLE_DEMO_MODE_THIS_NEEDS_A)));
             cx.notify();
             return;
@@ -274,7 +274,7 @@ impl QuillApp {
     /// Poll-loop hook: after a basic group became a supergroup, close its
     /// settings and open the new chat. Returns `true` when something changed.
     pub(super) fn pump_chat_upgrades(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return false;
         };
         let upgrades = live.driver.session.take_chat_upgrades();
@@ -298,8 +298,8 @@ impl QuillApp {
             // routed: this runs as the main window, whose own chat moves in
             // place; a chat window showing the old group is replaced by
             // one for the new chat (`move_upgraded_chat_window`).
-            self.in_window_scope(None, cx, |app, cx| {
-                if let Some(live) = app.live.as_mut()
+            self.in_window_scope(self.windows.main(), cx, |app, cx| {
+                if let Some(live) = app.window_client_mut()
                     && live.driver.session.open_chat_id() == Some(old)
                 {
                     let _ = live.driver.select_chat(new);
@@ -316,10 +316,11 @@ impl QuillApp {
     /// for the new chat opens where it was, as the main window's own chat
     /// moves in place.
     fn move_upgraded_chat_window(&mut self, old: ChatId, new: ChatId, cx: &mut Context<Self>) {
-        let Some(handle) = self
+        let moved = self.windows.window_of(old);
+        let Some((from, handle)) = self
             .windows
             .open_windows()
-            .find_map(|(chat, handle)| (chat == old).then_some(handle))
+            .find(|(open, _)| Some(*open) == moved)
         else {
             return;
         };
@@ -338,6 +339,9 @@ impl QuillApp {
                 let _ = app.update(cx, |this, cx| {
                     this.in_screen_scope(screen, cx, |this, cx| {
                         this.open_chat_window_at(new, Some(bounds), window, cx);
+                        if let Some(to) = this.windows.opened_or_opening(new) {
+                            this.recording.move_window(from, to);
+                        }
                     });
                 });
             });
@@ -415,7 +419,7 @@ impl QuillApp {
 
     fn settings_reactions(&self, chat_id: ChatId, cx: &mut Context<Self>) -> AnyElement {
         let muted = cx.theme().muted_foreground;
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return div().into_any_element();
         };
         let is_channel = self.is_channel_chat(chat_id);
@@ -584,7 +588,7 @@ impl QuillApp {
 
     fn settings_discussion(&self, chat_id: ChatId, cx: &mut Context<Self>) -> AnyElement {
         let muted = cx.theme().muted_foreground;
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return div().into_any_element();
         };
         let busy = session.group_admin_busy(chat_id);
@@ -741,7 +745,7 @@ impl QuillApp {
     ) -> Option<(String, AnyElement, AnyElement)> {
         let dialog = self.admin.group_settings_dialog.as_ref()?;
         let (chat_id, view) = (dialog.chat_id, dialog.view.clone());
-        let session = self.session()?;
+        let session = self.window_session()?;
         let controls = session.group_admin_controls(chat_id);
         let close = |id: &'static str, label: &'static str, cx: &mut Context<Self>| {
             Button::new(id)
@@ -816,7 +820,7 @@ impl QuillApp {
                 self.event_log_filter_footer(chat_id, cx),
             ),
             GroupSettingsView::ConfirmUpgrade(submit) => {
-                let requests = self.session().map(|session| &session.requests);
+                let requests = self.window_session().map(|session| &session.requests);
                 let sending = submit.is_sending(requests);
                 let mut body =
                     div()
@@ -863,7 +867,7 @@ impl QuillApp {
                     }
                     _ => {
                         let linked = self
-                            .session()
+                            .window_session()
                             .and_then(|s| s.chat_linked_chat(chat_id))
                             .map(|id| self.chat_title_for_settings(id))
                             .unwrap_or_else(|| tr(keys::Q_PEOPLE_THE_GROUP).into());
@@ -906,7 +910,7 @@ impl QuillApp {
     }
 
     fn chat_title_for_settings(&self, chat_id: ChatId) -> String {
-        self.session()
+        self.window_session()
             .and_then(|s| s.chats.get(&chat_id.0))
             .map_or_else(
                 || tr(keys::Q_PEOPLE_THIS_CHAT).to_string(),

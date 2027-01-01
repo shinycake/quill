@@ -113,7 +113,7 @@ fn demo_venues(at: GeoPoint, query: &str) -> Vec<Venue> {
 }
 
 fn apply_json(app: &mut QuillApp, json: &str) {
-    let (Some(session), Ok(envelope)) = (app.demo_session.as_mut(), parse_envelope(json)) else {
+    let (Some(session), Ok(envelope)) = (app.main_demo_mut(), parse_envelope(json)) else {
         return;
     };
     let seq = session.last_seq + 1;
@@ -125,7 +125,7 @@ fn apply_json(app: &mut QuillApp, json: &str) {
 }
 
 pub(super) fn start(app: &mut QuillApp) {
-    let Some(session) = app.demo_session.as_mut() else {
+    let Some(session) = app.main_demo_mut() else {
         return;
     };
     session.location.set_venue_bot_username("foursquare".into());
@@ -135,7 +135,7 @@ pub(super) fn start(app: &mut QuillApp) {
 }
 
 pub(super) fn locate_again(app: &mut QuillApp) {
-    if let (Some(session), Some(outcome)) = (app.demo_session.as_mut(), demo_outcome()) {
+    if let (Some(session), Some(outcome)) = (app.main_demo_mut(), demo_outcome()) {
         session.location.geolocated(outcome);
     }
 }
@@ -146,7 +146,7 @@ pub(super) fn pump(app: &mut QuillApp) {
         .to_string_lossy()
         .into_owned();
     for _ in 0..4 {
-        let requests = match app.demo_session.as_mut() {
+        let requests = match app.main_demo_mut() {
             Some(session) => session.location.next_requests(),
             None => return,
         };
@@ -165,7 +165,7 @@ pub(super) fn pump(app: &mut QuillApp) {
                     ),
                 );
             }
-            let Some(session) = app.demo_session.as_mut() else {
+            let Some(session) = app.main_demo_mut() else {
                 return;
             };
             let sharing = &mut session.location;
@@ -193,7 +193,7 @@ pub(super) fn pump(app: &mut QuillApp) {
 
 impl QuillApp {
     fn demo_location_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.main_demo_mut() {
             session.open_chat(DEMO_CHAT);
         }
         self.open_location_picker(cx);

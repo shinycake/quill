@@ -48,7 +48,9 @@ impl AdvancedUi {
         cx.observe_keystrokes(|this, event, window, cx| {
             // A passcode typed on the lock screen is not a secret code.
             if !this.refused_while_locked() {
-                this.feed_secret_code(&event.keystroke, window, cx)
+                this.in_window_of(window, cx, |this, window, cx| {
+                    this.feed_secret_code(&event.keystroke, window, cx);
+                });
             }
         })
         .detach();

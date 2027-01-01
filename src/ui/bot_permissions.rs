@@ -23,7 +23,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let allowed = self
-            .session()?
+            .window_session()?
             .bots
             .bot_info
             .get(&user_id)
@@ -89,7 +89,7 @@ impl QuillApp {
         allowed: bool,
         cx: &mut Context<Self>,
     ) {
-        let sent = if let Some(live) = self.live.as_mut() {
+        let sent = if let Some(live) = self.window_client_mut() {
             let sent = live
                 .driver
                 .set_bot_emoji_status_access(user_id, allowed)
@@ -102,8 +102,7 @@ impl QuillApp {
             }
             sent
         } else if let Some(Some(info)) = self
-            .demo_session
-            .as_mut()
+            .window_demo_mut()
             .and_then(|session| session.bots.bot_info.get_mut(&user_id))
         {
             info.can_manage_emoji_status = allowed;

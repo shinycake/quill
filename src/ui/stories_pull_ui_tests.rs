@@ -9,6 +9,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::chat_row::ChatListItem;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -51,8 +52,8 @@ fn open_with(
     });
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             crate::ui::demo::add_stress_chats(session, extra_chats);
             if stories {
                 let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
@@ -75,7 +76,7 @@ fn open_with(
 }
 
 fn centre(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Point<Pixels> {
-    app.update(vcx, |app, _| app.chat_list.scroll.bounds().center())
+    app.act(vcx, |app, _| app.chat_list.scroll.bounds().center())
 }
 
 fn wheel(vcx: &mut VisualTestContext, at: Point<Pixels>, phase: TouchPhase, delta: ScrollDelta) {
@@ -103,15 +104,15 @@ fn drag(vcx: &mut VisualTestContext, at: Point<Pixels>, steps: usize, dy: f32) {
 }
 
 fn displaced(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> f32 {
-    app.update(vcx, |app, _| app.stories.strip.bounce.get().offset)
+    app.act(vcx, |app, _| app.stories.strip.bounce.get().offset)
 }
 
 fn expanded(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.update(vcx, |app, _| app.stories.strip.pull.expanded())
+    app.act(vcx, |app, _| app.stories.strip.pull.expanded())
 }
 
 fn strip_listed(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.chat_list
             .items
             .iter()
@@ -134,7 +135,7 @@ fn the_strip_rests_collapsed(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     assert!(!expanded(&app, vcx));
     assert!(!strip_listed(&app, vcx));
-    assert!(app.update(vcx, |app, _| app.story_stack_opacity()) > 0.99);
+    assert!(app.act(vcx, |app, _| app.story_stack_opacity()) > 0.99);
 }
 
 #[gpui_kit::test]
@@ -145,7 +146,7 @@ fn pulling_the_top_stretches_the_list_and_it_springs_back(cx: &mut TestAppContex
     drag(vcx, at, 6, 8.);
     let held = displaced(&app, vcx);
     assert!(held > 1., "the list follows the finger: {held}");
-    assert!(app.update(vcx, |app, _| app.stories.strip.bounce.get().held));
+    assert!(app.act(vcx, |app, _| app.stories.strip.bounce.get().held));
 
     wheel(vcx, at, TouchPhase::Ended, pixels(0.));
     settle(vcx);
@@ -159,7 +160,7 @@ fn pulling_the_bottom_stretches_it_the_other_way(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     let at = centre(&app, vcx);
     // Scroll to the end in one go, then keep pushing.
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         let mut offset = app.chat_list.scroll.offset();
         offset.y = -app.chat_list.scroll.max_offset().y;
         app.chat_list.scroll.set_offset(offset);
@@ -202,9 +203,9 @@ fn a_pull_past_the_threshold_expands_the_strip_and_it_stays(cx: &mut TestAppCont
     assert!(expanded(&app, vcx));
     assert!(strip_listed(&app, vcx));
     // The strip slid in: the list rests at its very top.
-    assert_eq!(app.update(vcx, |app, _| app.chat_list_scroll_top()), 0.);
+    assert_eq!(app.act(vcx, |app, _| app.chat_list_scroll_top()), 0.);
     assert_eq!(displaced(&app, vcx), 0.);
-    assert!(app.update(vcx, |app, _| app.story_stack_opacity()) < 0.01);
+    assert!(app.act(vcx, |app, _| app.story_stack_opacity()) < 0.01);
 }
 
 #[gpui_kit::test]
@@ -264,23 +265,23 @@ fn reduced_motion_turns_the_pull_off(cx: &mut TestAppContext) {
 fn tapping_the_stack_expands_the_strip(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, true);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| app.expand_story_strip(cx));
+    app.act(vcx, |app, cx| app.expand_story_strip(cx));
     frames(vcx);
     settle(vcx);
     assert!(expanded(&app, vcx));
     assert!(strip_listed(&app, vcx));
-    assert_eq!(app.update(vcx, |app, _| app.chat_list_scroll_top()), 0.);
+    assert_eq!(app.act(vcx, |app, _| app.chat_list_scroll_top()), 0.);
 }
 
 #[gpui_kit::test]
 fn scrolling_the_strip_out_of_sight_collapses_it(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, true);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| app.expand_story_strip(cx));
+    app.act(vcx, |app, cx| app.expand_story_strip(cx));
     settle(vcx);
-    let rows_at_top = app.update(vcx, |app, _| app.chat_list.items.len());
+    let rows_at_top = app.act(vcx, |app, _| app.chat_list.items.len());
     // Scroll past the strip's height (a plain wheel).
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         let mut offset = app.chat_list.scroll.offset();
         offset.y = px(-120.);
         app.chat_list.scroll.set_offset(offset);
@@ -290,12 +291,12 @@ fn scrolling_the_strip_out_of_sight_collapses_it(cx: &mut TestAppContext) {
     assert!(!expanded(&app, vcx));
     assert!(!strip_listed(&app, vcx));
     assert_eq!(
-        app.update(vcx, |app, _| app.chat_list.items.len()),
+        app.act(vcx, |app, _| app.chat_list.items.len()),
         rows_at_top - 1
     );
     // What was on screen stays: 120 px down with the strip is 43 px down
     // without it.
-    let top = app.update(vcx, |app, _| app.chat_list_scroll_top());
+    let top = app.act(vcx, |app, _| app.chat_list_scroll_top());
     assert!((top - 43.).abs() < 1., "{top}");
 }
 
@@ -325,13 +326,13 @@ fn a_fling_after_the_release_never_expands_the_strip(cx: &mut TestAppContext) {
 fn the_stack_opens_the_strip_fully_on_a_list_that_fits(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_with(cx, true, 0);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| app.expand_story_strip(cx));
+    app.act(vcx, |app, cx| app.expand_story_strip(cx));
     frames(vcx);
     settle(vcx);
     assert!(expanded(&app, vcx));
     assert!(strip_listed(&app, vcx));
-    assert!(!app.update(vcx, |app, _| app.stories.strip.pull.revealing()));
-    assert_eq!(app.update(vcx, |app, _| app.chat_list_scroll_top()), 0.);
+    assert!(!app.act(vcx, |app, _| app.stories.strip.pull.revealing()));
+    assert_eq!(app.act(vcx, |app, _| app.chat_list_scroll_top()), 0.);
 }
 
 #[gpui_kit::test]
@@ -339,14 +340,14 @@ fn with_reduced_motion_the_stack_opens_the_strip_in_place(cx: &mut TestAppContex
     let (app, mut vcx) = open(cx, true);
     let vcx = &mut vcx;
     vcx.update(|_, cx| cx.set_reduce_motion(true));
-    app.update(vcx, |app, cx| app.expand_story_strip(cx));
+    app.act(vcx, |app, cx| app.expand_story_strip(cx));
     assert!(expanded(&app, vcx));
-    assert!(!app.update(vcx, |app, _| app.stories.strip.pull.revealing()));
-    assert_eq!(app.update(vcx, |app, _| app.chat_list_scroll_top()), 0.);
+    assert!(!app.act(vcx, |app, _| app.stories.strip.pull.revealing()));
+    assert_eq!(app.act(vcx, |app, _| app.chat_list_scroll_top()), 0.);
 }
 
 fn expand_now(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| app.expand_story_strip(cx));
+    app.act(vcx, |app, cx| app.expand_story_strip(cx));
     frames(vcx);
     settle(vcx);
     assert!(expanded(app, vcx));
@@ -357,7 +358,7 @@ fn changing_the_filter_collapses_the_strip(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, true);
     let vcx = &mut vcx;
     expand_now(&app, vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_chat_list_view(crate::ui::app::ChatListFilter::Unread, None);
         app.notify_sidebar(cx);
     });
@@ -371,13 +372,13 @@ fn the_archive_shows_no_strip(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, true);
     let vcx = &mut vcx;
     expand_now(&app, vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_chat_list_view(crate::ui::app::ChatListFilter::Archived, None);
         app.notify_sidebar(cx);
     });
     frames(vcx);
     assert!(!expanded(&app, vcx));
-    assert!(!app.update(vcx, |app, _| app.story_strip_available()));
+    assert!(!app.act(vcx, |app, _| app.story_strip_available()));
 }
 
 #[gpui_kit::test]
@@ -385,7 +386,7 @@ fn opening_a_chat_collapses_the_strip(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, true);
     let vcx = &mut vcx;
     expand_now(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(quill::ids::ChatId(12), window, cx)
     });
     frames(vcx);
@@ -397,7 +398,7 @@ fn starting_a_search_collapses_the_strip(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, true);
     let vcx = &mut vcx;
     expand_now(&app, vcx);
-    app.update_in(vcx, |app, window, cx| app.open_search_ui(window, cx));
+    app.act_in(vcx, |app, window, cx| app.open_search_ui(window, cx));
     frames(vcx);
     assert!(!expanded(&app, vcx));
 }

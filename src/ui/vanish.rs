@@ -425,13 +425,16 @@ impl QuillApp {
         {
             return false;
         }
-        let Some(history) = self.session().and_then(|s| s.histories.get(&chat_id.0)) else {
+        let Some(history) = self
+            .window_session()
+            .and_then(|s| s.histories.get(&chat_id.0))
+        else {
             return false;
         };
         let now = self.vanish_clock_now();
         let as_received = self.shape().post_look().own == quill::style::OwnPost::Incoming
             && self
-                .session()
+                .window_session()
                 .and_then(|s| s.chats.get(&chat_id.0))
                 .is_some_and(|chat| chat.is_channel());
         // A borrow conflict drops the request: the message just vanishes
@@ -509,7 +512,7 @@ impl QuillApp {
             // search or a jump leaves the message out of them too.
             if ghost.is_waiting()
                 && !self
-                    .session()
+                    .window_session()
                     .is_some_and(|s| s.message_deleted(ghost.message.chat_id, ghost.message.id))
             {
                 continue;
@@ -551,7 +554,7 @@ impl QuillApp {
                 && ghost.phase(now) != Phase::Done
                 && (!ghost.is_waiting()
                     || self
-                        .session()
+                        .window_session()
                         .is_some_and(|s| s.message_deleted(chat, ghost.message.id)))
         })
     }
@@ -560,7 +563,7 @@ impl QuillApp {
     /// delete's request is left to `settle_ghosts`, which forgets the
     /// request as it drops the ghost (while an account is live to settle).
     fn prune_vanishing(&self, now: Instant) {
-        let settled_elsewhere = self.live.is_some();
+        let settled_elsewhere = self.window_client().is_some();
         if let Ok(mut vanishing) = self.history.vanishing.try_borrow_mut() {
             vanishing.retain(|ghost| {
                 ghost.phase(now) != Phase::Done
@@ -584,7 +587,8 @@ impl QuillApp {
 
     /// The chat the history in place shows.
     fn vanish_chat_shown(&self) -> Option<ChatId> {
-        self.session().and_then(|session| session.open_chat_id())
+        self.window_session()
+            .and_then(|session| session.open_chat_id())
     }
 
     fn vanish_clock_now(&self) -> Instant {

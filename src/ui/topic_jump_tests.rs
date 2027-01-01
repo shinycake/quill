@@ -7,6 +7,7 @@
 
 use crate::ui::app::QuillApp;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::connect::{LiveConnect, prepare_connect};
@@ -177,9 +178,9 @@ impl Forum {
             dir,
             custom: None,
         };
-        forum.app.update(&mut forum.vcx, |app, cx| {
-            app.demo_session = None;
-            app.live = Some(live);
+        forum.app.act(&mut forum.vcx, |app, cx| {
+            app.clients.take_demo();
+            app.fill_main(live);
             cx.notify();
         });
         forum.take(json!({"@type": "updateAuthorizationState",
@@ -207,15 +208,14 @@ impl Forum {
         let parsed =
             copy_and_parse(&value.to_string(), &self.seq, &self.sink).expect("a parsed answer");
         self.answers.send(parsed).expect("the app holds the bridge");
-        self.app.update(&mut self.vcx, |app, cx| {
+        self.app.act(&mut self.vcx, |app, cx| {
             app.poll_pass(cx);
         });
     }
 
     pub(crate) fn sent(&mut self) -> Vec<Value> {
-        self.app.read_with(&self.vcx, |app, _| {
-            app.live
-                .as_ref()
+        self.app.peek(&self.vcx, |app, _| {
+            app.main_client()
                 .map(|live| live.stub_sent())
                 .unwrap_or_default()
                 .iter()
@@ -272,7 +272,7 @@ impl Forum {
         &mut self,
         f: impl FnOnce(&mut QuillApp, &mut gpui_kit::Window, &mut gpui_kit::Context<QuillApp>) -> R,
     ) -> R {
-        let out = self.app.update_in(&mut self.vcx, f);
+        let out = self.app.act_in(&mut self.vcx, f);
         self.serve();
         out
     }
@@ -289,7 +289,7 @@ impl Forum {
     pub(crate) fn open_group_media(&mut self, tab: SharedMediaTab) {
         self.update(|app, window, cx| {
             let target = app
-                .session()
+                .main_session()
                 .and_then(|s| s.chat_info_target(FORUM))
                 .expect("group info");
             app.open_info_panel_target(target, window, cx);
@@ -301,27 +301,29 @@ impl Forum {
     /// highlighted.
     pub(crate) fn assert_shows(&mut self, topic: i32, id: i64) {
         self.serve();
-        let (chat, shown, rows, row, top, highlighted) =
-            self.app.read_with(&self.vcx, |app, cx| {
-                let session = app.session().expect("session");
-                (
-                    session.open_chat_id(),
-                    session.open_forum_topic(),
-                    app.history.rows.len(),
-                    app.history
-                        .rows
-                        .iter()
-                        .position(|row| row.contains(MessageId(id))),
-                    app.history
-                        .scroller
-                        .read(cx)
-                        .visible_scroll_top()
-                        .map(|top| top.item_ix),
-                    app.history.highlight_fade.get().is_some(),
-                )
-            });
-        let jump = self.app.read_with(&self.vcx, |app, _| {
-            format!("{:?}", app.session().map(|s| s.search.chat_search.jump))
+        let (chat, shown, rows, row, top, highlighted) = self.app.peek(&self.vcx, |app, cx| {
+            let session = app.main_session().expect("session");
+            (
+                session.open_chat_id(),
+                session.open_forum_topic(),
+                app.history.rows.len(),
+                app.history
+                    .rows
+                    .iter()
+                    .position(|row| row.contains(MessageId(id))),
+                app.history
+                    .scroller
+                    .read(cx)
+                    .visible_scroll_top()
+                    .map(|top| top.item_ix),
+                app.history.highlight_fade.get().is_some(),
+            )
+        });
+        let jump = self.app.peek(&self.vcx, |app, _| {
+            format!(
+                "{:?}",
+                app.main_session().map(|s| s.search.chat_search.jump)
+            )
         });
         eprintln!("JUMP {jump}");
         assert_eq!(chat, Some(FORUM), "the chat");
@@ -477,8 +479,8 @@ fn gallery_go_to_message_opens_another_topic(cx: &mut TestAppContext) {
     forum.open_topic(TALK);
     // Another topic's media is in the whole group's gallery.
     forum.update(|app, _, cx| {
-        app.live
-            .as_mut()
+        app.clients
+            .main_mut()
             .expect("live")
             .driver
             .set_panel_scope(quill::state::PanelScope::WholeChat);
@@ -530,8 +532,8 @@ fn the_pinned_bar_still_jumps_to_an_old_photo(cx: &mut TestAppContext) {
     forum.open_topic(PHOTOS);
     forum.update(|app, _, cx| app.jump_to_pinned_message(MessageId(OLD_PHOTO), cx));
     forum.assert_shows(PHOTOS, OLD_PHOTO);
-    let gap = forum.app.read_with(&forum.vcx, |app, _| {
-        let session = app.session().expect("session");
+    let gap = forum.app.peek(&forum.vcx, |app, _| {
+        let session = app.main_session().expect("session");
         let history = session
             .threads
             .topic_histories
@@ -545,8 +547,8 @@ fn the_pinned_bar_still_jumps_to_an_old_photo(cx: &mut TestAppContext) {
 }
 
 fn corner_counts(forum: &mut Forum) -> (i32, i32, i32) {
-    forum.app.read_with(&forum.vcx, |app, _| {
-        app.session().expect("session").corner_counts(FORUM)
+    forum.app.peek(&forum.vcx, |app, _| {
+        app.main_session().expect("session").corner_counts(FORUM)
     })
 }
 
@@ -611,21 +613,21 @@ fn a_jump_to_another_topic_saves_the_draft_of_the_one_left(cx: &mut TestAppConte
     forum.assert_shows(PHOTOS, OLD_PHOTO);
     let field = forum
         .app
-        .read_with(&forum.vcx, |app, cx| app.composer_markup(cx));
+        .peek(&forum.vcx, |app, cx| app.composer_markup(cx));
     assert_eq!(field, "", "Photos has its own draft");
     forum.open_topic(TALK);
     let field = forum
         .app
-        .read_with(&forum.vcx, |app, cx| app.composer_markup(cx));
+        .peek(&forum.vcx, |app, cx| app.composer_markup(cx));
     assert_eq!(field, "typed in Talk");
 }
 
 /// The open view is the forum's one list and shows `id` there.
 fn assert_in_the_list(forum: &mut Forum, id: i64) {
     forum.serve();
-    let (topic, row, top) = forum.app.read_with(&forum.vcx, |app, cx| {
+    let (topic, row, top) = forum.app.peek(&forum.vcx, |app, cx| {
         (
-            app.session().and_then(|s| s.open_forum_topic()),
+            app.main_session().and_then(|s| s.open_forum_topic()),
             app.history
                 .rows
                 .iter()
@@ -678,7 +680,7 @@ fn the_down_button_after_a_jump_reaches_the_newest(cx: &mut TestAppContext) {
     go_to_from_gallery(&mut forum, SharedMediaTab::Media, OLD_PHOTO);
     forum.assert_shows(PHOTOS, OLD_PHOTO);
     forum.update(|app, _, cx| app.jump_to_latest_messages(cx));
-    let (newest, row, top, rows) = forum.app.read_with(&forum.vcx, |app, cx| {
+    let (newest, row, top, rows) = forum.app.peek(&forum.vcx, |app, cx| {
         (
             app.history.rows.last().and_then(|row| row.last_id()),
             app.history.rows.len(),
@@ -704,16 +706,16 @@ fn a_chat_window_scrolls_to_the_message_in_its_topic(cx: &mut TestAppContext) {
     forum.open_forum();
     forum.update(|app, window, cx| app.open_chat_in_new_window(FORUM, window, cx));
     forum.update(|app, _, cx| {
-        app.in_window_scope(Some(FORUM), cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(FORUM)), cx, |app, cx| {
             app.jump_to_message_from_outside(MessageId(OLD_PHOTO), cx)
         })
         .expect("the forum has a window");
     });
     forum.serve();
-    let (topic, row, top) = forum.app.update(&mut forum.vcx, |app, cx| {
-        app.in_window_scope(Some(FORUM), cx, |app, cx| {
+    let (topic, row, top) = forum.app.act(&mut forum.vcx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(FORUM)), cx, |app, cx| {
             (
-                app.session().and_then(|s| s.open_forum_topic()),
+                app.main_session().and_then(|s| s.open_forum_topic()),
                 app.history
                     .rows
                     .iter()
@@ -759,9 +761,7 @@ fn a_refused_jump_keeps_the_messages_and_says_so(cx: &mut TestAppContext) {
     let mut forum = Forum::served_by(cx, true, Some("getForumTopicHistory"));
     forum.open_forum();
     forum.open_topic(PHOTOS);
-    let before = forum
-        .app
-        .read_with(&forum.vcx, |app, _| app.history.rows.len());
+    let before = forum.app.peek(&forum.vcx, |app, _| app.history.rows.len());
     assert!(before > 0);
     go_to_from_gallery(&mut forum, SharedMediaTab::Media, OLD_PHOTO);
     let ask = forum
@@ -774,7 +774,7 @@ fn a_refused_jump_keeps_the_messages_and_says_so(cx: &mut TestAppContext) {
         "message": "no"}),
     );
     forum.serve();
-    let (rows, note) = forum.app.read_with(&forum.vcx, |app, _| {
+    let (rows, note) = forum.app.peek(&forum.vcx, |app, _| {
         (
             app.history.rows.len(),
             app.connection.status_note().to_string(),
@@ -821,7 +821,7 @@ fn retry_on_a_refused_topic_list_sends_one_request(cx: &mut TestAppContext) {
 /// TDLib's unread count and read position for one topic of the list.
 fn set_unread(forum: &mut Forum, topic: i32, read: i64, unread: i32) {
     forum.update(|app, _, cx| {
-        let live = app.live.as_mut().expect("live");
+        let live = app.clients.main_mut().expect("live");
         let session = &mut live.driver.session;
         session.threads.forum_topics.update(FORUM.0, |topics| {
             for held in topics.iter_mut().filter(|t| t.forum_topic_id == topic) {
@@ -837,11 +837,13 @@ fn set_unread(forum: &mut Forum, topic: i32, read: i64, unread: i32) {
 /// The button's own handler in the window in place: where it took the view.
 fn press_down(forum: &mut Forum, window: Option<ChatId>) -> Vec<i64> {
     forum.update(|app, _, cx| {
-        app.in_window_scope(window, cx, |app, cx| app.jump_down_messages(cx))
-            .expect("the window");
+        app.in_window_scope(app.window_at(window), cx, |app, cx| {
+            app.jump_down_messages(cx)
+        })
+        .expect("the window");
     });
-    forum.app.read_with(&forum.vcx, |app, _| {
-        let histories = &app.session().expect("session").threads.topic_histories;
+    forum.app.peek(&forum.vcx, |app, _| {
+        let histories = &app.main_session().expect("session").threads.topic_histories;
         histories
             .get(&(FORUM.0, PHOTOS))
             .map(|h| h.messages.keys().copied().collect())
@@ -867,7 +869,7 @@ fn the_down_button_of_a_topic_goes_by_its_own_unread(cx: &mut TestAppContext) {
             forum.update(|app, window, cx| app.open_chat_in_new_window(FORUM, window, cx));
         }
         forum.update(|app, _, cx| {
-            app.in_window_scope(scope, cx, |app, cx| {
+            app.in_window_scope(app.window_at(scope), cx, |app, cx| {
                 app.select_topic_ui(PHOTOS, cx);
                 app.jump_to_message_from_outside(MessageId(OLD_PHOTO), cx);
             })

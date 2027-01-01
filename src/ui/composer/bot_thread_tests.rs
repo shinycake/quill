@@ -4,6 +4,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
@@ -47,7 +48,7 @@ fn frames(cx: &mut VisualTestContext) {
 
 fn send(app: &Entity<QuillApp>, cx: &mut VisualTestContext, text: &str) {
     cx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.composer.update(cx, |input, cx| {
                 input.set_value(text.to_string(), window, cx)
             });
@@ -69,16 +70,16 @@ fn texts(messages: impl Iterator<Item = quill::state::HistoryMessage>) -> Vec<St
 #[gpui_kit::test]
 fn all_ends_with_the_new_thread_card(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.read_with(&vcx, |app, _| {
-        let session = app.session().unwrap();
+    app.peek(&vcx, |app, _| {
+        let session = app.main_session().unwrap();
         assert!(session.new_bot_thread_row(BOT).is_some());
         assert!(session.send_starts_bot_thread(BOT, None));
     });
     // Inside a thread there is no card, and a send stays there.
-    vcx.update(|_, cx| app.update(cx, |app, cx| app.select_topic_ui(2, cx)));
+    vcx.update(|_, cx| app.act(cx, |app, cx| app.select_topic_ui(2, cx)));
     frames(&mut vcx);
-    app.read_with(&vcx, |app, _| {
-        let session = app.session().unwrap();
+    app.peek(&vcx, |app, _| {
+        let session = app.main_session().unwrap();
         assert!(session.new_bot_thread_row(BOT).is_none());
         assert!(!session.send_starts_bot_thread(BOT, None));
     });
@@ -87,8 +88,8 @@ fn all_ends_with_the_new_thread_card(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_send_from_all_opens_a_new_thread_with_the_message(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    let in_all = app.read_with(&vcx, |app, _| {
-        let session = app.session().unwrap();
+    let in_all = app.peek(&vcx, |app, _| {
+        let session = app.main_session().unwrap();
         texts(
             session
                 .histories
@@ -100,8 +101,8 @@ fn a_send_from_all_opens_a_new_thread_with_the_message(cx: &mut TestAppContext) 
         )
     });
     send(&app, &mut vcx, "Plan a weekend in Lisbon");
-    app.read_with(&vcx, |app, cx| {
-        let session = app.session().unwrap();
+    app.peek(&vcx, |app, cx| {
+        let session = app.main_session().unwrap();
         let topic = session.open_forum_topic().expect("the new thread is open");
         assert!(topic > 3, "a new thread, not one of the old ones");
         let made = session.threads.forum_topics.get(&BOT.0).unwrap();
@@ -119,8 +120,8 @@ fn a_send_from_all_opens_a_new_thread_with_the_message(cx: &mut TestAppContext) 
         assert_eq!(app.composer.read(cx).value().to_string(), "");
     });
     // The "All" history did not get it as an off-thread message.
-    app.read_with(&vcx, |app, _| {
-        let session = app.session().unwrap();
+    app.peek(&vcx, |app, _| {
+        let session = app.main_session().unwrap();
         let all = session.histories.get(&BOT.0).unwrap().ordered();
         let all = texts(
             all.into_iter()
@@ -136,7 +137,7 @@ fn a_lost_new_thread_request_gives_the_send_back(cx: &mut TestAppContext) {
     use super::BotThreadStart;
     let (app, mut vcx) = new_app(cx);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             // A request the session never registered: nothing will answer it.
             app.chat_ui.bot_thread = BotThreadStart::Asked {
                 request: quill::ids::RequestId(9_999_999),
@@ -146,7 +147,7 @@ fn a_lost_new_thread_request_gives_the_send_back(cx: &mut TestAppContext) {
             app.advance_bot_thread(window, cx);
         });
     });
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(matches!(app.chat_ui.bot_thread, BotThreadStart::Idle));
     });
 }
@@ -156,7 +157,7 @@ fn a_lost_new_thread_request_gives_the_send_back(cx: &mut TestAppContext) {
 fn text_typed_while_the_thread_is_made_is_sent_with_it(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.composer
                 .update(cx, |input, cx| input.set_value("Plan a trip", window, cx));
             app.submit_composer("Plan a trip".to_string(), Default::default(), window, cx);
@@ -167,8 +168,8 @@ fn text_typed_while_the_thread_is_made_is_sent_with_it(cx: &mut TestAppContext) 
         });
     });
     frames(&mut vcx);
-    app.read_with(&vcx, |app, cx| {
-        let session = app.session().unwrap();
+    app.peek(&vcx, |app, cx| {
+        let session = app.main_session().unwrap();
         let topic = session.open_forum_topic().expect("the new thread is open");
         let history = session
             .threads
@@ -189,7 +190,7 @@ fn a_new_bot_thread_waits_while_a_recording_is_asked_about(cx: &mut TestAppConte
     use super::BotThreadStart;
     let (app, mut vcx) = new_app(cx);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.composer
                 .update(cx, |input, cx| input.set_value("Plan a trip", window, cx));
             app.submit_composer("Plan a trip".to_string(), Default::default(), window, cx);
@@ -207,12 +208,12 @@ fn a_new_bot_thread_waits_while_a_recording_is_asked_about(cx: &mut TestAppConte
         });
     });
     crate::ui::recording_leave_tests::assert_asks(&app, &mut vcx);
-    app.read_with(&vcx, |app, _| {
-        let session = app.session().expect("session");
+    app.peek(&vcx, |app, _| {
+        let session = app.main_session().expect("session");
         assert_eq!(session.open_forum_topic(), None, "the view stayed");
     });
     crate::ui::recording_leave_tests::click(&mut vcx, "keep-recording");
-    app.read_with(&vcx, |app, cx| {
+    app.peek(&vcx, |app, cx| {
         assert!(matches!(app.chat_ui.bot_thread, BotThreadStart::Idle));
         assert_eq!(app.composer.read(cx).value().as_ref(), "Plan a trip");
     });

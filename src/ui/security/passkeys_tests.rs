@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -44,8 +45,8 @@ fn shown_dialog(shell: &Entity<QuillShell>, vcx: &mut VisualTestContext) -> Opti
 }
 
 fn passkey_ids(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<String> {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .map(|s| {
                 s.settings
                     .passkeys
@@ -71,7 +72,7 @@ fn deleting_a_passkey_asks_then_returns_to_the_shorter_list(cx: &mut TestAppCont
         }
     });
     // The menu's Delete asks first.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.ask_delete_passkey("demo-passkey-yubikey".into(), cx)
     });
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::PasskeyDelete));
@@ -90,10 +91,10 @@ fn deleting_a_passkey_asks_then_returns_to_the_shorter_list(cx: &mut TestAppCont
         passkey_ids(&app, vcx),
         vec!["demo-passkey-icloud".to_string()]
     );
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.passkey_confirm(), None);
         let label = app
-            .session()
+            .main_session()
             .map(|s| s.settings.passkeys.row_label().text());
         assert_eq!(label.as_deref(), Some("iCloud Keychain"));
     });
@@ -111,14 +112,14 @@ fn cancel_keeps_the_passkey(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::Passkeys));
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.ask_delete_passkey("demo-passkey-icloud".into(), cx)
     });
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::PasskeyDelete));
     vcx.update(|window, cx| window.click("passkey-delete-cancel", cx));
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::Passkeys));
     assert_eq!(passkey_ids(&app, vcx).len(), 2);
-    app.read_with(vcx, |app, _| assert_eq!(app.passkey_confirm(), None));
+    app.peek(vcx, |app, _| assert_eq!(app.passkey_confirm(), None));
 }
 
 #[gpui_kit::test]
@@ -141,7 +142,7 @@ fn learn_more_shows_the_box(cx: &mut TestAppContext) {
     });
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::PasskeysAbout));
     // Closing the box shows the list again.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.privacy.passkeys.close_about();
         cx.notify();
         app.close_kit_dialog_if_done(DialogKind::PasskeysAbout, window, cx);
@@ -154,7 +155,7 @@ fn the_privacy_row_shows_the_count_and_opens_the_list(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::Passkeys));
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.close_passkeys(cx);
         app.close_kit_dialog_if_done(DialogKind::Passkeys, window, cx);
         app.open_settings(Some(quill::settings_catalog::Page::Privacy), cx);
@@ -167,7 +168,7 @@ fn the_privacy_row_shows_the_count_and_opens_the_list(cx: &mut TestAppContext) {
     });
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::Passkeys));
     // The list opens over Settings, which is still there when it closes.
-    app.read_with(vcx, |app, _| assert!(app.settings.open()));
+    app.peek(vcx, |app, _| assert!(app.settings.open()));
 }
 
 #[gpui_kit::test]
@@ -175,8 +176,8 @@ fn the_privacy_row_without_passkeys_follows_webauthn(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::Passkeys));
-    app.update_in(vcx, |app, window, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, window, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let passkeys = &mut session.settings.passkeys;
             let ask = quill::ids::RequestId(0);
             passkeys.list_asked(ask, quill::clock::Instant::now());
@@ -198,8 +199,8 @@ fn empty_passkeys_dialog_shows_empty_state_and_honest_unsupported_note(cx: &mut 
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::Passkeys));
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let passkeys = &mut session.settings.passkeys;
             let ask = quill::ids::RequestId(0);
             passkeys.list_asked(ask, quill::clock::Instant::now());

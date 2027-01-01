@@ -3,6 +3,7 @@
 //! test support).
 use super::super::navigation::wheel_ui_tests::{new_app, open, settle};
 use crate::ui::app::QuillApp;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Entity, RenderImage, TestAppContext, VisualTestContext};
 use quill::ids::{FileId, MessageId};
 use quill::media_viewer::ViewerOrientation;
@@ -12,8 +13,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 fn add_photo(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: i64) {
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let history = session.histories.get_mut(&11).expect("history");
         let mut message = history.messages.get(&101).expect("a message").clone();
         message.id = MessageId(id);
@@ -48,7 +49,7 @@ fn closing_the_viewer_lets_go_of_a_turned_photo(cx: &mut TestAppContext) {
         image::RgbaImage::new(4, 2),
     )])));
     let weak = Arc::downgrade(&turned);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         let target = ViewerOrientation {
             turns: 1,
             ..Default::default()
@@ -60,7 +61,7 @@ fn closing_the_viewer_lets_go_of_a_turned_photo(cx: &mut TestAppContext) {
     settle(vcx);
     assert!(weak.upgrade().is_some(), "the open viewer keeps it");
 
-    app.update_in(vcx, |app, _, cx| app.close_media_viewer(cx));
+    app.act_in(vcx, |app, _, cx| app.close_media_viewer(cx));
     settle(vcx);
     assert!(weak.upgrade().is_none(), "nothing keeps it once closed");
 }
@@ -74,7 +75,7 @@ fn a_decode_the_viewer_moved_on_from_changes_nothing(cx: &mut TestAppContext) {
     let turned = Arc::new(RenderImage::new(SmallVec::from_buf([image::Frame::new(
         image::RgbaImage::new(4, 2),
     )])));
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         let target = ViewerOrientation {
             turns: 1,
             ..Default::default()
@@ -97,7 +98,7 @@ fn a_newer_saved_toast_replaces_the_stage_and_close_ends_it(cx: &mut TestAppCont
     let vcx = &mut vcx;
     add_photo(&app, vcx, 8903);
     open(&app, vcx, 8903);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.show_saved_toast(PathBuf::from("/tmp/a.jpg"), false, cx);
         app.show_saved_toast(PathBuf::from("/tmp/b.jpg"), false, cx);
         let toast = app.viewer.extra.saved_toast.toast().map(|t| t.dest.clone());

@@ -51,7 +51,7 @@ impl QuillApp {
     }
 
     fn business_start_page_limits(&self) -> (usize, usize) {
-        self.session().map_or(
+        self.window_session().map_or(
             (
                 quill::business_start_page::TITLE_MAX,
                 quill::business_start_page::MESSAGE_MAX,
@@ -85,18 +85,18 @@ impl QuillApp {
     }
 
     fn close_start_page_stickers(&mut self) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.close_sticker_panel();
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.stickers.stickers.close();
         }
     }
 
     /// The sticker panel opens on the installed sets.
     pub(super) fn open_start_page_stickers(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.select_sticker_tab(StickerTab::Installed);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.stickers.stickers.tab = StickerTab::Installed;
         }
         cx.notify();
@@ -114,11 +114,11 @@ impl QuillApp {
         if self.business_view() != Some(View::StickerPick)
             || !self
                 .windows
-                .dialog_may_show_in(crate::ui::shell::DialogKind::Business, self.windows.scope)
+                .dialog_may_show_in(crate::ui::shell::DialogKind::Business, self.windows.here())
         {
             return false;
         }
-        let found = self.session().and_then(|s| {
+        let found = self.window_session().and_then(|s| {
             let panel = &s.stickers.stickers;
             [
                 &panel.selection.stickers,
@@ -150,7 +150,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         if let Some(file) = sticker.display_file_id()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             let _ = live.driver.ensure_media_files(&[file]);
         }
@@ -158,7 +158,7 @@ impl QuillApp {
         let path = [sticker.display_file_id(), sticker.thumb_file_id]
             .into_iter()
             .flatten()
-            .filter_map(|id| self.session()?.media.files.get(&id.0)?.usable_path())
+            .filter_map(|id| self.window_session()?.media.files.get(&id.0)?.usable_path())
             .find_map(|path| sandboxed_display_path(path, &roots));
         // The settings preview, not a chat.
         let head = crate::ui::sticker_player::panel_sticker_head(sticker.file_id);
@@ -189,13 +189,13 @@ impl QuillApp {
 
     /// The hello sticker a start page without its own sticker shows.
     pub(super) fn business_random_greeting(&mut self, seed: i64) -> Option<StickerItem> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         if session.stickers.stickers.greeting.is_idle()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             let _ = live.driver.fetch_greeting_stickers();
         }
-        let list = self.session()?.stickers.stickers.greeting.data()?;
+        let list = self.window_session()?.stickers.stickers.greeting.data()?;
         let at = (seed.unsigned_abs() as usize).checked_rem(list.len())?;
         list.get(at).cloned()
     }
@@ -256,7 +256,10 @@ impl QuillApp {
             message: message.read(cx).value().trim().to_string(),
             sticker: sticker.clone(),
         };
-        let me = self.session().and_then(|s| s.my_user_id).unwrap_or(0);
+        let me = self
+            .window_session()
+            .and_then(|s| s.my_user_id)
+            .unwrap_or(0);
         let preview = self.business_intro_card(&page, me, cx);
         let counter = |len: usize, max: usize| {
             div()

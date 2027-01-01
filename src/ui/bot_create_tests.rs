@@ -3,6 +3,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::state::{CreateStage, CreateSubmission};
@@ -29,8 +30,8 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 #[gpui_kit::test]
 fn a_second_press_during_creating_is_refused_and_keeps_the_first(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
-        let session = app.session_mut().expect("the demo session");
+    app.act_in(&mut vcx, |app, window, cx| {
+        let session = app.main_session_mut().expect("the demo session");
         let first = CreateSubmission {
             name: "First".into(),
             username: "first_bot".into(),
@@ -56,7 +57,9 @@ fn a_second_press_during_creating_is_refused_and_keeps_the_first(cx: &mut TestAp
             app.screen.connection.status_note(),
             quill::lang::tr(quill::lang::keys::Q_MEDIA_STILL_CREATING_A_BOT)
         );
-        let create = app.session().map(|s| s.bots.owned.create.stage.clone());
+        let create = app
+            .main_session()
+            .map(|s| s.bots.owned.create.stage.clone());
         assert_eq!(
             create,
             Some(CreateStage::Creating {

@@ -11,7 +11,7 @@ use gpui_kit::{ElementId, Modifiers, point};
 /// `target`.
 fn tap(run: &mut Run, target: i64) {
     run.in_view(|app, _, cx| {
-        let live = app.live.as_mut().expect("live");
+        let live = app.clients.main_mut().expect("live");
         live.driver
             .jump_to_chat_search_message(MessageId(target))
             .expect("asked");
@@ -68,7 +68,7 @@ fn down_that_only_scrolls_ends_the_jump(cx: &mut TestAppContext) {
     tap(&mut run, FIRST + 20);
     run.press();
     let jump = run.in_view(|app, _, _| {
-        app.session()
+        app.main_session()
             .map(|session| session.search.chat_search.jump.message_id())
     });
     assert_eq!(jump, Some(None));
@@ -85,7 +85,7 @@ fn late_lookup(cx: &mut TestAppContext, view: View, date: bool) {
     }
     run.in_view(|app, _, cx| {
         if date {
-            let live = app.live.as_mut().expect("live");
+            let live = app.clients.main_mut().expect("live");
             live.driver.open_history_calendar().expect("open");
             live.driver.jump_to_date(1_790_000_005).expect("asked");
             cx.notify();
@@ -459,7 +459,7 @@ fn down_asks_again_after_a_failed_page_in_a_topic(cx: &mut TestAppContext) {
     let mut run = Run::open(cx, case);
     tap(&mut run, FIRST + 20);
     run.in_view(|app, _, _| {
-        let live = app.live.as_mut().expect("live");
+        let live = app.clients.main_mut().expect("live");
         let mut short = 0;
         for history in live.driver.session.threads.topic_histories.values_mut() {
             history.fail_newer();
@@ -486,7 +486,7 @@ fn down_in_a_saved_sublist_leaves_the_chat_history_alone(cx: &mut TestAppContext
     let mut run = Run::open(cx, case);
     tap(&mut run, FIRST + 20);
     run.in_view(|app, _, cx| {
-        let live = app.live.as_mut().expect("live");
+        let live = app.clients.main_mut().expect("live");
         let chat = live.driver.session.open_chat_id().expect("open");
         assert!(live.driver.session.history_has_newer(chat), "left short");
         live.driver.session.open_saved_sublist(5);

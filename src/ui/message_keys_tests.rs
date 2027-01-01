@@ -4,6 +4,7 @@
 
 use super::message_rig_tests::*;
 use super::task_rig_tests::*;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::TestAppContext;
 use quill::ids::MessageId;
 
@@ -52,21 +53,18 @@ fn ctrl_up_replies_to_the_last_message(cx: &mut TestAppContext) {
     let app = rig.app.clone();
     typed(&app, &mut rig.vcx, "");
     keys(&mut rig, "secondary-up");
-    assert!(app.read_with(&rig.vcx, |app, _| app.chat_ui.has_reply()));
+    assert!(app.peek(&rig.vcx, |app, _| app.chat_ui.has_reply()));
 }
 
 /// A reply set in a group is still there after a look at another chat.
 #[gpui_kit::test]
 fn a_reply_survives_a_chat_switch(cx: &mut TestAppContext) {
     let mut rig = group(cx);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.begin_reply_from_message(GROUP, MessageId(FIRST), window, cx)
     });
     frames(&mut rig.vcx);
     rig.open(CHANNEL);
     rig.open(GROUP);
-    assert!(
-        rig.app
-            .read_with(&rig.vcx, |app, _| app.chat_ui.has_reply())
-    );
+    assert!(rig.app.peek(&rig.vcx, |app, _| app.chat_ui.has_reply()));
 }

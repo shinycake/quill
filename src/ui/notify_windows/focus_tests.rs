@@ -5,6 +5,7 @@ use super::ViewEvent;
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -41,16 +42,15 @@ fn typing(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
         panic!("the window builder did not run");
     };
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    let chat = app.read_with(&vcx, |app, _| {
-        app.demo_session
-            .as_ref()
+    let chat = app.peek(&vcx, |app, _| {
+        app.main_demo()
             .and_then(|session| session.chats.keys().min().copied())
             .map(ChatId)
     });
     let Some(chat) = chat else {
         panic!("the fixture has chats");
     };
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         window.activate_window();
         app.delivery.windows.platform = NotifyPlatform::Windows;
         app.select_chat_with(chat, false, window, cx);
@@ -61,7 +61,7 @@ fn typing(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn notify(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: i64) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let me = app.notification_account(None);
         let notification = OsNotification {
             chat_id: ChatId(chat),
@@ -97,7 +97,7 @@ fn assert_typing(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, key: &str,
 }
 
 fn popup_of(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: i64) -> AnyWindowHandle {
-    let handle = app.read_with(vcx, |app, _| {
+    let handle = app.peek(vcx, |app, _| {
         app.delivery
             .windows
             .shown
@@ -121,20 +121,20 @@ fn notification_windows_leave_the_composer_typing(cx: &mut TestAppContext) {
     notify(&app, vcx, 7001);
     assert_typing(&app, vcx, "b", "ab");
     notify(&app, vcx, 7002);
-    assert!(app.read_with(vcx, |app, _| app.delivery.windows.hide_all.is_some()));
+    assert!(app.peek(vcx, |app, _| app.delivery.windows.hide_all.is_some()));
     assert_typing(&app, vcx, "c", "abc");
 
     // One goes and the rest slide; then all go.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let me = app.notification_account(None);
         app.clear_custom_notifications(&me, ChatId(7001), cx);
     });
     assert_typing(&app, vcx, "d", "abcd");
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.notify_window_event(0, ViewEvent::HideAll, cx);
     });
     assert_typing(&app, vcx, "e", "abcde");
-    app.update(vcx, |app, cx| app.close_all_notify_windows(cx));
+    app.act(vcx, |app, cx| app.close_all_notify_windows(cx));
     assert_typing(&app, vcx, "f", "abcdef");
 }
 
@@ -155,7 +155,7 @@ fn reply_takes_the_keyboard_and_a_click_in_the_field_takes_it_back(cx: &mut Test
     frames(&mut popup);
     frames(vcx);
     frames(&mut popup);
-    assert!(app.read_with(vcx, |app, _| app.delivery.windows.any_replying()));
+    assert!(app.peek(vcx, |app, _| app.delivery.windows.any_replying()));
     assert!(popup.update(|window, _| window.is_window_active()));
     popup.simulate_keystrokes("h i");
 

@@ -27,7 +27,7 @@ impl QuillApp {
         selected: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let m = self.shape();
         let topic_id = topic.forum_topic_id;
         let muted = session.is_some_and(|s| s.topic_is_muted(chat_id, topic));

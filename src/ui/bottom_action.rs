@@ -84,7 +84,7 @@ impl QuillApp {
     /// The open chat's replacement bar, for the kinds this file draws.
     /// Channel Join and Mute stay with the channel footer.
     pub(super) fn bottom_action(&self) -> Option<BottomBar> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         if session.open_forum_topic().is_some() {
             return None;
         }
@@ -112,13 +112,13 @@ impl QuillApp {
 
     pub(super) fn bottom_action_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let bar = self.bottom_action()?;
-        let chat_id = self.session()?.open_chat_id()?;
+        let chat_id = self.window_session()?.open_chat_id()?;
         let shape = self.shape();
         // `{name} only accepts messages from contacts and Premium users.`
         let sentence = (bar == BottomBar::PremiumRequired)
             .then(|| {
                 SendGate::PremiumRequired
-                    .sentence(&self.session()?.chats.get(&chat_id.0)?.title.clone())
+                    .sentence(&self.window_session()?.chats.get(&chat_id.0)?.title.clone())
             })
             .flatten();
         Some(
@@ -191,12 +191,11 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let mut restart_now = false;
-        if self.live.is_some() {
+        if self.window_client().is_some() {
             // The wait lives in the value of the window that pressed.
             let mut waiting = std::mem::replace(&mut self.chat_ui.restart, BotRestart::Idle);
             let sent = self
-                .live
-                .as_mut()
+                .window_client_mut()
                 .map(|live| send_unblock(&mut live.driver, &mut waiting, chat_id, restart));
             self.chat_ui.restart = waiting;
             let Some(sent) = sent else {
@@ -208,7 +207,7 @@ impl QuillApp {
                 Err(_) => StatusNote::error(tr(keys::Q_MEDIA_COULDNT_REACH_TELEGRAM_TRY_AGAIN)),
             };
             self.set_status_note(note, cx);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             if let Some(chat) = session.chats.get_mut(&chat_id.0) {
                 chat.blocked = false;
             }
@@ -229,7 +228,7 @@ impl QuillApp {
         let BotRestart::Unblocking { request, chat } = self.chat_ui.restart else {
             return;
         };
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.chat_ui.restart = BotRestart::Idle;
             return;
         };
@@ -243,7 +242,7 @@ impl QuillApp {
     }
 
     fn start_bot_from_bar(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        let Some((bot_id, parameter)) = self.session().and_then(|session| {
+        let Some((bot_id, parameter)) = self.window_session().and_then(|session| {
             Some((
                 session.bot_user_id_for_chat(chat_id)?,
                 session
@@ -256,9 +255,9 @@ impl QuillApp {
         }) else {
             return;
         };
-        if self.live.is_some() {
+        if self.window_client().is_some() {
             self.press_bot_start(chat_id, bot_id, parameter, cx);
-        } else {
+        } else if self.in_demo() {
             self.set_note(StatusNote::silent(tr(keys::Q_MEDIA_BOT_STARTED_DEMO)));
         }
     }

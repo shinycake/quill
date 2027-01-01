@@ -267,7 +267,7 @@ impl QuillApp {
     /// focused on the number (tdesktop's `showEditCard`).
     pub(in crate::ui) fn open_card_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(form) = self
-            .session()
+            .window_session()
             .and_then(|s| s.payments.checkout.form().cloned())
         else {
             return;
@@ -299,7 +299,12 @@ impl QuillApp {
                 window,
                 move |this, _, event: &InputEvent, window, cx| match event {
                     InputEvent::Change => this.card_field_changed(field, window, cx),
-                    InputEvent::PressEnter { .. } => this.card_field_submitted(field, window, cx),
+                    InputEvent::PressEnter { .. } => {
+                        this.in_window_of(window, cx, |this, window, cx| {
+                            this.card_field_submitted(field, window, cx);
+                        });
+                    }
+
                     InputEvent::Focus | InputEvent::Blur => {}
                 },
             )
@@ -332,7 +337,7 @@ impl QuillApp {
     /// The account's country by its phone number (tdesktop's
     /// `defaultCountry`), for the country box to start on.
     fn phone_country(&self) -> String {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return String::new();
         };
         let phone = session
@@ -640,7 +645,7 @@ impl QuillApp {
         if let Some(transport) = self.payments.card_transport.clone() {
             return transport;
         }
-        if self.demo_session.is_some() {
+        if self.main_demo().is_some() {
             return Arc::new(super::card_form_demo::RecordedStripe);
         }
         Arc::new(quill::payment_card::transport::UreqTransport::default())
@@ -720,7 +725,7 @@ impl QuillApp {
     /// lacked a password and the account has one now (tdesktop's
     /// `Form::setHasPassword`, fed by the cloud password state).
     pub(in crate::ui) fn checkout_can_save_credentials(&self) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         let Some(PaymentFormTypeData::Regular(regular)) =
@@ -740,7 +745,7 @@ impl QuillApp {
     /// (tdesktop's `requestNewPassword`).
     pub(in crate::ui) fn needs_password_to_save(&self) -> bool {
         let need_password = self
-            .session()
+            .window_session()
             .and_then(|s| s.payments.checkout.form())
             .is_some_and(|form| match &form.form_type {
                 PaymentFormTypeData::Regular(regular) => regular.need_password,

@@ -33,14 +33,14 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let here = self.windows.scope;
+        let here = self.windows.here();
         if let Some((asked, owner)) = self
             .ai_compose
             .open
             .as_ref()
             .map(|o| (o.conversation.clone(), o.window))
         {
-            let closed = owner.is_some_and(|chat| !self.windows.has(chat));
+            let closed = !self.windows.has(owner);
             let left = owner == here && self.open_conversation() != Some(asked);
             if closed || left {
                 self.close_ai_compose(cx);
@@ -98,12 +98,11 @@ impl QuillApp {
         if self.ai_compose.preview.is_none() {
             return false;
         }
-        let here = self.windows.scope;
+        let here = self.windows.here();
         let owner = self
             .windows
-            .window_of_box(crate::ui::shell::DialogKind::AiStylePreview)
-            .filter(|chat| self.windows.has(*chat));
-        owner == here
+            .window_of_box(crate::ui::shell::DialogKind::AiStylePreview);
+        self.windows.or_main(owner) == here
     }
 
     /// The box's answers, in its own window's frame (or any, with no box
@@ -175,14 +174,14 @@ impl QuillApp {
             *select_on_arrival = None;
         }
         let styles = self
-            .session()
+            .window_session()
             .map(|s| s.messages.ai_compose.styles.clone())
             .unwrap_or_default();
         self.ai_compose_update(window, cx, |ai| ai.refresh_styles(&styles));
     }
 
     fn fetch_ai_compose_emoji(&mut self) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let open = self.ai_compose.open.as_ref();
@@ -226,7 +225,7 @@ impl QuillApp {
                 None => {}
             }
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         let _ = live.driver.ensure_media_files(&files);

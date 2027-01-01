@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::ids::{ChatId, FileId, MessageId};
@@ -34,8 +35,8 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn add_photo(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: i64, caption: &str) {
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let history = session.histories.get_mut(&11).expect("history");
         let mut message = history.messages.get(&101).expect("a message").clone();
         message.id = MessageId(id);
@@ -74,11 +75,11 @@ fn a_long_caption_collapses_and_expands(cx: &mut TestAppContext) {
     let long = "A long trail report. ".repeat(400);
     add_photo(&app, vcx, 8901, &long);
     add_photo(&app, vcx, 8902, "Short caption");
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_media_viewer(ChatId(11), MessageId(8901), cx);
     });
     settle(vcx);
-    let layout = app.update_in(vcx, |app, window, cx| {
+    let layout = app.act_in(vcx, |app, window, cx| {
         let item = app.viewer.state.current().cloned().expect("an item");
         app.viewer_caption_layout(&item, 800., window, cx)
             .expect("a caption")
@@ -86,50 +87,50 @@ fn a_long_caption_collapses_and_expands(cx: &mut TestAppContext) {
     assert!(layout.content_h > 400.);
     assert!(layout.cut);
     assert_eq!(layout.shown_h, 2. * layout.line_h);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let caption = &app.viewer.extra.caption;
         assert!(!caption.expanded());
     });
-    app.update_in(vcx, |app, _, cx| app.toggle_viewer_caption(cx));
+    app.act_in(vcx, |app, _, cx| app.toggle_viewer_caption(cx));
     settle(vcx);
-    app.read_with(vcx, |app, _| assert!(app.viewer.extra.caption.expanded()));
+    app.peek(vcx, |app, _| assert!(app.viewer.extra.caption.expanded()));
     // Escape collapses first and keeps the viewer open.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert!(app.close_media_viewer_on_escape(cx));
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.viewer.state.is_open());
         assert!(!app.viewer.extra.caption.expanded());
     });
     // Another item starts collapsed, with no frame drawn in between.
-    app.update_in(vcx, |app, _, cx| app.toggle_viewer_caption(cx));
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| app.toggle_viewer_caption(cx));
+    app.act_in(vcx, |app, _, cx| {
         app.open_media_viewer(ChatId(11), MessageId(8902), cx);
         assert!(!app.viewer.extra.caption.expanded());
     });
     settle(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let caption = &app.viewer.extra.caption;
         assert!(!caption.expanded());
     });
     // With nothing expanded, Escape closes the viewer.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert!(app.close_media_viewer_on_escape(cx));
     });
-    app.read_with(vcx, |app, _| assert!(!app.viewer.state.is_open()));
+    app.peek(vcx, |app, _| assert!(!app.viewer.state.is_open()));
     // Closed while expanded (the close button), the caption reopens
     // collapsed.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_media_viewer(ChatId(11), MessageId(8901), cx);
     });
     settle(vcx);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.toggle_viewer_caption(cx);
         app.close_media_viewer(cx);
         app.open_media_viewer(ChatId(11), MessageId(8901), cx);
     });
     settle(vcx);
-    app.read_with(vcx, |app, _| assert!(!app.viewer.extra.caption.expanded()));
+    app.peek(vcx, |app, _| assert!(!app.viewer.extra.caption.expanded()));
 }
 
 #[gpui_kit::test]
@@ -138,11 +139,11 @@ fn a_step_that_does_not_move_keeps_the_expanded_caption(cx: &mut TestAppContext)
     let vcx = &mut vcx;
     let long = "A long trail report. ".repeat(400);
     add_photo(&app, vcx, 8901, &long);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_media_viewer(ChatId(11), MessageId(8901), cx);
     });
     settle(vcx);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.toggle_viewer_caption(cx);
         // The only item: Right and Left stay on it, the caption stays open.
         app.step_media_viewer(1, cx);
@@ -150,5 +151,5 @@ fn a_step_that_does_not_move_keeps_the_expanded_caption(cx: &mut TestAppContext)
         let at = 0;
         app.open_viewer_group_item(at, cx);
     });
-    app.read_with(vcx, |app, _| assert!(app.viewer.extra.caption.expanded()));
+    app.peek(vcx, |app, _| assert!(app.viewer.extra.caption.expanded()));
 }

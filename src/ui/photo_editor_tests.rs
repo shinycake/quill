@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::photo_edit::{CropRect, Placed, Stroke, flip, render, rotate_ccw};
 use crate::ui::screenshot_demo::ScreenshotDemo;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -63,7 +64,7 @@ fn edited_of_size(size: (u32, u32)) -> HashSet<PathBuf> {
 
 fn open_on(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, path: &Path) {
     let path = path.to_path_buf();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         let picked = vec![ComposerAttachment {
             id: Default::default(),
             file_name: "pic.png".into(),
@@ -77,11 +78,11 @@ fn open_on(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, path: &Path) {
         app.open_photo_editor(0, cx);
     });
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, _| assert!(app.viewer.photo_editor.is_some()));
+    app.act_in(vcx, |app, _, _| assert!(app.viewer.photo_editor.is_some()));
 }
 
 fn tray_path(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<PathBuf> {
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         app.pending_attachments().first().map(|a| a.path.clone())
     })
 }
@@ -91,7 +92,7 @@ fn done_returns_before_the_render_and_the_tray_gets_the_png(cx: &mut TestAppCont
     let (app, mut vcx) = new_app(cx);
     let original = picture("done.png", 37, 21);
     open_on(&app, &mut vcx, &original);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.photo_editor_mut(PhotoEditor::rotate, cx);
         app.save_photo_editor(window, cx);
         assert!(app.viewer.photo_editor.is_none());
@@ -114,7 +115,7 @@ fn a_photo_gone_from_the_tray_leaves_no_png(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let original = picture("gone.png", 41, 23);
     open_on(&app, &mut vcx, &original);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.save_photo_editor(window, cx);
         app.update_pending_attachments(|tray| tray.clear())
             .expect("an open chat");
@@ -180,8 +181,8 @@ fn pending_turns_render_the_same_pixels_and_preview() {
 
 /// The demo's open chat, and the path of the photo its newest message sent.
 fn newest_sent_photo(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<String> {
-    app.update_in(vcx, |app, _, _| {
-        let session = app.demo_session.as_ref()?;
+    app.act_in(vcx, |app, _, _| {
+        let session = app.main_demo()?;
         let chat = session.open_chat_id()?;
         let newest = session.histories.get(&chat.0)?.ordered().last().copied()?;
         let quill::telegram::envelope::MessageContent::Photo(photo) = &newest.content else {
@@ -196,7 +197,7 @@ fn newest_sent_photo(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Opt
 /// for a decode, so the next Done starts while the last one renders.
 fn reopen_now(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, original: &Path) {
     let pixels = image::open(original).expect("decodes").to_rgba8();
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         let item = app.tray_item(0).expect("a tray item");
         app.viewer
             .photo_editor
@@ -210,7 +211,7 @@ fn a_send_during_the_render_waits_and_sends_the_edited_photo(cx: &mut TestAppCon
     let original = picture("held.png", 43, 19);
     open_on(&app, &mut vcx, &original);
     let sent_before = newest_sent_photo(&app, &mut vcx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.photo_editor_mut(PhotoEditor::rotate, cx);
         app.save_photo_editor(window, cx);
         app.submit_composer(String::new(), Default::default(), window, cx);
@@ -231,12 +232,12 @@ fn the_latest_done_wins_and_the_other_png_is_deleted(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let original = picture("twice.png", 47, 17);
     open_on(&app, &mut vcx, &original);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.photo_editor_mut(PhotoEditor::rotate, cx);
         app.save_photo_editor(window, cx);
     });
     reopen_now(&app, &mut vcx, &original);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.save_photo_editor(window, cx)
     });
     vcx.run_until_parked();
@@ -266,7 +267,7 @@ fn an_edit_lands_on_its_photo_after_an_earlier_card_is_removed(cx: &mut TestAppC
     let first = picture("shift-a.png", 59, 11);
     let second = picture("shift-b.png", 61, 13);
     let sent_before = newest_sent_photo(&app, &mut vcx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let tray = vec![attachment(&first), attachment(&second)];
         app.update_pending_attachments(|items| *items = tray)
             .expect("an open chat");
@@ -293,14 +294,14 @@ fn reopening_the_editor_during_the_render_opens_the_pending_edit(cx: &mut TestAp
     let (app, mut vcx) = new_app(cx);
     let original = picture("reopen.png", 67, 15);
     open_on(&app, &mut vcx, &original);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.photo_editor_mut(PhotoEditor::rotate, cx);
         app.save_photo_editor(window, cx);
         app.open_photo_editor(0, cx);
         assert!(app.viewer.photo_editor.is_none(), "not on the original");
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         let editor = app.viewer.photo_editor.as_ref().expect("opened");
         assert_eq!(editor.dimensions(), (15, 67), "on the rotated photo");
     });
@@ -314,11 +315,11 @@ fn a_held_send_whose_chat_closed_says_it_did_not_go(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let original = picture("left.png", 71, 17);
     open_on(&app, &mut vcx, &original);
-    let first_chat = app.update_in(&mut vcx, |app, window, cx| {
+    let first_chat = app.act_in(&mut vcx, |app, window, cx| {
         app.photo_editor_mut(PhotoEditor::rotate, cx);
         app.save_photo_editor(window, cx);
         app.submit_composer(String::new(), Default::default(), window, cx);
-        let session = app.demo_session.as_mut().expect("demo session");
+        let session = app.clients.main_demo_mut().expect("demo session");
         let open = session.open_chat_id().expect("an open chat");
         let other = session
             .chats
@@ -331,14 +332,14 @@ fn a_held_send_whose_chat_closed_says_it_did_not_go(cx: &mut TestAppContext) {
         open
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         assert_eq!(
             app.connection.note().text(),
             quill::lang::tr(quill::lang::keys::Q_MISC_NOT_SENT_THE_CHAT_CLOSED_BEFORE_THE_PHOTO)
         );
     });
-    app.update_in(&mut vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(&mut vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open_chat(first_chat);
         }
         cx.notify();
@@ -354,7 +355,7 @@ fn send_with_a_deferred_open(cx: &mut TestAppContext, name: &str, send_first: bo
     let (app, mut vcx) = new_app(cx);
     let original = picture(name, 73, if send_first { 29 } else { 31 });
     open_on(&app, &mut vcx, &original);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.photo_editor_mut(PhotoEditor::rotate, cx);
         app.save_photo_editor(window, cx);
         if send_first {
@@ -366,7 +367,7 @@ fn send_with_a_deferred_open(cx: &mut TestAppContext, name: &str, send_first: bo
         }
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         assert!(app.pending_attachments().is_empty(), "the photo went");
         assert!(
             app.viewer.photo_editor.is_none(),
@@ -401,7 +402,7 @@ fn a_rendering_card_shows_it_until_the_edit_lands(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app_in(cx, "ready-chats");
     let original = picture("spin.png", 79, 13);
     open_on(&app, &mut vcx, &original);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.photo_editor_mut(PhotoEditor::rotate, cx);
         app.save_photo_editor(window, cx);
     });
@@ -424,14 +425,14 @@ fn tap_mid_render_then(
     let (app, mut vcx) = new_app(cx);
     let original = picture(name, 83, height);
     open_on(&app, &mut vcx, &original);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.photo_editor_mut(PhotoEditor::rotate, cx);
         app.save_photo_editor(window, cx);
         app.open_photo_editor(0, cx);
         then(app, cx);
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         assert!(
             app.viewer.photo_editor.is_none(),
             "no editor long after the tap"
@@ -445,7 +446,7 @@ fn tap_mid_render_then(
 #[gpui_kit::test]
 fn a_tap_mid_render_then_a_chat_change_opens_nothing(cx: &mut TestAppContext) {
     tap_mid_render_then(cx, "away.png", 11, |app, _| {
-        let session = app.demo_session.as_mut().expect("demo session");
+        let session = app.clients.main_demo_mut().expect("demo session");
         let open = session.open_chat_id().expect("an open chat");
         let other = session
             .chats
@@ -471,7 +472,7 @@ fn the_held_send_going_out_closes_an_editor_open_on_its_tray(cx: &mut TestAppCon
     let (app, mut vcx) = new_app(cx);
     let first = picture("held-a.png", 89, 11);
     let second = picture("held-b.png", 97, 13);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let tray = vec![attachment(&first), attachment(&second)];
         app.update_pending_attachments(|items| *items = tray)
             .expect("an open chat");
@@ -479,7 +480,7 @@ fn the_held_send_going_out_closes_an_editor_open_on_its_tray(cx: &mut TestAppCon
         app.check_tray_videos(cx);
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let item = app.tray_item(0).expect("the first card");
         let pixels = image::open(&first).expect("decodes").to_rgba8();
         app.viewer
@@ -495,7 +496,7 @@ fn the_held_send_going_out_closes_an_editor_open_on_its_tray(cx: &mut TestAppCon
             .open(PhotoEditor::new(EditorPurpose::Attachment(item), pixels));
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         assert!(app.pending_attachments().is_empty(), "the held Send went");
         assert!(
             app.viewer.photo_editor.is_none(),
@@ -514,7 +515,7 @@ fn a_tap_while_a_send_waits_opens_no_editor(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let first = picture("wait-a.png", 107, 11);
     let second = picture("wait-b.png", 109, 13);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let tray = vec![attachment(&first), attachment(&second)];
         app.update_pending_attachments(|items| *items = tray)
             .expect("an open chat");
@@ -522,7 +523,7 @@ fn a_tap_while_a_send_waits_opens_no_editor(cx: &mut TestAppContext) {
         app.check_tray_videos(cx);
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let item = app.tray_item(0).expect("the first card");
         let pixels = image::open(&first).expect("decodes").to_rgba8();
         app.viewer
@@ -539,7 +540,7 @@ fn a_tap_while_a_send_waits_opens_no_editor(cx: &mut TestAppContext) {
         );
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         assert!(app.pending_attachments().is_empty(), "the held Send went");
         assert!(app.viewer.photo_editor.is_none(), "no editor was opened");
     });
@@ -556,7 +557,7 @@ fn a_send_cancels_a_tap_on_a_rendering_card(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let first = picture("cancel-a.png", 101, 11);
     let second = picture("cancel-b.png", 103, 13);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let tray = vec![attachment(&first), attachment(&second)];
         app.update_pending_attachments(|items| *items = tray)
             .expect("an open chat");
@@ -579,7 +580,7 @@ fn a_send_cancels_a_tap_on_a_rendering_card(cx: &mut TestAppContext) {
         app.submit_composer(String::new(), Default::default(), window, cx);
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         assert_eq!(app.pending_attachments().len(), 2, "the Send still waits");
         assert!(app.viewer.photo_editor.is_none(), "the tap was cancelled");
     });
@@ -593,7 +594,7 @@ fn a_render_finishing_after_the_screen_was_replaced_still_lands_and_ends(cx: &mu
     let (app, mut vcx) = new_app(cx);
     let original = picture("switched.png", 43, 19);
     open_on(&app, &mut vcx, &original);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.photo_editor_mut(PhotoEditor::rotate, cx);
         app.save_photo_editor(window, cx);
         // An account switch moves the epoch while the PNG is rendering.
@@ -603,7 +604,7 @@ fn a_render_finishing_after_the_screen_was_replaced_still_lands_and_ends(cx: &mu
     let edited = tray_path(&app, &mut vcx).expect("still in the tray");
     assert_ne!(edited, original);
     assert_eq!(image::image_dimensions(&edited).ok(), Some((19, 43)));
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         let rendering = app
             .update_pending_send(|send| send.renders_an_edit())
             .unwrap_or(false);

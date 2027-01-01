@@ -7,6 +7,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use crate::ui::story_page::{AlbumDelete, AlbumView, PageWait, StoryPage};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
 use quill::ids::{ChatId, RequestId};
@@ -35,7 +36,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn set_op(app: &mut QuillApp, state: StoryPageOpState) {
-    if let Some(session) = app.demo_session.as_deref_mut() {
+    if let Some(session) = app.clients.main_demo_mut() {
         session.stories.page_ops.begin(StoryPageOp {
             kind: quill::story_page::StoryPageOpKind::CreateAlbum,
             state,
@@ -50,7 +51,7 @@ fn set_op(app: &mut QuillApp, state: StoryPageOpState) {
 fn a_failed_create_keeps_the_picker_and_the_name(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let request = RequestId(700);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let page = StoryPage::new(CHAT, window, cx);
         page.new_album_name
             .update(cx, |input, cx| input.set_value("Trips", window, cx));
@@ -88,7 +89,7 @@ fn a_failed_create_keeps_the_picker_and_the_name(cx: &mut TestAppContext) {
 fn a_created_album_closes_the_picker_and_clears_the_name(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let request = RequestId(701);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let page = StoryPage::new(CHAT, window, cx);
         page.new_album_name
             .update(cx, |input, cx| input.set_value("Trips", window, cx));
@@ -111,7 +112,7 @@ fn a_created_album_closes_the_picker_and_clears_the_name(cx: &mut TestAppContext
 #[gpui_kit::test]
 fn the_album_view_leaves_only_on_a_deleted_answer(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let mut page = StoryPage::new(CHAT, window, cx);
         page.view = AlbumView::album(3);
         app.stories.page = Some(page);
@@ -165,7 +166,7 @@ fn the_album_view_leaves_only_on_a_deleted_answer(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn opening_the_picker_disarms_the_delete(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let mut page = StoryPage::new(CHAT, window, cx);
         page.view = AlbumView::Album {
             id: 3,
@@ -187,7 +188,7 @@ fn opening_the_picker_disarms_the_delete(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_second_mutation_waits_for_the_first(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.stories.page = Some(StoryPage::new(CHAT, window, cx));
         set_op(
             app,
@@ -214,7 +215,7 @@ fn a_second_mutation_waits_for_the_first(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_deleted_answer_leaves_another_album_in_view(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let mut page = StoryPage::new(CHAT, window, cx);
         page.view = AlbumView::album(3);
         page.view.delete_sent(RequestId(730));
@@ -240,7 +241,7 @@ fn a_deleted_answer_leaves_another_album_in_view(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_created_answer_keeps_another_picker_open(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.stories.page = Some(StoryPage::new(CHAT, window, cx));
         app.open_album_picker(AlbumPickerTarget::Album(3), cx);
         if let Some(page) = app.stories.page.as_mut() {
@@ -264,7 +265,7 @@ fn a_created_answer_keeps_another_picker_open(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_partly_sent_save_keeps_the_picker_and_drops_the_sent_adds(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.stories.page = Some(StoryPage::new(CHAT, window, cx));
         app.open_album_picker(AlbumPickerTarget::Album(3), cx);
         app.toggle_picker_story(11, cx);
@@ -296,15 +297,15 @@ fn a_partly_sent_save_keeps_the_picker_and_drops_the_sent_adds(cx: &mut TestAppC
 fn a_frame_with_the_call_still_out_does_not_ask_for_another(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let request = RequestId(730);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let mut page = StoryPage::new(CHAT, window, cx);
         page.view = AlbumView::album(3);
         page.view.delete_sent(request);
         page.wait = PageWait::Creating(RequestId(731));
         app.stories.page = Some(page);
     });
-    app.update(&mut vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_deref_mut() {
+    app.act(&mut vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             for request in [request, RequestId(731)] {
                 session.stories.page_ops.begin(StoryPageOp {
                     kind: quill::story_page::StoryPageOpKind::CreateAlbum,
@@ -318,11 +319,11 @@ fn a_frame_with_the_call_still_out_does_not_ask_for_another(cx: &mut TestAppCont
     let notified = std::rc::Rc::new(std::cell::Cell::new(0_u32));
     let counted = notified.clone();
     let _watch = vcx.update(|_, cx| cx.observe(&app, move |_, _| counted.set(counted.get() + 1)));
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.story_page_upkeep(window, cx)
     });
     assert_eq!(notified.get(), 0, "no redraw while both calls are out");
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         set_op(app, StoryPageOpState::Succeeded { request });
         app.story_page_upkeep(window, cx);
     });

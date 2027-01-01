@@ -15,7 +15,7 @@ impl QuillApp {
         path: Option<&str>,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_DEMO_MODE_PHOTO_CHANGES_NEED,
             )));
@@ -59,7 +59,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some((first, last, note)) = self.session().and_then(|s| {
+        let Some((first, last, note)) = self.window_session().and_then(|s| {
             let user = s.user(user_id)?;
             let note = s.user_full_info(user_id).map(|i| i.extras.note.clone());
             Some((user.first_name.clone(), user.last_name.clone(), note))
@@ -70,8 +70,7 @@ impl QuillApp {
         // fills the field then, or ends the wait when the fetch failed.
         let fetch_failed = note.is_none()
             && self
-                .live
-                .as_mut()
+                .window_client_mut()
                 .is_some_and(|live| live.driver.fetch_user_full_info(user_id).is_err());
         let mut dialog =
             EditContactDialog::new(window, cx, user_id, &first, &last, note.as_deref());
@@ -106,14 +105,14 @@ impl QuillApp {
         let user_id = dialog.user_id;
         let unseeded = dialog.note == ContactNote::Unseeded;
         let Some(note) = self
-            .session()
+            .window_session()
             .and_then(|s| s.user_full_info(user_id))
             .map(|i| i.extras.note.clone())
         else {
             // The fetch answered with an error: stop saying "Loading".
             let failed = unseeded
                 && self
-                    .session()
+                    .window_session()
                     .is_some_and(|s| s.users_state.user_full_infos.failed(&user_id));
             if failed
                 && let Some(ProfileDialog::EditContact(dialog)) = &mut self.dialogs.profile_dialog
@@ -145,7 +144,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let current = self
-            .session()
+            .window_session()
             .and_then(|s| s.my_user_id.and_then(|me| s.user_full_info(me)))
             .and_then(|i| i.extras.birthdate)
             .map(|b| (b.day, b.month, b.year));
@@ -228,7 +227,7 @@ impl QuillApp {
             }
             return false;
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_DEMO_MODE_BIRTHDAY_CHANGES_NEED,
             )));
@@ -255,7 +254,7 @@ impl QuillApp {
     }
 
     pub(in crate::ui) fn open_personal_channel_dialog(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.fetch_suitable_personal_chats();
         }
         self.open_profile_dialog(ProfileDialog::PersonalChannel);
@@ -263,7 +262,7 @@ impl QuillApp {
     }
 
     pub(super) fn choose_personal_channel(&mut self, chat_id: i64, cx: &mut Context<Self>) -> bool {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_PEOPLE_DEMO_MODE_THIS_NEEDS_A)));
             cx.notify();
             return true;
@@ -305,7 +304,7 @@ impl QuillApp {
         chat_id: i64,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_DEMO_MODE_SHARING_NEEDS_A,
             )));
@@ -385,7 +384,7 @@ impl QuillApp {
             ProfileDialog::EditContact(dialog) => {
                 let user_id = dialog.user_id;
                 let (phone, show_share, name) = self
-                    .session()
+                    .window_session()
                     .map(|s| {
                         let user = s.user(user_id);
                         (
@@ -492,7 +491,7 @@ impl QuillApp {
                 let is_suggest = matches!(target, BirthdayTarget::SuggestFor { .. });
                 let has_birthday = !is_suggest
                     && self
-                        .session()
+                        .window_session()
                         .and_then(|s| s.my_user_id.and_then(|me| s.user_full_info(me)))
                         .is_some_and(|i| i.extras.birthdate.is_some());
                 let hint_text = match &target {
@@ -595,7 +594,7 @@ impl QuillApp {
                 Some((title, body.into_any_element(), footer.into_any_element()))
             }
             ProfileDialog::PersonalChannel => {
-                let session = self.session()?;
+                let session = self.window_session()?;
                 let current = session
                     .my_user_id
                     .and_then(|me| session.user_full_info(me))
@@ -702,7 +701,7 @@ impl QuillApp {
             ProfileDialog::ChangePhone => self.change_phone_dialog_parts(cx),
             ProfileDialog::ShareContact { user_id, step } => {
                 let (user_id, target) = (*user_id, step.target());
-                let session = self.session()?;
+                let session = self.window_session()?;
                 let name = session
                     .user(user_id)
                     .map(|u| u.display_name())
@@ -821,7 +820,7 @@ impl QuillApp {
             } => {
                 let (user_id, mode, path) = (*user_id, *mode, path.clone());
                 let name = self
-                    .session()
+                    .window_session()
                     .and_then(|s| s.user(user_id))
                     .map(|u| u.display_name())
                     .unwrap_or_default();

@@ -10,6 +10,7 @@ use crate::ui::folders_stories_a11y_tests::seed_stories;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -49,11 +50,11 @@ fn drawn(vcx: &mut VisualTestContext, id: &'static str) -> bool {
 }
 
 fn tab(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> SidebarTab {
-    app.read_with(vcx, |app, _| app.chat_list.tab)
+    app.peek(vcx, |app, _| app.chat_list.tab)
 }
 
 fn open_tab(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, to: SidebarTab) {
-    app.update(vcx, |app, cx| match to {
+    app.act(vcx, |app, cx| match to {
         SidebarTab::Contacts => app.open_contacts_tab(cx),
         SidebarTab::Calls => app.open_calls_tab(cx),
         SidebarTab::Chats => app.open_chats_tab(cx),
@@ -85,7 +86,7 @@ fn hidden_tabs_leave_one_row_in_every_mix(cx: &mut TestAppContext) {
     for width in [WIDE, NARROW] {
         vcx.simulate_resize(size(px(width), px(800.)));
         // In one column the list shows once no chat is open.
-        app.update_in(vcx, |app, window, cx| app.back_to_chat_list(window, cx));
+        app.act_in(vcx, |app, window, cx| app.back_to_chat_list(window, cx));
         frames(vcx);
         for (base, layout) in [
             ("classic", LayoutStyle::Classic),
@@ -120,7 +121,7 @@ fn hidden_tabs_leave_one_row_in_every_mix(cx: &mut TestAppContext) {
                     FolderTabsView::Left,
                 ),
             ] {
-                app.update(vcx, |app, cx| {
+                app.act(vcx, |app, cx| {
                     app.set_appearance(cx, |appearance| {
                         appearance.layout = layout;
                         appearance.density = density;
@@ -161,7 +162,7 @@ fn contacts_and_calls_have_a_way_back_without_the_tabs(cx: &mut TestAppContext) 
     }
     // Typing in Contacts' own field, Escape still leads back.
     open_tab(&app, vcx, SidebarTab::Contacts);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.chat_list
             .global
             .contacts_search
@@ -239,9 +240,9 @@ fn escape_after_the_menu_returns_to_chats_and_keeps_the_chat(cx: &mut TestAppCon
     let (app, mut vcx) = open(cx, WIDE);
     let vcx = &mut vcx;
     hide_tabs(&app, vcx, &file);
-    let open_chat = |vcx: &mut VisualTestContext| app.read_with(vcx, |app, _| app.open_chat_id());
+    let open_chat = |vcx: &mut VisualTestContext| app.peek(vcx, |app, _| app.open_chat_id());
     let compose = |vcx: &mut VisualTestContext| {
-        app.update_in(vcx, |app, window, cx| {
+        app.act_in(vcx, |app, window, cx| {
             app.composer.update(cx, |input, cx| input.focus(window, cx));
         });
         frames(vcx);
@@ -265,7 +266,7 @@ fn escape_after_the_menu_returns_to_chats_and_keeps_the_chat(cx: &mut TestAppCon
     }
     // The shortcut for Contacts does the same.
     compose(vcx);
-    app.update_in(vcx, |app, window, cx| app.open_contacts_by_key(window, cx));
+    app.act_in(vcx, |app, window, cx| app.open_contacts_by_key(window, cx));
     frames(vcx);
     escape(vcx);
     assert_eq!(tab(&app, vcx), SidebarTab::Chats, "the shortcut");
@@ -289,12 +290,12 @@ fn the_fullest_row_fits_the_narrowest_column(cx: &mut TestAppContext) {
     let posters: Vec<(i64, i32, i32, bool, bool)> =
         (0..4).map(|i| (11 + i, 0, 1, false, false)).collect();
     seed_stories(&app, vcx, &posters);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.account.passcode.enabled = true;
         let mut proxy = ProxyDraft::empty(ProxyKind::Socks5);
         proxy.server = "127.0.0.1".into();
         proxy.port = 1080;
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.settings.proxy = ProxyState {
                 list: Some(vec![ProxyEntry {
                     id: 1,
@@ -312,7 +313,7 @@ fn the_fullest_row_fits_the_narrowest_column(cx: &mut TestAppContext) {
     });
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| app.list_width()),
+        app.peek(vcx, |app, _| app.list_width()),
         px(MIN_SIDEBAR_WIDTH)
     );
     let row = vcx

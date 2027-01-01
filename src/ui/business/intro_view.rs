@@ -20,12 +20,12 @@ impl QuillApp {
         user_id: i64,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let Some(info) = session.user_full_info(user_id) else {
             // The full info carries the start page; ask once (a failure
             // is not asked again from a render).
             self.defer_screen(cx, move |this, _| {
-                if let Some(live) = this.live.as_mut() {
+                if let Some(live) = this.window_client_mut() {
                     let _ = live.driver.ensure_user_full_info(user_id);
                 }
             });
@@ -47,7 +47,7 @@ impl QuillApp {
             .or_else(|| self.business_random_greeting(user_id));
         if let Some(sticker) = sticker {
             if let Some(file) = sticker.display_file_id()
-                && let Some(live) = self.live.as_mut()
+                && let Some(live) = self.window_client_mut()
             {
                 let _ = live.driver.ensure_media_files(&[file]);
             }

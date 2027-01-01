@@ -84,7 +84,7 @@ impl QuillApp {
     /// The chats some window shows now (main window and chat windows). The
     /// effect bookkeeping of any other chat goes.
     pub(super) fn chats_on_screen(&self) -> Vec<i64> {
-        self.session()
+        self.window_session()
             .map(|session| {
                 session
                     .chats_shown()
@@ -102,10 +102,7 @@ impl QuillApp {
     }
 
     fn effects_session_mut(&mut self) -> Option<&mut Session> {
-        match self.live.as_mut() {
-            Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
-        }
+        self.window_session_mut()
     }
 
     /// Start the message effects of the chat this window shows (its
@@ -177,11 +174,11 @@ impl QuillApp {
             });
         });
         if !new_ids.is_empty()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             let _ = live.driver.load_message_effects(new_ids);
         }
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         // Only a badge on screen plays (tdesktop returns for a view that

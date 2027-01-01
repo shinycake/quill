@@ -462,7 +462,7 @@ impl QuillApp {
         };
         let chat_id = surface.open_chat().unwrap_or(0);
         let chat_title = self
-            .session()
+            .main_session()
             .and_then(|session| session.chats.get(&chat_id))
             .map(|chat| chat.title.clone())
             .unwrap_or_default();

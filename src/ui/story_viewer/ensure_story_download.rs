@@ -20,7 +20,7 @@ impl QuillApp {
             StoryViewerKind::Photo => std::slice::from_ref(&item.download_file_id),
             _ => &item.display_file_ids,
         };
-        let local = self.session().is_some_and(|session| {
+        let local = self.window_session().is_some_and(|session| {
             wanted.iter().any(|id| {
                 session
                     .media
@@ -39,7 +39,7 @@ impl QuillApp {
             && video_id != item.download_file_id
         {
             let roots = self.media_display_roots();
-            let clip_local = self.session().is_some_and(|session| {
+            let clip_local = self.window_session().is_some_and(|session| {
                 session
                     .media
                     .files
@@ -61,7 +61,7 @@ impl QuillApp {
     /// stories that are no longer next to it. The current story's files
     /// were asked for in full just before, so they are kept.
     fn preload_adjacent_stories(&mut self) {
-        let plan = match self.session() {
+        let plan = match self.window_session() {
             Some(session) => quill::story_preload::plan(session, &self.stories.viewer),
             None => return,
         };
@@ -78,7 +78,7 @@ impl QuillApp {
                     .collect()
             })
             .unwrap_or_default();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.sync_story_preloads(&plan, &keep);
         }
     }
@@ -94,8 +94,7 @@ impl QuillApp {
     /// whether a fetch ran.
     pub(in crate::ui) fn warm_story_custom_emoji(&mut self) -> bool {
         self.warm_story_custom_emoji_with(quill::clock::Instant::now(), |app, ids| {
-            app.live
-                .as_mut()
+            app.window_client_mut()
                 .is_some_and(|live| live.driver.warm_story_custom_emoji_stickers(ids))
         })
     }
@@ -108,7 +107,7 @@ impl QuillApp {
         fetch: impl FnOnce(&mut Self, &[i64]) -> bool,
     ) -> bool {
         let ids = self.story_custom_emoji_fetch_ids();
-        let (known, failures, waiting) = self.session().map_or((0, 0, false), |s| {
+        let (known, failures, waiting) = self.window_session().map_or((0, 0, false), |s| {
             (
                 s.stories.custom_emoji_stickers.len(),
                 s.stories.custom_emoji_fetch.failures(),
@@ -137,7 +136,7 @@ impl QuillApp {
     pub(in crate::ui) fn ensure_story_custom_emoji_downloads(&mut self) {
         let ids = self.story_custom_emoji_fetch_ids();
         let file_ids: Vec<_> = {
-            let Some(session) = self.session() else {
+            let Some(session) = self.window_session() else {
                 return;
             };
             ids.iter()
@@ -160,7 +159,7 @@ impl QuillApp {
                 .collect()
         };
         for file_id in file_ids {
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.window_client_mut() {
                 // Display chrome uses one-shot downloadFile, like chat
                 // thumbnails, rather than the user's downloads list.
                 let _ = live.driver.download_file(file_id, 1);
@@ -178,7 +177,7 @@ impl QuillApp {
     /// comment `td_api.tl:13809`).
     pub(in crate::ui) fn story_reaction_picker(&self, cx: &mut Context<Self>) -> AnyElement {
         let reactions = self
-            .session()
+            .window_session()
             .map(|session| session.stories.available_reactions.items().to_vec())
             .unwrap_or_default();
         let mut picker = div()
@@ -214,9 +213,12 @@ impl QuillApp {
                             .id(("story-reaction-option", index))
                             .relative()
                             .debug_selector(move || format!("story-reaction-option-{index}"))
-                            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                                this.story_picker_hover(index, *hovered, cx);
-                            }))
+                            .on_hover(self.window_listener(
+                                cx,
+                                move |this, hovered: &bool, _, cx| {
+                                    this.story_picker_hover(index, *hovered, cx);
+                                },
+                            ))
                             .role(gpui_kit::Role::Button)
                             .aria_label(tr_with(
                                 keys::Q_MEDIA_REACT_WITH,
@@ -349,7 +351,9 @@ impl QuillApp {
     /// count header, the next page on scrolling near the end, and
     /// the loading / error / empty states.
     pub(in crate::ui) fn story_viewers_panel(&self, cx: &mut Context<Self>) -> AnyElement {
-        let state = self.session().and_then(|s| s.stories.viewers.clone());
+        let state = self
+            .window_session()
+            .and_then(|s| s.stories.viewers.clone());
         let mut panel = div()
             .id("story-viewers-panel")
             .flex()
@@ -461,7 +465,7 @@ impl QuillApp {
     /// states: Checking/Sending (spinner text), the server-provided
     /// option picker, the details field, Reported / Failed.
     pub(in crate::ui) fn story_report_ui(&self, cx: &mut Context<Self>) -> AnyElement {
-        let flow = self.session().and_then(|s| s.stories.report.clone());
+        let flow = self.window_session().and_then(|s| s.stories.report.clone());
         let mut panel = div()
             .id("story-report-panel")
             .flex()

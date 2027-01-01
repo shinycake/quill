@@ -644,7 +644,7 @@ impl QuillApp {
     pub(super) fn tap_animated_emoji(&mut self, chat_id: ChatId, message_id: MessageId) {
         // tdesktop `emojiStickerClicked`: the sticker plays again too.
         self.replay_lone_emoji(chat_id, message_id);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // A 404 (no effect for this emoji) comes back as an error that
             // needs no notice; the usual animation is all there is.
             let _ = live.driver.click_animated_emoji(chat_id, message_id);
@@ -665,7 +665,7 @@ impl QuillApp {
         self.premium_autoplay(cx);
         self.message_effects_pass(window_active, cx);
         // The live session's, else a screenshot demo's.
-        let queued = match self.live.as_mut() {
+        let queued = match self.window_client_mut() {
             Some(live) => live
                 .driver
                 .session
@@ -673,8 +673,7 @@ impl QuillApp {
                 .interactions
                 .take_fresh(now, START_WAIT),
             None => self
-                .demo_session
-                .as_mut()
+                .window_demo_mut()
                 .map(|session| session.stickers.interactions.take_fresh(now, START_WAIT))
                 .unwrap_or_default(),
         };
@@ -686,7 +685,7 @@ impl QuillApp {
             let started = now;
             let seed_clock = Instant::now();
             let outgoing: Vec<Option<bool>> = {
-                let session = self.session();
+                let session = self.window_session();
                 queued
                     .iter()
                     .map(|effect| session.and_then(|s| message_is_outgoing(s, effect)))
@@ -870,14 +869,14 @@ impl QuillApp {
             let chat_id = effect.chat_id;
             // The effect that started, not the first one of its chat.
             let emoji = self
-                .session()
+                .window_session()
                 .map(|s| message_emoji(s, &effect))
                 .unwrap_or_else(|| effect.sticker.emoji.clone());
             let now_ms = quill::clock::SystemTime::now()
                 .duration_since(quill::clock::UNIX_EPOCH)
                 .map(|d| d.as_millis() as u64)
                 .unwrap_or(0);
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.window_client_mut() {
                 let _ = live
                     .driver
                     .send_watching_animations(chat_id, &emoji, now_ms);

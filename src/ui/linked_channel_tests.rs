@@ -4,6 +4,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
@@ -50,16 +51,16 @@ fn frames(vcx: &mut VisualTestContext) {
 }
 
 fn open_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<ChatId> {
-    app.update(vcx, |app, _| {
-        app.set_window_scope(None);
-        app.session().and_then(|s| s.open_chat_id())
+    app.act(vcx, |app, _| {
+        app.set_window_scope(app.window_at(None));
+        app.main_session().and_then(|s| s.open_chat_id())
     })
 }
 
 /// The group's full info, as TDLib sends it: `linked` is its channel.
 fn link(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, linked: i64) {
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
         let seq = AtomicU64::new(session.last_seq + 1);
         let update = format!(
@@ -97,7 +98,7 @@ fn both_menus_open_the_groups_channel(cx: &mut TestAppContext) {
     for style in [LayoutStyle::Classic, LayoutStyle::Floating] {
         for menu in ["chat-more-menu", "info-panel-more"] {
             let (app, mut vcx) = open(cx, LINKED);
-            app.update(&mut vcx, |app, cx| {
+            app.act(&mut vcx, |app, cx| {
                 app.appearance.layout = style;
                 cx.notify();
             });
@@ -161,7 +162,7 @@ fn a_channel_offers_no_way_back(cx: &mut TestAppContext) {
 fn a_chat_windows_menu_opens_the_channel(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, LINKED);
     let main: AnyWindowHandle = vcx.update(|window, _| window.window_handle());
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_chat_in_new_window(ChatId(GROUP), window, cx);
     });
     frames(&mut vcx);

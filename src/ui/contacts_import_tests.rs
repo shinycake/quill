@@ -6,6 +6,7 @@ use crate::ui::contacts_import::{BoxView, ImportStage};
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::vcard_import::{VcardError, VcardImport, preview_from_bytes};
@@ -34,7 +35,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, Entity<QuillShell>, Vi
 }
 
 fn set_state(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, state: VcardImport) {
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         if let Some(dialog) = app.dialogs.import_contacts_dialog.as_mut() {
             dialog.stage = ImportStage::Showing(state);
         }
@@ -44,7 +45,7 @@ fn set_state(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, state: VcardIm
 }
 
 fn submit(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.submit_import_contacts_dialog(window, cx);
     });
     vcx.run_until_parked();
@@ -68,7 +69,7 @@ fn the_box_opens_empty_and_a_failed_file_cannot_be_imported(cx: &mut TestAppCont
     ] {
         set_state(&app, vcx, state);
         submit(&app, vcx);
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             assert!(app.dialogs.import_contacts_dialog.is_some());
         });
     }
@@ -85,7 +86,7 @@ fn a_ready_file_imports_and_closes_the_box(cx: &mut TestAppContext) {
     assert!(ready.can_import());
     set_state(&app, vcx, ready);
     submit(&app, vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.dialogs.import_contacts_dialog.is_none());
     });
     shell.read_with(vcx, |shell, _| assert_eq!(shell.open_dialog, None));
@@ -100,7 +101,7 @@ fn a_read_started_in_a_closed_box_never_reaches_the_next_one(cx: &mut TestAppCon
     let file = quill::scratch::process_dir("quill-contacts-import").join("people.vcf");
     let _ = std::fs::create_dir_all(file.parent().expect("has a parent"));
     std::fs::write(&file, "BEGIN:VCARD\nFN:Ada\nTEL:+15550100\nEND:VCARD\n").expect("writes");
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.close_import_contacts_dialog(cx);
         app.open_import_contacts_dialog(window, cx);
         app.read_vcard(file.clone(), cx);
@@ -108,7 +109,7 @@ fn a_read_started_in_a_closed_box_never_reaches_the_next_one(cx: &mut TestAppCon
         app.open_import_contacts_dialog(window, cx);
     });
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let dialog = app.dialogs.import_contacts_dialog.as_ref();
         assert!(
             dialog.is_some_and(|dialog| matches!(
@@ -131,12 +132,12 @@ fn choosing_again_replaces_the_read_in_flight(cx: &mut TestAppContext) {
     let (first, second) = (dir.join("a.vcf"), dir.join("b.vcf"));
     std::fs::write(&first, "BEGIN:VCARD\nFN:Ada\nTEL:+15550100\nEND:VCARD\n").expect("writes");
     std::fs::write(&second, "BEGIN:VCARD\nFN:Bob\nTEL:+15550101\nEND:VCARD\n").expect("writes");
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.read_vcard(first.clone(), cx);
         app.read_vcard(second.clone(), cx);
     });
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let view = app
             .dialogs
             .import_contacts_dialog

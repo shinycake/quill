@@ -315,7 +315,7 @@ pub(super) fn seed_gift_market_session(sink: Arc<MemorySink>) -> Session {
 
 impl QuillApp {
     fn demo_gift_send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.main_demo_mut() {
             let mut send = SendGiftState::opened_for(GiftRecipient {
                 sender: MessageSender::User { user_id: 502 },
                 name: "Maya Chen".into(),

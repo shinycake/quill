@@ -6,6 +6,7 @@
 use crate::ui::forum_rig_tests::*;
 use crate::ui::recording_leave_tests::{assert_asks, click};
 use crate::ui::task_rig_tests::record;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::topic_jump_tests::{FORUM, Forum, TALK};
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt as _;
@@ -79,16 +80,14 @@ fn requests(forum: &mut Forum, kind: &str) -> Vec<Value> {
 }
 
 fn shown(forum: &mut Forum) -> (Option<ChatId>, Option<i32>) {
-    forum.app.read_with(&forum.vcx, |app, _| {
-        let session = app.session().expect("session");
+    forum.app.peek(&forum.vcx, |app, _| {
+        let session = app.main_session().expect("session");
         (session.open_chat_id(), session.open_forum_topic())
     })
 }
 
 fn ticks(forum: &mut Forum) -> usize {
-    forum
-        .app
-        .read_with(&forum.vcx, |app, _| app.share.tick_count())
+    forum.app.peek(&forum.vcx, |app, _| app.share.tick_count())
 }
 
 #[gpui_kit::test]
@@ -108,7 +107,7 @@ fn a_forum_is_ticked_with_a_topic_and_one_forward_opens_it(cx: &mut TestAppConte
     assert_eq!(ticks(&mut forum), 1);
     let name = forum
         .app
-        .read_with(&forum.vcx, |app, _| app.ticked_topic_name(FORUM));
+        .peek(&forum.vcx, |app, _| app.ticked_topic_name(FORUM));
     assert_eq!(name.as_deref(), Some("Talk"));
     act(&mut forum, |app, window, cx| {
         app.share
@@ -146,7 +145,7 @@ fn several_targets_stay_put_and_are_confirmed(cx: &mut TestAppContext) {
     send(&mut forum, ShareSend::Normal);
     assert_eq!(requests(&mut forum, "forwardMessages").len(), 2);
     assert_eq!(shown(&mut forum), (Some(ChatId(SOURCE)), None));
-    let note = forum.app.read_with(&forum.vcx, |app, _| {
+    let note = forum.app.peek(&forum.vcx, |app, _| {
         app.connection.status_note().to_string()
     });
     assert!(
@@ -212,7 +211,7 @@ fn escape(forum: &mut Forum) {
 
 /// (box open, asking for a topic, ticked chats, comment)
 fn box_state(forum: &mut Forum) -> (bool, bool, usize, String) {
-    forum.app.read_with(&forum.vcx, |app, cx| {
+    forum.app.peek(&forum.vcx, |app, cx| {
         (
             app.share.forward.picker_open(),
             app.forward_topic_step().is_some(),
@@ -276,9 +275,7 @@ fn forward_while_recording(cx: &mut TestAppContext, dest: i64) -> Forum {
 }
 
 fn recording(forum: &mut Forum) -> bool {
-    forum
-        .app
-        .read_with(&forum.vcx, |app, _| app.recording_active())
+    forum.app.peek(&forum.vcx, |app, _| app.recording_active())
 }
 
 #[gpui_kit::test]
@@ -339,7 +336,7 @@ fn the_escape_layer_leaves_the_topic_list_first(cx: &mut TestAppContext) {
 
 fn placeholder(forum: &mut Forum) -> String {
     draw(forum);
-    forum.app.read_with(&forum.vcx, |app, cx| {
+    forum.app.peek(&forum.vcx, |app, cx| {
         app.share
             .search_input
             .read(cx)

@@ -125,8 +125,7 @@ impl QuillApp {
     /// The account key the saved windows are filed under (live sessions
     /// only: demos and tests never touch the file).
     fn saved_windows_account(&self) -> Option<String> {
-        self.live
-            .as_ref()
+        self.main_client()
             .map(|live| live.driver.session.account.0.clone())
     }
 
@@ -145,9 +144,9 @@ impl QuillApp {
             self.save_chat_windows_now(cx);
         }
         self.windows.save = SaveTimer::Idle;
-        for (chat_id, handle) in windows {
-            self.in_window_scope(Some(chat_id), cx, |app, cx| app.flush_leaving_draft(cx));
-            self.forget_chat_window(chat_id, cx);
+        for (key, handle) in windows {
+            self.in_window_scope(key, cx, |app, cx| app.flush_leaving_draft(cx));
+            self.forget_chat_window(key, cx);
             if let Some(handle) = handle {
                 // The switch may run inside this window's own update, which
                 // holds it: the removal waits until it is let go.
@@ -260,7 +259,7 @@ impl QuillApp {
                 mut refused,
             } => {
                 let (ready, waiting) = split_ready(waiting, |chat| {
-                    self.session()
+                    self.main_session()
                         .is_some_and(|s| s.chats.contains_key(&chat.0))
                 });
                 // A window whose open was refused (the driver, say) is not
@@ -268,7 +267,7 @@ impl QuillApp {
                 // chat can never have a window is dropped for good.
                 for (saved, chat_id, bounds) in ready {
                     let openable = self
-                        .session()
+                        .main_session()
                         .and_then(|s| s.chats.get(&chat_id.0))
                         .is_some_and(|chat| self.can_open_chat_window(chat));
                     if openable && !self.try_open_chat_window_at(chat_id, Some(bounds), window, cx)
@@ -279,7 +278,7 @@ impl QuillApp {
                 // Chats still loading get their windows when they arrive;
                 // once the list is complete the rest is gone for good.
                 let exhausted = self
-                    .session()
+                    .main_session()
                     .is_some_and(|s| s.chat_list.main_paging.is_exhausted());
                 self.windows.restore = if waiting.is_empty() || exhausted {
                     Restore::Done(refused)

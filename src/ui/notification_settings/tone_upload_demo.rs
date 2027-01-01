@@ -26,10 +26,10 @@ fn saved_sound(id: i64, title: &str, duration: i32) -> String {
 
 impl QuillApp {
     fn demo_notify_upload_sound(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        let Some(chat_id) = self.demo_session.as_ref().map(|_| ChatId(11)) else {
+        let Some(chat_id) = self.main_demo().map(|_| ChatId(11)) else {
             return;
         };
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             session.open_chat(chat_id);
             let extra = session.request(RequestPurpose::GetSavedNotificationSounds, None);

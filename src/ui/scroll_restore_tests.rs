@@ -5,6 +5,7 @@
 
 use crate::ui::app::QuillApp;
 use crate::ui::history::demo_chat::{A, frames, open, select};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{
     Entity, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase, VisualTestContext, px,
 };
@@ -15,14 +16,14 @@ const B: ChatId = ChatId(12);
 
 /// The top row's message and offset as the scroller reports them.
 fn top(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<(MessageId, f32)> {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let (ix, offset) = app.history.scroller.read(cx).top_anchor()?;
         Some((app.history.rows.get(ix)?.first_id()?, offset))
     })
 }
 
 fn saved(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: ChatId) -> Option<SavedScroll> {
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.history.scroll_memory.get((chat.0, None, 0))
     })
 }
@@ -35,7 +36,7 @@ fn a_chat_left_mid_history_reopens_at_its_unread_bar(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, 120);
     let vcx = &mut vcx;
     select(&app, vcx, A);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.history.scroller.update(cx, |state, cx| {
             state.scroll_to_offset(
                 gpui_kit::ListOffset {
@@ -53,7 +54,7 @@ fn a_chat_left_mid_history_reopens_at_its_unread_bar(cx: &mut TestAppContext) {
     select(&app, vcx, A);
     assert_ne!(top(&app, vcx).map(|t| t.0), Some(left.0));
     let bar_top = vcx.debug_bounds("unread-bar").expect("bar painted").top();
-    let viewport = app.update(vcx, |app, _| {
+    let viewport = app.act(vcx, |app, _| {
         app.history.viewport.get().map(|view| view.full)
     });
     let viewport = viewport.expect("history painted");
@@ -69,7 +70,7 @@ fn an_explicit_target_wins_over_the_saved_row(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, 120);
     let vcx = &mut vcx;
     select(&app, vcx, A);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.history.scroller.update(cx, |state, cx| {
             state.scroll_to_offset(
                 gpui_kit::ListOffset {
@@ -85,15 +86,15 @@ fn an_explicit_target_wins_over_the_saved_row(cx: &mut TestAppContext) {
     select(&app, vcx, B);
     // "Go To Message" on a peeked chat: the message, not the saved row.
     let target = MessageId(2_100);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.go_to_message_in(A, target, window, cx)
     });
     frames(vcx);
     assert_ne!(top(&app, vcx).map(|t| t.0), Some(left.0));
-    let target_row = app.update(vcx, |app, _| {
+    let target_row = app.act(vcx, |app, _| {
         app.history.rows.iter().position(|row| row.contains(target))
     });
-    let shown = app.update(vcx, |app, _| app.history.scroll_view_probe.get());
+    let shown = app.act(vcx, |app, _| app.history.scroll_view_probe.get());
     assert!(
         target_row
             .is_some_and(|row| shown.is_some_and(|(first, last)| first <= row && row <= last)),
@@ -131,7 +132,7 @@ fn swipe(
 fn swiping_back_to_the_newest_message_resumes_following(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, 40);
     select(&app, &mut vcx, A);
-    let at = app.read_with(&vcx, |app, _| {
+    let at = app.peek(&vcx, |app, _| {
         app.history
             .viewport
             .get()
@@ -141,7 +142,7 @@ fn swiping_back_to_the_newest_message_resumes_following(cx: &mut TestAppContext)
     });
     swipe(&mut vcx, at, 300., 4);
     frames(&mut vcx);
-    let scrolled_up = app.read_with(&vcx, |app, cx| {
+    let scrolled_up = app.peek(&vcx, |app, cx| {
         app.history.scroller.read(cx).is_scrolled_up()
     });
     assert!(scrolled_up, "the swipe up left the newest message");
@@ -150,7 +151,7 @@ fn swiping_back_to_the_newest_message_resumes_following(cx: &mut TestAppContext)
     for _ in 0..30 {
         frames(&mut vcx);
     }
-    let (scrolled_up, following) = app.read_with(&vcx, |app, cx| {
+    let (scrolled_up, following) = app.peek(&vcx, |app, cx| {
         let scroller = app.history.scroller.read(cx);
         (scroller.is_scrolled_up(), scroller.is_following_tail())
     });

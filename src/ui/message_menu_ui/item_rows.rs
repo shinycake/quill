@@ -38,7 +38,7 @@ impl QuillApp {
         let ReplyItem::PollOption(option_id) = &self.message_ui.menu.item() else {
             return None;
         };
-        self.session()
+        self.window_session()
             .and_then(|s| s.messages.poll_option_menu.as_ref())
             .filter(|menu: &&PollOptionMenu| {
                 menu.chat_id == chat_id
@@ -198,7 +198,7 @@ impl QuillApp {
             ));
         }
         if let Some(author) = option.author
-            && let Some(session) = self.session()
+            && let Some(session) = self.window_session()
         {
             let name = match author {
                 MessageSender::User { user_id } => session.user(user_id).map(|u| u.display_name()),
@@ -249,7 +249,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         // A request that cannot be sent has no answer to report it later.
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live
                 .driver
                 .get_item_link(chat_id, message_id, item)
@@ -301,7 +301,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) -> Option<MenuRow> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let audience = session
             .messages
             .message_audience
@@ -348,7 +348,7 @@ impl QuillApp {
         // A refused or failed request reaches the status line through
         // `message_action_note`; one that cannot be sent has no answer, so
         // it says so here.
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live
                 .driver
                 .delete_poll_option(chat_id, message_id, option_id)

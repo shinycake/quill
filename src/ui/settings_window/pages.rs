@@ -223,7 +223,7 @@ impl QuillApp {
         );
         let has_money = money.is_some();
         let has_grams = grams.is_some();
-        let gift = self.session().is_some_and(|s| s.premium_possible());
+        let gift = self.main_session().is_some_and(|s| s.premium_possible());
         let premium_ids: &'static [&'static str] = if gift {
             &["telegram.premium"]
         } else {

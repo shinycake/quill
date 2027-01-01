@@ -75,7 +75,7 @@ impl QuillApp {
     }
 
     fn business_time_zones(&self) -> Vec<TimeZone> {
-        self.session()
+        self.window_session()
             .and_then(|s| s.settings.business.time_zones.data().cloned())
             .unwrap_or_default()
     }
@@ -408,7 +408,7 @@ impl QuillApp {
             .max_h(px(360.));
         if zones.is_empty() {
             let failed = self
-                .session()
+                .window_session()
                 .and_then(|s| s.settings.business.time_zones.error())
                 .map(str::to_string);
             list = list.child(match failed {
@@ -426,7 +426,7 @@ impl QuillApp {
                             .label(tr(keys::Q_CHAT_RETRY))
                             .small()
                             .on_click(cx.listener(|this, _, _, cx| {
-                                if let Some(live) = this.live.as_mut() {
+                                if let Some(live) = this.window_client_mut() {
                                     let _ = live.driver.ensure_time_zones();
                                 }
                                 cx.notify();
@@ -504,7 +504,7 @@ impl QuillApp {
                 // A list that failed to load is asked for again here: it
                 // was asked only on the way in, and Back would wait for it
                 // for good. TDLib's refusal shows beside this line.
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.window_client_mut() {
                     let _ = live.driver.ensure_time_zones();
                 }
                 self.business_error(tr(keys::Q_OPS_THE_TIME_ZONES_ARE_STILL), cx);

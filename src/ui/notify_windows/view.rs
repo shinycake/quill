@@ -102,7 +102,9 @@ impl NotifyView {
             // A notification acts as the main window does (its chat opens
             // there, its reply goes from there).
             let _ = owner.update(cx, |app, cx| {
-                app.in_window_scope(None, cx, |app, cx| app.notify_window_event(id, event, cx))
+                app.in_window_scope(app.windows.main(), cx, |app, cx| {
+                    app.notify_window_event(id, event, cx)
+                })
             });
         });
     }

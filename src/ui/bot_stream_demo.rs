@@ -92,7 +92,7 @@ fn final_json() -> String {
 }
 
 fn apply_json(app: &mut QuillApp, json: &str, cx: &mut Context<QuillApp>) {
-    let Some(session) = app.demo_session.as_mut() else {
+    let Some(session) = app.main_demo_mut() else {
         return;
     };
     let Ok(envelope) = parse_envelope(json) else {
@@ -122,7 +122,7 @@ fn script() -> Vec<(u64, String)> {
 
 impl QuillApp {
     fn demo_ready_bot_stream(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             super::bots::apply_ready_bot_chat(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }

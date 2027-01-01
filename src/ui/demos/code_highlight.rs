@@ -51,7 +51,7 @@ fn message(id: i64, intro: &str, code: &str, language: &str) -> String {
 
 impl QuillApp {
     fn demo_code_highlight(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
@@ -102,7 +102,7 @@ fn iv_page() -> quill::state::InstantViewPage {
 
 impl QuillApp {
     fn demo_iv_code_highlight(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.main_demo_mut() {
             session.messages.instant_view = Some(iv_page());
         }
     }
@@ -116,6 +116,7 @@ mod tests {
     use crate::ui::keybindings::bind_keys;
     use crate::ui::screenshot_demo::ScreenshotDemo;
     use crate::ui::shell::QuillShell;
+    use crate::ui::test_act::ActAsMain as _;
     use gpui_kit::component::Root;
     use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 
@@ -184,13 +185,13 @@ mod tests {
         let (app, mut vcx) = new_app(cx, "ready-iv-code-highlight");
         vcx.run_until_parked();
         let open = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-            app.read_with(vcx, |app, _| {
-                app.session()
+            app.peek(vcx, |app, _| {
+                app.main_session()
                     .is_some_and(|session| session.messages.instant_view.is_some())
             })
         };
         assert!(open(&app, &mut vcx), "the demo opens the reader");
-        app.update_in(&mut vcx, |app, window, cx| app.farewell_screen(window, cx));
+        app.act_in(&mut vcx, |app, window, cx| app.farewell_screen(window, cx));
         assert!(!open(&app, &mut vcx), "the farewell closed it");
     }
 }

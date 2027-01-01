@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::ui::media_panel::PanelTab;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{AnyWindowHandle, Focusable, Window, point};
 use quill::ids::ChatId;
 use quill::state::fetch::Fetch;
@@ -28,7 +29,7 @@ fn draft(
 
 fn composer_text(ui: &mut Ui) -> String {
     ui.app
-        .read_with(&ui.vcx, |app, cx| app.composer.read(cx).value().to_string())
+        .peek(&ui.vcx, |app, cx| app.composer.read(cx).value().to_string())
 }
 
 /// One menu: how to leave it open, and what it looks like (`None`: closed).
@@ -42,7 +43,7 @@ fn act(
     ui: &mut Ui,
     act: impl FnOnce(&mut QuillApp, &mut Window, &mut gpui_kit::Context<QuillApp>),
 ) {
-    ui.app.update_in(&mut ui.vcx, |app, window, cx| {
+    ui.app.act_in(&mut ui.vcx, |app, window, cx| {
         act(app, window, cx);
         cx.notify();
     });
@@ -50,7 +51,7 @@ fn act(
 }
 
 fn state(ui: &mut Ui, menu: &Menu) -> Option<String> {
-    ui.app.read_with(&ui.vcx, menu.state)
+    ui.app.peek(&ui.vcx, menu.state)
 }
 
 const COMMANDS: Menu = Menu {
@@ -68,7 +69,7 @@ const MENTIONS: Menu = Menu {
         act(ui, |app, window, cx| {
             draft(app, "@", window, cx);
             app.sync_command_menu(cx);
-            let session = app.demo_session.as_mut().expect("demo session");
+            let session = app.clients.main_demo_mut().expect("demo session");
             let chat_id = session.open_chat_id().expect("an open chat");
             let users: Vec<i64> = session.users.keys().copied().take(3).collect();
             assert!(users.len() > 1, "two users to step between");
@@ -81,7 +82,7 @@ const MENTIONS: Menu = Menu {
     },
     state: |app, cx| {
         app.mention_trigger(cx)?;
-        app.session()?.messages.mention_search.as_ref()?;
+        app.main_session()?.messages.mention_search.as_ref()?;
         Some(app.composer_ui.mention_selected.to_string())
     },
 };
@@ -90,7 +91,7 @@ const EMOJI_STRIP: Menu = Menu {
     demo: "ready-chats",
     open: |ui| {
         act(ui, |app, window, cx| {
-            let session = app.demo_session.as_mut().expect("demo session");
+            let session = app.clients.main_demo_mut().expect("demo session");
             let lookups = &mut session.stickers.emoji.keyword_lookups;
             let id = quill::ids::RequestId(800_000);
             lookups.sent(id, "pizza".to_string());
@@ -120,7 +121,7 @@ const INLINE_RESULTS: Menu = Menu {
     demo: "ready-chats",
     open: |ui| {
         act(ui, |app, window, cx| {
-            let session = app.demo_session.as_mut().expect("demo session");
+            let session = app.clients.main_demo_mut().expect("demo session");
             let chat_id = session.open_chat_id().expect("an open chat");
             session.bots.set_inline_bot(InlineBotResolve::Resolved {
                 username: "gif".into(),
@@ -170,7 +171,7 @@ const STICKER_SUGGESTIONS: Menu = Menu {
         });
     },
     state: |app, _| {
-        let session = app.session()?;
+        let session = app.main_session()?;
         (!session.stickers.stickers.suggestions.is_empty()
             && app.composer_ui.suggest.stickers_dismissed.is_none())
         .then(|| "shown".into())
@@ -314,9 +315,9 @@ fn a_chat_windows_menus_close_while_settings_is_open(cx: &mut TestAppContext) {
     let mut ui = Ui::sized(cx, WIDE, 800., "ready-chats");
     ui.frames();
     let main: AnyWindowHandle = ui.vcx.update(|window, _| window.window_handle());
-    let open = ui.read(|app| app.session().and_then(|s| s.open_chat_id()));
+    let open = ui.read(|app| app.main_session().and_then(|s| s.open_chat_id()));
     let other = ui.read(|app| {
-        app.session()
+        app.main_session()
             .and_then(|s| {
                 s.chats
                     .keys()
@@ -338,16 +339,17 @@ fn a_chat_windows_menus_close_while_settings_is_open(cx: &mut TestAppContext) {
     ui.open_page(Page::Account);
     let mut vcx = VisualTestContext::from_window(chat, &ui.vcx.cx);
     let app = ui.app.clone();
-    app.update(&mut vcx, |app, cx| {
-        app.in_window_scope(Some(other), cx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(other)), cx, |app, cx| {
             app.toggle_media_panel(PanelTab::Emoji, cx);
         });
     });
     vcx.run_until_parked();
     let is_open = |vcx: &mut VisualTestContext| {
-        app.update(vcx, |app, cx| {
-            app.in_window_scope(Some(other), cx, |app, _| app.pickers.media_panel.is_open())
-                == Some(true)
+        app.act(vcx, |app, cx| {
+            app.in_window_scope(app.window_at(Some(other)), cx, |app, _| {
+                app.pickers.media_panel.is_open()
+            }) == Some(true)
         })
     };
     assert!(is_open(&mut vcx), "the panel opened in the chat window");

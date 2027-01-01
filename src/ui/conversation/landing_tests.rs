@@ -5,6 +5,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -51,12 +52,12 @@ fn open_in(
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     if layout != LayoutStyle::Classic {
-        app.update(&mut vcx, |app, cx| {
+        app.act(&mut vcx, |app, cx| {
             app.set_appearance(cx, |a| a.layout = layout)
         });
     }
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
             let seq = AtomicU64::new(session.last_seq);
             for id in 1_000..last {
@@ -89,7 +90,7 @@ fn open_in(
     frames(&mut vcx);
     // Open chat A afresh, so it anchors with these messages.
     for chat in [B, A] {
-        app.update_in(&mut vcx, |app, window, cx| {
+        app.act_in(&mut vcx, |app, window, cx| {
             app.select_listed_chat(chat, window, cx)
         });
         frames(&mut vcx);
@@ -98,9 +99,8 @@ fn open_in(
 }
 
 fn bar_anchor(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<i64> {
-    app.update(vcx, |app, _| {
-        app.demo_session
-            .as_ref()
+    app.act(vcx, |app, _| {
+        app.main_demo()
             .and_then(|s| s.histories.get(&A.0))
             .and_then(|h| h.unread_anchor())
             .map(|id| id.0)
@@ -113,7 +113,7 @@ fn a_long_unread_run_opens_with_the_bar_at_the_top(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     assert_eq!(bar_anchor(&app, vcx), Some(1_040));
     let bar_top = vcx.debug_bounds("unread-bar").expect("bar painted").top();
-    let viewport = app.update(vcx, |app, _| {
+    let viewport = app.act(vcx, |app, _| {
         app.history.viewport.get().map(|view| view.readable)
     });
     let viewport = viewport.expect("history painted");
@@ -122,7 +122,7 @@ fn a_long_unread_run_opens_with_the_bar_at_the_top(cx: &mut TestAppContext) {
         "bar at {bar_top:?}, view at {:?}",
         viewport.top()
     );
-    assert_eq!(app.update(vcx, |app, _| app.history.aim.landing()), None);
+    assert_eq!(app.act(vcx, |app, _| app.history.aim.landing()), None);
 }
 
 #[gpui_kit::test]
@@ -130,12 +130,11 @@ fn an_unread_run_that_fits_opens_at_the_bottom_without_a_bar(cx: &mut TestAppCon
     let (app, mut vcx) = open(cx, 1_060, 1_057);
     let vcx = &mut vcx;
     assert_eq!(bar_anchor(&app, vcx), None);
-    let (divider, following, held) = app.update(vcx, |app, cx| {
+    let (divider, following, held) = app.act(vcx, |app, cx| {
         (
             app.history.rows.iter().any(|row| row.unread_divider()),
             app.history.scroller.read(cx).is_following_tail(),
-            app.demo_session
-                .as_ref()
+            app.main_demo()
                 .and_then(|s| s.histories.get(&A.0))
                 .is_some_and(|h| h.opened_with_unread()),
         )
@@ -146,8 +145,8 @@ fn an_unread_run_that_fits_opens_at_the_bottom_without_a_bar(cx: &mut TestAppCon
 }
 
 fn apply(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, json: &str) {
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
             let seq = AtomicU64::new(session.last_seq);
             if let Some(owned) = copy_and_parse(json, &seq, &sink) {
@@ -160,14 +159,14 @@ fn apply(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, json: &str) {
 }
 
 fn select(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: ChatId) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(chat, window, cx)
     });
     frames(vcx);
 }
 
 fn following(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.history.scroller.read(cx).is_following_tail()
     })
 }
@@ -204,7 +203,7 @@ fn the_same_jump_twice_lands_both_times(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, 1_080, 1_079);
     let vcx = &mut vcx;
     let jump = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.jump_to_pinned_message(quill::ids::MessageId(1_010), cx)
         });
         frames(vcx);
@@ -213,7 +212,7 @@ fn the_same_jump_twice_lands_both_times(cx: &mut TestAppContext) {
     assert!(following(&app, vcx), "opened at the bottom");
     jump(&app, vcx);
     assert!(!following(&app, vcx), "landed on the message");
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.scroll_history_by_key(crate::ui::shortcut_pack::HistoryKey::Bottom, window, cx);
     });
     frames(vcx);
@@ -238,7 +237,7 @@ fn a_chat_left_at_its_bar_reopens_at_the_new_bar(cx: &mut TestAppContext) {
     select(&app, vcx, A);
     assert_eq!(bar_anchor(&app, vcx), Some(1_050));
     let bar_top = vcx.debug_bounds("unread-bar").expect("bar painted").top();
-    let viewport = app.update(vcx, |app, _| {
+    let viewport = app.act(vcx, |app, _| {
         app.history.viewport.get().map(|view| view.readable)
     });
     let viewport = viewport.expect("history painted");
@@ -254,7 +253,7 @@ fn viewport(
     app: &Entity<QuillApp>,
     vcx: &mut VisualTestContext,
 ) -> crate::ui::conversation::HistoryViewport {
-    app.update(vcx, |app, _| app.history.viewport.get())
+    app.act(vcx, |app, _| app.history.viewport.get())
         .expect("history painted")
 }
 
@@ -290,12 +289,12 @@ fn a_row_scrolled_to_the_top_clears_the_floating_header(cx: &mut TestAppContext)
     let _prefs = crate::ui::appearance::own_appearance_prefs("quill-landing-floating-row");
     let (app, mut vcx) = open_in(cx, 1_080, 1_040, LayoutStyle::Floating);
     let vcx = &mut vcx;
-    let ix = app.update(vcx, |app, _| app.history.rows.len() / 2);
-    app.update(vcx, |app, cx| app.scroll_row_to_view_top(ix, cx));
+    let ix = app.act(vcx, |app, _| app.history.rows.len() / 2);
+    app.act(vcx, |app, cx| app.scroll_row_to_view_top(ix, cx));
     frames(vcx);
     let view = viewport(&app, vcx);
     let row = app
-        .update(vcx, |app, _| {
+        .act(vcx, |app, _| {
             app.history
                 .hit_rows
                 .borrow()
@@ -323,11 +322,11 @@ fn a_row_scrolled_to_the_top_clears_the_floating_header_when_rows_above_are_unme
     let (app, mut vcx) = open_in(cx, 1_080, 1_079, LayoutStyle::Floating);
     let vcx = &mut vcx;
     let ix = 3;
-    app.update(vcx, |app, cx| app.scroll_row_to_view_top(ix, cx));
+    app.act(vcx, |app, cx| app.scroll_row_to_view_top(ix, cx));
     frames(vcx);
     let view = viewport(&app, vcx);
     let row = app
-        .update(vcx, |app, _| {
+        .act(vcx, |app, _| {
             app.history
                 .hit_rows
                 .borrow()
@@ -342,7 +341,7 @@ fn a_row_scrolled_to_the_top_clears_the_floating_header_when_rows_above_are_unme
         row.top(),
         view.readable.top()
     );
-    assert_eq!(app.update(vcx, |app, _| app.history.aim.landing()), None);
+    assert_eq!(app.act(vcx, |app, _| app.history.aim.landing()), None);
 }
 
 /// A message seen only through the composer pill is not read yet.
@@ -352,7 +351,7 @@ fn rows_under_the_composer_pill_are_not_seen(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_in(cx, 1_080, 1_040, LayoutStyle::Floating);
     let vcx = &mut vcx;
     let view = viewport(&app, vcx);
-    let (under, seen) = app.update(vcx, |app, _| {
+    let (under, seen) = app.act(vcx, |app, _| {
         let under: Vec<i64> = app
             .history
             .hit_rows

@@ -8,6 +8,7 @@ use crate::ui::gift_market_state::MarketBox;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -56,7 +57,7 @@ fn the_craft_box_adds_and_removes_gifts(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert_eq!(app.gift_market.top(), Some(&MarketBox::Craft));
         assert_eq!(slot_ids(app), ["own-1204", "own-77", "own-19"]);
         let view = app.craft_box(cx);
@@ -96,7 +97,7 @@ fn the_info_box_starts_a_craft(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         let primary = app
             .craft_session()
             .and_then(|craft| craft.slots.first().cloned())
@@ -114,7 +115,7 @@ fn the_info_box_starts_a_craft(cx: &mut TestAppContext) {
         window.click("craft-info-start", cx);
     });
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         assert_eq!(app.gift_market.stack, vec![MarketBox::Craft]);
         assert_eq!(slot_ids(app), ["own-1204"]);
     });
@@ -127,7 +128,7 @@ fn the_craft_info_does_not_replace_a_running_forge(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         let other = app
             .craft_session()
             .and_then(|craft| craft.slots.get(1).cloned())
@@ -144,7 +145,7 @@ fn the_forge_ends_in_the_result(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.craft_now(cx);
         assert!(app.gift_market.craft.forge_since().is_some());
         assert_eq!(app.craft_box(cx).title.as_ref(), "Crafting");
@@ -196,7 +197,7 @@ fn a_refused_craft_keeps_the_craft_box(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         // craftGiftResultTooEarly: the "Crafting unavailable" notice over
         // the craft box, with the gifts still in their slots.
         app.craft_now(cx);
@@ -238,7 +239,7 @@ fn closing_the_boxes_during_the_forge_keeps_the_outcome(cx: &mut TestAppContext)
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.craft_now(cx);
         app.gift_market.stack.clear();
         app.after_craft_pop();
@@ -256,7 +257,7 @@ fn a_refused_craft_after_the_boxes_closed_drops_the_craft(cx: &mut TestAppContex
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.craft_now(cx);
         app.gift_market.stack.clear();
         app.after_craft_pop();

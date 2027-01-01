@@ -15,7 +15,7 @@ impl QuillApp {
         file_id: FileId,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         if session.my_is_premium() || !session.sticker_requires_premium(file_id) {

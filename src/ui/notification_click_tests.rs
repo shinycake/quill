@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
@@ -42,9 +43,9 @@ fn open_demo(cx: &mut TestAppContext, kind: &str) -> (Entity<QuillApp>, VisualTe
 
 /// A chat that is not the open one, and the first that can be written to.
 fn other_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> ChatId {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let open = app.open_chat_id();
-        app.session()
+        app.main_session()
             .into_iter()
             .flat_map(|session| session.chats.values())
             .filter(|chat| chat.can_post() && Some(chat.id) != open)
@@ -55,7 +56,7 @@ fn other_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> ChatId {
 }
 
 fn click(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: ChatId) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let account = app.notification_account(None);
         app.delivery
             .notify_clicks
@@ -71,7 +72,7 @@ fn click(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: ChatId) {
 }
 
 fn composer_focused(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer.read(cx).focus_handle(cx).is_focused(window)
     })
 }
@@ -83,7 +84,7 @@ fn a_click_opens_the_chat_with_the_composer_focused(cx: &mut TestAppContext) {
     let chat = other_chat(&app, vcx);
     assert!(!composer_focused(&app, vcx));
     click(&app, vcx, chat);
-    assert_eq!(app.read_with(vcx, |app, _| app.open_chat_id()), Some(chat));
+    assert_eq!(app.peek(vcx, |app, _| app.open_chat_id()), Some(chat));
     assert!(composer_focused(&app, vcx));
 }
 
@@ -92,12 +93,12 @@ fn behind_the_passcode_a_click_opens_nothing(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_demo(cx, "ready-chats");
     let vcx = &mut vcx;
     let chat = other_chat(&app, vcx);
-    let before = app.update(vcx, |app, _| {
+    let before = app.act(vcx, |app, _| {
         app.account.passcode.force_locked(true);
         app.open_chat_id()
     });
     click(&app, vcx, chat);
-    assert_eq!(app.read_with(vcx, |app, _| app.open_chat_id()), before);
+    assert_eq!(app.peek(vcx, |app, _| app.open_chat_id()), before);
     assert!(!composer_focused(&app, vcx));
 }
 
@@ -106,14 +107,14 @@ fn a_dialog_over_the_chat_keeps_the_keys(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_demo(cx, "ready-chats");
     let vcx = &mut vcx;
     let chat = other_chat(&app, vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.payments.marketplace.open_for(ChatId(1), false);
         cx.notify();
     });
     frames(vcx);
     click(&app, vcx, chat);
-    assert!(app.read_with(vcx, |app, _| app.payments.marketplace.is_open()));
-    assert_eq!(app.read_with(vcx, |app, _| app.open_chat_id()), Some(chat));
+    assert!(app.peek(vcx, |app, _| app.payments.marketplace.is_open()));
+    assert_eq!(app.peek(vcx, |app, _| app.open_chat_id()), Some(chat));
     assert!(!composer_focused(&app, vcx));
 }
 
@@ -122,8 +123,8 @@ fn a_click_closes_the_media_viewer(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_demo(cx, "ready-privacy");
     let vcx = &mut vcx;
     let chat = other_chat(&app, vcx);
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let history = session.histories.get_mut(&11).expect("history");
         let mut message = history.messages.get(&101).expect("a message").clone();
         message.id = MessageId(8901);
@@ -145,8 +146,8 @@ fn a_click_closes_the_media_viewer(cx: &mut TestAppContext) {
         history.messages.insert(8901, message);
         app.open_media_viewer(ChatId(11), MessageId(8901), cx);
     });
-    assert!(app.read_with(vcx, |app, _| app.viewer.state.is_open()));
+    assert!(app.peek(vcx, |app, _| app.viewer.state.is_open()));
     click(&app, vcx, chat);
-    assert!(!app.read_with(vcx, |app, _| app.viewer.state.is_open()));
+    assert!(!app.peek(vcx, |app, _| app.viewer.state.is_open()));
     assert!(composer_focused(&app, vcx));
 }

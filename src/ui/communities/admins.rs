@@ -95,7 +95,7 @@ impl QuillApp {
         community_id: i64,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && let Err(err) = live.driver.fetch_community_administrators(community_id)
         {
             self.set_note(StatusNote::error(user_error(&err)));
@@ -105,7 +105,7 @@ impl QuillApp {
 
     fn caller_community_admin_rights(&self, community_id: i64) -> CommunityAdminRights {
         let Some(community) = self
-            .session()
+            .window_session()
             .and_then(|s| s.groups.communities.get(&community_id))
         else {
             return CommunityAdminRights::default();
@@ -186,7 +186,7 @@ impl QuillApp {
         else {
             return;
         };
-        if ask.busy(self.session()) || (is_new && !rights.any()) {
+        if ask.busy(self.window_session()) || (is_new && !rights.any()) {
             return;
         }
         let change = if is_new {
@@ -196,7 +196,7 @@ impl QuillApp {
         } else {
             AdminRightsChange::Edit
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let sent =
                 live.driver
                     .set_community_admin_rights(community_id, user_id, rights, change);
@@ -214,7 +214,7 @@ impl QuillApp {
         user_id: i64,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let sent = live.driver.set_community_admin_rights(
                 community_id,
                 user_id,
@@ -245,11 +245,11 @@ impl QuillApp {
                 return dialog.on_close(on_close);
             };
             let can_promote = this
-                .session()
+                .window_session()
                 .and_then(|s| s.groups.communities.get(&community_id))
                 .is_some_and(|c| c.can_promote_members);
             let fetch = this
-                .session()
+                .window_session()
                 .map(|s| s.communities.administrators(community_id).clone())
                 .unwrap_or_default();
             let admins = fetch.data().map(|list| ordered_admins(list));
@@ -338,7 +338,7 @@ impl QuillApp {
                                 .label(tr(keys::Q_PEOPLE_RETRY))
                                 .outline()
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    if let Some(live) = this.live.as_mut()
+                                    if let Some(live) = this.window_client_mut()
                                         && let Err(err) =
                                             live.driver.fetch_community_administrators(community_id)
                                     {
@@ -408,7 +408,7 @@ impl QuillApp {
             let search = search.clone();
             let query = search.read(cx).value().to_string();
             let candidates = this
-                .session()
+                .window_session()
                 .map(|s| admin_candidates(s, community_id, &query))
                 .unwrap_or_default();
             let muted = cx.theme().muted_foreground;
@@ -510,7 +510,7 @@ impl QuillApp {
                 return dialog.on_close(on_close);
             };
             let caller = this.caller_community_admin_rights(community_id);
-            let busy = ask.busy(this.session());
+            let busy = ask.busy(this.window_session());
             let name = this.community_member_name(CommunityMember::User(user_id));
             let muted = cx.theme().muted_foreground;
 

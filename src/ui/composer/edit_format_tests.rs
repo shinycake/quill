@@ -3,6 +3,7 @@
 //! checked is the one TDLib would get. Needs the `demo-capture` feature.
 
 use crate::ui::app::QuillApp;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::topic_jump_tests::Forum;
 use gpui_kit::{Context, Focusable, Window};
 use quill::ids::ChatId;
@@ -91,7 +92,7 @@ impl Chat {
             "positions": [{"@type": "chatPosition", "list": {"@type": "chatListMain"},
                 "order": "99", "is_pinned": false}]}}),
         );
-        forum.app.update_in(&mut forum.vcx, |app, window, cx| {
+        forum.app.act_in(&mut forum.vcx, |app, window, cx| {
             app.select_listed_chat(ChatId(ALICE), window, cx)
         });
         forum.vcx.run_until_parked();
@@ -116,7 +117,7 @@ impl Chat {
         &mut self,
         act: impl FnOnce(&mut QuillApp, &mut Window, &mut Context<QuillApp>),
     ) {
-        self.0.app.update_in(&mut self.0.vcx, |app, window, cx| {
+        self.0.app.act_in(&mut self.0.vcx, |app, window, cx| {
             act(app, window, cx);
             cx.notify();
         });
@@ -126,7 +127,7 @@ impl Chat {
     pub(super) fn edit(&mut self) {
         self.act(|app, window, cx| {
             let edit = app
-                .session()
+                .main_session()
                 .and_then(|s| s.last_editable_message(ChatId(ALICE)))
                 .expect("an own message to edit");
             app.begin_edit(edit, window, cx);
@@ -139,7 +140,7 @@ impl Chat {
     }
 
     pub(super) fn field(&mut self) -> String {
-        self.0.app.read_with(&self.0.vcx, |app, cx| {
+        self.0.app.peek(&self.0.vcx, |app, cx| {
             app.composer.read(cx).value().to_string()
         })
     }
@@ -348,7 +349,7 @@ fn every_caption_keeps_its_formatting(cx: &mut gpui_kit::TestAppContext) {
 fn an_album_items_caption_keeps_its_formatting(cx: &mut gpui_kit::TestAppContext) {
     let mut chat = Chat::in_album(cx, media("Photo"));
     chat.edit();
-    assert!(chat.0.app.read_with(&chat.0.vcx, |app, _| {
+    assert!(chat.0.app.peek(&chat.0.vcx, |app, _| {
         app.chat_ui
             .pending_edit()
             .is_some_and(|edit| edit.media_edit.in_album)
@@ -368,7 +369,7 @@ fn the_up_arrow_opens_the_formatted_text(cx: &mut gpui_kit::TestAppContext) {
     assert!(
         chat.0
             .app
-            .read_with(&chat.0.vcx, |app, _| app.chat_ui.is_editing())
+            .peek(&chat.0.vcx, |app, _| app.chat_ui.is_editing())
     );
     chat.keys("enter");
     assert_bold_kept(&chat.sent_edit());
@@ -402,16 +403,16 @@ fn a_scheduled_message_keeps_its_formatting(cx: &mut gpui_kit::TestAppContext) {
     let mut chat = Chat::text(cx, TEXT, &bold_text());
     chat.act(|app, window, cx| {
         let mut edit = app
-            .session()
+            .main_session()
             .and_then(|s| s.last_editable_message(ChatId(ALICE)))
             .expect("an own message");
         let parsed = app
-            .session()
+            .main_session()
             .and_then(|s| s.loaded_message(ChatId(ALICE), edit.message_id))
             .map(|m| m.content.clone())
             .expect("its content");
         edit.scheduled = true;
-        let live = app.live.as_mut().expect("the live driver");
+        let live = app.clients.main_mut().expect("the live driver");
         live.driver
             .session
             .messages
@@ -464,10 +465,10 @@ fn an_edit_in_a_chat_window_keeps_formatting(cx: &mut gpui_kit::TestAppContext) 
     let mut vcx = gpui_kit::VisualTestContext::from_window(other, &chat.0.vcx.cx);
     let app = chat.0.app.clone();
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
-            app.in_window_scope(Some(ChatId(ALICE)), cx, |app, cx| {
+        app.act(cx, |app, cx| {
+            app.in_window_scope(app.window_at(Some(ChatId(ALICE))), cx, |app, cx| {
                 let edit = app
-                    .session()
+                    .main_session()
                     .and_then(|s| s.last_editable_message(ChatId(ALICE)))
                     .expect("an own message");
                 app.begin_edit(edit, window, cx);
@@ -483,7 +484,7 @@ fn an_edit_in_a_chat_window_keeps_formatting(cx: &mut gpui_kit::TestAppContext) 
 fn confirm_open(chat: &mut Chat) -> bool {
     chat.0
         .app
-        .read_with(&chat.0.vcx, |app, _| app.chat_ui.cancel_edit_confirm_open())
+        .peek(&chat.0.vcx, |app, _| app.chat_ui.cancel_edit_confirm_open())
 }
 
 #[gpui_kit::test]
@@ -508,7 +509,7 @@ fn an_untouched_edit_cancels_without_asking(cx: &mut gpui_kit::TestAppContext) {
         !chat
             .0
             .app
-            .read_with(&chat.0.vcx, |app, _| app.chat_ui.is_editing())
+            .peek(&chat.0.vcx, |app, _| app.chat_ui.is_editing())
     );
 }
 
@@ -584,7 +585,7 @@ fn the_length_limit_counts_the_shown_text(cx: &mut gpui_kit::TestAppContext) {
     assert!(
         chat.0
             .app
-            .read_with(&chat.0.vcx, |app, _| app.chat_ui.is_editing())
+            .peek(&chat.0.vcx, |app, _| app.chat_ui.is_editing())
     );
 }
 
@@ -613,9 +614,9 @@ fn replacing_the_media_keeps_the_captions_formatting(cx: &mut gpui_kit::TestAppC
 fn the_edit_bar_previews_plain_text(cx: &mut gpui_kit::TestAppContext) {
     let mut chat = Chat::text(cx, "**a** bold", &[on("**a** bold", "bold", kind("Bold"))]);
     chat.edit();
-    let preview = chat.0.app.read_with(&chat.0.vcx, |app, _| {
+    let preview = chat.0.app.peek(&chat.0.vcx, |app, _| {
         let edit = app.chat_ui.pending_edit()?;
-        app.session()?.edit_target_text(edit)
+        app.main_session()?.edit_target_text(edit)
     });
     // Debug form, so the test reads the same whatever type holds the line.
     assert!(format!("{preview:?}").contains("\"**a** bold\""));
@@ -770,7 +771,7 @@ fn an_edit_in_a_forum_topic_keeps_its_formatting(cx: &mut gpui_kit::TestAppConte
     );
     chat.act(|app, window, cx| {
         let edit = app
-            .session()
+            .main_session()
             .and_then(|s| s.last_editable_message(FORUM))
             .expect("an own message in the topic");
         app.begin_edit(edit, window, cx);

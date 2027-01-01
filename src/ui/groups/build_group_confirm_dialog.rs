@@ -41,7 +41,7 @@ impl QuillApp {
             ) = match dialog_state.action {
                 GroupConfirmAction::DeleteChat { chat_id } => {
                     let is_channel = this
-                        .session()
+                        .window_session()
                         .and_then(|session| session.chats.get(&chat_id.0))
                         .is_some_and(|chat| chat.is_channel());
                     (
@@ -62,12 +62,13 @@ impl QuillApp {
                     )
                 }
                 GroupConfirmAction::RemoveFromList { chat_id, revoke } => {
-                    let chat = this.session().and_then(|s| s.chats.get(&chat_id.0));
+                    let chat = this.window_session().and_then(|s| s.chats.get(&chat_id.0));
                     match chat {
                         Some(chat) => {
                             let plan = this.delete_chat_plan_for(chat);
-                            let saved =
-                                this.session().is_some_and(|s| s.is_saved_messages(chat.id));
+                            let saved = this
+                                .window_session()
+                                .is_some_and(|s| s.is_saved_messages(chat.id));
                             let target = plan.map(|p| p.target).unwrap_or(if saved {
                                 DeleteChatTarget::SavedMessages
                             } else if matches!(
@@ -141,7 +142,7 @@ impl QuillApp {
                 }
                 GroupConfirmAction::RemoveSelectedChats { ref ids, revoke } => {
                     let revocable: Vec<_> = this
-                        .session()
+                        .window_session()
                         .map(|s| {
                             ids.iter()
                                 .filter_map(|id| s.chats.get(&id.0))
@@ -170,7 +171,7 @@ impl QuillApp {
                     )
                 }
                 GroupConfirmAction::LeaveChat { chat_id, revoke } => {
-                    let chat = this.session().and_then(|s| s.chats.get(&chat_id.0));
+                    let chat = this.window_session().and_then(|s| s.chats.get(&chat_id.0));
                     match chat {
                         Some(chat) => {
                             let is_channel = chat.is_channel();
@@ -271,7 +272,7 @@ impl QuillApp {
                     forum_topic_id,
                 } => {
                     let name = this
-                        .session()
+                        .window_session()
                         .and_then(|s| {
                             s.threads.forum_topics.get(&chat_id.0).and_then(|topics| {
                                 topics
@@ -293,7 +294,7 @@ impl QuillApp {
                 }
                 GroupConfirmAction::DeleteSavedSublist { topic_id } => {
                     let name = this
-                        .session()
+                        .window_session()
                         .and_then(|s| {
                             s.threads
                                 .saved
@@ -354,7 +355,7 @@ impl QuillApp {
                 ),
                 GroupConfirmAction::DeleteCommunity { community_id } => {
                     let name = this
-                        .session()
+                        .window_session()
                         .and_then(|s| s.groups.communities.get(&community_id))
                         .map(|c| c.name.clone())
                         .unwrap_or_else(|| tr(keys::Q_PEOPLE_THIS_COMMUNITY).to_string());
@@ -441,7 +442,7 @@ impl QuillApp {
     /// affordance and notes the posting state. Non-admins keep the 2.2
     /// behavior (composer hidden).
     pub(in crate::ui) fn channel_footer(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         if !session.chats.get(&session.open_chat_id()?.0)?.is_channel() {
             return None;
         }
@@ -454,7 +455,7 @@ impl QuillApp {
     /// The outer function repeats this body's first check; keep the two in step.
     #[inline(never)]
     fn channel_footer_body(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let open = session.open_chat_id()?;
         let chat = session.chats.get(&open.0)?;
         if !chat.is_channel() {
@@ -662,7 +663,7 @@ impl QuillApp {
     /// in a demo session), so a caller words its own note only then.
     pub(in crate::ui) fn join_channel(&mut self, chat_id: ChatId, cx: &mut Context<Self>) -> bool {
         let mut sent = false;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = live.driver.join_channel(chat_id);
             sent = result.is_ok();
             self.screen.connection.set_note_for(
@@ -672,7 +673,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_PEOPLE_COULD_NOT_JOIN_CHANNEL)),
                 },
             );
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             if let Some(chat) = session.chats.get_mut(&chat_id.0) {
                 chat.set_member_status(ChannelMemberStatus::Member, None);
             }
@@ -685,7 +686,7 @@ impl QuillApp {
 
     /// `leaveChat` for the open channel. Demo sessions flip the status locally.
     pub(in crate::ui) fn leave_channel(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.leave_channel(chat_id) {
@@ -693,7 +694,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_PEOPLE_COULD_NOT_LEAVE_CHANNEL)),
                 },
             );
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             if let Some(chat) = session.chats.get_mut(&chat_id.0) {
                 chat.set_member_status(ChannelMemberStatus::Left, None);
             }

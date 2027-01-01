@@ -191,10 +191,10 @@ fn request_similar_chats(account: AccountKey, chat_id: ChatId, cx: &mut Context<
     // is dropped unless that account's client is still the live one
     cx.defer(move |cx| {
         let _ = weak.update(cx, |this, cx| {
-            if this.session().map(|session| &session.account) != Some(&account) {
+            if this.main_session().map(|session| &session.account) != Some(&account) {
                 return;
             }
-            if let Some(live) = this.live.as_mut()
+            if let Some(live) = this.main_client_mut()
                 && matches!(live.driver.fetch_similar_chats(chat_id), Ok(Some(_)))
             {
                 cx.notify();
@@ -213,7 +213,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.open_similar_chat(chat_id, similar);
         }
         self.select_listed_chat(similar, window, cx);
@@ -234,7 +234,7 @@ impl QuillApp {
             return;
         }
         let supergroup_id = self
-            .session()
+            .window_session()
             .and_then(|session| session.chats.get(&chat_id.0))
             .and_then(|chat| match chat.kind {
                 ChatKind::Supergroup { supergroup_id, .. } => Some(supergroup_id),
@@ -248,9 +248,9 @@ impl QuillApp {
     /// Clicking the joined notice collapses or expands the strip (tdesktop
     /// toggles `SimilarExpanded` from the service text).
     pub(super) fn toggle_similar_strip(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.toggle_similar_strip(chat_id);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.toggle_similar_strip(chat_id);
         }
         cx.notify();

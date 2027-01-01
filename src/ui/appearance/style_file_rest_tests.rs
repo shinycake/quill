@@ -9,6 +9,7 @@ use crate::quill_assets::QuillAssets;
 use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::menu_states::MessageMenuState;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::gpui::AssetSource;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -24,9 +25,9 @@ const CHANNEL: i64 = 13;
 
 /// One update from the server, applied as the app does.
 fn update(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, json: &str) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
-        let session = app.demo_session.as_mut().expect("a session");
+        let session = app.clients.main_demo_mut().expect("a session");
         let seq = std::sync::atomic::AtomicU64::new(session.last_seq);
         let owned = quill::telegram::client::copy_and_parse(json, &seq, &sink);
         session.apply(owned.expect("the update is read"));
@@ -114,7 +115,7 @@ fn a_name_without_a_bubble_lines_up_with_what_is_under_it(cx: &mut TestAppContex
         vcx,
         &format!(
             r#"{{"@type":"updateDeleteMessages","chat_id":{CHANNEL},"message_ids":[{}],"is_permanent":true,"from_cache":false}}"#,
-            app.read_with(vcx, |app, _| {
+            app.peek(vcx, |app, _| {
                 let ids = app.history.rows.iter().filter_map(|row| row.first_id());
                 ids.map(|id| id.0.to_string()).collect::<Vec<_>>().join(",")
             })
@@ -127,7 +128,7 @@ fn a_name_without_a_bubble_lines_up_with_what_is_under_it(cx: &mut TestAppContex
             r#"{{"@type":"updateNewMessage","message":{{"id":811,"chat_id":{CHANNEL},"sender_id":{{"@type":"messageSenderChat","chat_id":{CHANNEL}}},"is_outgoing":false,"is_channel_post":true,"date":1790700000,"content":{TWO_BUTTONS}}}}}"#
         ),
     );
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |appearance| appearance.bubbles = false);
     });
     for base in BASES {
@@ -188,7 +189,7 @@ fn your_posts_look_like_the_others_and_stay_yours(cx: &mut TestAppContext) {
     }
     let time = |vcx: &mut VisualTestContext, id| in_row(vcx, id, "time-place").expect("a time");
     let row = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: i64| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             let mut rows = app.history.rows.iter();
             let row = rows.find(|row| row.message(MessageId(id)).is_some());
             let row = row.expect("a row");
@@ -215,7 +216,7 @@ fn your_posts_look_like_the_others_and_stay_yours(cx: &mut TestAppContext) {
             // One run at one side, yours all the same.
             assert_eq!(row(&app, vcx, 802), (false, true, None, false), "{base}");
             assert_eq!(time(vcx, 802).left(), time(vcx, 801).left(), "{base}");
-            let first = app.read_with(vcx, |app, _| {
+            let first = app.peek(vcx, |app, _| {
                 let first = app.history.rows.first().expect("a row");
                 first.chrome().sender.as_ref().map(|it| it.name.clone())
             });
@@ -230,8 +231,8 @@ fn without_the_note_the_choice_of_sender_stays(cx: &mut TestAppContext) {
     let file = Named::new("posting-as");
     let (app, mut vcx) = open_demo(cx, "ready-channels-admin", 900.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("a session");
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("a session");
         let channel = MessageSender::Chat { chat_id: CHANNEL };
         let chosen = &mut session.chats_state.chat_message_sender;
         chosen.insert(CHANNEL, channel);
@@ -347,7 +348,7 @@ fn a_band_over_the_date_reaches_both_edges(cx: &mut TestAppContext) {
                 ));
                 follow(&app, vcx, &file);
                 vcx.update(|window, cx| {
-                    app.update(cx, |app, cx| {
+                    app.act(cx, |app, cx| {
                         let menu = MessageMenuState {
                             chat_id: ChatId(11),
                             message_id: MessageId(101),
@@ -369,7 +370,7 @@ fn a_band_over_the_date_reaches_both_edges(cx: &mut TestAppContext) {
                     }
                     _ => assert!(divider.left() > row.left(), "{what}"),
                 }
-                app.update(vcx, |app, cx| {
+                app.act(vcx, |app, cx| {
                     app.close_message_menu();
                     cx.notify();
                 });

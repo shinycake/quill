@@ -6,6 +6,7 @@ use crate::ui::bind_keys;
 use crate::ui::emoji_sprites;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::component::input::TextareaState;
 use gpui_kit::test::TestWindowExt;
@@ -112,7 +113,7 @@ fn pictures(vcx: &mut VisualTestContext, region: &'static str, emoji: &str) -> u
 }
 
 fn composer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Entity<TextareaState> {
-    app.read_with(vcx, |app, _| app.composer.clone())
+    app.peek(vcx, |app, _| app.composer.clone())
 }
 
 fn type_into(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, text: &str) {
@@ -128,9 +129,9 @@ fn type_into(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, text: &str) {
 
 /// One update from the server, applied as the app does.
 fn update(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, json: &str) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let sink: Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
-        let session = app.demo_session.as_mut().expect("a session");
+        let session = app.clients.main_demo_mut().expect("a session");
         let seq = std::sync::atomic::AtomicU64::new(session.last_seq);
         let owned = quill::telegram::client::copy_and_parse(json, &seq, &sink).expect("read");
         session.apply(owned);
@@ -145,8 +146,8 @@ fn rename_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, title: &str)
         vcx,
         &format!(r#"{{"@type":"updateChatTitle","chat_id":11,"title":"{title}"}}"#),
     );
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open_chat(quill::ids::ChatId(11));
         }
         cx.notify();
@@ -212,7 +213,7 @@ fn the_message_field_draws_the_set_and_keeps_the_text(cx: &mut TestAppContext) {
     });
 
     // What is sent is the text, and switching the set leaves the draft.
-    assert_eq!(app.read_with(vcx, |app, cx| app.composer_markup(cx)), draft);
+    assert_eq!(app.peek(vcx, |app, cx| app.composer_markup(cx)), draft);
     use_set(vcx, false);
     assert!(emoji_sprites::sprite(GRIN).is_none());
     assert_eq!(field.read_with(vcx, |f, _| f.value()), draft);
@@ -280,8 +281,8 @@ fn the_pinned_bar_draws_the_set(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, "ready-pin");
     let vcx = &mut vcx;
     use_set(vcx, true);
-    let pinned = app.read_with(vcx, |app, _| {
-        let session = app.demo_session.as_ref().expect("a session");
+    let pinned = app.peek(vcx, |app, _| {
+        let session = app.main_demo().expect("a session");
         let message = session
             .open_chat_pinned_message()
             .expect("a pinned message");
@@ -304,8 +305,8 @@ fn folder_names_draw_the_set(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, "ready-folder-tabs");
     let vcx = &mut vcx;
     use_set(vcx, true);
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("a session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("a session");
         for folder in session.chat_list.chat_folders.iter_mut().take(1) {
             folder.name = "Fun 😀".into();
         }
@@ -315,7 +316,7 @@ fn folder_names_draw_the_set(cx: &mut TestAppContext) {
         (FolderTabsView::Top, "folder-tabs-row"),
         (FolderTabsView::Left, "folder-rail"),
     ] {
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.set_appearance(cx, |appearance| {
                 appearance.folder_tabs_view = view;
                 appearance.folder_tabs_mode = FolderTabsMode::ALL
@@ -357,7 +358,7 @@ fn a_covered_spoiler_paints_no_picture(cx: &mut TestAppContext) {
     use_set(vcx, true);
     spoiler(&app, vcx);
     assert_eq!(pictures(vcx, "conversation-slot", GRIN), 0);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.message_ui.revealed.reveal_spoiler((11, 9001, 0, false));
         cx.notify();
     });
@@ -371,7 +372,7 @@ fn a_custom_emoji_in_the_field_keeps_its_own_picture(cx: &mut TestAppContext) {
     use_set(vcx, true);
     type_into(&app, vcx, "");
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.insert_composer_custom_emoji(GRIN, 4242, window, cx)
         });
     });
@@ -391,8 +392,8 @@ fn a_custom_emoji_in_the_field_keeps_its_own_picture(cx: &mut TestAppContext) {
             crate::ui::demo::demo_file_json(7_301, &path, true)
         ),
     );
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("a session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("a session");
         session.stickers.emoji.custom_emoji_stickers.update(|list| {
             list.push(StickerItem {
                 custom_emoji_id: Some(4242),
@@ -542,7 +543,7 @@ fn a_picture_is_no_wider_than_a_narrow_room(cx: &mut TestAppContext) {
 }
 
 fn reveal(app: &Entity<QuillApp>, cx: &mut gpui_kit::App) {
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         app.message_ui.revealed.reveal_spoiler((11, 9001, 0, false));
         cx.notify();
     });

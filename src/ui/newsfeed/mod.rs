@@ -54,12 +54,12 @@ impl QuillApp {
         let tab = match self.newsfeed.screen {
             NewsfeedScreen::Open { tab } => tab,
             NewsfeedScreen::Closed => {
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.main_client_mut() {
                     live.driver.session.newsfeed.reopen();
-                } else if let Some(session) = self.demo_session.as_mut() {
+                } else if let Some(session) = self.main_demo_mut() {
                     session.newsfeed.reopen();
                 }
-                match self.session() {
+                match self.main_session() {
                     Some(s) if !s.newsfeed.recommended_selected() => NewsfeedTab::Channels,
                     _ => NewsfeedTab::ForYou,
                 }
@@ -82,9 +82,9 @@ impl QuillApp {
         self.newsfeed.screen = NewsfeedScreen::Closed;
         self.drop_newsfeed_settings();
         self.newsfeed.reset_transient();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             live.driver.session.newsfeed.reopen();
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             session.newsfeed.reopen();
         }
         self.notify_sidebar(cx);
@@ -94,15 +94,18 @@ impl QuillApp {
     /// The Newsfeed display density (`Collapsed` or `Expanded`): the account's
     /// `newsfeedSettings.use_expanded_view`.
     pub(in crate::ui) fn newsfeed_view_mode(&self) -> NewsfeedViewMode {
-        NewsfeedViewMode::from_expanded(self.session().is_some_and(|s| s.newsfeed.expanded_view()))
+        NewsfeedViewMode::from_expanded(
+            self.main_session()
+                .is_some_and(|s| s.newsfeed.expanded_view()),
+        )
     }
 
     /// Asks for `mode`; `false` when it did not take.
     pub(in crate::ui) fn set_newsfeed_view_mode(&mut self, mode: NewsfeedViewMode) -> bool {
         let expanded = mode == NewsfeedViewMode::Expanded;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let _ = live.driver.set_newsfeed_expanded_view(expanded);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             session.newsfeed.settings.use_expanded_view = expanded;
         }
         self.newsfeed_view_mode() == mode
@@ -176,7 +179,7 @@ impl QuillApp {
     pub(super) fn toggle_compact_newsfeed_interests(&mut self, cx: &mut Context<Self>) {
         self.newsfeed.compact_interests = match self.newsfeed.compact_interests {
             CompactInterestsDrawer::Closed => {
-                if let Some(live) = self.live.as_mut()
+                if let Some(live) = self.main_client_mut()
                     && live.driver.session.newsfeed.interests.is_idle()
                 {
                     let _ = live.driver.fetch_newsfeed_interest_categories();
@@ -196,7 +199,7 @@ impl QuillApp {
     /// sponsored media) at medium-low priority.
     pub(super) fn request_newsfeed_media_downloads(&mut self, wanted: &[FileId]) {
         let mut requested = std::mem::take(&mut self.newsfeed.requested_media_downloads);
-        match self.live.as_mut() {
+        match self.main_client_mut() {
             Some(live) => {
                 dispatch_newsfeed_downloads(&mut requested, wanted, |file_id| {
                     live.driver
@@ -225,11 +228,11 @@ impl QuillApp {
         self.newsfeed.report_sheet = NewsfeedReportSheet::Closed;
         self.newsfeed.scroll.set_offset(point(px(0.), px(0.)));
         let recommended = tab == NewsfeedTab::ForYou;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let _ = live
                 .driver
                 .set_newsfeed_recommended_tab_selected(recommended);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             session.newsfeed.settings.is_recommended_newsfeed_selected = recommended;
         }
         self.ensure_newsfeed_loaded(tab);
@@ -259,11 +262,11 @@ impl QuillApp {
         self.newsfeed.view_transition = ViewModeTransition::Idle;
         self.newsfeed.pending_scroll_restore = None;
         self.newsfeed.scroll.set_offset(point(px(0.), px(0.)));
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             if live.driver.set_newsfeed_folders(folder_ids).is_err() {
                 self.set_note(StatusNote::error(tr(keys::Q_OPS_ERR_INVALID_REQUEST)));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             session.newsfeed.settings.sources.chat_folder_ids = folder_ids;
         }
         self.notify_sidebar(cx);
@@ -273,13 +276,13 @@ impl QuillApp {
     /// Whether the Channels feed covers every joined channel, not the
     /// folders picked for it.
     pub(super) fn newsfeed_covers_all_channels(&self) -> bool {
-        self.session()
+        self.main_session()
             .is_none_or(|s| s.newsfeed.sources().chat_folder_ids.is_empty())
     }
 
     /// Whether the Channels feed covers `folder_id`'s channels by choice.
     pub(super) fn newsfeed_folder_picked(&self, folder_id: i32) -> bool {
-        self.session()
+        self.main_session()
             .is_some_and(|s| s.newsfeed.sources().chat_folder_ids.contains(&folder_id))
     }
 
@@ -289,7 +292,7 @@ impl QuillApp {
             return;
         };
         self.record_newsfeed_activity();
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.main_client_mut() else {
             cx.notify();
             return;
         };
@@ -317,7 +320,7 @@ impl QuillApp {
             return;
         };
         self.record_newsfeed_activity();
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.main_client_mut() else {
             cx.notify();
             return;
         };
@@ -344,11 +347,11 @@ impl QuillApp {
             self.clear_newsfeed_search(cx);
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let _ = live
                 .driver
                 .search_recommended_newsfeed(trimmed, DEFAULT_RECOMMENDED_LIMIT);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             let needle = trimmed.to_lowercase();
             let items = session
                 .newsfeed
@@ -385,9 +388,9 @@ impl QuillApp {
     pub(in crate::ui) fn clear_newsfeed_search(&mut self, cx: &mut Context<Self>) {
         self.newsfeed.view_transition = ViewModeTransition::Idle;
         self.newsfeed.pending_scroll_restore = None;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             live.driver.session.newsfeed.search = RecommendedSearch::Inactive;
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             session.newsfeed.search = RecommendedSearch::Inactive;
         }
         cx.notify();
@@ -404,7 +407,7 @@ impl QuillApp {
         if !self.newsfeed_tab_visible() {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             if live
                 .driver
                 .toggle_chat_is_hidden_from_chat_lists(chat_id.0, is_hidden)
@@ -412,7 +415,7 @@ impl QuillApp {
             {
                 self.set_note(StatusNote::error(tr(keys::Q_NEWSFEED_FAILED_TOGGLE_HIDDEN)));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.main_demo_mut() {
             if let Some(ChatKind::Supergroup { supergroup_id, .. }) =
                 session.chats.get(&chat_id.0).map(|c| c.kind.clone())
             {
@@ -441,15 +444,15 @@ impl QuillApp {
     pub(in crate::ui) fn drain_newsfeed(&mut self, cx: &mut Context<Self>) -> bool {
         let mut progressed = false;
         let now_ms = self.newsfeed.now_ms();
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.main_client_mut()
             && live.driver.view_metrics_tick(now_ms)
         {
             progressed = true;
         }
         loop {
-            let outcome = if let Some(live) = self.live.as_mut() {
+            let outcome = if let Some(live) = self.main_client_mut() {
                 live.driver.session.newsfeed.take_outcome()
-            } else if let Some(session) = self.demo_session.as_mut() {
+            } else if let Some(session) = self.main_demo_mut() {
                 session.newsfeed.take_outcome()
             } else {
                 None
@@ -523,7 +526,7 @@ impl QuillApp {
     }
 
     fn ensure_newsfeed_loaded(&mut self, tab: NewsfeedTab) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.main_client_mut() else {
             return;
         };
         if !live.driver.session.newsfeed_available() {

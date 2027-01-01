@@ -135,7 +135,7 @@ impl QuillApp {
     /// lands (a read that starts while one is awaited takes the wait over).
     pub(in crate::ui) fn refresh_system_accent(&mut self, cx: &mut Context<Self>) {
         // Screenshot demos keep their fixture accent.
-        if self.demo_session.is_some() {
+        if self.main_demo().is_some() {
             return;
         }
         let (landed, landing) = futures_channel::oneshot::channel::<()>();
@@ -339,7 +339,7 @@ impl QuillApp {
     /// a clip plays never depends on "Download media automatically".
     fn autoplay_clips_group(&self, cx: &mut Context<Self>) -> AnyElement {
         let prefs = self
-            .session()
+            .window_session()
             .map(|session| session.settings.media_prefs.clone())
             .unwrap_or_default();
         let muted = cx.theme().muted_foreground;

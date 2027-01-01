@@ -35,24 +35,22 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::ChatWindows;
+use super::window_key::{InPlace, WindowKey};
 use crate::ui::app::QuillApp;
 use crate::ui::shell::{DialogKind, QuillShell};
 use quill::ids::{ChatId, RequestId};
 use std::collections::HashMap;
 
-/// The window a session-wide box belongs to (`None`: the main window),
+/// The window a session-wide box belongs to,
 /// and how far it got there.
 #[derive(Clone, PartialEq, Eq, Debug)]
 enum Host {
     /// The window asked for it: it waits for the answer that sets its
     /// flag, and shows there then. The ask ends when the requests it was
     /// made with settle ([`AskWaits`]) without the flag set.
-    Asked {
-        window: Option<ChatId>,
-        waits: AskWaits,
-    },
+    Asked { window: WindowKey, waits: AskWaits },
     /// It showed in the window: free again once its flag is clear.
-    Shown(Option<ChatId>),
+    Shown(WindowKey),
 }
 
 /// What an ask waits for: the requests in flight once the code that made
@@ -86,7 +84,7 @@ impl AskWaits {
 }
 
 impl Host {
-    fn window(&self) -> Option<ChatId> {
+    fn window(&self) -> WindowKey {
         match self {
             Self::Asked { window, .. } | Self::Shown(window) => *window,
         }
@@ -111,9 +109,8 @@ pub(in crate::ui) enum Asker {
     /// the press or key in place, a window's frame with its own, deferred
     /// work (`scoped`) with the window it started in. The default.
     InPlace,
-    /// The window a flow that runs away from it carried (`None`: the main
-    /// window), while that part runs ([`QuillApp::as_asked_by`]).
-    Window(Option<ChatId>),
+    /// The window a flow that runs away from it carried, while that part runs ([`QuillApp::as_asked_by`]).
+    Window(WindowKey),
     /// No window asked: the poll loop, the main window's own upkeep and
     /// the toast drain ([`QuillApp::unasked`]). The window in place there
     /// is the main one whichever window the user acted in, so an open that
@@ -122,17 +119,29 @@ pub(in crate::ui) enum Asker {
 }
 
 impl QuillApp {
-    /// The window that asked for what runs now (`None`: the main window),
-    /// or `None` when no window did ([`Asker::Nobody`]).
-    pub(in crate::ui) fn asking_window(&self) -> Option<Option<ChatId>> {
+    /// The window that asked for what runs now, or `None` when no window did ([`Asker::Nobody`]).
+    pub(in crate::ui) fn asking_window(&self) -> Option<WindowKey> {
         self.windows.asking_window()
     }
 
-    /// The window showing `chat` (`None`: the main window), as the window
-    /// that asked for an answer about it: a request made from a message,
+    /// [`Self::asking_window`], or the main window when no window asked.
+    pub(in crate::ui) fn asking_or_main(&self) -> WindowKey {
+        self.asking_window().unwrap_or_else(|| self.windows.main())
+    }
+
+    /// The window the session names by its chat (`None`: the main window),
+    /// for an answer about it. One that closed since is the main window.
+    pub(in crate::ui) fn window_named(&self, chat: Option<ChatId>) -> WindowKey {
+        chat.map_or_else(|| self.windows.main(), |chat| self.window_showing(chat))
+    }
+
+    /// The window showing `chat` (the main window when it has none of its
+    /// own), as the window that asked for an answer about it: a request made from a message,
     /// a button or a bar of that chat, which shows in one window only.
-    pub(in crate::ui) fn window_showing(&self, chat: ChatId) -> Option<ChatId> {
-        self.windows.has_window(chat).then_some(chat)
+    pub(in crate::ui) fn window_showing(&self, chat: ChatId) -> WindowKey {
+        self.windows
+            .window_of(chat)
+            .unwrap_or_else(|| self.windows.main())
     }
 
     /// The window that asked for what runs now asks for the box `kind`, as
@@ -150,7 +159,7 @@ impl QuillApp {
     /// What an ask made now waits for: a live client's requests, read once
     /// the asking code has sent its own ([`AskWaits::Unread`]).
     pub(in crate::ui) fn ask_waits(&self) -> AskWaits {
-        match self.live.as_ref() {
+        match self.main_client() {
             Some(_) => AskWaits::Unread,
             None => AskWaits::Demo,
         }
@@ -158,7 +167,7 @@ impl QuillApp {
 
     /// The window of the action running now, or the window of the last
     /// press where no window asked ([`Asker::Nobody`]).
-    pub(in crate::ui) fn asking_window_or_last_press(&self) -> Option<ChatId> {
+    pub(in crate::ui) fn asking_window_or_last_press(&self) -> WindowKey {
         self.windows.asking_window_or_last_press()
     }
 
@@ -167,10 +176,15 @@ impl QuillApp {
     /// with `window` as the window that asked: its boxes and links name it.
     pub(in crate::ui) fn as_asked_by<R>(
         &mut self,
-        window: Option<ChatId>,
+        window: WindowKey,
         f: impl FnOnce(&mut Self) -> R,
     ) -> R {
         self.with_asker(Asker::Window(window), f)
+    }
+
+    /// [`Self::as_asked_by`] the main window, for what only it shows.
+    pub(in crate::ui) fn as_asked_by_main<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
+        self.as_asked_by(self.windows.main(), f)
     }
 
     /// Run `f`, work no window asked for (the poll loop, the main
@@ -201,10 +215,8 @@ impl QuillApp {
         cx: &mut gpui_kit::Context<Self>,
         f: impl FnOnce(&mut Self, &mut gpui_kit::Context<Self>),
     ) {
-        let target = self
-            .asking_window()
-            .unwrap_or(self.windows.last_press)
-            .filter(|chat| self.windows.has(*chat));
+        let target = self.asking_window().unwrap_or(self.windows.last_press);
+        let target = self.windows.or_main(target);
         self.in_window_scope(target, cx, f);
     }
 }
@@ -217,39 +229,51 @@ impl ChatWindows {
     /// nothing: the main window takes what it asks for, as a box does
     /// (`open_box_in`). Without this a toast was queued for a window that
     /// never draws again, and held up every toast behind it.
-    pub(in crate::ui) fn asking_window(&self) -> Option<Option<ChatId>> {
+    pub(in crate::ui) fn asking_window(&self) -> Option<WindowKey> {
         match self.asker {
-            Asker::InPlace => Some(self.scope),
-            Asker::Window(window) => Some(window.filter(|chat| self.has(*chat))),
+            Asker::InPlace => match self.in_place {
+                InPlace::Rest => None,
+                InPlace::Window(window) => Some(window),
+            },
+            Asker::Window(window) => Some(self.or_main(window)),
             Asker::Nobody => None,
         }
     }
 
     /// [`QuillApp::asking_window_or_last_press`].
-    pub(in crate::ui) fn asking_window_or_last_press(&self) -> Option<ChatId> {
+    pub(in crate::ui) fn asking_window_or_last_press(&self) -> WindowKey {
         self.asking_window().unwrap_or(self.last_press)
+    }
+
+    /// `window` while it is there, else the main window.
+    pub(in crate::ui) fn or_main(&self, window: WindowKey) -> WindowKey {
+        if self.has(window) {
+            window
+        } else {
+            self.main()
+        }
     }
 
     /// The last press or key was in the window whose state is in place.
     pub(in crate::ui) fn pressed_here(&self) -> bool {
-        self.last_press == self.scope
+        self.last_press == self.here()
     }
 
-    /// The window `window` (`None`: the main window) asks for the box
+    /// The window `window` asks for the box
     /// `kind`: [`QuillApp::open_box`] for an answer whose flow knows the
     /// window that asked. A per-window kind needs no ask: its flag is in
     /// the window's own state.
     pub(in crate::ui) fn open_box_in(
         &mut self,
         kind: DialogKind,
-        window: Option<ChatId>,
+        window: WindowKey,
         waits: AskWaits,
     ) {
         if QuillShell::is_per_window(kind) {
             return;
         }
         // A window that closed asks for nothing.
-        let window = window.filter(|chat| self.has(*chat));
+        let window = self.or_main(window);
         self.dialogs.left.retain(|left| *left != kind);
         self.dialogs
             .hosts
@@ -257,10 +281,10 @@ impl ChatWindows {
     }
 
     /// The window that shows, or asked for, the session-wide box `kind`
-    /// (`None`: the main window); with neither, the window of the last
+    ///; with neither, the window of the last
     /// press. An answer that follows up on a box (its request failed on a
     /// limit) opens its own box where that one is.
-    pub(in crate::ui) fn window_of_box(&self, kind: DialogKind) -> Option<ChatId> {
+    pub(in crate::ui) fn window_of_box(&self, kind: DialogKind) -> WindowKey {
         match self.dialogs.hosts.get(&kind) {
             Some(owner) => owner.window(),
             None => self.last_press,
@@ -275,7 +299,7 @@ impl ChatWindows {
         &self,
         kind: DialogKind,
         fallback: DialogKind,
-    ) -> Option<ChatId> {
+    ) -> WindowKey {
         match self
             .dialogs
             .hosts
@@ -287,11 +311,11 @@ impl ChatWindows {
         }
     }
 
-    /// Whether the window `host` (`None`: the main window) may show the
+    /// Whether the window `host` may show the
     /// kit dialog `kind` when its flag is set with that window's state in
     /// place: any window for a per-window kind, else the window that asked
     /// for it, or with no ask the window of the last press or key.
-    pub(in crate::ui) fn dialog_may_show_in(&self, kind: DialogKind, host: Option<ChatId>) -> bool {
+    pub(in crate::ui) fn dialog_may_show_in(&self, kind: DialogKind, host: WindowKey) -> bool {
         if QuillShell::is_per_window(kind) {
             return true;
         }
@@ -306,7 +330,7 @@ impl ChatWindows {
 
     /// `host` shows the session-wide box `kind` now: it stays there until
     /// its flag is clear or another window asks for it.
-    pub(in crate::ui) fn dialog_opened_in(&mut self, kind: DialogKind, host: Option<ChatId>) {
+    pub(in crate::ui) fn dialog_opened_in(&mut self, kind: DialogKind, host: WindowKey) {
         if QuillShell::is_per_window(kind) {
             return;
         }
@@ -315,7 +339,7 @@ impl ChatWindows {
 
     /// `host` showed `kind` and its flag is clear: it is free again. An
     /// ask from another window, or one still waiting for its answer, stays.
-    pub(in crate::ui) fn dialog_closed_in(&mut self, kind: DialogKind, host: Option<ChatId>) {
+    pub(in crate::ui) fn dialog_closed_in(&mut self, kind: DialogKind, host: WindowKey) {
         if self.dialogs.hosts.get(&kind) == Some(&Host::Shown(host)) {
             self.dialogs.hosts.remove(&kind);
         }
@@ -370,7 +394,7 @@ impl ChatWindows {
     }
 
     /// The session-wide boxes `host` showed.
-    pub(in crate::ui) fn dialogs_shown_by(&self, host: Option<ChatId>) -> Vec<DialogKind> {
+    pub(in crate::ui) fn dialogs_shown_by(&self, host: WindowKey) -> Vec<DialogKind> {
         self.dialogs
             .hosts
             .iter()
@@ -379,31 +403,29 @@ impl ChatWindows {
             .collect()
     }
 
-    /// The session-wide boxes that belong to `chat`'s window, shown or
+    /// The session-wide boxes that belong to the chat window `key`, shown or
     /// asked for, that close with it. The account
     /// notices are a queue about the account, not about the window: closing
     /// the window must not dismiss them unseen (a force-logout notice among
     /// them), so they stay open and the next window shows them.
-    pub(in crate::ui) fn dialogs_of_window(&self, chat: ChatId) -> Vec<DialogKind> {
+    pub(in crate::ui) fn dialogs_of_window(&self, key: WindowKey) -> Vec<DialogKind> {
         self.dialogs
             .hosts
             .iter()
-            .filter(|(kind, owner)| {
-                owner.window() == Some(chat) && **kind != DialogKind::AccountNotice
-            })
+            .filter(|(kind, owner)| owner.window() == key && **kind != DialogKind::AccountNotice)
             .map(|(kind, _)| *kind)
             .collect()
     }
 
-    /// The chat window `chat_id` closed: an ask it made goes, and a box it
+    /// The chat window `key` closed: an ask it made goes, and a box it
     /// showed that is still open waits for the main window's sync to close
     /// it (its own close already ran when the window could run it).
-    pub(super) fn dialogs_window_closed(&mut self, chat_id: ChatId) {
+    pub(super) fn dialogs_window_closed(&mut self, key: WindowKey) {
         let mine: Vec<(DialogKind, Host)> = self
             .dialogs
             .hosts
             .iter()
-            .filter(|(_, owner)| owner.window() == Some(chat_id))
+            .filter(|(_, owner)| owner.window() == key)
             .map(|(kind, owner)| (*kind, owner.clone()))
             .collect();
         for (kind, owner) in mine {

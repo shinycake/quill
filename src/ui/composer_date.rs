@@ -181,7 +181,7 @@ impl QuillApp {
                 self.open_code_language_dialog(window, cx);
             }
             Ok("contact") => {
-                if let Some(session) = self.demo_session.as_mut() {
+                if let Some(session) = self.clients.window_demo_mut(self.screen.windows.in_place) {
                     demo_contacts(session, &self.demo_ui.sink, &self.demo_ui.seq);
                 }
                 self.open_share_contact_panel(window, cx);

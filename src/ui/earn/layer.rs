@@ -169,14 +169,17 @@ impl QuillApp {
     /// Whether an earn page is open (it is always shown in the layer).
     pub(in crate::ui) fn earn_layer_open(&self) -> bool {
         matches!(
-            self.session().and_then(|s| s.users_state.open_info_panel),
+            self.window_session()
+                .and_then(|s| s.users_state.open_info_panel),
             Some(InfoPanelTarget::Earn(_))
         )
     }
 
     /// Open `panel` in the layer: fade in unless it is already up.
     pub(super) fn enter_earn_layer(&mut self, panel: EarnPanel) {
-        let current = self.session().and_then(|s| s.users_state.open_info_panel);
+        let current = self
+            .window_session()
+            .and_then(|s| s.users_state.open_info_panel);
         let animate = self.frame.window_active.get();
         self.earn
             .layer
@@ -190,11 +193,11 @@ impl QuillApp {
         if let Some(earn) = self.earn_mut() {
             earn.recipients.drop_parked();
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // A withdrawal still checking has no box to cancel it from.
             live.driver.cancel_withdrawal();
             live.driver.set_info_panel(restore);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.users_state.open_info_panel = restore;
         }
         cx.notify();
@@ -242,8 +245,9 @@ impl QuillApp {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let Some(InfoPanelTarget::Earn(_)) =
-            self.session().and_then(|s| s.users_state.open_info_panel)
+        let Some(InfoPanelTarget::Earn(_)) = self
+            .window_session()
+            .and_then(|s| s.users_state.open_info_panel)
         else {
             return None;
         };
@@ -256,8 +260,9 @@ impl QuillApp {
     /// The outer function repeats this body's first check; keep the two in step.
     #[inline(never)]
     fn earn_layer_body(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let Some(InfoPanelTarget::Earn(panel)) =
-            self.session().and_then(|s| s.users_state.open_info_panel)
+        let Some(InfoPanelTarget::Earn(panel)) = self
+            .window_session()
+            .and_then(|s| s.users_state.open_info_panel)
         else {
             return None;
         };

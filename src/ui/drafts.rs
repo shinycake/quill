@@ -29,19 +29,13 @@ pub(super) fn apply_ready_drafts(session: &mut Session, sink: &Arc<MemorySink>, 
 
 impl QuillApp {
     pub(super) fn open_chat_id(&self) -> Option<ChatId> {
-        self.live
-            .as_ref()
-            .and_then(|live| live.driver.session.open_chat_id())
-            .or_else(|| {
-                self.demo_session
-                    .as_ref()
-                    .and_then(|session| session.open_chat_id())
-            })
+        self.window_session()
+            .and_then(|session| session.open_chat_id())
     }
 
     /// The slot the open composer writes to (`Session::open_draft_topic`).
     pub(super) fn open_draft_topic(&self, chat_id: ChatId) -> DraftTopic {
-        self.session()
+        self.window_session()
             .map(|session| session.open_draft_topic(chat_id))
             .unwrap_or_default()
     }
@@ -50,15 +44,16 @@ impl QuillApp {
     /// (`Session::open_topic_id`): the key, with the chat, of what the view
     /// opened for one forum topic, thread or Saved sublist.
     pub(in crate::ui) fn open_topic_id(&self, chat_id: ChatId) -> quill::ids::TopicId {
-        self.session().map_or(quill::ids::TopicId::None, |session| {
-            session.open_topic_id(chat_id)
-        })
+        self.window_session()
+            .map_or(quill::ids::TopicId::None, |session| {
+                session.open_topic_id(chat_id)
+            })
     }
 
     /// The full key of the conversation the view in place shows, `None`
     /// with no chat open.
     pub(in crate::ui) fn open_conversation(&self) -> Option<quill::ids::ConversationKey> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         Some(session.open_conversation(session.open_chat_id()?))
     }
 
@@ -77,7 +72,7 @@ impl QuillApp {
     /// The stored rich draft of the open slot, if its draft is one.
     pub(super) fn stored_rich_draft(&self) -> Option<&RichDraft> {
         let chat_id = self.open_chat_id()?;
-        let session = self.session()?;
+        let session = self.window_session()?;
         let topic = session.open_draft_topic(chat_id);
         session.draft_for(chat_id, topic)?.rich()
     }
@@ -173,7 +168,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(revision) = self.session().map(Session::remote_draft_revision) else {
+        let Some(revision) = self.window_session().map(Session::remote_draft_revision) else {
             return;
         };
         if std::mem::replace(&mut self.composer_ui.remote_draft_seen, revision) == revision
@@ -184,7 +179,7 @@ impl QuillApp {
         let Some(chat_id) = self.open_chat_id() else {
             return;
         };
-        let Some((topic, draft, held)) = self.session().map(|session| {
+        let Some((topic, draft, held)) = self.window_session().map(|session| {
             let topic = session.open_draft_topic(chat_id);
             let draft = session.draft_for(chat_id, topic).cloned();
             let held = session.draft_is_dirty(chat_id, topic)
@@ -249,8 +244,8 @@ impl QuillApp {
             .duration_since(quill::clock::UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
-        if self.live.is_some() {
-            let outcome = self.live.as_mut().and_then(|live| {
+        if self.window_client().is_some() {
+            let outcome = self.window_client_mut().and_then(|live| {
                 live.driver
                     .note_composer_content_in(chat_id, topic, content, reply_to, now_ms, delayed)
                     .ok()
@@ -260,7 +255,7 @@ impl QuillApp {
             }
             return;
         }
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.window_demo_mut() else {
             return;
         };
         if !session.accepts_composer_draft(chat_id, topic) {
@@ -285,7 +280,7 @@ impl QuillApp {
                 cx.background_executor().timer(delay).await;
                 let _ = this.update(cx, |this, _cx| {
                     if let Some(token) = this.frame.draft_timer.settle(token)
-                        && let Some(live) = this.live.as_mut()
+                        && let Some(live) = this.main_client_mut()
                     {
                         let _ = live.driver.commit_debounced_draft(token);
                     }
@@ -296,12 +291,12 @@ impl QuillApp {
 
     pub(super) fn forget_local_draft(&mut self, chat_id: ChatId) {
         let topic = self.open_draft_topic(chat_id);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.cancel_pending_draft_of(chat_id);
             live.driver
                 .session
                 .store_composer_draft(chat_id, topic, None);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.store_composer_draft(chat_id, topic, None);
         }
     }
@@ -313,7 +308,7 @@ impl QuillApp {
         let Some(chat_id) = self.open_chat_id() else {
             return;
         };
-        let restored = self.session().and_then(|session| {
+        let restored = self.window_session().and_then(|session| {
             let topic = session.open_draft_topic(chat_id);
             if session.draft_is_dirty(chat_id, topic) {
                 return None;
@@ -329,7 +324,7 @@ impl QuillApp {
             return;
         };
         let shown = self
-            .session()
+            .window_session()
             .map(|session| (chat_id, session.open_draft_topic(chat_id), draft.clone()));
         self.composer_ui.draft_load.set_shown(shown);
         let text = draft
@@ -354,7 +349,7 @@ impl QuillApp {
     }
 
     pub(super) fn sync_composer_typing(&mut self, text: &str) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) else {
             return;
         };
         let editing = self.screen.chat_ui.is_editing();

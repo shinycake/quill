@@ -34,7 +34,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let pinned = self
-            .session()
+            .window_session()
             .and_then(|s| s.loaded_message(chat_id, message_id))
             .is_some_and(|message| message.is_pinned);
         if pinned {
@@ -52,7 +52,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let Some(kind) = session.chats.get(&chat_id.0).map(|chat| chat.kind.clone()) else {
@@ -123,7 +123,7 @@ impl QuillApp {
         only_for_self: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live
@@ -134,7 +134,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_MISC_COULD_NOT_PIN)),
                 },
             );
-        } else if self.demo_session.is_some() {
+        } else if self.main_demo().is_some() {
             self.apply_demo_pin_toggle(chat_id, message_id);
         }
         cx.notify();
@@ -168,7 +168,7 @@ impl QuillApp {
                         for id in ids {
                             // Skip what was deleted while the box was open.
                             let there = this
-                                .session()
+                                .window_session()
                                 .is_none_or(|session| !session.message_deleted(chat_id, id));
                             if there {
                                 this.unpin_from_banner(chat_id, id, cx);
@@ -192,7 +192,7 @@ impl QuillApp {
         let Some(draft) = self.forward_draft() else {
             return false;
         };
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         if draft.from_chat_id != chat_id

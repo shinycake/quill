@@ -15,6 +15,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::media_panel::PanelTab;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::video_player::VideoPlayer;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
@@ -109,16 +110,16 @@ fn open_window_at(
     chat: ChatId,
     bounds: Option<Bounds<Pixels>>,
 ) -> AnyWindowHandle {
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         if let Some(chat) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|session| session.chats.get_mut(&chat.0))
         {
             chat.unread_count = 0;
         }
     });
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_chat_window_at(chat, bounds, window, cx)
     });
     vcx.run_until_parked();
@@ -145,7 +146,7 @@ fn draw_chat_window(chat_window: AnyWindowHandle, vcx: &mut VisualTestContext) {
 
 /// A history pass of the main window's chat.
 fn draw_main(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, _, cx| app.notify_conversation(cx));
+    app.act_in(vcx, |app, _, cx| app.notify_conversation(cx));
     vcx.run_until_parked();
 }
 
@@ -153,7 +154,7 @@ fn draw_main(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 fn assert_plays(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, keys: &[(i64, i64)]) {
     for key in keys {
         let player = player(app, vcx, *key);
-        let (hidden, asleep) = app.read_with(vcx, |app, _| {
+        let (hidden, asleep) = app.peek(vcx, |app, _| {
             let videos = &app.players.inline_videos;
             (videos.is_hidden(*key), videos.is_asleep(*key))
         });
@@ -167,7 +168,7 @@ fn assert_plays(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, keys: &[(i6
 }
 
 fn player(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, key: (i64, i64)) -> VideoPlayer {
-    app.read_with(vcx, |app, _| app.players.inline_videos.player(key))
+    app.peek(vcx, |app, _| app.players.inline_videos.player(key))
         .unwrap_or_else(|| panic!("{key:?} has a player"))
 }
 
@@ -186,7 +187,7 @@ fn a_chat_windows_clips_keep_playing_while_the_main_window_draws(cx: &mut TestAp
     vcx.update(|window, _| window.activate_window());
     settle(vcx);
     let chat_window = open_window(&app, vcx, CHAT);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(OTHER, window, cx)
     });
     settle(vcx);
@@ -234,7 +235,7 @@ fn a_chat_windows_clips_keep_playing_while_the_main_window_draws(cx: &mut TestAp
     .unwrap();
     vcx.run_until_parked();
     settle(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let videos = &app.players.inline_videos;
         assert!(videos.player(ROUND).is_none() && videos.player(TILE).is_none());
     });
@@ -250,14 +251,14 @@ fn assert_sleeps_out_of_sight(
     scripts: &[Rc<RefCell<Script>>],
 ) {
     for key in [ROUND, TILE] {
-        let hidden = app.read_with(vcx, |app, _| app.players.inline_videos.is_hidden(key));
+        let hidden = app.peek(vcx, |app, _| app.players.inline_videos.is_hidden(key));
         assert!(hidden, "{key:?} pauses out of sight");
         assert!(!player(app, vcx, key).wants_play(), "{key:?} is paused");
     }
     vcx.executor().advance_clock(RELEASE_AFTER);
     vcx.run_until_parked();
     for key in [ROUND, TILE] {
-        let asleep = app.read_with(vcx, |app, _| app.players.inline_videos.is_asleep(key));
+        let asleep = app.peek(vcx, |app, _| app.players.inline_videos.is_asleep(key));
         assert!(asleep, "{key:?} sleeps after RELEASE_AFTER");
     }
     assert_eq!(live(scripts), 0, "every decoder is released");
@@ -273,7 +274,7 @@ fn a_minimized_chat_windows_clips_pause_then_sleep_while_the_main_window_draws(
     vcx.update(|window, _| window.activate_window());
     settle(vcx);
     let chat_window = open_window(&app, vcx, CHAT);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(OTHER, window, cx)
     });
     settle(vcx);
@@ -422,21 +423,21 @@ fn a_viewer_in_the_main_window_leaves_a_click_in_a_chat_window_alone(cx: &mut Te
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     vcx.update(|window, _| window.activate_window());
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("the demo session");
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("the demo session");
         session.settings.media_prefs.autoplay_videos = false;
         session.settings.media_prefs.autoplay_gifs = false;
     });
     settle(vcx);
     let chat_window = open_window(&app, vcx, CHAT);
     // The main window shows the same chat, under the viewer.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_media_viewer(CHAT, MessageId(TILE.1), cx);
     });
     settle(vcx);
     draw_both(&app, chat_window, vcx);
-    let note = app.read_with(vcx, |app, _| {
-        app.session()
+    let note = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|session| session.histories.get(&ROUND.0))
             .and_then(|history| history.messages.get(&ROUND.1))
             .map(|message| message.content.clone())
@@ -445,15 +446,15 @@ fn a_viewer_in_the_main_window_leaves_a_click_in_a_chat_window_alone(cx: &mut Te
         panic!("message 611 is a round video");
     };
     assert!(
-        app.read_with(vcx, |app, _| app.players.inline_videos.player(ROUND))
+        app.peek(vcx, |app, _| app.players.inline_videos.player(ROUND))
             .is_none(),
         "with autoplay off the round video rests on its still"
     );
 
     // A click on the round video in the chat window; both windows draw,
     // the main one first.
-    app.update_in(vcx, |app, _, cx| {
-        app.in_window_scope(Some(CHAT), cx, |app, cx| {
+    app.act_in(vcx, |app, _, cx| {
+        app.in_window_scope(app.window_at(Some(CHAT)), cx, |app, cx| {
             app.play_video_note(CHAT, MessageId(ROUND.1), &note, cx);
         })
         .expect("the chat window's scope");
@@ -463,7 +464,7 @@ fn a_viewer_in_the_main_window_leaves_a_click_in_a_chat_window_alone(cx: &mut Te
         draw_main(&app, vcx);
         draw_chat_window(chat_window, vcx);
     }
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let videos = &app.players.inline_videos;
         assert!(videos.player(ROUND).is_some(), "the click plays it");
         assert!(videos.is_sounding(ROUND), "with sound");
@@ -476,8 +477,8 @@ fn a_gif_panel_closed_in_the_main_window_leaves_the_chat_windows_open(cx: &mut T
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     vcx.update(|window, _| window.activate_window());
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("the demo session");
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("the demo session");
         crate::ui::demos::video_fixtures::apply_ready_gifs(
             session,
             &app.demo_ui.sink,
@@ -487,13 +488,13 @@ fn a_gif_panel_closed_in_the_main_window_leaves_the_chat_windows_open(cx: &mut T
     });
     settle(vcx);
     let chat_window = open_window(&app, vcx, CHAT);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(OTHER, window, cx)
     });
     settle(vcx);
     // The GIF tab opens in both windows, then closes in the main one.
-    app.update_in(vcx, |app, _, cx| {
-        app.in_window_scope(Some(CHAT), cx, |app, cx| {
+    app.act_in(vcx, |app, _, cx| {
+        app.in_window_scope(app.window_at(Some(CHAT)), cx, |app, cx| {
             app.open_media_panel(PanelTab::Gifs, cx);
         })
         .expect("the chat window's scope");
@@ -502,7 +503,7 @@ fn a_gif_panel_closed_in_the_main_window_leaves_the_chat_windows_open(cx: &mut T
     for _ in 0..2 {
         draw_both(&app, chat_window, vcx);
     }
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.close_media_panel(cx);
     });
     for _ in 0..2 {
@@ -581,7 +582,7 @@ fn focus(vcx: &mut VisualTestContext, window: AnyWindowHandle) {
 /// The app's animation gate, as the frame clock and the clips' frame
 /// requests read it, and whether the two agree.
 fn gate(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let active = app.frame.window_active.get();
         let global = cx.try_global::<AppGate>().map(|gate| gate.active.get());
         assert_eq!(global, Some(active), "the clips' gate is the app's");
@@ -600,7 +601,7 @@ fn a_chat_windows_clips_keep_their_frames_while_the_main_window_has_focus(cx: &m
     // window in front (one inside it is hidden, and holds still).
     let beside = Bounds::new(point(px(900.), px(100.)), size(px(600.), px(900.)));
     let chat_window = open_window_at(&app, vcx, CHAT, Some(beside));
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(OTHER, window, cx)
     });
     focus(vcx, chat_window);
@@ -677,7 +678,7 @@ fn the_gate_goes_off_when_the_app_loses_focus_with_a_chat_window_open(cx: &mut T
     vcx.update(|window, _| window.activate_window());
     settle(vcx);
     let chat_window = open_window(&app, vcx, CHAT);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(OTHER, window, cx)
     });
     focus(vcx, chat_window);
@@ -719,8 +720,8 @@ fn the_gate_goes_off_as_the_active_chat_window_closes_over_a_minimized_main_wind
     // Closed: GPUI drops the window before the platform reports it
     // inactive, and the minimized main window draws nothing. The test
     // platform would draw it after the update, so the gate is read in it.
-    app.update(vcx, |app, cx| {
-        app.chat_window_closed(CHAT, None, cx);
+    app.act(vcx, |app, cx| {
+        app.chat_window_closed(app.window_at(CHAT), None, cx);
         let global = cx.try_global::<AppGate>().map(|gate| gate.active.get());
         assert!(
             !app.frame.window_active.get() && global == Some(false),
@@ -737,7 +738,7 @@ fn a_minimized_chat_windows_sleeping_clips_stay_asleep_as_the_app_hides(cx: &mut
     vcx.update(|window, _| window.activate_window());
     settle(vcx);
     let chat_window = open_window(&app, vcx, CHAT);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(OTHER, window, cx)
     });
     let main = main_window(vcx);
@@ -755,7 +756,7 @@ fn a_minimized_chat_windows_sleeping_clips_stay_asleep_as_the_app_hides(cx: &mut
     assert_sleeps_out_of_sight(&app, vcx, &scripts);
     let asleep = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, when: &str| {
         for key in [ROUND, TILE] {
-            let asleep = app.read_with(vcx, |app, _| app.players.inline_videos.is_asleep(key));
+            let asleep = app.peek(vcx, |app, _| app.players.inline_videos.is_asleep(key));
             assert!(asleep, "{key:?} sleeps on {when}");
         }
         assert_eq!(live(&scripts), 0, "a decoder opened {when}");
@@ -793,14 +794,14 @@ fn a_click_in_a_chat_window_closed_before_its_clip_lands_plays_nothing(cx: &mut 
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     vcx.update(|window, _| window.activate_window());
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("the demo session");
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("the demo session");
         session.settings.media_prefs.autoplay_videos = false;
         session.settings.media_prefs.autoplay_gifs = false;
     });
     let set_local = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, local: bool| {
-        app.update(vcx, |app, _| {
-            let session = app.demo_session.as_mut().expect("the demo session");
+        app.act(vcx, |app, _| {
+            let session = app.clients.main_demo_mut().expect("the demo session");
             session.media.files.update(ROUND_FILE, |file| {
                 file.local = quill::telegram::envelope::LocalFileState::from_parts(
                     file.local.path().to_string(),
@@ -815,13 +816,13 @@ fn a_click_in_a_chat_window_closed_before_its_clip_lands_plays_nothing(cx: &mut 
     set_local(&app, vcx, false);
     settle(vcx);
     let chat_window = open_window(&app, vcx, CHAT);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(OTHER, window, cx)
     });
     settle(vcx);
     draw_both(&app, chat_window, vcx);
-    let note = app.read_with(vcx, |app, _| {
-        app.session()
+    let note = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|session| session.histories.get(&ROUND.0))
             .and_then(|history| history.messages.get(&ROUND.1))
             .map(|message| message.content.clone())
@@ -831,15 +832,15 @@ fn a_click_in_a_chat_window_closed_before_its_clip_lands_plays_nothing(cx: &mut 
     };
 
     // A click on the round video in the chat window waits for its file.
-    app.update_in(vcx, |app, _, cx| {
-        app.in_window_scope(Some(CHAT), cx, |app, cx| {
+    app.act_in(vcx, |app, _, cx| {
+        app.in_window_scope(app.window_at(Some(CHAT)), cx, |app, cx| {
             app.play_video_note(CHAT, MessageId(ROUND.1), &note, cx);
         })
         .expect("the chat window's scope");
     });
     vcx.run_until_parked();
     assert!(
-        app.read_with(vcx, |app, _| app.playback.intent.is_some()),
+        app.peek(vcx, |app, _| app.playback.intent.is_some()),
         "the click waits for the download"
     );
 
@@ -850,15 +851,15 @@ fn a_click_in_a_chat_window_closed_before_its_clip_lands_plays_nothing(cx: &mut 
     .unwrap();
     vcx.run_until_parked();
     set_local(&app, vcx, true);
-    app.update_in(vcx, |app, _, cx| app.resume_play_intent(cx));
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, _, cx| app.resume_play_intent(cx));
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(CHAT, window, cx)
     });
     settle(vcx);
     for _ in 0..2 {
         draw_main(&app, vcx);
     }
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let videos = &app.players.inline_videos;
         assert_eq!(videos.demand(ROUND), None, "a request outlived its window");
         assert!(
@@ -878,14 +879,14 @@ fn a_press_in_a_chat_window_waits_through_an_idle_report(cx: &mut TestAppContext
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     vcx.update(|window, _| window.activate_window());
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("the demo session");
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("the demo session");
         session.settings.media_prefs.autoplay_videos = false;
         session.settings.media_prefs.autoplay_gifs = false;
     });
     let transfer = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, active, done| {
-        app.update(vcx, |app, cx| {
-            let session = app.demo_session.as_mut().expect("the demo session");
+        app.act(vcx, |app, cx| {
+            let session = app.clients.main_demo_mut().expect("the demo session");
             session.media.files.update(ROUND_FILE, |file| {
                 file.local = quill::telegram::envelope::LocalFileState::from_parts(
                     file.local.path().to_string(),
@@ -903,20 +904,20 @@ fn a_press_in_a_chat_window_waits_through_an_idle_report(cx: &mut TestAppContext
             app.resume_play_intent(cx);
         });
     };
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("the demo session");
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("the demo session");
         session.begin_download(quill::ids::FileId(ROUND_FILE));
     });
     transfer(&app, vcx, true, false);
     settle(vcx);
     let chat_window = open_window(&app, vcx, CHAT);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(OTHER, window, cx)
     });
     settle(vcx);
     draw_both(&app, chat_window, vcx);
-    let note = app.read_with(vcx, |app, _| {
-        app.session()
+    let note = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|session| session.histories.get(&ROUND.0))
             .and_then(|history| history.messages.get(&ROUND.1))
             .map(|message| message.content.clone())
@@ -924,8 +925,8 @@ fn a_press_in_a_chat_window_waits_through_an_idle_report(cx: &mut TestAppContext
     let Some(MessageContent::VideoNote(note)) = note else {
         panic!("message 611 is a round video");
     };
-    app.update_in(vcx, |app, _, cx| {
-        app.in_window_scope(Some(CHAT), cx, |app, cx| {
+    app.act_in(vcx, |app, _, cx| {
+        app.in_window_scope(app.window_at(Some(CHAT)), cx, |app, cx| {
             app.play_video_note(CHAT, MessageId(ROUND.1), &note, cx);
         })
         .expect("the chat window's scope");
@@ -936,7 +937,7 @@ fn a_press_in_a_chat_window_waits_through_an_idle_report(cx: &mut TestAppContext
     for _ in 0..4 {
         draw_both(&app, chat_window, vcx);
     }
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.playback.intent.is_none());
         assert!(
             app.players.inline_videos.is_sounding(ROUND),

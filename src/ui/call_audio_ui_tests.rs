@@ -1,5 +1,6 @@
 //! Settings > Calls' microphone test while the device opens off the UI
 //! thread (needs the `demo-capture` feature for gpui-kit's test support).
+use crate::ui::test_act::ActAsMain as _;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -49,7 +50,7 @@ fn settings_with_a_microphone(
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     let open = Arc::new(AtomicUsize::new(0));
     let counted = open.clone();
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         app.call_boxes.open_mic_test = Arc::new(move || {
             counted.fetch_add(1, Ordering::SeqCst);
             Ok(Box::new(Microphone(counted.clone(), false)) as Box<dyn LevelSource + Send>)
@@ -59,7 +60,7 @@ fn settings_with_a_microphone(
 }
 
 fn testing(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         matches!(
             app.call_boxes.mic_test,
             MicTestRun::Opening(_) | MicTestRun::On(_)
@@ -70,7 +71,7 @@ fn testing(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> bool {
 #[gpui_kit::test]
 fn the_test_shows_as_running_from_the_click(cx: &mut TestAppContext) {
     let (app, mut vcx, open) = settings_with_a_microphone(cx);
-    app.update(&mut vcx, |app, cx| app.toggle_mic_test(cx));
+    app.act(&mut vcx, |app, cx| app.toggle_mic_test(cx));
     assert!(testing(&app, &vcx), "the button reads Stop test at once");
     vcx.run_until_parked();
     assert!(testing(&app, &vcx));
@@ -80,8 +81,8 @@ fn the_test_shows_as_running_from_the_click(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn stopping_the_test_while_the_microphone_opens_leaves_it_off(cx: &mut TestAppContext) {
     let (app, mut vcx, open) = settings_with_a_microphone(cx);
-    app.update(&mut vcx, |app, cx| app.toggle_mic_test(cx));
-    app.update(&mut vcx, |app, cx| app.toggle_mic_test(cx));
+    app.act(&mut vcx, |app, cx| app.toggle_mic_test(cx));
+    app.act(&mut vcx, |app, cx| app.toggle_mic_test(cx));
     assert!(
         !testing(&app, &vcx),
         "the button reads Test microphone again"
@@ -97,7 +98,7 @@ fn stopping_the_test_while_the_microphone_opens_leaves_it_off(cx: &mut TestAppCo
 #[gpui_kit::test]
 fn closing_settings_while_the_microphone_opens_leaves_it_off(cx: &mut TestAppContext) {
     let (app, mut vcx, open) = settings_with_a_microphone(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.open_settings(Some(quill::settings_catalog::Page::Calls), cx);
         app.toggle_mic_test(cx);
         app.close_settings();
@@ -110,19 +111,19 @@ fn closing_settings_while_the_microphone_opens_leaves_it_off(cx: &mut TestAppCon
 #[gpui_kit::test]
 fn a_device_that_fails_ends_the_test_in_failed(cx: &mut TestAppContext) {
     let (app, mut vcx, open) = settings_with_a_microphone(cx);
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         let counted = open.clone();
         app.call_boxes.open_mic_test = Arc::new(move || {
             counted.fetch_add(1, Ordering::SeqCst);
             Ok(Box::new(Microphone(counted.clone(), true)) as Box<dyn LevelSource + Send>)
         });
     });
-    app.update(&mut vcx, |app, cx| app.toggle_mic_test(cx));
+    app.act(&mut vcx, |app, cx| app.toggle_mic_test(cx));
     vcx.run_until_parked();
     vcx.executor()
         .advance_clock(std::time::Duration::from_millis(600));
     vcx.run_until_parked();
-    let reason = app.read_with(&vcx, |app, _| match &app.call_boxes.mic_test {
+    let reason = app.peek(&vcx, |app, _| match &app.call_boxes.mic_test {
         MicTestRun::Failed(reason) => Some(reason.clone()),
         _ => None,
     });
@@ -130,9 +131,9 @@ fn a_device_that_fails_ends_the_test_in_failed(cx: &mut TestAppContext) {
     assert_eq!(open.load(Ordering::SeqCst), 0, "the device was closed");
     assert!(!testing(&app, &vcx), "a failed test is over");
     // The button reads "Test microphone" again: one click starts over.
-    app.update(&mut vcx, |app, cx| app.toggle_mic_test(cx));
+    app.act(&mut vcx, |app, cx| app.toggle_mic_test(cx));
     assert!(
-        app.read_with(&vcx, |app, _| matches!(
+        app.peek(&vcx, |app, _| matches!(
             app.call_boxes.mic_test,
             MicTestRun::Opening(_)
         )),

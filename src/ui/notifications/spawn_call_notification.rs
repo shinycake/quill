@@ -116,12 +116,12 @@ impl QuillApp {
         if self.routed_to_chat_window(chat_id, cx) {
             // The text typed into the toast goes to that window's composer.
             if let Some(account) = self.current_account() {
-                self.in_window_scope(Some(chat_id), cx, |app, cx| {
+                self.in_chat_window(chat_id, cx, |app, cx| {
                     app.compose_unsent_reply(&account, chat_id, None, cx);
                 });
             }
             if let Some(message_id) = reacted {
-                self.in_window_scope(Some(chat_id), cx, |app, cx| {
+                self.in_chat_window(chat_id, cx, |app, cx| {
                     app.jump_to_message_from_outside(message_id, cx);
                 });
             }
@@ -192,14 +192,14 @@ impl QuillApp {
     pub(in crate::ui) fn notification_account(&self, account: Option<&AccountKey>) -> AccountKey {
         account
             .cloned()
-            .or_else(|| self.session().map(|s| s.account.clone()))
+            .or_else(|| self.main_session().map(|s| s.account.clone()))
             .unwrap_or_else(AccountKey::primary)
     }
 
     /// Whether `account`'s notifications show no sender or text right now:
     /// Quill is locked, or that account turned "Show sender name" off.
     pub(in crate::ui) fn notifications_hidden_now(&self, account: &AccountKey) -> bool {
-        let session = match self.session() {
+        let session = match self.main_session() {
             Some(session) if session.account == *account => Some(session),
             _ => self
                 .background
@@ -238,9 +238,9 @@ impl QuillApp {
         chat_id: ChatId,
     ) {
         let volume = self
-            .session()
+            .main_session()
             .and_then(|session| session.notification_volume_override(chat_id));
-        let sound = match self.live.as_mut() {
+        let sound = match self.main_client_mut() {
             Some(live) => notification_sound(live.driver.resolve_notification_sound(kind)),
             // No live driver (screenshot demo): the tone is the honest
             // stand-in — no TDLib file is reachable.
@@ -266,7 +266,7 @@ impl QuillApp {
         // "Show sender name" switch when off: no picture, no buttons.
         let locked = self.account.passcode.is_locked()
             || self
-                .session()
+                .main_session()
                 .is_some_and(|s| !s.settings.notify_view.shows_name());
         let notification = if locked {
             queued.for_locked_display()
@@ -284,7 +284,7 @@ impl QuillApp {
         if locked {
             return None;
         }
-        self.session()
+        self.main_session()
             .and_then(|s| s.chat_photo_path(chat_id))
             .map(PathBuf::from)
     }
@@ -320,7 +320,7 @@ impl QuillApp {
         let notification = notification.shown();
         let chat_id = notification.chat_id;
         let account = self.notification_account(account);
-        let on_screen = self.session().is_some_and(|s| s.account == account);
+        let on_screen = self.main_session().is_some_and(|s| s.account == account);
         let offers_actions = notification.offers_actions(locked);
         let reply_field = on_screen && offers_actions;
         let key = (account.clone(), chat_id);
@@ -434,8 +434,7 @@ impl QuillApp {
 
     pub(in crate::ui) fn finish_successful_sends(&mut self, cx: &mut Context<Self>) {
         let (clears, failed, answered) = self
-            .live
-            .as_mut()
+            .main_client_mut()
             .map(|live| {
                 let messages = &mut live.driver.session.messages;
                 (
@@ -452,7 +451,7 @@ impl QuillApp {
         let composer_idle = !self.chat_ui.is_editing()
             && self.chat_ui.reply().is_none()
             && self.composer.read(cx).value().trim().is_empty();
-        let Some(account) = self.session().map(|session| session.account.clone()) else {
+        let Some(account) = self.main_session().map(|session| session.account.clone()) else {
             return;
         };
         // The answers come first: an ack finds its send's clear by the
@@ -482,7 +481,7 @@ impl QuillApp {
             // The draft that goes is the slot the send was made from.
             let topic = sent_from.topic;
             let stored = self
-                .session()
+                .main_session()
                 .and_then(|session| session.draft_for(chat_id, topic))
                 .map(|draft| draft.text().to_string());
             if !flag.matches(chat_id, stored.as_deref()) {
@@ -496,7 +495,7 @@ impl QuillApp {
             if !idle {
                 continue;
             }
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.main_client_mut() {
                 let _ = if flag.left_on_server && stored.is_none() {
                     live.driver.clear_draft_left_by_send(chat_id, topic)
                 } else {

@@ -7,6 +7,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::on_screen::Farewell;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
@@ -46,15 +47,15 @@ fn frames(vcx: &mut VisualTestContext) {
 }
 
 fn seed_rich_pinned_messages(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> ChatId {
-    let chat_id = app.read_with(vcx, |app, _| {
-        app.session()
+    let chat_id = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.open_chat_id())
             .expect("demo opens a chat")
     });
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::default());
         let seq = AtomicU64::new(50_000);
-        let session = app.demo_session.as_mut().expect("demo session");
+        let session = app.clients.main_demo_mut().expect("demo session");
         let extra = session.request(quill::state::RequestPurpose::GetPinnedMessages, Some(chat_id));
         session
             .messages
@@ -84,14 +85,14 @@ fn pinned_view_renders_chronological_bubbles_and_closes_on_escape(cx: &mut TestA
     let vcx = &mut vcx;
     let chat_id = seed_rich_pinned_messages(&app, vcx);
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_pinned_messages_view(chat_id, cx);
     });
     frames(vcx);
 
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.pinned_view_open_for(chat_id));
-        let session = app.session().expect("session");
+        let session = app.main_session().expect("session");
         assert_eq!(session.pinned_total_count(chat_id), 18);
         assert_eq!(
             session
@@ -116,7 +117,7 @@ fn pinned_view_renders_chronological_bubbles_and_closes_on_escape(cx: &mut TestA
     vcx.simulate_keystrokes("escape");
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| !app.pinned_view_open_for(chat_id)),
+        app.peek(vcx, |app, _| !app.pinned_view_open_for(chat_id)),
         "Escape should close the full-pane Pinned Messages view"
     );
 }
@@ -127,22 +128,22 @@ fn go_to_message_closes_pinned_view_and_jumps_to_target(cx: &mut TestAppContext)
     let vcx = &mut vcx;
     let chat_id = seed_rich_pinned_messages(&app, vcx);
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_pinned_messages_view(chat_id, cx);
     });
     frames(vcx);
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.pinned_messages_go_to(chat_id, MessageId(9002), cx);
     });
     frames(vcx);
 
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
             !app.pinned_view_open_for(chat_id),
             "Go to Message closes pinned view"
         );
-        let jump = &app.session().expect("session").search.chat_search.jump;
+        let jump = &app.main_session().expect("session").search.chat_search.jump;
         assert!(
             matches!(
                 jump,
@@ -166,8 +167,8 @@ fn chat_switch_and_farewell_reset_pinned_view(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let chat_id = seed_rich_pinned_messages(&app, vcx);
-    let other = app.read_with(vcx, |app, _| {
-        app.session()
+    let other = app.peek(vcx, |app, _| {
+        app.main_session()
             .expect("session")
             .chats
             .keys()
@@ -176,37 +177,37 @@ fn chat_switch_and_farewell_reset_pinned_view(cx: &mut TestAppContext) {
             .expect("another chat")
     });
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_pinned_messages_view(chat_id, cx);
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.chat_ui.pinned_view.is_some()));
+    assert!(app.peek(vcx, |app, _| app.chat_ui.pinned_view.is_some()));
 
     // Switching chats replaces ChatUi whole, closing the pinned view.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(other, window, cx);
     });
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.chat_ui.pinned_view.is_none()),
+        app.peek(vcx, |app, _| app.chat_ui.pinned_view.is_none()),
         "switching chats must close the Pinned Messages view"
     );
 
     // Re-open and verify Farewell / leave_chat_ui clears it too.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(chat_id, window, cx);
         app.open_pinned_messages_view(chat_id, cx);
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.chat_ui.pinned_view.is_some()));
+    assert!(app.peek(vcx, |app, _| app.chat_ui.pinned_view.is_some()));
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         crate::ui::history_state::HistoryUi::farewell(app, window, cx);
         app.leave_chat_ui(cx);
     });
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.chat_ui.pinned_view.is_none()),
+        app.peek(vcx, |app, _| app.chat_ui.pinned_view.is_none()),
         "Farewell / leave_chat_ui must clear the Pinned Messages view"
     );
 
@@ -225,7 +226,7 @@ fn pinned_view_renders_cleanly_across_classic_floating_glass_compact_and_narrow(
     let chat_id = seed_rich_pinned_messages(&app, vcx);
 
     // 1. Classic + Standard + Solid (Glass off)
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |appearance| {
             appearance.layout = quill::layout_style::LayoutStyle::Classic;
             appearance.density = quill::density::Density::Standard;
@@ -234,7 +235,7 @@ fn pinned_view_renders_cleanly_across_classic_floating_glass_compact_and_narrow(
         app.open_pinned_messages_view(chat_id, cx);
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let view = app.chat_ui.pinned_view.as_ref().expect("pinned view open");
         assert_eq!(view.rows.len(), 3);
         assert_eq!(
@@ -245,7 +246,7 @@ fn pinned_view_renders_cleanly_across_classic_floating_glass_compact_and_narrow(
     });
 
     // 2. Floating + Glass on + Compact
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |appearance| {
             appearance.layout = quill::layout_style::LayoutStyle::Floating;
             appearance.density = quill::density::Density::Compact;
@@ -254,7 +255,7 @@ fn pinned_view_renders_cleanly_across_classic_floating_glass_compact_and_narrow(
         cx.notify();
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.pinned_view_open_for(chat_id));
         let view = app.chat_ui.pinned_view.as_ref().expect("pinned view open");
         assert_eq!(view.rows.len(), 3);
@@ -291,7 +292,7 @@ fn pinned_view_renders_cleanly_across_classic_floating_glass_compact_and_narrow(
         (app, vcx)
     };
     let narrow_chat = seed_rich_pinned_messages(&narrow_app, &mut narrow_vcx);
-    narrow_app.update(&mut narrow_vcx, |app, cx| {
+    narrow_app.act(&mut narrow_vcx, |app, cx| {
         app.set_appearance(cx, |appearance| {
             appearance.layout = quill::layout_style::LayoutStyle::Floating;
             appearance.density = quill::density::Density::Compact;
@@ -300,7 +301,7 @@ fn pinned_view_renders_cleanly_across_classic_floating_glass_compact_and_narrow(
         app.open_pinned_messages_view(narrow_chat, cx);
     });
     frames(&mut narrow_vcx);
-    narrow_app.read_with(&narrow_vcx, |app, _| {
+    narrow_app.peek(&narrow_vcx, |app, _| {
         assert!(app.pinned_view_open_for(narrow_chat));
         let view = app.chat_ui.pinned_view.as_ref().expect("pinned view open");
         assert_eq!(view.rows.len(), 3);
@@ -313,9 +314,9 @@ fn failed_older_page_renders_retry_without_auto_reloading_row_zero(cx: &mut Test
     let vcx = &mut vcx;
     let chat_id = seed_rich_pinned_messages(&app, vcx);
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         if let Some(page) = app
-            .session_mut()
+            .main_session_mut()
             .and_then(|s| {
                 s.messages
                     .pinned_messages
@@ -333,9 +334,9 @@ fn failed_older_page_renders_retry_without_auto_reloading_row_zero(cx: &mut Test
     vcx.run_until_parked();
     frames(vcx);
 
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let older = app
-            .session()
+            .main_session()
             .expect("session")
             .messages
             .pinned_page(chat_id.0, quill::ids::TopicId::None)

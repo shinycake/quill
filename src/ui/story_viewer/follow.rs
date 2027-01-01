@@ -22,7 +22,7 @@ impl QuillApp {
         let Some(list) = self.stories.viewer.tray_walk().map(|walk| walk.list()) else {
             return;
         };
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let Some(tray) = session.stories.tray.get(&poster.0) else {
@@ -44,7 +44,7 @@ impl QuillApp {
                 .into_iter()
                 .filter_map(|d| self.story_sibling_key(d)),
         );
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         fetch.retain(|(chat, id)| session.story_card_state(chat.0, *id) == StoryCardView::Loading);
@@ -55,7 +55,7 @@ impl QuillApp {
         for file_id in pictures {
             self.request_media_download(file_id, None, cx);
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             for (chat, id) in fetch {
                 let _ = live.driver.get_story(chat, id);
             }

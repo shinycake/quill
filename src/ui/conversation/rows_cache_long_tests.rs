@@ -8,7 +8,7 @@ const LONG: i64 = 1000;
 
 fn long_group(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
     open_group(app, cx);
-    app.update(cx, |app, _| app.history.follow_revision_in_tests = true);
+    app.act(cx, |app, _| app.history.follow_revision_in_tests = true);
     let updates: Vec<String> = (0..LONG)
         .map(|n| {
             let id = 1000 + n;
@@ -42,7 +42,7 @@ pub(super) struct Work {
 }
 
 fn work(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Work {
-    app.read_with(cx, |app, _| Work {
+    app.peek(cx, |app, _| Work {
         chrome_built: crate::ui::conversation::row_chrome::chrome_built(),
         rows_patched: app.history.row_stats.rows_patched,
         rebuilds: app.history.row_stats.rebuilds,
@@ -79,7 +79,7 @@ fn measure_work_per_update_on_a_long_history(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
     long_group(&app, vcx);
-    let rows = app.read_with(vcx, |app, _| app.history.rows.len());
+    let rows = app.peek(vcx, |app, _| app.history.rows.len());
     println!("MEASURE rows={rows}");
     for (name, update) in [
         ("other-chat message", OTHER_CHAT_MESSAGE),
@@ -147,7 +147,7 @@ fn editing_one_message_rebuilds_one_row(cx: &mut TestAppContext) {
         );
         assert!(work.chrome_built <= NEAR_VIEWPORT + 1, "{work:?}");
     }
-    let edited = app.read_with(vcx, |app, _| {
+    let edited = app.peek(vcx, |app, _| {
         single(app, 1500).map(|row| quill::state::effective_preview(&row.message))
     });
     assert_eq!(edited.as_deref(), Some("Edited."));
@@ -165,7 +165,7 @@ fn a_message_coming_or_going_builds_only_the_rows_around_it(cx: &mut TestAppCont
         assert!(work.messages_cloned <= 3, "{work:?}");
         assert!(work.chrome_built <= NEAR_VIEWPORT + 3, "{work:?}");
     }
-    let rows = app.read_with(vcx, |app, cx| {
+    let rows = app.peek(vcx, |app, cx| {
         (
             app.history.rows.len(),
             app.history.scroller.read(cx).item_count(),
@@ -194,7 +194,7 @@ fn a_row_scrolled_into_view_shows_a_rename_made_while_away(cx: &mut TestAppConte
         "far from the viewport, the first row waits until it is drawn"
     );
     // Scrolling alone redraws the list, not the app.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.history
             .scroller
             .update(cx, |state, cx| state.scroll_to_item(0, cx));
@@ -220,8 +220,8 @@ fn measure_files_kept_after_many_distinct_files(cx: &mut TestAppContext) {
     let updates: Vec<String> = (100_000..120_000).map(finished_file).collect();
     let refs: Vec<&str> = updates.iter().map(String::as_str).collect();
     apply(&app, vcx, &refs);
-    let kept = app.read_with(vcx, |app, _| {
-        app.demo_session.as_ref().map_or(0, |s| s.media.files.len())
+    let kept = app.peek(vcx, |app, _| {
+        app.main_demo().map_or(0, |s| s.media.files.len())
     });
     println!("MEASURE files kept after 20000 distinct updateFile: {kept}");
     assert!(kept <= quill::state::FILES_MAX, "{kept}");

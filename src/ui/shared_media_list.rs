@@ -28,7 +28,7 @@ impl QuillApp {
         can_preview: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return div().into_any_element();
         };
         let Some(state) = session.media.shared_media.tab_at(tab) else {
@@ -194,7 +194,7 @@ impl QuillApp {
             });
         }
         list.children(self.shared_media_last_row(tab, cx))
-            .on_scroll(watch_scroll(cx, Self::shared_media_upkeep))
+            .on_scroll(watch_scroll(self, cx, Self::shared_media_upkeep))
             .into_any_element()
     }
 
@@ -205,7 +205,7 @@ impl QuillApp {
         tab: SharedMediaTab,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let day = session.media.shared_media.tab_at(tab)?.anchor_day?;
         let title =
             quill::search_filters::YearMonth::of(quill::search_filters::local_midnight(day))
@@ -245,7 +245,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         calendar_media(tab)?;
-        if !self.session()?.media.shared_media.has_calendar() {
+        if !self.window_session()?.media.shared_media.has_calendar() {
             return None;
         }
         Some(
@@ -262,13 +262,13 @@ impl QuillApp {
     }
 
     pub(super) fn open_shared_media_calendar_ui(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if live.driver.open_shared_media_calendar().is_err() {
                 self.set_note(StatusNote::error(tr(
                     keys::Q_OPS_COULD_NOT_OPEN_THE_CALENDAR,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.open_shared_media_calendar(quill::local_time::now_unix());
         }
         cx.notify();

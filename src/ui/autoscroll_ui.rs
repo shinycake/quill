@@ -115,7 +115,7 @@ impl QuillApp {
 
     /// The open chat of the account on screen.
     fn open_account_chat(&self) -> Option<AccountChat> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         Some(AccountChat::new(
             session.account.clone(),
             session.open_chat_id()?,
@@ -241,11 +241,13 @@ impl QuillApp {
 /// minimized). Ends when `alive` is gone or the plan says so.
 fn autoscroll_frame(app: super::chat_window::ScopedApp, alive: Weak<()>, window: &Window) {
     // screen-scope: `ScopedApp::update` puts the starting screen in place.
-    // window-scope: `ScopedApp::update` puts the starting window's state in place.
+    // window-client: `ScopedApp::update` puts the starting window in place.
+    // window-scope: the same.
     window.on_next_frame(move |window, cx| {
         // The step runs after this frame's draw, outside it.
         // screen-scope: `ScopedApp::update` puts the starting screen in place.
-        // window-scope: `ScopedApp::update` puts the starting window's state in place.
+        // window-client: `ScopedApp::update` puts the starting window in place.
+        // window-scope: the same.
         window.defer(cx, move |window, cx| {
             if alive.strong_count() == 0 {
                 return;

@@ -15,7 +15,7 @@ impl QuillApp {
     /// The main window just opened `chat`: the next build of the rows
     /// scrolls to it. An open that failed leaves the list alone.
     pub(in crate::ui) fn reveal_opened_chat(&mut self, chat: ChatId) {
-        if self.session().and_then(|s| s.open_chat_id()) == Some(chat) {
+        if self.main_session().and_then(|s| s.open_chat_id()) == Some(chat) {
             self.chat_list.reveal = Some(chat);
         }
     }

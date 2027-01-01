@@ -5,6 +5,7 @@ use super::reaction_chip_tests::{bounds, frames, only, open, settle};
 use crate::ui::app::QuillApp;
 use crate::ui::appearance::test_window::{Named, follow};
 use crate::ui::demo::demo_file_json;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
 use quill::diagnostics::{DiagnosticSink, MemorySink};
@@ -62,8 +63,8 @@ fn apply(
 ) -> RedrawNeed {
     let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::default());
     let envelope = copy_and_parse(json, seq, &sink).expect("an update");
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("the demo");
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("the demo");
         let need = redraw_need(session, &envelope.envelope);
         session.apply(envelope);
         need
@@ -125,7 +126,7 @@ fn the_full_size_takes_the_small_ones_place_as_it_lands(cx: &mut TestAppContext)
         &seq,
         &message(&sizes, "look", small, large, false),
     );
-    app.update(vcx, |_, cx| cx.notify());
+    app.act(vcx, |_, cx| cx.notify());
     settle(&app, vcx);
     let (drawn, decoded) = picture(vcx).expect("the small size");
     assert_eq!(decoded.0, 320.);
@@ -137,7 +138,7 @@ fn the_full_size_takes_the_small_ones_place_as_it_lands(cx: &mut TestAppContext)
     );
     let need = apply(&app, vcx, &seq, &landed);
     assert_eq!(need, RedrawNeed::Now);
-    app.update(vcx, |app, cx| app.redraw_polled(need, false, cx));
+    app.act(vcx, |app, cx| app.redraw_polled(need, false, cx));
     // Drawn before the full size is decoded: the small one still shows.
     vcx.update(|window, cx| window.render_frame(cx));
     let (_, decoded) = picture(vcx).expect("a picture while the full size decodes");

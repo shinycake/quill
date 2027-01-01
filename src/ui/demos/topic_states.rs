@@ -192,10 +192,10 @@ impl QuillApp {
     fn demo_topic_session(&mut self, then: impl FnOnce(&mut Session)) {
         // `seed_forum` reads the demo sink and counter off the app while the
         // session is borrowed, so take the session out for the duration.
-        if let Some(mut session) = self.demo_session.take() {
+        if let Some(mut session) = self.clients.take_demo() {
             seed_forum(&mut session, self);
             then(&mut session);
-            self.demo_session = Some(session);
+            self.fill_demo(session);
         }
     }
 

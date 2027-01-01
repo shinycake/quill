@@ -2,6 +2,7 @@
 
 use super::reaction_copies_paint::COPIES_DRAWN;
 use super::reaction_copies_tests::{add, open_custom, run};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Empty, TestAppContext, VisualTestContext, px, size};
 use quill::ids::ChatId;
 
@@ -24,7 +25,7 @@ fn leaving_quill_from_another_of_its_windows_ends_the_copies(cx: &mut TestAppCon
     let (app, mut vcx) = open_custom(cx);
     let main = vcx.update(|window, _| window.window_handle());
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_chat_in_new_window(ChatId(12), window, cx)
         });
     });

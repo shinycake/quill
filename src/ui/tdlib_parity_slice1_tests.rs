@@ -13,6 +13,7 @@ use crate::ui::tdlib_parity_slice1_demo::{
     PARITY_DL_DONE, PARITY_DL_PAUSED, PARITY_FORUM_CHAT, PARITY_FORUM_TOPIC, PARITY_PRIVATE_CHAT,
     PARITY_SECRET_CHAT, PARITY_SUGGEST_USER,
 };
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::{Root, ThemeMode};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Modifiers, TestAppContext, VisualTestContext, point, px, size};
@@ -141,7 +142,7 @@ fn frames(vcx: &mut VisualTestContext) {
 
 fn apply_variant(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, v: MatrixVariant) {
     vcx.simulate_resize(size(px(v.width), px(v.height)));
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         set_theme_mode(v.theme, Some(window), cx);
         if v.width >= 760. {
             app.frame.sidebar.pin();
@@ -162,10 +163,10 @@ fn with_demo_session(
     vcx: &mut VisualTestContext,
     f: impl FnOnce(&QuillApp, &mut Session),
 ) {
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(mut session) = app.demo_session.take() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(mut session) = app.clients.take_demo() {
             f(app, &mut session);
-            app.demo_session = Some(session);
+            app.fill_demo(session);
         }
         cx.notify();
     });
@@ -200,7 +201,7 @@ fn checklist_edit_matrix_and_preserves_completion(cx: &mut TestAppContext) {
         app.seed_parity_checklist(session);
         session.open_chat(PARITY_CHECKLIST_CHAT);
     });
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.sync_chat_ui(cx);
         app.open_checklist_edit(PARITY_CHECKLIST_CHAT, PARITY_CHECKLIST_MSG, window, cx);
     });
@@ -221,7 +222,7 @@ fn checklist_edit_matrix_and_preserves_completion(cx: &mut TestAppContext) {
         assert_id_present(vcx, "checklist-cancel", v.name);
     }
 
-    let ok = app.read_with(vcx, |app, cx| {
+    let ok = app.peek(vcx, |app, cx| {
         app.chat_ui.checklist_dialog.as_ref().is_some_and(|dialog| {
             let draft = dialog.edit_draft(cx);
             draft.tasks.len() == 3
@@ -251,7 +252,7 @@ fn downloads_queue_controls_matrix_and_actions(cx: &mut TestAppContext) {
     with_demo_session(&app, vcx, |app, session| {
         app.seed_parity_downloads(session);
     });
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.chat_list.downloads_panel_open = true;
         cx.notify();
     });
@@ -264,11 +265,11 @@ fn downloads_queue_controls_matrix_and_actions(cx: &mut TestAppContext) {
         assert_id_present(vcx, "downloads-clear-all", v.name);
     }
 
-    app.update_in(vcx, |app, _, cx| app.toggle_all_downloads_paused(true, cx));
+    app.act_in(vcx, |app, _, cx| app.toggle_all_downloads_paused(true, cx));
     frames(vcx);
     assert_id_present(vcx, "downloads-resume-all", "paused-all");
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_clear_downloads_box(window, cx)
     });
     frames(vcx);
@@ -280,12 +281,12 @@ fn downloads_queue_controls_matrix_and_actions(cx: &mut TestAppContext) {
         assert_id_present(vcx, "downloads-clear-delete-cache", v.name);
     }
 
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.clear_all_downloads(DownloadClearScope::OnlyCompleted, false, cx);
     });
     frames(vcx);
-    let counts = app.read_with(vcx, |app, _| {
-        let s = app.session();
+    let counts = app.peek(vcx, |app, _| {
+        let s = app.main_session();
         (
             s.is_some_and(|s| {
                 s.media
@@ -315,7 +316,7 @@ fn clear_all_drafts_matrix_and_secret_exclusion(cx: &mut TestAppContext) {
     with_demo_session(&app, vcx, |app, session| {
         app.seed_parity_drafts(session);
     });
-    app.update_in(vcx, |app, _, cx| app.open_data_storage(cx));
+    app.act_in(vcx, |app, _, cx| app.open_data_storage(cx));
     frames(vcx);
 
     for v in MATRIX {
@@ -323,19 +324,19 @@ fn clear_all_drafts_matrix_and_secret_exclusion(cx: &mut TestAppContext) {
         assert_id_present(vcx, "data-clear-drafts-open", v.name);
     }
 
-    app.update_in(vcx, |app, window, cx| app.open_clear_drafts_box(window, cx));
+    app.act_in(vcx, |app, window, cx| app.open_clear_drafts_box(window, cx));
     frames(vcx);
     for v in MATRIX {
         apply_variant(&app, vcx, v);
         assert_id_present(vcx, "clear-drafts-exclude-secret", v.name);
     }
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.clear_all_drafts_now(true, window, cx);
     });
     frames(vcx);
-    let remaining_after_exclude = app.read_with(vcx, |app, _| {
-        let s = app.session();
+    let remaining_after_exclude = app.peek(vcx, |app, _| {
+        let s = app.main_session();
         (
             s.and_then(|s| s.draft_for(PARITY_PRIVATE_CHAT, DraftTopic::Chat))
                 .is_some(),
@@ -345,12 +346,12 @@ fn clear_all_drafts_matrix_and_secret_exclusion(cx: &mut TestAppContext) {
     });
     assert_eq!(remaining_after_exclude, (false, true));
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.clear_all_drafts_now(false, window, cx);
     });
     frames(vcx);
-    let remaining_after_all = app.read_with(vcx, |app, _| {
-        app.session()
+    let remaining_after_all = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.draft_for(PARITY_SECRET_CHAT, DraftTopic::Chat))
             .is_some()
     });
@@ -366,8 +367,8 @@ fn clear_recent_reactions_matrix_and_clearing(cx: &mut TestAppContext) {
     };
     let vcx = &mut vcx;
 
-    app.update_in(vcx, |app, window, cx| {
-        if let Some(mut session) = app.demo_session.take() {
+    app.act_in(vcx, |app, window, cx| {
+        if let Some(mut session) = app.clients.take_demo() {
             apply_ready_reactions(&mut session, &app.demo_ui.sink, &app.demo_ui.seq);
             crate::ui::demos::reaction_fixtures::seed_reaction_options(
                 &mut session,
@@ -384,7 +385,7 @@ fn clear_recent_reactions_matrix_and_clearing(cx: &mut TestAppContext) {
                     .map(|e| quill::state::ReactionChoice::Emoji(e.to_string()))
                     .collect();
             }
-            app.demo_session = Some(session);
+            app.fill_demo(session);
         }
         app.open_reaction_selector(
             PARITY_PRIVATE_CHAT,
@@ -401,7 +402,7 @@ fn clear_recent_reactions_matrix_and_clearing(cx: &mut TestAppContext) {
         assert_id_present(vcx, "reaction-panel-clear-recent", v.name);
     }
 
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert!(app.pickers.media_panel.reaction().is_some_and(|t| {
             t.chat_id == PARITY_PRIVATE_CHAT && t.message_id == MessageId(101)
         }));
@@ -432,7 +433,7 @@ fn forum_topic_notifications_matrix_and_reset(cx: &mut TestAppContext) {
         session.open_chat(PARITY_FORUM_CHAT);
         session.select_topic(PARITY_FORUM_CHAT, PARITY_FORUM_TOPIC);
     });
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.sync_chat_ui(cx);
         app.open_mute_menu_for_topic(PARITY_FORUM_CHAT, PARITY_FORUM_TOPIC, cx);
     });
@@ -452,13 +453,13 @@ fn forum_topic_notifications_matrix_and_reset(cx: &mut TestAppContext) {
         assert_id_present(vcx, "topic-notif-reset-defaults", v.name);
     }
 
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.apply_forum_topic_mute(PARITY_FORUM_CHAT, PARITY_FORUM_TOPIC, 3600, cx);
         app.apply_forum_topic_preview(PARITY_FORUM_CHAT, PARITY_FORUM_TOPIC, false, cx);
     });
     frames(vcx);
-    let customized = app.read_with(vcx, |app, _| {
-        let s = app.session()?;
+    let customized = app.peek(vcx, |app, _| {
+        let s = app.main_session()?;
         let info = s
             .threads
             .forum_topics
@@ -470,12 +471,12 @@ fn forum_topic_notifications_matrix_and_reset(cx: &mut TestAppContext) {
     });
     assert_eq!(customized, Some((true, false)));
 
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.apply_forum_topic_reset(PARITY_FORUM_CHAT, PARITY_FORUM_TOPIC, cx);
     });
     frames(vcx);
-    let reset = app.read_with(vcx, |app, _| {
-        let s = app.session()?;
+    let reset = app.peek(vcx, |app, _| {
+        let s = app.main_session()?;
         let info = s
             .threads
             .forum_topics
@@ -500,7 +501,7 @@ fn suggest_user_birthday_matrix_and_eligibility(cx: &mut TestAppContext) {
     with_demo_session(&app, vcx, |app, session| {
         app.seed_parity_suggest_user(session);
     });
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_info_panel_target(InfoPanelTarget::User(PARITY_SUGGEST_USER), window, cx);
     });
     frames(vcx);
@@ -511,12 +512,12 @@ fn suggest_user_birthday_matrix_and_eligibility(cx: &mut TestAppContext) {
     }
 
     // Ineligible user (own user id) refuses to open Suggest Birthday.
-    let self_id = app.read_with(vcx, |app, _| app.session().and_then(|s| s.my_user_id));
+    let self_id = app.peek(vcx, |app, _| app.main_session().and_then(|s| s.my_user_id));
     if let Some(me) = self_id {
-        app.update_in(vcx, |app, window, cx| {
+        app.act_in(vcx, |app, window, cx| {
             app.open_suggest_birthday_dialog(me, window, cx);
         });
-        let opened_self = app.read_with(vcx, |app, _| {
+        let opened_self = app.peek(vcx, |app, _| {
             matches!(app.dialogs.profile_dialog, Some(ProfileDialog::Birthday(_)))
         });
         assert!(
@@ -525,7 +526,7 @@ fn suggest_user_birthday_matrix_and_eligibility(cx: &mut TestAppContext) {
         );
     }
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_suggest_birthday_dialog(PARITY_SUGGEST_USER, window, cx);
         if let Some(ProfileDialog::Birthday(dialog)) = &app.dialogs.profile_dialog {
             dialog
@@ -543,7 +544,7 @@ fn suggest_user_birthday_matrix_and_eligibility(cx: &mut TestAppContext) {
         assert_id_present(vcx, "birthday-cancel", v.name);
     }
 
-    let submitted = app.update_in(vcx, |app, _, cx| app.submit_birthday(false, cx));
+    let submitted = app.act_in(vcx, |app, _, cx| app.submit_birthday(false, cx));
     assert!(submitted, "valid suggested birthday submits cleanly");
 }
 
@@ -560,7 +561,7 @@ fn channel_main_profile_tab_matrix_and_update(cx: &mut TestAppContext) {
         app.seed_parity_channel(session);
         session.open_chat(PARITY_CHANNEL_CHAT);
     });
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.sync_chat_ui(cx);
         app.open_group_edit_box(PARITY_CHANNEL_CHAT, window, cx);
     });
@@ -582,7 +583,7 @@ fn channel_main_profile_tab_matrix_and_update(cx: &mut TestAppContext) {
     if let Some(row) = vcx.debug_bounds("group-edit-main-tab") {
         vcx.simulate_click(row.center(), Modifiers::default());
     } else {
-        app.update_in(vcx, |app, _, cx| app.open_supergroup_main_tab(cx));
+        app.act_in(vcx, |app, _, cx| app.open_supergroup_main_tab(cx));
     }
     frames(vcx);
     for v in MATRIX {
@@ -595,8 +596,8 @@ fn channel_main_profile_tab_matrix_and_update(cx: &mut TestAppContext) {
         vcx.simulate_click(choice.center(), Modifiers::default());
     }
     frames(vcx);
-    let updated = app.read_with(vcx, |app, _| {
-        app.session()
+    let updated = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.supergroup_main_profile_tab(PARITY_CHANNEL_CHAT))
     });
     assert_eq!(updated, Some(ProfileTab::Gifts));
@@ -615,15 +616,15 @@ fn secret_chat_search_matrix(cx: &mut TestAppContext) {
         app.seed_parity_secret_chat(session);
         session.open_chat(PARITY_SECRET_CHAT);
     });
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.sync_chat_ui(cx);
         app.open_chat_search_ui(window, cx);
         app.search_ui
             .chat_input
             .update(cx, |input, cx| input.set_value("roadmap", window, cx));
-        if let Some(mut session) = app.demo_session.take() {
+        if let Some(mut session) = app.clients.take_demo() {
             app.seed_parity_secret_search_hits(&mut session);
-            app.demo_session = Some(session);
+            app.fill_demo(session);
         }
         cx.notify();
     });
@@ -635,8 +636,8 @@ fn secret_chat_search_matrix(cx: &mut TestAppContext) {
         assert_id_present(vcx, "chat-search-older", v.name);
         assert_id_present(vcx, "chat-search-newer", v.name);
         assert_id_present(vcx, "chat-search-calendar", v.name);
-        let hits = app.read_with(vcx, |app, _| {
-            app.session()
+        let hits = app.peek(vcx, |app, _| {
+            app.main_session()
                 .map_or(0, |s| s.search.chat_search.hits().len())
         });
         assert_eq!(hits, 2);
@@ -658,12 +659,12 @@ fn delete_by_date_matrix_and_chat_type_gating(cx: &mut TestAppContext) {
         app.seed_parity_delete_eligible_chat(session);
         session.open_chat(PARITY_PRIVATE_CHAT);
     });
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.sync_chat_ui(cx);
         app.open_delete_by_date_calendar(PARITY_SECRET_CHAT, cx);
     });
-    let secret_cal_open = app.read_with(vcx, |app, _| {
-        app.session()
+    let secret_cal_open = app.peek(vcx, |app, _| {
+        app.main_session()
             .is_some_and(|s| s.search.history_calendar.is_some())
     });
     assert!(
@@ -671,11 +672,11 @@ fn delete_by_date_matrix_and_chat_type_gating(cx: &mut TestAppContext) {
         "secret chat must not open delete-by-date calendar"
     );
 
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_delete_by_date_calendar(PARITY_CHANNEL_CHAT, cx);
     });
-    let channel_cal_open = app.read_with(vcx, |app, _| {
-        app.session()
+    let channel_cal_open = app.peek(vcx, |app, _| {
+        app.main_session()
             .is_some_and(|s| s.search.history_calendar.is_some())
     });
     assert!(
@@ -685,15 +686,15 @@ fn delete_by_date_matrix_and_chat_type_gating(cx: &mut TestAppContext) {
 
     let today = local_day_number(now_unix());
     let first_day = today - 2;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_delete_by_date_calendar(PARITY_PRIVATE_CHAT, cx);
         app.pick_delete_by_date_day(first_day, cx);
         app.pick_delete_by_date_day(today, cx);
     });
     frames(vcx);
 
-    let cal_mode_ok = app.read_with(vcx, |app, _| {
-        app.session().is_some_and(|s| {
+    let cal_mode_ok = app.peek(vcx, |app, _| {
+        app.main_session().is_some_and(|s| {
             s.search.history_calendar.as_ref().is_some_and(|cal| {
                 matches!(cal.mode, CalendarMode::DeleteRange { .. })
                     && cal.selected_range() == Some((first_day, today))
@@ -709,7 +710,7 @@ fn delete_by_date_matrix_and_chat_type_gating(cx: &mut TestAppContext) {
         assert_id_present(vcx, "delete-by-date-submit", v.name);
     }
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.close_jump_date_ui(cx);
         app.open_delete_by_date_confirm(PARITY_PRIVATE_CHAT, first_day, today, window, cx);
     });
@@ -719,8 +720,8 @@ fn delete_by_date_matrix_and_chat_type_gating(cx: &mut TestAppContext) {
         assert_id_present(vcx, "delete-by-date-revoke", v.name);
     }
 
-    let is_private_kind = app.read_with(vcx, |app, _| {
-        app.session()
+    let is_private_kind = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.chats.get(&PARITY_PRIVATE_CHAT.0))
             .is_some_and(|c| matches!(c.kind, ChatKind::Private { .. }))
     });

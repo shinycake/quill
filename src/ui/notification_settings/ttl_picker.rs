@@ -18,7 +18,7 @@ impl QuillApp {
     /// timer (the nearest period), or on Off when none is set.
     pub(in crate::ui) fn open_ttl_picker(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
         let current = self
-            .session()
+            .window_session()
             .and_then(|s| s.chats.get(&chat_id.0))
             .map_or(0, |chat| chat.message_auto_delete_time);
         let start = if current > 0 {
@@ -46,7 +46,7 @@ impl QuillApp {
     /// The picker dialog's title: the self-destruct timer for a secret chat.
     pub(in crate::ui) fn ttl_picker_title(&self) -> &'static str {
         let secret = self
-            .session()
+            .window_session()
             .and_then(|s| self.notify.ttl_picker().and_then(|id| s.chats.get(&id.0)))
             .is_some_and(|chat| matches!(chat.kind, ChatKind::Secret { .. }));
         if secret {
@@ -57,7 +57,7 @@ impl QuillApp {
     }
 
     pub(in crate::ui) fn ttl_picker_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let session = self.session();
+        let session = self.window_session();
         // The chat it was opened for (the header, a profile's menu), kept
         // with the picker: Save never sets another chat's timer.
         let open_chat = self.notify.ttl_picker();

@@ -7,6 +7,7 @@ use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::chat_list::pictures::{ListColumn, ListForm};
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
@@ -39,7 +40,7 @@ fn open(
     });
     let app = slot.borrow().clone().expect("the window built the app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update(&mut vcx, |app, _| app.frame.window_active.set(true));
+    app.act(&mut vcx, |app, _| app.frame.window_active.set(true));
     frames(&mut vcx);
     (app, vcx)
 }
@@ -57,8 +58,11 @@ fn wait(vcx: &mut VisualTestContext, time: Duration) {
 }
 
 fn connect(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, state: ConnectionState) {
-    app.update(vcx, |app, cx| {
-        app.demo_session.as_mut().expect("demo session").connection = state;
+    app.act(vcx, |app, cx| {
+        app.clients
+            .main_demo_mut()
+            .expect("demo session")
+            .connection = state;
         cx.notify();
     });
     frames(vcx);
@@ -153,7 +157,7 @@ fn the_delay_wakes_an_idle_window(cx: &mut TestAppContext) {
     connect(&app, &mut vcx, ConnectionState::Connecting);
     vcx.executor().advance_clock(DELAY);
     vcx.run_until_parked();
-    app.read_with(&vcx, |app, cx| {
+    app.peek(&vcx, |app, cx| {
         let presence = app.frame.surfaces.connection_pill.borrow();
         assert!(presence.peek().is_some(), "no frame was asked for");
         assert!(!presence.moving(crate::ui::surface_reveal::now_in(cx)));
@@ -198,7 +202,7 @@ fn the_proxy_link_in_the_pill_opens_the_proxy_settings(cx: &mut TestAppContext) 
     assert!(shown.contains(&link.center()), "{shown:?} {link:?}");
     vcx.update(|window, cx| window.click("proxy-strip-settings", cx));
     frames(&mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.settings.open(), "the proxy list is a Settings page");
     });
 }
@@ -212,13 +216,13 @@ fn a_click_beside_the_pill_reaches_the_chat_list(cx: &mut TestAppContext) {
     connect(&app, &mut vcx, ConnectionState::Connecting);
     wait(&mut vcx, DELAY);
     let shown = pill(&mut vcx).expect("the connection pill");
-    let before = app.read_with(&vcx, |app, _| app.open_chat_id());
+    let before = app.peek(&vcx, |app, _| app.open_chat_id());
     vcx.simulate_click(
         point(shown.right() + px(12.), shown.center().y),
         Modifiers::none(),
     );
     frames(&mut vcx);
-    let after = app.read_with(&vcx, |app, _| app.open_chat_id());
+    let after = app.peek(&vcx, |app, _| app.open_chat_id());
     assert_ne!(after, before, "the row beside the pill took the click");
 }
 
@@ -239,7 +243,7 @@ fn styled(
     width: f32,
 ) -> (Entity<QuillApp>, VisualTestContext) {
     let (app, mut vcx) = open(cx, "ready-chats", width, 800.);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.appearance.layout = style;
         cx.notify();
     });
@@ -259,7 +263,7 @@ fn one_column_says_it_in_the_chat_header(cx: &mut TestAppContext) {
     for (style, density) in looks {
         for muted in [false, true] {
             let (app, mut vcx) = styled(cx, style, 560.);
-            app.update(&mut vcx, |app, cx| {
+            app.act(&mut vcx, |app, cx| {
                 app.appearance.density = density;
                 cx.notify();
             });
@@ -267,7 +271,7 @@ fn one_column_says_it_in_the_chat_header(cx: &mut TestAppContext) {
             if muted {
                 mute_open_chat(&app, &mut vcx);
             }
-            assert!(app.read_with(&vcx, |app, _| app.shell_layout().one_column));
+            assert!(app.peek(&vcx, |app, _| app.shell_layout().one_column));
             let identity = vcx.debug_bounds("conversation-identity").expect("title");
             let before = chat_layout(&mut vcx);
 
@@ -313,8 +317,8 @@ fn one_column_says_it_in_the_chat_header(cx: &mut TestAppContext) {
 }
 
 fn mute_open_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let chat = session.open_chat_id().expect("an open chat").0;
         session
             .chats
@@ -335,7 +339,7 @@ fn going_back_to_the_list_shows_the_pill(cx: &mut TestAppContext) {
     connect(&app, &mut vcx, ConnectionState::ConnectingToProxy);
     wait(&mut vcx, DELAY);
     assert_eq!(pill(&mut vcx), None);
-    vcx.update(|window, cx| app.update(cx, |app, cx| app.step_back(window, cx)));
+    vcx.update(|window, cx| app.act(cx, |app, cx| app.step_back(window, cx)));
     frames(&mut vcx);
     assert!(pill(&mut vcx).is_some(), "at once: the delay has passed");
     assert_eq!(header_state(&mut vcx), None);
@@ -350,7 +354,7 @@ fn a_composer_that_grows_in_one_column_stays_uncovered(cx: &mut TestAppContext) 
     wait(&mut vcx, DELAY);
     let small = composer_bounds(&mut vcx);
     let header = vcx.debug_bounds("conversation-header");
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.composer.update(cx, |input, cx| {
             input.set_value("one\ntwo\nthree\nfour\nfive", window, cx)
         });
@@ -371,17 +375,19 @@ fn a_window_behind_another_app_shows_the_pill_at_once(cx: &mut TestAppContext) {
     let _prefs = own_appearance_prefs("quill-pill-behind");
     let _motion = crate::ui::surface_reveal::enable_test_motion();
     let (app, mut vcx) = running(cx);
-    app.update(&mut vcx, |app, _| app.frame.window_active.set(false));
+    app.act(&mut vcx, |app, _| app.frame.window_active.set(false));
     vcx.update(|_, cx| cx.set_reduce_motion(false));
-    app.update(&mut vcx, |app, cx| {
-        app.demo_session.as_mut().expect("demo session").connection =
-            ConnectionState::WaitingForNetwork;
+    app.act(&mut vcx, |app, cx| {
+        app.clients
+            .main_demo_mut()
+            .expect("demo session")
+            .connection = ConnectionState::WaitingForNetwork;
         cx.notify();
     });
     vcx.run_until_parked();
     vcx.executor().advance_clock(DELAY);
     vcx.run_until_parked();
-    app.read_with(&vcx, |app, cx| {
+    app.peek(&vcx, |app, cx| {
         let presence = app.frame.surfaces.connection_pill.borrow();
         assert!(!app.frame.window_active.get(), "the premise");
         assert!(presence.peek().is_some());
@@ -407,7 +413,7 @@ fn a_hidden_chat_list_says_it_in_the_chat_header(cx: &mut TestAppContext) {
 /// Set, not toggled: a toggle is saved to the window state, which the
 /// tests of this process share.
 fn hide_list(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.frame.sidebar =
             crate::ui::sidebar_reveal::SidebarReveal::new(true, quill::clock::Instant::now());
         cx.notify();
@@ -451,7 +457,7 @@ fn settings_has_nothing_over_it(cx: &mut TestAppContext) {
         vcx.update(|window, _| window.activate_window());
         if width < 600. {
             // The chat list, where the pill is in one column.
-            vcx.update(|window, cx| app.update(cx, |app, cx| app.step_back(window, cx)));
+            vcx.update(|window, cx| app.act(cx, |app, cx| app.step_back(window, cx)));
             frames(&mut vcx);
         }
         connect(&app, &mut vcx, ConnectionState::ConnectingToProxy);
@@ -459,7 +465,7 @@ fn settings_has_nothing_over_it(cx: &mut TestAppContext) {
         wait(&mut vcx, Duration::from_millis(500));
         let shown = pill(&mut vcx).expect("the connection pill");
 
-        app.update(&mut vcx, |app, cx| {
+        app.act(&mut vcx, |app, cx| {
             app.open_settings(None, cx);
             cx.notify();
         });
@@ -467,7 +473,7 @@ fn settings_has_nothing_over_it(cx: &mut TestAppContext) {
         frames(&mut vcx);
         assert_eq!(pill(&mut vcx), None, "{width}");
 
-        app.update(&mut vcx, |app, cx| {
+        app.act(&mut vcx, |app, cx| {
             app.close_settings();
             cx.notify();
         });
@@ -495,7 +501,7 @@ fn an_account_switch_starts_the_delay_over(cx: &mut TestAppContext) {
             },
         );
         assert_eq!(pill(&mut vcx).is_some(), already_shown);
-        app.update_in(&mut vcx, |app, window, cx| {
+        app.act_in(&mut vcx, |app, window, cx| {
             app.switch_account(&AccountKey("other".into()), "", window, cx);
         });
         frames(&mut vcx);
@@ -514,9 +520,9 @@ fn an_account_switch_starts_the_delay_over(cx: &mut TestAppContext) {
 fn a_narrow_list_beside_a_filling_panel_leaves_the_pill_its_room(cx: &mut TestAppContext) {
     let _prefs = own_appearance_prefs("quill-pill-narrow-panel");
     let (app, mut vcx) = styled(cx, LayoutStyle::Classic, 700.);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.frame.list_column = ListColumn::new(ListForm::Pictures);
-        let session = app.session().expect("demo session");
+        let session = app.main_session().expect("demo session");
         let target = session
             .open_chat_id()
             .and_then(|chat| session.chat_info_target(chat))
@@ -524,7 +530,7 @@ fn a_narrow_list_beside_a_filling_panel_leaves_the_pill_its_room(cx: &mut TestAp
         app.open_info_panel_target(target, window, cx);
     });
     frames(&mut vcx);
-    let list = app.read_with(&vcx, |app, _| {
+    let list = app.peek(&vcx, |app, _| {
         let layout = app.shell_layout();
         assert!(app.list_is_pictures() && !layout.chat, "{layout:?}");
         layout.list_column(app.folder_rail_width())

@@ -12,6 +12,7 @@ use crate::ui::inline_players::RELEASE_AFTER;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::video_player::{PlayState, VideoPlayer};
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -78,7 +79,7 @@ fn inline_tiles_play_muted_on_the_layer_and_stop_with_the_chat(cx: &mut TestAppC
     let vcx = &mut vcx;
     settle(vcx);
     // Behind another app the muted loops open but wait.
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let videos = &app.players.inline_videos;
         for key in [TILE, ROUND] {
             let player = videos.player(key).expect("a player for each clip");
@@ -92,7 +93,7 @@ fn inline_tiles_play_muted_on_the_layer_and_stop_with_the_chat(cx: &mut TestAppC
     }
     vcx.update(|window, _| window.activate_window());
     settle(vcx);
-    let (tile, round) = app.read_with(vcx, |app, _| {
+    let (tile, round) = app.peek(vcx, |app, _| {
         let videos = &app.players.inline_videos;
         (videos.player(TILE), videos.player(ROUND))
     });
@@ -109,7 +110,7 @@ fn inline_tiles_play_muted_on_the_layer_and_stop_with_the_chat(cx: &mut TestAppC
 
     // Pictures keep coming: only the animation layer is asked to redraw.
     let (slice, layer) = app
-        .read_with(vcx, |app, _| app.slices.conversation_ids())
+        .peek(vcx, |app, _| app.slices.conversation_ids())
         .expect("the conversation slice");
     take_video_targets();
     for script in &scripts {
@@ -119,7 +120,7 @@ fn inline_tiles_play_muted_on_the_layer_and_stop_with_the_chat(cx: &mut TestAppC
     let targets = take_video_targets();
     assert!(targets.contains(&layer), "{targets:?} (layer {layer:?})");
     assert!(!targets.contains(&slice), "{targets:?} (slice {slice:?})");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let videos = &app.players.inline_videos;
         assert!(!videos.is_hidden(TILE) && !videos.is_hidden(ROUND));
     });
@@ -127,16 +128,16 @@ fn inline_tiles_play_muted_on_the_layer_and_stop_with_the_chat(cx: &mut TestAppC
     // Another chat: the rows stop rendering and the players go.
     drop((tile, round));
     let other = app
-        .read_with(vcx, |app, _| {
-            app.session()
+        .peek(vcx, |app, _| {
+            app.main_session()
                 .and_then(|session| session.chats.keys().copied().find(|id| *id != 11))
         })
         .expect("a second demo chat");
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(ChatId(other), window, cx)
     });
     settle(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let videos = &app.players.inline_videos;
         assert!(videos.player(TILE).is_none() && videos.player(ROUND).is_none());
     });
@@ -157,7 +158,7 @@ fn a_clips_layer_builds_no_hitboxes(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     vcx.update(|window, _| window.activate_window());
     settle(&mut vcx);
-    let tile = app.read_with(&vcx, |app, _| app.players.inline_videos.player(TILE));
+    let tile = app.peek(&vcx, |app, _| app.players.inline_videos.player(TILE));
     assert!(tile.is_some_and(|tile| tile.state().animates()));
     let interactive = vcx.update(|window, _| window.interactive_live_views());
     assert_eq!(interactive, 0);
@@ -166,7 +167,7 @@ fn a_clips_layer_builds_no_hitboxes(cx: &mut TestAppContext) {
 /// Re-render the conversation (a history pass) `times` times.
 fn history_passes(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, times: usize) {
     for _ in 0..times {
-        app.update_in(vcx, |app, _, cx| app.notify_conversation(cx));
+        app.act_in(vcx, |app, _, cx| app.notify_conversation(cx));
         vcx.run_until_parked();
     }
 }
@@ -202,7 +203,7 @@ fn scroll_until_playing(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, dy:
 /// The round video's player: whether there is one, whether it is held
 /// off screen, and whether play is asked of it.
 fn round_state(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<(bool, bool)> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let videos = &app.players.inline_videos;
         videos
             .player(ROUND)
@@ -239,7 +240,7 @@ fn a_clip_scrolled_out_of_view_pauses_is_released_and_comes_back(cx: &mut TestAp
         scroll(vcx, -10.);
     }
     let held = app
-        .read_with(vcx, |app, _| app.players.inline_videos.player(ROUND))
+        .peek(vcx, |app, _| app.players.inline_videos.player(ROUND))
         .expect("the held player");
     let script = scripts
         .iter()
@@ -260,7 +261,7 @@ fn a_clip_scrolled_out_of_view_pauses_is_released_and_comes_back(cx: &mut TestAp
     vcx.executor().advance_clock(RELEASE_AFTER);
     vcx.run_until_parked();
     assert!(script.borrow().dropped, "the backend is released");
-    assert!(app.read_with(vcx, |app, _| app.players.inline_videos.is_asleep(ROUND)));
+    assert!(app.peek(vcx, |app, _| app.players.inline_videos.is_asleep(ROUND)));
     // Later passes that still render the row (in the overdraw) open no
     // new backend: the sleeping slot waits to be painted in view.
     let used = |scripts: &[Rc<RefCell<Script>>]| {
@@ -288,10 +289,10 @@ fn a_clip_scrolled_out_of_view_pauses_is_released_and_comes_back(cx: &mut TestAp
         }
     }
     scroll_until_playing(&app, vcx, 40.);
-    assert!(!app.read_with(vcx, |app, _| app.players.inline_videos.is_asleep(ROUND)));
+    assert!(!app.peek(vcx, |app, _| app.players.inline_videos.is_asleep(ROUND)));
     assert_eq!(used(&scripts), before + 1);
     let player = app
-        .read_with(vcx, |app, _| app.players.inline_videos.player(ROUND))
+        .peek(vcx, |app, _| app.players.inline_videos.player(ROUND))
         .expect("the new player");
     assert!(
         player.current_picture().is_some(),
@@ -312,19 +313,19 @@ fn a_round_video_playing_with_sound_keeps_going_off_screen(cx: &mut TestAppConte
     scroll(vcx, 3000.);
     scroll_until_playing(&app, vcx, -40.);
     // A click plays it from the start with sound.
-    assert!(app.read_with(vcx, |app, _| {
+    assert!(app.peek(vcx, |app, _| {
         app.players
             .inline_videos
             .toggle_sound(ROUND.0, ROUND.1, 1.0)
     }));
     settle(vcx);
     let player = app
-        .read_with(vcx, |app, _| app.players.inline_videos.player(ROUND))
+        .peek(vcx, |app, _| app.players.inline_videos.player(ROUND))
         .expect("the sounding player");
     // Scrolled until its picture leaves the view: still heard, never
     // paused or released.
     let mut steps = 0;
-    while !app.read_with(vcx, |app, _| app.players.inline_videos.is_hidden(ROUND)) {
+    while !app.peek(vcx, |app, _| app.players.inline_videos.is_hidden(ROUND)) {
         steps += 1;
         assert!(steps < 60, "never left the view");
         scroll(vcx, -10.);
@@ -332,7 +333,7 @@ fn a_round_video_playing_with_sound_keeps_going_off_screen(cx: &mut TestAppConte
     assert!(player.wants_play(), "kept playing off screen");
     vcx.executor().advance_clock(RELEASE_AFTER * 2);
     vcx.run_until_parked();
-    let kept = app.read_with(vcx, |app, _| app.players.inline_videos.player(ROUND));
+    let kept = app.peek(vcx, |app, _| app.players.inline_videos.player(ROUND));
     assert!(
         kept.is_some_and(|kept| kept.wants_play()),
         "not released while heard"
@@ -348,7 +349,7 @@ fn a_story_paused_while_its_clip_opens_does_not_start_once_open(cx: &mut TestApp
     player.play();
     assert_eq!(player.state(), PlayState::NotOpen);
     let story_player = player.clone();
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         app.stories.video = crate::ui::story_video_state::StoryVideo::Playing {
             key: (1, 1),
             player: story_player,
@@ -364,7 +365,7 @@ fn a_story_paused_while_its_clip_opens_does_not_start_once_open(cx: &mut TestApp
     assert_eq!(player.state(), PlayState::Ready);
     let calls = calls(&script);
     assert!(!calls.iter().any(|c| c.starts_with("play")), "{calls:?}");
-    app.update_in(vcx, |app, _, _| app.stories.video = Default::default());
+    app.act_in(vcx, |app, _, _| app.stories.video = Default::default());
 }
 
 /// Scrolled up a little, the jump button stays hidden and nothing covers
@@ -377,10 +378,10 @@ fn only_a_shown_jump_button_covers_the_clips(cx: &mut TestAppContext) {
     vcx.update(|window, _| window.activate_window());
     settle(vcx);
     let occluders = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| app.slices.conversation_occluders())
+        app.peek(vcx, |app, _| app.slices.conversation_occluders())
     };
     scroll(vcx, 20.);
-    let scrolled_up = app.read_with(vcx, |app, cx| {
+    let scrolled_up = app.peek(vcx, |app, cx| {
         app.history.scroller.read(cx).is_scrolled_up()
     });
     assert!(scrolled_up);
@@ -388,8 +389,8 @@ fn only_a_shown_jump_button_covers_the_clips(cx: &mut TestAppContext) {
 
     // Unread messages below show the button wherever the list is scrolled.
     // They are the last two, so the button goes down to the latest.
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let read = session
             .histories
             .get(&TILE.0)
@@ -417,11 +418,11 @@ fn only_a_shown_jump_button_covers_the_clips(cx: &mut TestAppContext) {
 }
 
 fn viewer_open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| app.viewer.state.is_open())
+    app.peek(vcx, |app, _| app.viewer.state.is_open())
 }
 
 fn scrolled_up(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         app.history.scroller.read(cx).is_scrolled_up()
     })
 }
@@ -443,7 +444,7 @@ fn scroll_clip_under(vcx: &mut VisualTestContext, at: Point<Pixels>) -> Bounds<P
 }
 
 fn jump_button(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Bounds<Pixels> {
-    let covered = app.read_with(vcx, |app, _| app.slices.conversation_occluders());
+    let covered = app.peek(vcx, |app, _| app.slices.conversation_occluders());
     let [button] = covered.as_slice() else {
         panic!("the jump button shows: {covered:?}");
     };
@@ -463,8 +464,8 @@ fn the_jump_button_over_a_clip_takes_the_click(cx: &mut TestAppContext) {
     settle(vcx);
     // Unread messages below show the button wherever the list is scrolled.
     // They are the last two, so the button goes down to the latest.
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let history = session.histories.get_mut(&TILE.0).expect("the history");
         let read = history
             .messages

@@ -101,7 +101,7 @@ impl crate::ui::on_screen::Farewell for DialogUi {
         // goes.
         app.close_quick_replies(cx);
         // The New Contact box's import opens no chat once the box is gone.
-        if let Some(live) = app.live.as_mut() {
+        if let Some(live) = app.main_client_mut() {
             live.driver.forget_new_contact();
         }
         // The appearance box's status choices are resolved while the
@@ -113,7 +113,7 @@ impl crate::ui::on_screen::Farewell for DialogUi {
         // An invite still out is the old account's answer.
         app.close_invite_to_bot(cx);
         if app
-            .session()
+            .main_session()
             .is_some_and(|session| session.groups.private_sharing.request_box_chat().is_some())
         {
             app.close_sharing_request_box(cx);

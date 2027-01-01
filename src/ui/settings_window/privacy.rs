@@ -34,11 +34,11 @@ impl QuillApp {
 
     pub(super) fn privacy_page(&mut self, cx: &mut Context<Self>) -> Div {
         let login_email_required = self
-            .session()
+            .main_session()
             .is_some_and(|s| s.login_email_required())
             .then(|| self.login_email_required_card(cx));
         let password_check = self
-            .session()
+            .main_session()
             .is_some_and(|s| s.check_password_suggested())
             .then(|| {
                 let field = self.twofa.check_password.clone();
@@ -89,7 +89,7 @@ impl QuillApp {
             .map(|key| self.privacy_rule_link(key, cx))
             .collect();
         let new_chat = self
-            .session()
+            .main_session()
             .map(new_chat_privacy_value)
             .unwrap_or_default();
         let contact = vec![
@@ -134,7 +134,7 @@ impl QuillApp {
     /// One rule: its name and who it allows now; opens the rule's editor.
     fn privacy_rule_link(&self, key: PrivacySettingKey, cx: &mut Context<Self>) -> AnyElement {
         let value = self
-            .session()
+            .main_session()
             .map(|s| privacy_key_value(s, key))
             .unwrap_or_default();
         let row = link_row(

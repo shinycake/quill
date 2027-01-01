@@ -63,6 +63,7 @@ pub(super) fn install(app: &mut QuillApp, window: &mut Window, cx: &mut Context<
 #[cfg(test)]
 mod tests {
     use super::{DisplayReaction, reaction};
+    use crate::ui::test_act::ActAsMain as _;
     use gpui_kit::{DisplayChanges, DisplayEvent, DisplayId};
 
     const MOVED: DisplayReaction = DisplayReaction {
@@ -124,7 +125,7 @@ mod tests {
         });
         let app = slot.borrow().clone().unwrap();
         cx.run_until_parked();
-        let noted = app.read_with(cx, |app, _| app.delivery.windows.main_display);
+        let noted = app.peek(cx, |app, _| app.delivery.windows.main_display);
         assert!(noted.is_some(), "the test window is on a display");
 
         let redraws = Rc::new(Cell::new(0));
@@ -135,7 +136,7 @@ mod tests {
         cx.simulate_display_added(DisplayId::new(7), None);
         assert!(redraws.get() > 0, "a new display redraws the app");
         // Its own display did not change.
-        let still = app.read_with(cx, |app, _| app.delivery.windows.main_display);
+        let still = app.peek(cx, |app, _| app.delivery.windows.main_display);
         assert_eq!(still, noted);
     }
 }

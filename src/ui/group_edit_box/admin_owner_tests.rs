@@ -5,6 +5,7 @@
 #![cfg(feature = "demo-capture")]
 
 use super::admin_ui_tests::{ADA, BASIC, BOB, GROUP, Rig, Viewer, member};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt as _;
 use serde_json::json;
@@ -146,7 +147,7 @@ fn an_upgrade_from_elsewhere_closes_the_dead_groups_boxes(cx: &mut TestAppContex
 fn the_profiles_manage_entry_opens_working_rows(cx: &mut TestAppContext) {
     let mut wrong = Vec::new();
     let mut rig = Rig::new(cx, Viewer::Owner);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.select_listed_chat(GROUP, window, cx);
     });
     rig.frame();
@@ -170,15 +171,15 @@ fn a_forum_with_a_topic_open_keeps_the_rows(cx: &mut TestAppContext) {
         "id": 16, "member_count": 324, "is_forum": true,
         "status": {"@type": "chatMemberStatusCreator", "is_member": true}}}),
     );
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.select_listed_chat(GROUP, window, cx);
-        if let Some(live) = app.live.as_mut() {
+        if let Some(live) = app.clients.main_mut() {
             live.driver.session.select_topic(GROUP, 2);
         }
         cx.notify();
     });
     rig.frame();
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.open_group_edit_box(GROUP, window, cx);
     });
     rig.frame();
@@ -195,7 +196,7 @@ fn a_small_window_keeps_the_boxes_buttons_in_view(cx: &mut TestAppContext) {
         ("permissions", "g1-permissions-submit"),
     ] {
         let mut rig = Rig::sized(cx, Viewer::Owner, (700., 480.));
-        rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+        rig.app.act_in(&mut rig.vcx, |app, window, cx| {
             app.select_listed_chat(GROUP, window, cx);
             if case == "permissions" {
                 app.open_permissions_dialog(GROUP, cx);

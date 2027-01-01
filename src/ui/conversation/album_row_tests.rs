@@ -96,7 +96,7 @@ fn album(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, items: &[String]) 
     open_group(app, vcx);
     let items: Vec<&str> = items.iter().map(String::as_str).collect();
     apply(app, vcx, &items);
-    app.update(vcx, |app, cx| app.jump_to_latest_messages(cx));
+    app.act(vcx, |app, cx| app.jump_to_latest_messages(cx));
     frames(vcx);
 }
 

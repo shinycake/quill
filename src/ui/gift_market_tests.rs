@@ -8,6 +8,7 @@ use crate::ui::gift_market_state::{MarketBox, OpeningFrom};
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::component::slider::{SliderEvent, SliderValue};
 use gpui_kit::test::TestWindowExt;
@@ -41,14 +42,14 @@ fn the_resale_box_filters_and_sorts_the_listings(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-gift-auction");
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         assert!(app.gift_market.stack.is_empty());
         app.open_gift_resale(RESALE_GIFT, "Plush Pepe", window, cx);
         assert_eq!(app.gift_market.top(), Some(&MarketBox::Resale));
         let view = app.resale_box(cx);
         assert_eq!(view.title.as_ref(), "Plush Pepe");
         let filter = |app: &QuillApp| {
-            app.session()
+            app.main_session()
                 .and_then(|s| s.payments.gift_market.resale.as_ref())
                 .map(|search| search.filter.clone())
                 .unwrap_or_default()
@@ -68,7 +69,7 @@ fn the_resale_box_filters_and_sorts_the_listings(cx: &mut TestAppContext) {
         app.market_back(cx);
         assert!(app.gift_market.stack.is_empty());
         assert!(
-            app.session()
+            app.main_session()
                 .is_some_and(|s| s.payments.gift_market.resale.is_none())
         );
     });
@@ -79,11 +80,11 @@ fn a_listing_opens_the_buy_steps(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-gift-resale");
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _window, cx| {
+    app.act_in(vcx, |app, _window, cx| {
         // The demo opens the resale box.
         assert_eq!(app.gift_market.top(), Some(&MarketBox::Resale));
         let name = app
-            .session()
+            .main_session()
             .and_then(|s| s.payments.gift_market.resale.as_ref())
             .and_then(|search| search.listings.first())
             .map(|listing| listing.gift.name.clone())
@@ -99,7 +100,7 @@ fn a_listing_opens_the_buy_steps(cx: &mut TestAppContext) {
         app.market_back(cx);
         assert_eq!(app.gift_market.top(), Some(&MarketBox::Resale));
         assert!(
-            app.session()
+            app.main_session()
                 .is_some_and(|s| s.payments.gift_market.buy.is_none())
         );
     });
@@ -113,17 +114,17 @@ fn closing_the_buy_box_mid_purchase_keeps_the_purchase(cx: &mut TestAppContext) 
     let (app, mut vcx) = new_app(cx, "ready-gift-resale");
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _window, cx| {
+    app.act_in(vcx, |app, _window, cx| {
         let name = app
-            .session()
+            .main_session()
             .and_then(|s| s.payments.gift_market.resale.as_ref())
             .and_then(|search| search.listings.first())
             .map(|listing| listing.gift.name.clone())
             .unwrap_or_default();
         app.pick_resale_listing(name, cx);
         if let Some(buy) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|s| s.payments.gift_market.buy.as_mut())
         {
             buy.begin_send(41);
@@ -131,7 +132,7 @@ fn closing_the_buy_box_mid_purchase_keeps_the_purchase(cx: &mut TestAppContext) 
         app.market_back(cx);
         assert_eq!(app.gift_market.top(), Some(&MarketBox::Resale));
         assert!(
-            app.session()
+            app.main_session()
                 .and_then(|s| s.payments.gift_market.buy.as_ref())
                 .is_some_and(|buy| buy.waits_for(quill::ids::RequestId(41))),
             "the purchase in flight stays for its answer"
@@ -146,7 +147,7 @@ fn hide_my_name_does_not_carry_to_the_next_auction(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-gift-auction");
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.gift_market.stack = vec![MarketBox::bid(AUCTION_GIFT)];
         app.gift_market.flow.set_hide_name(true);
         app.market_back(cx);
@@ -162,7 +163,7 @@ fn the_custom_amount_survives_a_slider_rebuild(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-gift-auction");
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.gift_market.stack = vec![MarketBox::bid(AUCTION_GIFT)];
         let _ = app.auction_bid_box(AUCTION_GIFT, cx);
         app.open_custom_bid(AUCTION_GIFT, window, cx);
@@ -194,7 +195,7 @@ fn the_bid_slider_sets_the_button(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-gift-auction");
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    let slider = app.update_in(vcx, |app, _, cx| {
+    let slider = app.act_in(vcx, |app, _, cx| {
         app.gift_market.stack = vec![MarketBox::bid(AUCTION_GIFT)];
         let _ = app.auction_bid_box(AUCTION_GIFT, cx);
         let slider = app.gift_market.bid(AUCTION_GIFT).expect("the slider");
@@ -206,11 +207,11 @@ fn the_bid_slider_sets_the_button(cx: &mut TestAppContext) {
     slider.update(vcx, |_, cx| {
         cx.emit(SliderEvent::Change(SliderValue::Single(BID_SLIDER_STEPS)));
     });
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let chosen = app.gift_market.bid(AUCTION_GIFT).map_or(0, |ui| ui.chosen);
         assert_eq!(chosen, 30_000);
         let state = app
-            .session()
+            .main_session()
             .and_then(|s| s.payments.gift_market.auctions.get(&AUCTION_GIFT))
             .cloned()
             .expect("the auction");
@@ -238,7 +239,7 @@ fn the_about_box_leads_to_the_info_box(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     vcx.run_until_parked();
     set_auction_about_shown(false);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         // No bid for this recipient yet and the about box unseen: About.
         if let Some(market) = app.gift_market_mut()
             && let Some(state) = market.auctions.get_mut(&AUCTION_GIFT)
@@ -272,13 +273,13 @@ fn the_chat_list_bar_shows_while_a_bid_runs(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-gift-auction");
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
-        assert_eq!(app.session().and_then(|s| s.my_user_id), Some(ME));
+    app.act_in(vcx, |app, _, cx| {
+        assert_eq!(app.main_session().and_then(|s| s.my_user_id), Some(ME));
         assert!(app.gift_auction_bar(cx).is_some());
         assert!(app.suggestion_card(cx).is_some());
         // A tap on the bar opens the bid box of its auction.
         let list = app
-            .session()
+            .main_session()
             .map(|s| {
                 s.payments
                     .gift_market
@@ -294,7 +295,7 @@ fn the_chat_list_bar_shows_while_a_bid_runs(cx: &mut TestAppContext) {
         window.click("gift-auction-bar-button", cx);
     });
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert_eq!(app.gift_market.bar_opens, 1);
         assert!(matches!(
             app.gift_market.top(),
@@ -314,7 +315,7 @@ fn two_failed_answers_in_one_frame_both_toast(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-gift-resale");
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         if let Some(market) = app.gift_market_mut() {
             market.events = vec![
                 quill::gift_market::MarketEvent::Note("Purchase failed".into()),
@@ -337,7 +338,7 @@ fn a_replaced_or_closed_bid_box_takes_its_choices_with_it(cx: &mut TestAppContex
     let (app, mut vcx) = new_app(cx, "ready-gift-auction");
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         let market = &mut app.gift_market;
         market.stack.clear();
         market.flow.set_hide_name(true);
@@ -363,7 +364,7 @@ fn clearing_the_boxes_ends_a_pending_open_and_forgets_the_recipient(cx: &mut Tes
     let (app, mut vcx) = new_app(cx, "ready-gift-auction");
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         let market = &mut app.gift_market;
         market.stack = vec![MarketBox::ActiveAuctions];
         market
@@ -394,7 +395,7 @@ fn another_asks_auction_answer_does_not_open_this_asks_box(cx: &mut TestAppConte
     let (app, mut vcx) = new_app(cx, "ready-gift-auction");
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.gift_market.stack = vec![MarketBox::ActiveAuctions];
         app.gift_market
             .flow
@@ -403,15 +404,14 @@ fn another_asks_auction_answer_does_not_open_this_asks_box(cx: &mut TestAppConte
             gift_id: AUCTION_GIFT,
             request: quill::ids::RequestId(8),
         };
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.gift_market.auction = other;
         }
         app.gift_market_frame_upkeep(window, cx);
         assert_eq!(app.gift_market.flow.opening(), None, "the ask is over");
         assert_eq!(app.gift_market.stack, vec![MarketBox::ActiveAuctions]);
         let left = app
-            .demo_session
-            .as_ref()
+            .main_demo()
             .map(|session| session.payments.gift_market.auction);
         assert_eq!(left, Some(other), "not this ask's to take");
     });
@@ -424,7 +424,7 @@ fn a_bid_box_reads_its_own_slider(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-gift-auction");
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.gift_market.stack = vec![MarketBox::bid(AUCTION_GIFT)];
         let _ = app.auction_bid_box(AUCTION_GIFT, cx);
         assert!(app.gift_market.bid(AUCTION_GIFT).is_some());
@@ -441,7 +441,7 @@ fn a_link_open_ignores_a_raised_bids_recipient(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-gift-auction");
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.gift_market.stack = vec![MarketBox::ActiveAuctions];
         app.gift_market
             .flow
@@ -457,7 +457,7 @@ fn a_link_open_ignores_a_raised_bids_recipient(cx: &mut TestAppContext) {
         app.gift_market
             .flow
             .begin_opening(quill::ids::RequestId(3), OpeningFrom::Elsewhere);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.gift_market.auction = quill::gift_market::AuctionFetch::Loading {
                 request: quill::ids::RequestId(3),
             };
@@ -475,9 +475,9 @@ fn the_resale_box_query_reverse_order_multi_collection_and_zero_rarity(cx: &mut 
     let (app, mut vcx) = new_app(cx, "ready-gift-resale");
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    let query_input = app.update_in(vcx, |app, window, cx| {
+    let query_input = app.act_in(vcx, |app, window, cx| {
         assert_eq!(app.gift_market.top(), Some(&MarketBox::Resale));
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.gift_market.resale_gift_count_max = Some(2);
         }
         let ui = app.gift_market.resale.as_ref().expect("resale box ui");
@@ -485,7 +485,7 @@ fn the_resale_box_query_reverse_order_multi_collection_and_zero_rarity(cx: &mut 
         // Toggle sort direction (reverse_order).
         app.edit_resale_filter(|f| f.reverse_order = true, cx);
         let search = app
-            .session()
+            .main_session()
             .and_then(|s| s.payments.gift_market.resale.as_ref())
             .expect("resale search");
         assert!(search.filter.reverse_order);
@@ -498,7 +498,7 @@ fn the_resale_box_query_reverse_order_multi_collection_and_zero_rarity(cx: &mut 
         app.toggle_resale_collection(SECOND_RESALE_GIFT, cx);
         app.toggle_resale_collection(9999, cx);
         let search = app
-            .session()
+            .main_session()
             .and_then(|s| s.payments.gift_market.resale.as_ref())
             .expect("resale search");
         assert_eq!(
@@ -514,7 +514,7 @@ fn the_resale_box_query_reverse_order_multi_collection_and_zero_rarity(cx: &mut 
         // Home collection cannot be removed.
         app.toggle_resale_collection(RESALE_GIFT, cx);
         let search = app
-            .session()
+            .main_session()
             .and_then(|s| s.payments.gift_market.resale.as_ref())
             .expect("resale search");
         assert_eq!(
@@ -537,9 +537,9 @@ fn the_resale_box_query_reverse_order_multi_collection_and_zero_rarity(cx: &mut 
     });
     vcx.run_until_parked();
     let _ = query_input;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         let query = app
-            .session()
+            .main_session()
             .and_then(|s| s.payments.gift_market.resale.as_ref())
             .map(|s| s.filter.query.clone());
         assert_eq!(query.as_deref(), Some("pepe"));
@@ -554,9 +554,9 @@ fn the_send_gift_box_marks_new_gifts(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-gift-send");
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         let gifts = app
-            .session()
+            .main_session()
             .map(|s| s.payments.gifts_manage.send.gifts().to_vec())
             .unwrap_or_default();
         assert_eq!(gifts.len(), 5);

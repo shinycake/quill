@@ -6,6 +6,7 @@ use super::tests::{click, drive, grant, new_app, node_named, read_tree, settle, 
 use crate::ui::agent_state::TEST_LOCK;
 use crate::ui::app::QuillApp;
 use crate::ui::media_panel::PanelTab;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
     ElementId, Entity, Modifiers, Pixels, Point, TestAppContext, VisualTestContext, point, px,
@@ -23,10 +24,10 @@ const LINK_TEXT: &str = "https://example.com/agent-click-through-the-window";
 /// Turn the newest text message of chat 11 into a link (a URL entity over
 /// the whole text) and return its id.
 fn put_link_in_chat_11(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> u64 {
-    let id = app.update_in(vcx, |app, _, cx| {
+    let id = app.act_in(vcx, |app, _, cx| {
         let Some(history) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|session| session.histories.get_mut(&11))
         else {
             panic!("chat 11's history");
@@ -64,7 +65,7 @@ fn put_link_in_chat_11(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> u
 /// line first, until one click queues the link (taken back before it runs)
 /// or opens it (in test builds only counted).
 fn find_link(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: u64) -> Point<Pixels> {
-    let row = app.read_with(vcx, |app, _| {
+    let row = app.peek(vcx, |app, _| {
         app.history
             .painted_row_center(quill::ids::MessageId(id as i64))
     });
@@ -87,7 +88,7 @@ fn find_link(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: u64) -> Po
         while x < right {
             let at = point(px(x), px(foot - up as f32));
             vcx.simulate_click(at, Modifiers::none());
-            let queued = app.update(vcx, |app, _| app.message_ui.pending_link.take().is_some());
+            let queued = app.act(vcx, |app, _| app.message_ui.pending_link.take().is_some());
             if queued || os_launch_attempts() != launched {
                 return at;
             }
@@ -157,7 +158,7 @@ fn the_emoji_sticker_and_gif_panels_take_clicks_in_a_granted_chat(cx: &mut TestA
         (PanelTab::Stickers, "GIFs"),
         (PanelTab::Gifs, "Emoji"),
     ] {
-        app.update_in(vcx, |app, _, cx| app.open_media_panel(tab, cx));
+        app.act_in(vcx, |app, _, cx| app.open_media_panel(tab, cx));
         settle(vcx);
         let tree = read_tree(&app, vcx);
         let summary: Vec<String> = tree
@@ -179,7 +180,7 @@ fn the_emoji_sticker_and_gif_panels_take_clicks_in_a_granted_chat(cx: &mut TestA
         assert!(refusals.is_empty(), "{tab:?}: {refusals:?}");
         let switched = vcx.update(|_, cx| app.read(cx).pickers.media_panel.tab());
         assert_ne!(switched, tab, "{tab:?}: the click switched the tab");
-        app.update_in(vcx, |app, _, cx| {
+        app.act_in(vcx, |app, _, cx| {
             app.close_media_panel(cx);
         });
         settle(vcx);

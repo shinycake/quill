@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::ui::screenshot_demo::ScreenshotDemo;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::video_editor::{EditorTarget, StillCut, VideoEditorDialog};
 use crate::ui::video_editor_stage::EditorStage;
 use core::prelude::v1::test;
@@ -64,7 +65,7 @@ fn pressed(grab: Option<CropGrab>) -> Drag {
 #[gpui_kit::test]
 fn the_blur_ends_a_held_quality_line_and_picture(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         hold(app, cx, Drag::Quality);
         app.release_lost_video_drag(cx);
         assert_eq!(state(app), Some((true, 0.0)), "the line let go");
@@ -79,7 +80,7 @@ fn the_blur_ends_a_held_quality_line_and_picture(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_move_with_the_button_up_ends_a_held_picture(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         hold(app, cx, pressed(Some(CropGrab::default())));
         app.video_timeline_moved(false, 0.0, cx);
         assert_eq!(state(app), Some((true, 0.0)), "the grid goes");

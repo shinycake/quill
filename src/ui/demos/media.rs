@@ -151,7 +151,7 @@ enum GifsDemo {
 
 impl QuillApp {
     fn demo_ready_audio(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_audio(session, &self.demo_ui.sink, &self.demo_ui.seq);
             // The song's right-click menu leads with the reaction strip.
@@ -176,7 +176,7 @@ impl QuillApp {
     }
 
     fn demo_ready_voice_playing(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_voice(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }
@@ -241,7 +241,7 @@ impl QuillApp {
     }
 
     fn demo_ready_emoji_packs(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_gifs(session, &self.demo_ui.sink, &self.demo_ui.seq);
             session.stickers.gifs.open = false;
@@ -292,7 +292,7 @@ impl QuillApp {
     }
 
     fn demo_ready_video(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_video(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }
@@ -300,7 +300,7 @@ impl QuillApp {
     }
 
     fn demo_ready_video_note(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_video_note(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }
@@ -308,7 +308,7 @@ impl QuillApp {
     }
 
     fn demo_ready_video_inline(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_video_viewer(session, &self.demo_ui.sink, &self.demo_ui.seq);
             apply_ready_video_note(session, &self.demo_ui.sink, &self.demo_ui.seq);
@@ -319,7 +319,7 @@ impl QuillApp {
     }
 
     fn demo_ready_media_unloaded(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
@@ -336,7 +336,7 @@ impl QuillApp {
 
     fn demo_ready_video_unloaded(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         const CLIP: FileId = FileId(96);
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
@@ -356,11 +356,11 @@ impl QuillApp {
         demo_expect(
             self.playback.intent.is_some()
                 && self
-                    .session()
+                    .main_session()
                     .is_some_and(|session| session.media.downloads.is_user(CLIP.0)),
             "the press parks the clip and downloads it as the user's",
         );
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.main_demo_mut() {
             session.media.files.insert(local);
         }
         self.resume_play_intent(cx);
@@ -382,21 +382,20 @@ impl QuillApp {
     }
 
     fn demo_ready_voice(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_voice(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }
         // One Play request must survive the download and start the note.
         if let Some(local) = self
-            .demo_session
-            .as_ref()
+            .main_demo()
             .and_then(|session| session.media.files.get(&82))
             .cloned()
         {
             let mut waiting = local.clone();
             waiting.local =
                 quill::telegram::envelope::LocalFileState::Absent { can_download: true };
-            if let Some(session) = self.demo_session.as_mut() {
+            if let Some(session) = self.main_demo_mut() {
                 session.media.files.insert(waiting);
             }
             self.toggle_voice_playback(ChatId(11), MessageId(91), FileId(82), true, 3., cx);
@@ -404,7 +403,7 @@ impl QuillApp {
                 self.playback.intent.is_some(),
                 "a voice note waits for its file",
             );
-            if let Some(session) = self.demo_session.as_mut() {
+            if let Some(session) = self.main_demo_mut() {
                 session.media.files.insert(local);
             }
             self.resume_play_intent(cx);
@@ -432,7 +431,7 @@ impl QuillApp {
     }
 
     fn demo_stickers(&mut self, demo: StickersDemo, _window: &mut Window, _cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_stickers(session, &self.demo_ui.sink, &self.demo_ui.seq);
             if demo == StickersDemo::StickerPlayback {
@@ -444,7 +443,7 @@ impl QuillApp {
             }
         }
         // The panel's library holds the demo set's contents.
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             let mut stickers = session.stickers.stickers.selection.stickers.clone();
             // Performance fixture: `QUILL_DEMO_STICKERS=<n>` fills the
             // picker with `n` distinct animated stickers (more than the
@@ -499,7 +498,7 @@ impl QuillApp {
     }
 
     fn demo_gifs(&mut self, demo: GifsDemo, _window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_gifs(session, &self.demo_ui.sink, &self.demo_ui.seq);
             if demo == GifsDemo::GifPlayback {

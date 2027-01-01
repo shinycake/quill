@@ -8,6 +8,7 @@ use super::tests::{click, close_box, frames, open_main};
 use crate::ui::ai_compose_state::{AiComposeView, EditorWarning, StyleSave};
 use crate::ui::app::QuillApp;
 use crate::ui::keybindings::apply_custom_bindings;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::WindowExt;
 use gpui_kit::{
     Entity, Modifiers, ScrollDelta, ScrollEvent, TouchPhase, VisualTestContext, point, px,
@@ -25,7 +26,7 @@ fn toasts(vcx: &mut VisualTestContext) -> usize {
 }
 
 fn view(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<AiComposeView> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.ai_compose.open.as_ref().map(|open| open.view.clone())
     })
 }
@@ -59,7 +60,7 @@ fn open_editor(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 fn the_create_pill_opens_a_blank_editor(cx: &mut gpui_kit::TestAppContext) {
     let (app, mut main) = open_main(cx);
     open_editor(&app, &mut main);
-    let editing = app.read_with(&main, |app, _| {
+    let editing = app.peek(&main, |app, _| {
         app.ai_compose
             .open
             .as_ref()
@@ -75,7 +76,7 @@ fn the_create_pill_opens_a_blank_editor(cx: &mut gpui_kit::TestAppContext) {
 fn an_empty_name_warns_and_sends_nothing(cx: &mut gpui_kit::TestAppContext) {
     let (app, mut main) = open_main(cx);
     open_editor(&app, &mut main);
-    app.update(&mut main, |app, cx| {
+    app.act(&mut main, |app, cx| {
         if let Some(editor) = app.ai_style_editor_mut() {
             editor.emoji_id = 4242;
         }
@@ -83,7 +84,7 @@ fn an_empty_name_warns_and_sends_nothing(cx: &mut gpui_kit::TestAppContext) {
     });
     frames(&mut main);
     click(&mut main, "ai-style-submit");
-    let editor = app.read_with(&main, |app, _| {
+    let editor = app.peek(&main, |app, _| {
         app.ai_compose
             .open
             .as_ref()
@@ -107,8 +108,8 @@ fn a_saved_style_closes_the_editor_and_is_selected(cx: &mut gpui_kit::TestAppCon
     let (app, mut main) = open_main(cx);
     open_editor(&app, &mut main);
     let before = toasts(&mut main);
-    app.update(&mut main, |app, cx| {
-        let Some(session) = app.demo_session.as_mut() else {
+    app.act(&mut main, |app, cx| {
+        let Some(session) = app.clients.main_demo_mut() else {
             return;
         };
         let ai = &mut session.messages.ai_compose;
@@ -124,7 +125,7 @@ fn a_saved_style_closes_the_editor_and_is_selected(cx: &mut gpui_kit::TestAppCon
     });
     frames(&mut main);
     assert_eq!(view(&app, &mut main), Some(AiComposeView::card()));
-    let picked = app.read_with(&main, |app, _| {
+    let picked = app.peek(&main, |app, _| {
         app.ai_compose
             .open
             .as_ref()
@@ -138,8 +139,8 @@ fn a_saved_style_closes_the_editor_and_is_selected(cx: &mut gpui_kit::TestAppCon
 fn another_requests_save_answer_leaves_the_editor_open(cx: &mut gpui_kit::TestAppContext) {
     let (app, mut main) = open_main(cx);
     open_editor(&app, &mut main);
-    app.update(&mut main, |app, cx| {
-        let Some(session) = app.demo_session.as_mut() else {
+    app.act(&mut main, |app, cx| {
+        let Some(session) = app.clients.main_demo_mut() else {
             return;
         };
         let ai = &mut session.messages.ai_compose;
@@ -157,7 +158,7 @@ fn another_requests_save_answer_leaves_the_editor_open(cx: &mut gpui_kit::TestAp
         view(&app, &mut main),
         Some(AiComposeView::StyleEditor(_))
     ));
-    let waiting = app.read_with(&main, |app, _| {
+    let waiting = app.peek(&main, |app, _| {
         app.ai_compose
             .open
             .as_ref()
@@ -170,7 +171,7 @@ fn another_requests_save_answer_leaves_the_editor_open(cx: &mut gpui_kit::TestAp
 fn the_preview_offers_add_for_a_new_style(cx: &mut gpui_kit::TestAppContext) {
     let (app, mut main) = open_main(cx);
     close_box(&app, &mut main);
-    app.update_in(&mut main, |app, window, cx| {
+    app.act_in(&mut main, |app, window, cx| {
         app.demo_ai_preview("preview", window, cx);
     });
     frames(&mut main);
@@ -183,7 +184,7 @@ fn the_preview_offers_add_for_a_new_style(cx: &mut gpui_kit::TestAppContext) {
 fn the_preview_offers_remove_for_a_saved_style(cx: &mut gpui_kit::TestAppContext) {
     let (app, mut main) = open_main(cx);
     close_box(&app, &mut main);
-    app.update_in(&mut main, |app, window, cx| {
+    app.act_in(&mut main, |app, window, cx| {
         app.demo_ai_preview("preview-installed", window, cx);
     });
     frames(&mut main);
@@ -195,8 +196,8 @@ fn the_preview_offers_remove_for_a_saved_style(cx: &mut gpui_kit::TestAppContext
 fn the_saved_style_limit_toasts_once(cx: &mut gpui_kit::TestAppContext) {
     let (app, mut main) = open_main(cx);
     let before = toasts(&mut main);
-    app.update(&mut main, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut main, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .messages
                 .ai_compose
@@ -216,7 +217,7 @@ fn the_saved_style_limit_toasts_once(cx: &mut gpui_kit::TestAppContext) {
 fn the_apply_hotkey_without_a_style_only_toasts(cx: &mut gpui_kit::TestAppContext) {
     let (app, mut main) = open_main(cx);
     close_box(&app, &mut main);
-    let account = app.read_with(&main, |app, _| app.current_account());
+    let account = app.peek(&main, |app, _| app.current_account());
     if let Some(account) = account {
         prefs::update(|prefs| prefs.bind_style(&account, None));
     }
@@ -230,16 +231,16 @@ fn the_apply_hotkey_without_a_style_only_toasts(cx: &mut gpui_kit::TestAppContex
         );
     });
     main.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.composer.update(cx, |input, cx| input.focus(window, cx));
         });
     });
-    let draft = app.read_with(&main, |app, cx| app.composer.read(cx).value().to_string());
+    let draft = app.peek(&main, |app, cx| app.composer.read(cx).value().to_string());
     let before = toasts(&mut main);
     main.simulate_keystrokes("ctrl-alt-y");
     frames(&mut main);
     assert_eq!(toasts(&mut main), before + 1, "the unbound toast");
-    let after = app.read_with(&main, |app, cx| {
+    let after = app.peek(&main, |app, cx| {
         (
             app.ai_compose.apply_in_place.is_none(),
             app.composer.read(cx).value().to_string(),
@@ -254,11 +255,11 @@ fn the_apply_hotkey_without_a_style_only_toasts(cx: &mut gpui_kit::TestAppContex
 fn deleting_a_style_without_a_connection_keeps_the_editor(cx: &mut gpui_kit::TestAppContext) {
     let (app, mut main) = open_main(cx);
     open_editor(&app, &mut main);
-    app.update_in(&mut main, |app, window, cx| {
+    app.act_in(&mut main, |app, window, cx| {
         if let Some(editor) = app.ai_style_editor_mut() {
             editor.editing = Some("Shanty".into());
         }
-        app.demo_session = None;
+        app.clients.take_demo();
         app.remove_ai_style("Shanty", true, false, window, cx);
         let open = app.ai_compose.open.as_ref();
         assert!(
@@ -273,9 +274,9 @@ fn deleting_a_style_without_a_connection_keeps_the_editor(cx: &mut gpui_kit::Tes
 #[gpui_kit::test]
 fn a_style_link_without_a_connection_opens_no_preview(cx: &mut gpui_kit::TestAppContext) {
     let (app, mut main) = open_main(cx);
-    app.update_in(&mut main, |app, window, cx| {
-        app.demo_session = None;
+    app.act_in(&mut main, |app, window, cx| {
+        app.clients.take_demo();
         app.open_ai_style_preview("Shanty".into(), window, cx);
     });
-    assert!(app.read_with(&main, |app, _| app.ai_compose.preview.is_none()));
+    assert!(app.peek(&main, |app, _| app.ai_compose.preview.is_none()));
 }

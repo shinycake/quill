@@ -52,7 +52,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = live.driver.unpin_chat_message(chat_id, message_id);
             self.set_note(match result {
                 Ok(_) => StatusNote::silent(tr(keys::Q_CHAT_UNPINNING)),
@@ -61,12 +61,12 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.demo_session.is_some() {
+        if self.main_demo().is_some() {
             let json = format!(
                 r#"{{"@type":"updateMessageIsPinned","chat_id":{},"message_id":{},"is_pinned":false}}"#,
                 chat_id.0, message_id.0
             );
-            if let Some(session) = self.demo_session.as_mut() {
+            if let Some(session) = self.clients.window_demo_mut(self.screen.windows.in_place) {
                 let dyn_sink: Arc<dyn DiagnosticSink> = self.demo_ui.sink.clone();
                 if let Some(owned) = copy_and_parse(&json, &self.demo_ui.seq, &dyn_sink) {
                     session.apply(owned);
@@ -120,7 +120,7 @@ impl QuillApp {
     /// What the bar's position and "hidden" are kept under: the chat, and
     /// the topic whose pins it shows.
     pub(in crate::ui) fn pinned_key(&self, chat_id: ChatId) -> Option<(AccountChat, TopicId)> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         Some((
             AccountChat::new(session.account.clone(), chat_id),
             session.pinned_topic(chat_id),
@@ -130,7 +130,7 @@ impl QuillApp {
     /// Which pinned message the bar shows, `None` while it shows none:
     /// nothing pinned, or the newest pin hidden.
     fn pinned_bar_state(&self, chat_id: ChatId) -> Option<PinnedShown> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         // A reply or comment thread has no pinned bar (tdesktop watches pins
         // only for a whole chat or a forum topic).
         if session.thread_for_chat(chat_id).is_some() {
@@ -182,7 +182,7 @@ impl QuillApp {
         drawn: &surface_reveal::Drawn<PinnedShown>,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let shown = &drawn.value;
         let list = session.pinned_list(chat_id);
         // While the bar slides shut after an unpin the list may be empty.
@@ -329,7 +329,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.jump_to_replied_message(message_id) {
@@ -337,7 +337,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_JUMP_TO_MESSAGE)),
                 },
             );
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.window_demo_mut(self.screen.windows.in_place) {
             let _ = session.begin_chat_search_jump(message_id);
             self.screen
                 .connection

@@ -8,6 +8,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::dialogs::{ForumTopicAction, GroupConfirmAction};
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -42,8 +43,8 @@ fn open(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext, Vec<i6
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     frames(&mut vcx);
-    let chats = app.read_with(&vcx, |app, _| {
-        let session = app.demo_session.as_ref().expect("a demo session");
+    let chats = app.peek(&vcx, |app, _| {
+        let session = app.main_demo().expect("a demo session");
         let mut ids: Vec<i64> = session
             .chats
             .values()
@@ -61,13 +62,13 @@ fn open(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext, Vec<i6
 fn bulk_delete_acts_on_the_chats_that_were_selected_when_it_opened(cx: &mut TestAppContext) {
     let (app, mut vcx, chats) = open(cx);
     let (first, second) = (chats[0], chats[1]);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.chat_list.selected = [first, second].into_iter().collect();
         app.delete_selected_chats(cx);
         // The selection changes while the box is up.
         app.chat_list.selected.clear();
     });
-    let targets = app.read_with(&vcx, |app, _| {
+    let targets = app.peek(&vcx, |app, _| {
         match app.admin.group_confirm_dialog.as_ref().map(|d| &d.action) {
             Some(GroupConfirmAction::RemoveSelectedChats { ids, .. }) => ids.clone(),
             _ => Vec::new(),
@@ -86,10 +87,10 @@ fn bulk_delete_acts_on_the_chats_that_were_selected_when_it_opened(cx: &mut Test
 fn deleting_a_forum_topic_asks_first(cx: &mut TestAppContext) {
     let (app, mut vcx, chats) = open(cx);
     let chat = ChatId(chats[0]);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.forum_topic_action(chat, 42, ForumTopicAction::Delete, cx);
     });
-    let asked = app.read_with(&vcx, |app, _| {
+    let asked = app.peek(&vcx, |app, _| {
         app.admin.group_confirm_dialog.as_ref().map(|dialog| {
             (
                 dialog.action.chat_id(),
@@ -114,18 +115,18 @@ fn deleting_a_forum_topic_asks_first(cx: &mut TestAppContext) {
 fn a_chat_windows_menus_use_its_own_chat(cx: &mut TestAppContext) {
     let (app, mut vcx, chats) = open(cx);
     let (main, window_chat) = (ChatId(chats[0]), ChatId(chats[1]));
-    app.update(&mut vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open = quill::state::OpenView::of(Some(main));
         }
         assert_eq!(app.viewed_chat(), Some(main));
-        app.windows.scope = Some(window_chat);
+        app.windows.in_place = app.window_at(Some(window_chat)).into();
         assert_eq!(
             app.viewed_chat(),
             Some(window_chat),
             "the window in scope, not the main window's chat"
         );
-        app.windows.scope = None;
+        app.windows.in_place = app.window_at(None).into();
     });
 }
 
@@ -170,10 +171,10 @@ fn set_demo_chat(
     only_for_self: bool,
     for_all: bool,
 ) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         if let Some(chat) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|s| s.chats.get_mut(&chat_id.0))
         {
             chat.kind = kind;
@@ -188,8 +189,8 @@ fn set_demo_chat(
 fn private_delete_chat_checkbox_toggles_and_dispatches_revoke(cx: &mut TestAppContext) {
     let (app, mut vcx, chats) = open(cx);
     let chat_id = ChatId(chats[0]);
-    let peer_first = app.update(&mut vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    let peer_first = app.act(&mut vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         let chat_title = {
             let chat = session.chats.get_mut(&chat_id.0).expect("chat");
             chat.kind = ChatKind::Private {
@@ -207,7 +208,7 @@ fn private_delete_chat_checkbox_toggles_and_dispatches_revoke(cx: &mut TestAppCo
         cx.notify();
         name
     });
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.open_delete_chat_confirm(chat_id, cx);
     });
     frames(&mut vcx);
@@ -228,7 +229,7 @@ fn private_delete_chat_checkbox_toggles_and_dispatches_revoke(cx: &mut TestAppCo
         vcx.update(|window, _| window.find("delete-chat-revoke").checked()),
         Some(true)
     );
-    let action_checked = app.read_with(&vcx, |app, _| {
+    let action_checked = app.peek(&vcx, |app, _| {
         app.admin
             .group_confirm_dialog
             .as_ref()
@@ -295,8 +296,8 @@ fn private_delete_chat_checkbox_toggles_and_dispatches_revoke(cx: &mut TestAppCo
     frames(&mut vcx);
     vcx.update(|window, cx| window.click("g1-confirm-cancel", cx));
     frames(&mut vcx);
-    assert!(app.read_with(&vcx, |app, _| app.admin.group_confirm_dialog.is_none()));
-    app.update(&mut vcx, |app, cx| {
+    assert!(app.peek(&vcx, |app, _| app.admin.group_confirm_dialog.is_none()));
+    app.act(&mut vcx, |app, cx| {
         app.open_delete_chat_confirm(chat_id, cx);
     });
     frames(&mut vcx);
@@ -323,7 +324,7 @@ fn non_revocable_private_saved_bot_and_closed_secret_hide_checkbox(cx: &mut Test
         true,
         false,
     );
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.open_delete_chat_confirm(chat_id, cx)
     });
     frames(&mut vcx);
@@ -332,8 +333,8 @@ fn non_revocable_private_saved_bot_and_closed_secret_hide_checkbox(cx: &mut Test
     frames(&mut vcx);
 
     // 2. Saved Messages (even if TDLib flags report both true).
-    app.update(&mut vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act(&mut vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         session.my_user_id = Some(501);
         let mut saved_chat = session.chats.get(&chat_id.0).expect("chat").clone();
         saved_chat.id = ChatId(501);
@@ -351,8 +352,8 @@ fn non_revocable_private_saved_bot_and_closed_secret_hide_checkbox(cx: &mut Test
     frames(&mut vcx);
 
     // 3. Regular bot.
-    app.update(&mut vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act(&mut vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         session.users.insert(
             502,
             quill::telegram::envelope::ParsedUser {
@@ -412,10 +413,10 @@ fn non_revocable_private_saved_bot_and_closed_secret_hide_checkbox(cx: &mut Test
             only_for_self,
             tdlib_for_all,
         );
-        app.update(&mut vcx, |app, cx| {
+        app.act(&mut vcx, |app, cx| {
             if let Some(chat) = app
-                .demo_session
-                .as_mut()
+                .clients
+                .main_demo_mut()
                 .and_then(|s| s.chats.get_mut(&chat_id.0))
             {
                 chat.secret_state = state.clone();
@@ -439,8 +440,8 @@ fn non_revocable_private_saved_bot_and_closed_secret_hide_checkbox(cx: &mut Test
         false,
         true,
     );
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.users.insert(
                 500,
                 quill::telegram::envelope::ParsedUser {
@@ -488,7 +489,7 @@ fn basic_group_and_channel_creator_checkbox_switches_leave_to_delete(cx: &mut Te
         true,
         true,
     );
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.open_delete_chat_confirm(chat_id, cx)
     });
     frames(&mut vcx);
@@ -525,7 +526,7 @@ fn basic_group_and_channel_creator_checkbox_switches_leave_to_delete(cx: &mut Te
         true,
         false,
     );
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.open_delete_chat_confirm(chat_id, cx)
     });
     frames(&mut vcx);
@@ -549,7 +550,7 @@ fn basic_group_and_channel_creator_checkbox_switches_leave_to_delete(cx: &mut Te
         false,
         true,
     );
-    app.update(&mut vcx, |app, cx| app.open_leave_chat_confirm(chat_id, cx));
+    app.act(&mut vcx, |app, cx| app.open_leave_chat_confirm(chat_id, cx));
     frames(&mut vcx);
     assert_eq!(
         vcx.update(|window, _| (
@@ -568,8 +569,8 @@ fn basic_group_and_channel_creator_checkbox_switches_leave_to_delete(cx: &mut Te
     frames(&mut vcx);
 
     // Direct messages monoforum hides the checkbox even when `for_all: true`.
-    app.update(&mut vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act(&mut vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         let chat = session.chats.get_mut(&chat_id.0).expect("chat");
         chat.kind = ChatKind::Supergroup {
             supergroup_id: 199,
@@ -683,7 +684,7 @@ fn bulk_delete_checkbox_and_chat_and_account_switch_resets(cx: &mut TestAppConte
         true,
         true,
     );
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.chat_list.selected = [first.0, second.0].into_iter().collect();
         app.delete_selected_chats(cx);
     });
@@ -758,8 +759,8 @@ fn bulk_delete_checkbox_and_chat_and_account_switch_resets(cx: &mut TestAppConte
         false,
         true,
     );
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.users.insert(
                 500,
                 quill::telegram::envelope::ParsedUser {
@@ -790,8 +791,8 @@ fn bulk_delete_checkbox_and_chat_and_account_switch_resets(cx: &mut TestAppConte
     frames(&mut vcx);
 
     // Chat switch closes an open chat-scoped GroupConfirm dialog.
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open = quill::state::OpenView::of(Some(first));
         }
         app.sync_chat_ui(cx);
@@ -799,32 +800,32 @@ fn bulk_delete_checkbox_and_chat_and_account_switch_resets(cx: &mut TestAppConte
         app.set_group_confirm_revoke(true, cx);
     });
     frames(&mut vcx);
-    assert!(app.read_with(&vcx, |app, _| app.admin.group_confirm_dialog.is_some()));
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    assert!(app.peek(&vcx, |app, _| app.admin.group_confirm_dialog.is_some()));
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open = quill::state::OpenView::of(Some(second));
         }
         app.sync_chat_ui(cx);
     });
     frames(&mut vcx);
     assert!(
-        app.read_with(&vcx, |app, _| app.admin.group_confirm_dialog.is_none()),
+        app.peek(&vcx, |app, _| app.admin.group_confirm_dialog.is_none()),
         "switching chats closes the old chat's delete dialog"
     );
 
     // Account switch closes any open delete dialog cleanly.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.open_delete_chat_confirm(second, cx);
         app.set_group_confirm_revoke(true, cx);
     });
     frames(&mut vcx);
-    assert!(app.read_with(&vcx, |app, _| app.admin.group_confirm_dialog.is_some()));
-    app.update_in(&mut vcx, |app, window, cx| {
+    assert!(app.peek(&vcx, |app, _| app.admin.group_confirm_dialog.is_some()));
+    app.act_in(&mut vcx, |app, window, cx| {
         app.switch_account(&AccountKey("other".into()), "", window, cx);
     });
     frames(&mut vcx);
     assert!(
-        app.read_with(&vcx, |app, _| app.admin.group_confirm_dialog.is_none()),
+        app.peek(&vcx, |app, _| app.admin.group_confirm_dialog.is_none()),
         "switching accounts drops the delete dialog"
     );
 }
@@ -846,8 +847,8 @@ fn closed_secret_chat_hides_composer_updates_header_and_offers_delete_button(
         false,
         true,
     );
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.users.insert(
                 500,
                 quill::telegram::envelope::ParsedUser {
@@ -867,7 +868,7 @@ fn closed_secret_chat_hides_composer_updates_header_and_offers_delete_button(
     frames(&mut vcx);
 
     assert_eq!(
-        app.read_with(&vcx, |app, _| (
+        app.peek(&vcx, |app, _| (
             app.composer_available(app.pane_mode()),
             app.secret_status_subtitle(chat_id)
                 .map(|(_, accent)| accent),
@@ -878,10 +879,8 @@ fn closed_secret_chat_hides_composer_updates_header_and_offers_delete_button(
     // Remote peer closes the secret chat: composer stays hidden, subtitle turns muted
     // "Secret chat closed", delete flags normalize to (true, false), and the footer
     // shows a Delete chat button that opens the self-only delete confirm dialog.
-    let next_seq = app.read_with(&vcx, |app, _| {
-        app.demo_session
-            .as_ref()
-            .map_or(0, |s| s.last_seq.saturating_add(1))
+    let next_seq = app.peek(&vcx, |app, _| {
+        app.main_demo().map_or(0, |s| s.last_seq.saturating_add(1))
     });
     let seq = AtomicU64::new(next_seq);
     let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
@@ -891,8 +890,8 @@ fn closed_secret_chat_hides_composer_updates_header_and_offers_delete_button(
         &sink,
     )
     .expect("parse updateSecretChat");
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.apply(closed_env);
         }
         cx.notify();
@@ -900,7 +899,7 @@ fn closed_secret_chat_hides_composer_updates_header_and_offers_delete_button(
     frames(&mut vcx);
 
     assert_eq!(
-        app.read_with(&vcx, |app, _| (
+        app.peek(&vcx, |app, _| (
             app.composer_available(app.pane_mode()),
             app.secret_status_subtitle(chat_id),
         )),
@@ -918,7 +917,7 @@ fn closed_secret_chat_hides_composer_updates_header_and_offers_delete_button(
     frames(&mut vcx);
     assert!(vcx.update(|window, _| window.try_find("delete-chat-revoke").is_none()));
     assert_eq!(
-        app.read_with(&vcx, |app, _| {
+        app.peek(&vcx, |app, _| {
             app.admin
                 .group_confirm_dialog
                 .as_ref()

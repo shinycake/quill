@@ -78,7 +78,7 @@ impl StealthFacts {
 
 impl QuillApp {
     fn stealth_facts(&self) -> StealthFacts {
-        let session = self.session();
+        let session = self.window_session();
         StealthFacts {
             mode: session.map(|s| s.stories.stealth).unwrap_or_default(),
             premium: session.is_some_and(|s| s.my_is_premium()),
@@ -116,7 +116,7 @@ impl QuillApp {
 
     fn open_peer_stories(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
         let story = self
-            .session()
+            .window_session()
             .and_then(|s| s.stories.tray.get(&chat_id.0))
             .and_then(story_to_open);
         if let Some(story) = story {
@@ -165,7 +165,7 @@ impl QuillApp {
                 self.show_stealth_toast(StealthToast::cooldown(), cx);
             }
             StealthPress::Activate => {
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.window_client_mut() {
                     // The stage is entered once the request is out, with its
                     // id: only its answer (or the refusal to it) moves the box.
                     match live.driver.activate_story_stealth_mode() {
@@ -178,7 +178,7 @@ impl QuillApp {
                             keys::Q_MEDIA_COULD_NOT_ENABLE_STEALTH_MODE,
                         ))),
                     }
-                } else if self.demo_session.is_some() {
+                } else if self.main_demo().is_some() {
                     self.set_note(StatusNote::info(tr(
                         keys::Q_MEDIA_DEMO_STEALTH_MODE_NEEDS_LIVE,
                     )));
@@ -219,7 +219,7 @@ impl QuillApp {
             return;
         };
         let reason = self
-            .session()
+            .window_session()
             .and_then(|s| s.stories.stealth_refusal.as_ref())
             .filter(|(refused, _)| *refused == request)
             .map(|(_, reason)| reason.clone());

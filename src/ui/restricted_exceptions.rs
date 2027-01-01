@@ -17,7 +17,7 @@ impl QuillApp {
         if member.inviter_user_id == 0 {
             return None;
         }
-        self.session()?
+        self.window_session()?
             .user(member.inviter_user_id)
             .map(|user| user.display_name())
     }
@@ -25,7 +25,7 @@ impl QuillApp {
     /// "Restricted by Dana Levi on 12 March 2026, 21:42." for an existing
     /// exception (tdesktop `EditRestrictedBox`, `lng_rights_chat_restricted_by`).
     pub(super) fn restricted_by_line(&self, chat_id: ChatId, user_id: i64) -> Option<String> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let fetch = session
             .groups
             .member_fetch((chat_id.0, MemberListFilter::Restricted))?;

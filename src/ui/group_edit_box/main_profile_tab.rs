@@ -23,7 +23,7 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat = session.chats.get(&chat_id.0)?;
         if !chat.is_channel() || !session.chat_can_change_info(chat_id) {
             return None;
@@ -69,7 +69,7 @@ impl QuillApp {
         tab: ProfileTab,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match live.driver.set_supergroup_main_profile_tab(chat_id, tab) {
                 Ok(_) => {
                     self.set_note(StatusNote::silent(tr_with(
@@ -87,7 +87,7 @@ impl QuillApp {
             }
             return;
         }
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.window_demo_mut() {
             if let Some(&ChatKind::Supergroup { supergroup_id, .. }) =
                 session.chats.get(&chat_id.0).map(|c| &c.kind)
             {
@@ -120,7 +120,7 @@ impl QuillApp {
         }
         let muted = cx.theme().muted_foreground;
         let current = self
-            .session()
+            .window_session()
             .and_then(|s| s.supergroup_main_profile_tab(chat_id));
         let mut panel = div()
             .id("group-edit-main-tab-panel")

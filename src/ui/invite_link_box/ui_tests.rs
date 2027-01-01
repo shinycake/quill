@@ -9,6 +9,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::scheduled::picker_value;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::wall_clock::WallClock;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
@@ -44,7 +45,7 @@ fn open_demo(
 }
 
 fn form(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<InviteLinkForm> {
-    app.read_with(vcx, |app, _| app.invite_link_box().map(|b| b.form.clone()))
+    app.peek(vcx, |app, _| app.invite_link_box().map(|b| b.form.clone()))
 }
 
 fn shown(shell: &Entity<QuillShell>, vcx: &mut VisualTestContext) -> Option<DialogKind> {
@@ -92,7 +93,7 @@ fn presets_and_a_custom_date_make_the_request(cx: &mut TestAppContext) {
     let date = now + 3 * 86_400;
     let date = date - date.rem_euclid(60);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             if let Some(CustomBox::Date(picker)) =
                 app.invite_link_box().and_then(|b| b.custom.as_ref())
                 && let Some(value) = picker_value(date, cx)
@@ -126,7 +127,7 @@ fn a_custom_limit_returns_to_the_box(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     click_in(vcx, "invite-link-usage", 4);
     assert_eq!(shown(&shell, vcx), Some(DialogKind::InviteLinkLimit));
-    let input = app.read_with(vcx, |app, _| {
+    let input = app.peek(vcx, |app, _| {
         match app.invite_link_box()?.custom.as_ref()? {
             CustomBox::Limit { input } => Some(input.clone()),
             CustomBox::Date(_) => None,
@@ -159,12 +160,12 @@ fn editing_opens_on_the_link(cx: &mut TestAppContext) {
     };
     assert!(ahead.abs() <= 5);
     assert!(!edit.offers_subscription());
-    let name = app.read_with(vcx, |app, cx| {
+    let name = app.peek(vcx, |app, cx| {
         app.invite_link_box()
             .map(|b| b.name_input.read(cx).value().to_string())
     });
     assert_eq!(name.as_deref(), Some("Spring hikes"));
     vcx.update(|window, cx| window.click("invite-link-cancel", cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.invite_link_box().is_none()));
+    assert!(app.peek(vcx, |app, _| app.invite_link_box().is_none()));
 }

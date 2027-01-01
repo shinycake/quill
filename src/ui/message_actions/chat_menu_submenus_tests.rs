@@ -4,6 +4,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::menu_states::{ChatMenuState, ChatMenuSubmenu};
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, point, px, size};
@@ -34,13 +35,13 @@ fn open(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext, ChatId
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     frames(&mut vcx);
-    let chat_id = app.update(&mut vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_ref() {
+    let chat_id = app.act(&mut vcx, |app, _| {
+        if let Some(session) = app.main_demo() {
             app.demo_ui
                 .seq
                 .store(session.last_seq, std::sync::atomic::Ordering::SeqCst);
         }
-        let session = app.session().expect("session");
+        let session = app.main_session().expect("session");
         let mut ids: Vec<i64> = session
             .chats
             .values()
@@ -55,7 +56,7 @@ fn open(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext, ChatId
 }
 
 fn show_menu(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat_id: ChatId) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.message_ui
             .menu
             .open_row(ChatMenuState::at(chat_id, point(px(120.), px(200.))));
@@ -84,9 +85,9 @@ fn mute_submenu_applies_the_chosen_duration(cx: &mut TestAppContext) {
     click(vcx, "chat-menu-mute");
     assert!(present(vcx, "chat-mute-8h"));
     click(vcx, "chat-mute-8h");
-    let (muted, closed) = app.update(vcx, |app, _| {
+    let (muted, closed) = app.act(vcx, |app, _| {
         (
-            app.session()
+            app.main_session()
                 .and_then(|s| s.chats.get(&chat_id.0))
                 .map(|chat| chat.notification_settings.mute_for),
             app.message_ui.menu.row().is_none(),
@@ -101,8 +102,8 @@ fn a_chat_muted_by_the_scope_default_offers_a_direct_unmute(cx: &mut TestAppCont
     let (app, mut vcx, chat_id) = open(cx);
     let vcx = &mut vcx;
     // The chat keeps the default; only the private-chat scope is muted.
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let scope = ScopeNotificationSettings {
                 mute_for: 3600,
                 ..Default::default()
@@ -113,8 +114,8 @@ fn a_chat_muted_by_the_scope_default_offers_a_direct_unmute(cx: &mut TestAppCont
                 .insert(NotificationSettingsScope::PrivateChats, scope);
         }
     });
-    let muted_before = app.update(vcx, |app, _| {
-        app.session().is_some_and(|s| {
+    let muted_before = app.act(vcx, |app, _| {
+        app.main_session().is_some_and(|s| {
             s.chats
                 .get(&chat_id.0)
                 .is_some_and(|chat| s.effective_muted(chat))
@@ -125,9 +126,9 @@ fn a_chat_muted_by_the_scope_default_offers_a_direct_unmute(cx: &mut TestAppCont
     click(vcx, "chat-menu-mute");
     // Unmute acts at once: no submenu, the menu closes, and the chat
     // becomes an unmuted exception to the scope default.
-    assert!(app.update(vcx, |app, _| app.message_ui.menu.row().is_none()));
-    let muted_after = app.update(vcx, |app, _| {
-        app.session().is_some_and(|s| {
+    assert!(app.act(vcx, |app, _| app.message_ui.menu.row().is_none()));
+    let muted_after = app.act(vcx, |app, _| {
+        app.main_session().is_some_and(|s| {
             s.chats
                 .get(&chat_id.0)
                 .is_some_and(|chat| s.effective_muted(chat))
@@ -140,14 +141,16 @@ fn a_chat_muted_by_the_scope_default_offers_a_direct_unmute(cx: &mut TestAppCont
 fn select_tone_opens_the_panel_for_the_row_chat_without_navigating(cx: &mut TestAppContext) {
     let (app, mut vcx, chat_id) = open(cx);
     let vcx = &mut vcx;
-    let open_before = app.update(vcx, |app, _| app.session().and_then(|s| s.open_chat_id()));
+    let open_before = app.act(vcx, |app, _| {
+        app.main_session().and_then(|s| s.open_chat_id())
+    });
     assert_ne!(open_before, Some(chat_id));
     show_menu(&app, vcx, chat_id);
     click(vcx, "chat-menu-mute");
     click(vcx, "chat-mute-tone");
-    let (open_after, target, panel, picker) = app.update(vcx, |app, _| {
+    let (open_after, target, panel, picker) = app.act(vcx, |app, _| {
         (
-            app.session().and_then(|s| s.open_chat_id()),
+            app.main_session().and_then(|s| s.open_chat_id()),
             app.notify.mute_chat(),
             app.notify.mute_box().is_some(),
             app.notify.mute_section() == crate::ui::notify_state::MuteSection::SoundPicker,
@@ -162,10 +165,10 @@ fn select_tone_opens_the_panel_for_the_row_chat_without_navigating(cx: &mut Test
 fn a_basic_group_offers_delete_and_leave(cx: &mut TestAppContext) {
     let (app, mut vcx, chat_id) = open(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         if let Some(chat) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|s| s.chats.get_mut(&chat_id.0))
         {
             chat.kind = ChatKind::BasicGroup { basic_group_id: 9 };
@@ -175,7 +178,7 @@ fn a_basic_group_offers_delete_and_leave(cx: &mut TestAppContext) {
     show_menu(&app, vcx, chat_id);
     assert!(!present(vcx, "chat-menu-leave"));
     click(vcx, "chat-menu-delete");
-    let action = app.update(vcx, |app, _| {
+    let action = app.act(vcx, |app, _| {
         app.admin
             .group_confirm_dialog
             .as_ref()
@@ -188,15 +191,15 @@ fn a_basic_group_offers_delete_and_leave(cx: &mut TestAppContext) {
 fn add_to_folder_needs_a_folder_and_lists_them(cx: &mut TestAppContext) {
     let (app, mut vcx, chat_id) = open(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.chat_list.chat_folders.clear();
         }
     });
     show_menu(&app, vcx, chat_id);
     assert!(!present(vcx, "chat-menu-folder"));
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.chat_list.chat_folders = vec![ChatFolderInfo {
                 id: 7,
                 name: "Work".into(),
@@ -210,23 +213,23 @@ fn add_to_folder_needs_a_folder_and_lists_them(cx: &mut TestAppContext) {
     show_menu(&app, vcx, chat_id);
     assert!(present(vcx, "chat-menu-folder"));
     click(vcx, "chat-menu-folder");
-    let open = app.update(vcx, |app, _| {
+    let open = app.act(vcx, |app, _| {
         app.message_ui.menu.row_copy().and_then(|menu| menu.submenu)
     });
     assert_eq!(open, Some(ChatMenuSubmenu::Folders));
     assert!(present(vcx, "chat-menu-folder-7"));
     click(vcx, "chat-menu-folder-7");
-    assert!(app.update(vcx, |app, _| app.message_ui.menu.row().is_none()));
+    assert!(app.act(vcx, |app, _| app.message_ui.menu.row().is_none()));
 }
 
 #[gpui_kit::test]
 fn exit_entry_follows_the_chat_kind(cx: &mut TestAppContext) {
     let (app, mut vcx, chat_id) = open(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         if let Some(chat) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|s| s.chats.get_mut(&chat_id.0))
         {
             chat.can_be_deleted_only_for_self = true;
@@ -236,10 +239,10 @@ fn exit_entry_follows_the_chat_kind(cx: &mut TestAppContext) {
     assert!(present(vcx, "chat-menu-delete"));
     assert!(!present(vcx, "chat-menu-leave"));
 
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         if let Some(chat) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|s| s.chats.get_mut(&chat_id.0))
         {
             chat.kind = ChatKind::Supergroup {
@@ -252,7 +255,7 @@ fn exit_entry_follows_the_chat_kind(cx: &mut TestAppContext) {
     assert!(present(vcx, "chat-menu-leave"));
     assert!(!present(vcx, "chat-menu-delete"));
     click(vcx, "chat-menu-leave");
-    let action = app.update(vcx, |app, _| {
+    let action = app.act(vcx, |app, _| {
         app.admin
             .group_confirm_dialog
             .as_ref()
@@ -272,8 +275,8 @@ fn a_promotion_shapes_the_menu_like_use_top_promotion(cx: &mut TestAppContext) {
                    vcx: &mut VisualTestContext,
                    p: Option<Promotion>,
                    status: ChannelMemberStatus| {
-        app.update(vcx, |app, _| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act(vcx, |app, _| {
+            if let Some(session) = app.clients.main_demo_mut() {
                 if let Some(chat) = session.chats.get_mut(&chat_id.0) {
                     chat.kind = ChatKind::Supergroup {
                         supergroup_id: 55,
@@ -321,7 +324,7 @@ fn a_promotion_shapes_the_menu_like_use_top_promotion(cx: &mut TestAppContext) {
     assert!(!present(vcx, "chat-menu-pin"));
     assert!(!present(vcx, "chat-menu-new-window"));
     click(vcx, "chat-menu-hide-promotion");
-    assert!(app.update(vcx, |app, _| app.message_ui.menu.row().is_none()));
+    assert!(app.act(vcx, |app, _| app.message_ui.menu.row().is_none()));
 }
 
 fn set_clear_flags(
@@ -331,10 +334,10 @@ fn set_clear_flags(
     only_for_self: bool,
     for_all: bool,
 ) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let Some(chat) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|s| s.chats.get_mut(&chat_id.0))
         else {
             panic!("chat missing");
@@ -357,7 +360,7 @@ fn clear_history_is_one_item_that_asks_once(cx: &mut TestAppContext) {
         "no separate item for everyone"
     );
     click(vcx, "chat-menu-clear");
-    assert!(app.update(vcx, |app, _| app.message_ui.menu.row().is_none()));
+    assert!(app.act(vcx, |app, _| app.message_ui.menu.row().is_none()));
     assert!(
         present(vcx, "clear-history-revoke"),
         "the box offers the checkbox where the other side can be cleared"
@@ -393,7 +396,7 @@ fn delete_chat_from_row_menu_shows_revoke_checkbox_when_eligible(cx: &mut TestAp
     show_menu(&app, vcx, chat_id);
     assert!(present(vcx, "chat-menu-delete"));
     click(vcx, "chat-menu-delete");
-    assert!(app.update(vcx, |app, _| app.message_ui.menu.row().is_none()));
+    assert!(app.act(vcx, |app, _| app.message_ui.menu.row().is_none()));
     assert!(present(vcx, "delete-chat-revoke"));
     assert_eq!(
         vcx.update(|window, _| window.find("delete-chat-revoke").checked()),
@@ -410,8 +413,8 @@ fn delete_chat_from_row_menu_shows_revoke_checkbox_when_eligible(cx: &mut TestAp
 fn secret_chat_row_menu_delete_shows_checkbox_and_clear_has_none(cx: &mut TestAppContext) {
     let (app, mut vcx, chat_id) = open(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        let Some(session) = app.demo_session.as_mut() else {
+    app.act(vcx, |app, cx| {
+        let Some(session) = app.clients.main_demo_mut() else {
             panic!("demo session missing");
         };
         session.users.insert(
@@ -469,7 +472,7 @@ fn menu_and_submenu_at(
 ) {
     let (app, mut vcx, chat_id) = open(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.message_ui
             .menu
             .open_row(ChatMenuState::at(chat_id, point(px(x), px(200.))));

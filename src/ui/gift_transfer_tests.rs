@@ -10,6 +10,7 @@ use crate::ui::gift_transfer_view::{candidates, stage_view};
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::gift_manage::{ExportError, ExportSend, TransferStage};
@@ -39,7 +40,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, Entity<QuillShell>, Vi
 }
 
 fn stage(app: &QuillApp) -> Option<TransferStage> {
-    app.session()
+    app.main_session()
         .and_then(|s| s.payments.gifts_manage.transfer())
         .map(|p| p.stage.clone())
 }
@@ -52,7 +53,7 @@ fn the_picker_opens_over_the_gift_and_walks_its_steps(cx: &mut TestAppContext) {
     shell.read_with(vcx, |shell, _| {
         assert_eq!(shell.open_dialog, Some(DialogKind::GiftTransfer));
     });
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert_eq!(stage(app), Some(TransferStage::Pick));
         let view = stage_view(app, cx).expect("the picker");
         assert_eq!(view.title.as_deref(), Some("Transfer Plush Pepe #1,204"));
@@ -62,7 +63,7 @@ fn the_picker_opens_over_the_gift_and_walks_its_steps(cx: &mut TestAppContext) {
         let view = stage_view(app, cx).expect("the locked box");
         assert_eq!(view.title.as_deref(), Some("Unlocking in progress"));
     });
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.transfer_step_back(window, cx);
         assert_eq!(stage(app), Some(TransferStage::Pick));
         // A contact: the confirmation, without a title as in tdesktop.
@@ -86,13 +87,13 @@ fn the_picker_opens_over_the_gift_and_walks_its_steps(cx: &mut TestAppContext) {
         assert_eq!(shell.open_dialog, Some(DialogKind::GiftTransfer));
     });
     // Closing the picker shows the gift again.
-    app.update_in(vcx, |app, window, cx| app.close_gift_transfer(window, cx));
+    app.act_in(vcx, |app, window, cx| app.close_gift_transfer(window, cx));
     vcx.run_until_parked();
     shell.read_with(vcx, |shell, _| {
         assert_eq!(shell.open_dialog, Some(DialogKind::ReceivedGifts));
     });
-    app.read_with(vcx, |app, _| {
-        let hub = app.session().map(|s| &s.payments.hub);
+    app.peek(vcx, |app, _| {
+        let hub = app.main_session().map(|s| &s.payments.hub);
         assert_eq!(
             hub.and_then(|h| h.received.view.selected()),
             Some(DEMO_GIFT)
@@ -106,15 +107,15 @@ fn the_open_private_chat_is_listed_first(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         let ids = |app: &QuillApp| -> Vec<i64> {
-            app.session()
+            app.main_session()
                 .map(|s| candidates(s, "").iter().map(|c| c.user_id).collect())
                 .unwrap_or_default()
         };
         // Otherwise the contacts in their list order, Maya (502) last.
         assert_eq!(ids(app), vec![503, 504, 505, 502]);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open_chat(quill::ids::ChatId(502));
         }
         // The chat with Maya is open: one click from the top row.
@@ -123,7 +124,7 @@ fn the_open_private_chat_is_listed_first(cx: &mut TestAppContext) {
 }
 
 fn open_password_box(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         if let Some(manage) = app.gift_manage_mut() {
             if let Some(picker) = manage.transfer_mut() {
                 picker.stage = TransferStage::Password {
@@ -147,13 +148,13 @@ fn the_password_box_takes_the_keyboard_and_enter_submits(cx: &mut TestAppContext
     open_password_box(&app, vcx);
     // Typing goes straight into the field: it took the focus on opening.
     vcx.simulate_keystrokes("a b c");
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         assert_eq!(app.payments.gift_export_password.read(cx).value(), "abc");
     });
     // Enter submits like the button (the demo sends nothing) and the
     // field is emptied at once.
     vcx.simulate_keystrokes("enter");
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         assert!(
             app.payments
                 .gift_export_password
@@ -170,7 +171,7 @@ fn a_generic_export_error_shows_under_the_field(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     vcx.run_until_parked();
     open_password_box(&app, vcx);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         let error = ExportError::Other("not found".into());
         if let Some(picker) = app.gift_manage_mut().and_then(|m| m.transfer_mut()) {
             picker.stage = TransferStage::Password {
@@ -194,7 +195,7 @@ fn the_password_box_never_keeps_the_password(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         // Straight to the password box, as after "Open Fragment".
         if let Some(picker) = app.gift_manage_mut().and_then(|m| m.transfer_mut()) {
             picker.stage = TransferStage::Password {

@@ -48,7 +48,7 @@ impl QuillApp {
             }
             _ => {}
         }
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.main_demo_mut() {
             session.connection = match var("QUILL_DEMO_CONNECTION").as_str() {
                 "offline" => ConnectionState::WaitingForNetwork,
                 "connecting" => ConnectionState::Connecting,

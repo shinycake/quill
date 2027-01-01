@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -47,10 +48,9 @@ fn open_demo_sized(
 }
 
 fn viewed_ids(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<i32> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         match &app
-            .demo_session
-            .as_ref()
+            .main_demo()
             .and_then(|s| s.stickers.sticker_set_view.as_ref())
             .expect("view")
             .stage
@@ -64,10 +64,9 @@ fn viewed_ids(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<i32> {
 }
 
 fn viewed_title(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> String {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         match &app
-            .demo_session
-            .as_ref()
+            .main_demo()
             .and_then(|s| s.stickers.sticker_set_view.as_ref())
             .expect("view")
             .stage
@@ -90,8 +89,8 @@ fn an_owned_set_shows_the_creator_footer_and_the_add_cell(cx: &mut TestAppContex
     assert!(vcx.update(|window, _| window.try_find(("sticker-set-cell", 5u64)).is_some()));
     assert!(vcx.update(|window, _| window.try_find("sticker-set-reorder-done").is_none()));
     // The panel's header of an owned set carries the "edit" badge.
-    app.read_with(vcx, |app, _| {
-        let session = app.demo_session.as_ref().expect("demo");
+    app.peek(vcx, |app, _| {
+        let session = app.main_demo().expect("demo");
         assert!(session.is_owned_sticker_set(78));
         assert_eq!(session.owned_sticker_sets(false).len(), 1);
         assert!(session.owned_sticker_sets(true).is_empty());
@@ -108,7 +107,7 @@ fn edit_stickers_reorders_by_drag_and_done_leaves_the_mode(cx: &mut TestAppConte
     );
     vcx.update(|window, cx| window.click("sticker-set-edit", cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.sticker_box.editing.is_reordering()));
+    assert!(app.peek(vcx, |app, _| app.sticker_box.editing.is_reordering()));
     assert!(vcx.update(|window, _| window.try_find("sticker-set-reorder-done").is_some()));
     assert!(
         vcx.update(|window, _| window.try_find("sticker-set-add").is_none()),
@@ -124,7 +123,7 @@ fn edit_stickers_reorders_by_drag_and_done_leaves_the_mode(cx: &mut TestAppConte
     );
     vcx.update(|window, cx| window.click("sticker-set-reorder-done", cx));
     frames(vcx);
-    assert!(!app.read_with(vcx, |app, _| app.sticker_box.editing.is_reordering()));
+    assert!(!app.peek(vcx, |app, _| app.sticker_box.editing.is_reordering()));
     assert!(vcx.update(|window, _| window.try_find("sticker-set-edit").is_some()));
 }
 
@@ -132,11 +131,11 @@ fn edit_stickers_reorders_by_drag_and_done_leaves_the_mode(cx: &mut TestAppConte
 fn the_rename_box_changes_the_title(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| app.open_rename_set(window, cx));
+    app.act_in(vcx, |app, window, cx| app.open_rename_set(window, cx));
     frames(vcx);
     assert!(shell.read_with(vcx, |shell, _| shell.open_dialog
         == Some(DialogKind::StickerSetRename)));
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         assert_eq!(app.sticker_box.rename_input.read(cx).value(), "My doodles");
         app.sticker_box
             .rename_input
@@ -146,7 +145,7 @@ fn the_rename_box_changes_the_title(cx: &mut TestAppContext) {
     vcx.update(|window, cx| window.click("sticker-set-rename-done", cx));
     frames(vcx);
     assert_eq!(viewed_title(&app, vcx), "Cats");
-    assert!(!app.read_with(vcx, |app, _| app.sticker_box.confirm.is_rename()));
+    assert!(!app.peek(vcx, |app, _| app.sticker_box.confirm.is_rename()));
     assert!(shell.read_with(vcx, |shell, _| shell.open_dialog
         == Some(DialogKind::StickerSet)));
 }
@@ -155,10 +154,9 @@ fn the_rename_box_changes_the_title(cx: &mut TestAppContext) {
 fn the_delete_sticker_box_removes_the_sticker(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let item = match &app
-            .demo_session
-            .as_ref()
+            .main_demo()
             .and_then(|s| s.stickers.sticker_set_view.as_ref())
             .expect("view")
             .stage
@@ -182,7 +180,7 @@ fn the_delete_sticker_box_removes_the_sticker(cx: &mut TestAppContext) {
 fn delete_for_everyone_asks_then_closes_the_box(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.sticker_box.confirm = crate::ui::sticker_set_box::state::SetConfirm::DeleteSet;
         cx.notify();
     });
@@ -194,14 +192,14 @@ fn delete_for_everyone_asks_then_closes_the_box(cx: &mut TestAppContext) {
     frames(vcx);
     assert!(shell.read_with(vcx, |shell, _| shell.open_dialog
         == Some(DialogKind::StickerSet)));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.sticker_box.confirm = crate::ui::sticker_set_box::state::SetConfirm::DeleteSet;
         cx.notify();
     });
     frames(vcx);
     vcx.update(|window, cx| window.click("sticker-set-delete-confirm", cx));
     frames(vcx);
-    assert!(!app.read_with(vcx, |app, _| app.sticker_set_open()));
+    assert!(!app.peek(vcx, |app, _| app.sticker_set_open()));
     assert!(shell.read_with(vcx, |shell, _| shell.open_dialog.is_none()));
 }
 
@@ -209,7 +207,7 @@ fn delete_for_everyone_asks_then_closes_the_box(cx: &mut TestAppContext) {
 fn a_set_image_is_padded_to_a_square_and_the_corners_cut(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let image = image::RgbaImage::from_pixel(400, 200, image::Rgba([10, 20, 30, 255]));
         app.edit_pixels_for_set(
             78,
@@ -236,7 +234,7 @@ fn a_set_image_is_padded_to_a_square_and_the_corners_cut(cx: &mut TestAppContext
     vcx.update(|window, cx| window.click("photo-editor-done", cx));
     frames(vcx);
     let create = app
-        .read_with(vcx, |app, _| app.sticker_box.editing.create().cloned())
+        .peek(vcx, |app, _| app.sticker_box.editing.create().cloned())
         .expect("create");
     assert_eq!(
         create.format,
@@ -255,7 +253,7 @@ fn a_set_image_is_padded_to_a_square_and_the_corners_cut(cx: &mut TestAppContext
 fn a_set_image_that_lands_after_the_box_moved_on_opens_nothing(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let image = image::RgbaImage::from_pixel(300, 300, image::Rgba([10, 20, 30, 255]));
         app.edit_pixels_for_set(
             79,
@@ -274,7 +272,7 @@ fn a_set_image_that_lands_after_the_box_moved_on_opens_nothing(cx: &mut TestAppC
 fn an_image_the_editor_refuses_toasts_could_not_load(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let long = image::RgbaImage::from_pixel(20, 400, image::Rgba([1, 1, 1, 255]));
         app.edit_pixels_for_set(
             78,
@@ -296,7 +294,7 @@ fn the_photo_editor_takes_the_box_aside_until_it_closes(cx: &mut TestAppContext)
     let vcx = &mut vcx;
     // "Create a New Sticker" after "Choose Image": the editor paints inside
     // the app, so the kit box (and its hit barrier) must step aside.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let image = image::RgbaImage::from_pixel(300, 300, image::Rgba([10, 20, 30, 255]));
         app.edit_pixels_for_set(
             78,
@@ -307,9 +305,9 @@ fn the_photo_editor_takes_the_box_aside_until_it_closes(cx: &mut TestAppContext)
     });
     frames(vcx);
     assert!(shell.read_with(vcx, |shell, _| shell.open_dialog.is_none()));
-    assert!(app.read_with(vcx, |app, _| app.sticker_set_open()));
+    assert!(app.peek(vcx, |app, _| app.sticker_set_open()));
     // Done in the editor hands the image to the "New Sticker" box.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let job = app
             .viewer
             .photo_editor
@@ -328,7 +326,7 @@ fn the_photo_editor_takes_the_box_aside_until_it_closes(cx: &mut TestAppContext)
     assert!(shell.read_with(vcx, |shell, _| shell.open_dialog
         == Some(DialogKind::StickerCreate)));
     let path = app
-        .read_with(vcx, |app, _| app.sticker_box.editing.create().cloned())
+        .peek(vcx, |app, _| app.sticker_box.editing.create().cloned())
         .map(|c| c.path);
     if let Some(path) = path {
         let _ = std::fs::remove_file(path);
@@ -347,7 +345,7 @@ fn a_video_sticker_adapts_through_the_video_editor(cx: &mut TestAppContext) {
         kind: SetKind::Emoji,
         adapt: true,
     };
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.sticker_box
             .editing
             .enter(crate::ui::sticker_set_box::state::SetEditing::Picking(pick));
@@ -359,9 +357,8 @@ fn a_video_sticker_adapts_through_the_video_editor(cx: &mut TestAppContext) {
     // A video sticker with its file on disk (the demo's stickers are
     // backed by a local PNG stub; the probe runs in the background).
     let mut item = app
-        .read_with(vcx, |app, _| {
-            app.demo_session
-                .as_ref()
+        .peek(vcx, |app, _| {
+            app.main_demo()
                 .and_then(|s| s.media.media_library.get(&78))
                 .and_then(|stickers| stickers.first().cloned())
         })
@@ -370,7 +367,7 @@ fn a_video_sticker_adapts_through_the_video_editor(cx: &mut TestAppContext) {
     item.format = StickerFormat::Webm;
     item.emoji = "🔥".into();
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.pick_existing_sticker(&item, window, cx);
             // The stub isn't a video: the real probe's answer is stale
             // (the test answers the probe itself below).
@@ -382,14 +379,14 @@ fn a_video_sticker_adapts_through_the_video_editor(cx: &mut TestAppContext) {
     frames(vcx);
     // The video editor (tdesktop `RunVideoEditorAndCreate`) replaces the
     // chooser and sits over the set box.
-    assert!(app.read_with(vcx, |app, _| app.sticker_box.editing.pick().is_none()));
-    assert!(app.read_with(vcx, |app, _| app.video_editor_for_set()));
+    assert!(app.peek(vcx, |app, _| app.sticker_box.editing.pick().is_none()));
+    assert!(app.peek(vcx, |app, _| app.video_editor_for_set()));
     assert!(shell.read_with(vcx, |shell, _| shell.open_dialog
         == Some(DialogKind::VideoEditor)));
     // The probe answers: three seconds at most, a square crop, no quality
     // or GIF choice.
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             let info = quill::video_edit::VideoSource {
                 duration_ms: 10_000,
                 width: 640,
@@ -401,7 +398,7 @@ fn a_video_sticker_adapts_through_the_video_editor(cx: &mut TestAppContext) {
         });
     });
     frames(vcx);
-    let (edits, emoji) = app.read_with(vcx, |app, _| {
+    let (edits, emoji) = app.peek(vcx, |app, _| {
         let editor = app
             .composer_ui
             .send_box
@@ -418,13 +415,13 @@ fn a_video_sticker_adapts_through_the_video_editor(cx: &mut TestAppContext) {
     // the sticker's emoji chosen (tdesktop's `CreateMediaBox`).
     vcx.update(|window, cx| window.click("video-editor-done", cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| {
+    assert!(app.peek(vcx, |app, _| {
         app.composer_ui.send_box.video_editor.is_none()
     }));
     assert!(shell.read_with(vcx, |shell, _| shell.open_dialog
         == Some(DialogKind::StickerCreate)));
     let create = app
-        .read_with(vcx, |app, _| app.sticker_box.editing.create().cloned())
+        .peek(vcx, |app, _| app.sticker_box.editing.create().cloned())
         .expect("create");
     assert_eq!(create.format, StickerFormat::Webm);
     assert_eq!(create.emojis, vec!["🔥".to_string()]);
@@ -435,7 +432,7 @@ fn a_video_sticker_adapts_through_the_video_editor(cx: &mut TestAppContext) {
     vcx.update(|window, cx| window.click("sticker-create-cancel", cx));
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.sticker_box.editing.create().is_none()
+        app.peek(vcx, |app, _| app.sticker_box.editing.create().is_none()
             && !app.sticker_box.editing.encoding_running())
     );
     assert!(shell.read_with(vcx, |shell, _| shell.open_dialog
@@ -452,7 +449,7 @@ fn a_still_sticker_decodes_off_the_ui_thread_before_the_editor_opens(cx: &mut Te
     use quill::telegram::envelope::StickerFormat;
     let (app, _shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.sticker_box
             .editing
             .enter(crate::ui::sticker_set_box::state::SetEditing::Picking(
@@ -466,24 +463,23 @@ fn a_still_sticker_decodes_off_the_ui_thread_before_the_editor_opens(cx: &mut Te
     });
     frames(vcx);
     let mut item = app
-        .read_with(vcx, |app, _| {
-            app.demo_session
-                .as_ref()
+        .peek(vcx, |app, _| {
+            app.main_demo()
                 .and_then(|s| s.media.media_library.get(&78))
                 .and_then(|stickers| stickers.first().cloned())
         })
         .expect("a demo sticker");
     item.format = StickerFormat::Webp;
     let opened_at_pick = vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.pick_existing_sticker(&item, window, cx);
             app.viewer.photo_editor.is_some()
         })
     });
     assert!(!opened_at_pick, "the decode waits for the worker");
-    assert!(app.read_with(vcx, |app, _| app.sticker_box.editing.pick().is_none()));
+    assert!(app.peek(vcx, |app, _| app.sticker_box.editing.pick().is_none()));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.viewer.photo_editor.is_some()));
+    assert!(app.peek(vcx, |app, _| app.viewer.photo_editor.is_some()));
 }
 
 fn adapt_pick(
@@ -502,9 +498,8 @@ fn adapt_pick(
         adapt: true,
     };
     let items: Vec<StickerItem> = app
-        .read_with(vcx, |app, _| {
-            app.demo_session
-                .as_ref()
+        .peek(vcx, |app, _| {
+            app.main_demo()
                 .and_then(|s| s.media.media_library.get(&78).cloned())
         })
         .expect("demo stickers")
@@ -526,7 +521,7 @@ fn choose(
     item: &StickerItem,
 ) {
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.sticker_box
                 .editing
                 .enter(crate::ui::sticker_set_box::state::SetEditing::Picking(pick));
@@ -544,7 +539,7 @@ fn a_sticker_picked_then_closed_opens_no_editor(cx: &mut TestAppContext) {
     let (items, pick) = adapt_pick(&app, vcx);
     let item = &items[0];
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.sticker_box
                 .editing
                 .enter(crate::ui::sticker_set_box::state::SetEditing::Picking(pick));
@@ -553,7 +548,7 @@ fn a_sticker_picked_then_closed_opens_no_editor(cx: &mut TestAppContext) {
         })
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.viewer.photo_editor.is_none()));
+    assert!(app.peek(vcx, |app, _| app.viewer.photo_editor.is_none()));
 }
 
 /// Two picks in a row: the editor shows the later one, even when the
@@ -567,12 +562,12 @@ fn the_later_pick_wins_when_the_earlier_decode_lands_last(cx: &mut TestAppContex
     choose(&app, vcx, pick, first);
     choose(&app, vcx, pick, second);
     let picture = |width, height| Some(image::RgbaImage::new(width, height));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.land_still_pick(pick, second.file_id, picture(100, 100), cx);
         app.land_still_pick(pick, first.file_id, picture(300, 200), cx);
     });
     frames(vcx);
-    let shown = app.read_with(vcx, |app, _| {
+    let shown = app.peek(vcx, |app, _| {
         app.viewer.photo_editor.as_ref().and_then(|editor| {
             editor
                 .placed
@@ -597,7 +592,7 @@ fn a_still_decoding_behind_a_later_animated_pick_opens_no_editor(cx: &mut TestAp
     animated.format = StickerFormat::Tgs;
     choose(&app, vcx, pick, still);
     choose(&app, vcx, pick, &animated);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.land_still_pick(
             pick,
             still.file_id,
@@ -606,22 +601,22 @@ fn a_still_decoding_behind_a_later_animated_pick_opens_no_editor(cx: &mut TestAp
         );
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.viewer.photo_editor.is_none()));
+    assert!(app.peek(vcx, |app, _| app.viewer.photo_editor.is_none()));
 
     // A video still downloading gives way to a later pick in the same way.
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.sticker_box.editing = crate::ui::sticker_set_box::state::SetEditing::Waiting(
             crate::ui::sticker_set_box::state::PickWait::Downloading(PendingVideo {
                 pick,
                 file_id: still.file_id,
                 file: PickedFile::Video,
                 emoji: None,
-                window: None,
+                window: app.window_at(None),
             }),
         );
     });
     choose(&app, vcx, pick, &animated);
-    assert!(app.read_with(vcx, |app, _| {
+    assert!(app.peek(vcx, |app, _| {
         app.sticker_box.editing.downloading().is_none()
     }));
 }
@@ -632,7 +627,7 @@ fn a_video_the_editor_cannot_take_closes_it_with_the_bad_video_toast(cx: &mut Te
     let (app, shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             let clip = std::path::PathBuf::from("not-a-video.webm");
             app.open_set_video_editor(78, SetKind::Stickers, clip, None, window, cx);
         });
@@ -642,7 +637,7 @@ fn a_video_the_editor_cannot_take_closes_it_with_the_bad_video_toast(cx: &mut Te
     assert!(shell.read_with(vcx, |shell, _| shell.open_dialog
         == Some(DialogKind::VideoEditor)));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| {
+    assert!(app.peek(vcx, |app, _| {
         app.composer_ui.send_box.video_editor.is_none()
             && app.connection.status_note() == quill::sticker_video::BAD_VIDEO_NOTE
     }));
@@ -664,22 +659,22 @@ fn a_chosen_video_still_downloading_opens_the_editor_when_it_arrives(cx: &mut Te
     // A demo sticker whose file is on disk stands in for the download
     // that just finished.
     let file_id = app
-        .read_with(vcx, |app, _| {
-            app.demo_session
-                .as_ref()
+        .peek(vcx, |app, _| {
+            app.main_demo()
                 .and_then(|s| s.media.media_library.get(&78))
                 .and_then(|stickers| stickers.first().map(|item| item.file_id))
         })
         .expect("a demo sticker");
-    app.update(vcx, |app, cx| {
-        app.sticker_box.host = crate::ui::sticker_set_box::state::SetBoxHost::In(None);
+    app.act(vcx, |app, cx| {
+        app.sticker_box.host =
+            crate::ui::sticker_set_box::state::SetBoxHost::In(app.window_at(None));
         app.sticker_box.editing = crate::ui::sticker_set_box::state::SetEditing::Waiting(
             crate::ui::sticker_set_box::state::PickWait::Downloading(PendingVideo {
                 pick,
                 file_id,
                 file: PickedFile::Video,
                 emoji: Some("🎉".into()),
-                window: None,
+                window: app.window_at(None),
             }),
         );
         cx.notify();
@@ -687,23 +682,23 @@ fn a_chosen_video_still_downloading_opens_the_editor_when_it_arrives(cx: &mut Te
     // The poll sees the download end with the file, then the next frame
     // opens the editor; the stub isn't a video, so the real probe's answer
     // is made stale.
-    assert!(app.update(vcx, |app, cx| app.settle_sticker_pick_download(cx)));
+    assert!(app.act(vcx, |app, cx| app.settle_sticker_pick_download(cx)));
     vcx.update(|window, cx| window.render_frame(cx));
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         if let Some(editor) = app.composer_ui.send_box.video_editor.as_mut() {
             editor.stop_probe();
         }
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| {
+    assert!(app.peek(vcx, |app, _| {
         app.sticker_box.editing.downloading().is_none()
             && app.sticker_box.editing.downloaded().is_none()
     }));
-    assert!(app.read_with(vcx, |app, _| app.video_editor_for_set()));
+    assert!(app.peek(vcx, |app, _| app.video_editor_for_set()));
     assert!(shell.read_with(vcx, |shell, _| shell.open_dialog
         == Some(DialogKind::VideoEditor)));
     assert_eq!(
-        app.read_with(vcx, |app, _| app
+        app.peek(vcx, |app, _| app
             .composer_ui
             .send_box
             .video_editor
@@ -726,8 +721,9 @@ fn a_download_that_ends_without_the_file_ends_the_wait_with_a_note(cx: &mut Test
     let (app, _shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
     let file_id = FileId(48_001);
-    app.update(vcx, |app, _| {
-        app.sticker_box.host = crate::ui::sticker_set_box::state::SetBoxHost::In(None);
+    app.act(vcx, |app, _| {
+        app.sticker_box.host =
+            crate::ui::sticker_set_box::state::SetBoxHost::In(app.window_at(None));
         app.sticker_box.editing = crate::ui::sticker_set_box::state::SetEditing::Waiting(
             PickWait::Downloading(PendingVideo {
                 pick: PickExisting {
@@ -738,27 +734,27 @@ fn a_download_that_ends_without_the_file_ends_the_wait_with_a_note(cx: &mut Test
                 file_id,
                 file: PickedFile::Video,
                 emoji: None,
-                window: None,
+                window: app.window_at(None),
             }),
         );
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.begin_download(file_id);
         }
     });
     assert!(
-        !app.update(vcx, |app, cx| app.settle_sticker_pick_download(cx)),
+        !app.act(vcx, |app, cx| app.settle_sticker_pick_download(cx)),
         "still running: the pick stays"
     );
-    assert!(app.read_with(vcx, |app, _| {
+    assert!(app.peek(vcx, |app, _| {
         app.sticker_box.editing.downloading().is_some()
     }));
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.media.downloads.end(file_id.0);
         }
     });
-    assert!(app.update(vcx, |app, cx| app.settle_sticker_pick_download(cx)));
-    assert!(app.read_with(vcx, |app, _| app.sticker_box.editing.is_idle()));
+    assert!(app.act(vcx, |app, cx| app.settle_sticker_pick_download(cx)));
+    assert!(app.peek(vcx, |app, _| app.sticker_box.editing.is_idle()));
 }
 
 /// `downloadFile` sends nothing for a file that cannot be downloaded or one
@@ -772,8 +768,9 @@ fn a_pick_whose_download_sent_nothing_ends_the_wait_with_a_note(cx: &mut TestApp
     let (app, _shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
     let file_id = FileId(48_002);
-    app.update(vcx, |app, _| {
-        app.sticker_box.host = crate::ui::sticker_set_box::state::SetBoxHost::In(None);
+    app.act(vcx, |app, _| {
+        app.sticker_box.host =
+            crate::ui::sticker_set_box::state::SetBoxHost::In(app.window_at(None));
         // No transfer was begun: the tracker holds no record of the file.
         app.sticker_box.editing = crate::ui::sticker_set_box::state::SetEditing::Waiting(
             PickWait::Downloading(PendingVideo {
@@ -785,12 +782,12 @@ fn a_pick_whose_download_sent_nothing_ends_the_wait_with_a_note(cx: &mut TestApp
                 file_id,
                 file: PickedFile::Video,
                 emoji: None,
-                window: None,
+                window: app.window_at(None),
             }),
         );
     });
-    assert!(app.update(vcx, |app, cx| app.settle_sticker_pick_download(cx)));
-    assert!(app.read_with(vcx, |app, _| app.sticker_box.editing.is_idle()));
+    assert!(app.act(vcx, |app, cx| app.settle_sticker_pick_download(cx)));
+    assert!(app.peek(vcx, |app, _| app.sticker_box.editing.is_idle()));
 }
 
 #[gpui_kit::test]
@@ -801,8 +798,8 @@ fn the_chooser_lists_saved_gifs_except_when_adapting(cx: &mut TestAppContext) {
     use quill::telegram::envelope::AnimationItem;
     let (app, shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stickers.gifs.saved_asked(quill::ids::RequestId(1));
             session.stickers.gifs.saved_answered(
                 Some(quill::ids::RequestId(1)),
@@ -832,7 +829,7 @@ fn the_chooser_lists_saved_gifs_except_when_adapting(cx: &mut TestAppContext) {
     frames(vcx);
     assert!(shell.read_with(vcx, |shell, _| shell.open_dialog
         == Some(DialogKind::StickerPick)));
-    let offered = app.read_with(vcx, |app, _| {
+    let offered = app.peek(vcx, |app, _| {
         app.sticker_box
             .editing
             .pick()
@@ -845,11 +842,11 @@ fn the_chooser_lists_saved_gifs_except_when_adapting(cx: &mut TestAppContext) {
         kind: SetKind::Emoji,
         adapt: true,
     };
-    assert!(app.read_with(vcx, |app, _| app.pick_gif_candidates(adapt).is_empty()));
+    assert!(app.peek(vcx, |app, _| app.pick_gif_candidates(adapt).is_empty()));
     // Choosing the GIF (its file isn't here) closes the chooser and waits
     // for the download.
     let animation = app
-        .read_with(vcx, |app, _| {
+        .peek(vcx, |app, _| {
             app.sticker_box
                 .editing
                 .pick()
@@ -857,10 +854,10 @@ fn the_chooser_lists_saved_gifs_except_when_adapting(cx: &mut TestAppContext) {
         })
         .expect("the GIF");
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| app.pick_gif_for_set(&animation, window, cx));
+        app.act(cx, |app, cx| app.pick_gif_for_set(&animation, window, cx));
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| {
+    assert!(app.peek(vcx, |app, _| {
         app.sticker_box.editing.pick().is_none()
             && app
                 .sticker_box
@@ -876,7 +873,7 @@ fn the_chooser_lists_saved_gifs_except_when_adapting(cx: &mut TestAppContext) {
 fn the_new_sticker_box_needs_an_emoji_and_takes_at_most_seven(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.sticker_box
             .editing
             .begin_create(super::state::CreateSticker {
@@ -897,16 +894,16 @@ fn the_new_sticker_box_needs_an_emoji_and_takes_at_most_seven(cx: &mut TestAppCo
     // box stays.
     vcx.update(|window, cx| window.click("sticker-create-done", cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.sticker_box.editing.create().is_some()));
+    assert!(app.peek(vcx, |app, _| app.sticker_box.editing.create().is_some()));
     assert_eq!(
-        app.read_with(vcx, |app, _| app.connection.status_note().to_string()),
+        app.peek(vcx, |app, _| app.connection.status_note().to_string()),
         quill::sticker_set_box::EMOJI_REQUIRED_NOTE
     );
     // The first grid cell toggles its emoji on and off.
     vcx.update(|window, cx| window.click(("sticker-create-emoji", 0u64), cx));
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| app
+        app.peek(vcx, |app, _| app
             .sticker_box
             .editing
             .create()
@@ -916,7 +913,7 @@ fn the_new_sticker_box_needs_an_emoji_and_takes_at_most_seven(cx: &mut TestAppCo
     vcx.update(|window, cx| window.click(("sticker-create-emoji", 0u64), cx));
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| app
+        app.peek(vcx, |app, _| app
             .sticker_box
             .editing
             .create()
@@ -924,13 +921,13 @@ fn the_new_sticker_box_needs_an_emoji_and_takes_at_most_seven(cx: &mut TestAppCo
         Some(0)
     );
     // At most seven emoji (`MAX_EMOJIS`).
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         for emoji in ["😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂", "🙂"] {
             app.toggle_create_emoji(emoji, cx);
         }
     });
     assert_eq!(
-        app.read_with(vcx, |app, _| app
+        app.peek(vcx, |app, _| app
             .sticker_box
             .editing
             .create()
@@ -940,7 +937,7 @@ fn the_new_sticker_box_needs_an_emoji_and_takes_at_most_seven(cx: &mut TestAppCo
     frames(vcx);
     vcx.update(|window, cx| window.click("sticker-create-done", cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.sticker_box.editing.create().is_none()));
+    assert!(app.peek(vcx, |app, _| app.sticker_box.editing.create().is_none()));
     assert!(shell.read_with(vcx, |shell, _| shell.open_dialog
         == Some(DialogKind::StickerSet)));
 }
@@ -949,14 +946,14 @@ fn the_new_sticker_box_needs_an_emoji_and_takes_at_most_seven(cx: &mut TestAppCo
 fn add_an_existing_sticker_opens_the_chooser_and_cancel_returns(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_pick_existing(78, quill::sticker_set_box::SetKind::Stickers, false, cx);
     });
     frames(vcx);
     assert!(shell.read_with(vcx, |shell, _| shell.open_dialog
         == Some(DialogKind::StickerPick)));
     // The set's own six stickers are not offered.
-    let candidates = app.read_with(vcx, |app, _| {
+    let candidates = app.peek(vcx, |app, _| {
         app.pick_candidates(super::state::PickExisting {
             set_id: 78,
             kind: quill::sticker_set_box::SetKind::Stickers,
@@ -966,7 +963,7 @@ fn add_an_existing_sticker_opens_the_chooser_and_cancel_returns(cx: &mut TestApp
     assert!(candidates.iter().all(|item| item.set_id != 78));
     vcx.update(|window, cx| window.click("sticker-pick-cancel", cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.sticker_box.editing.pick().is_none()));
+    assert!(app.peek(vcx, |app, _| app.sticker_box.editing.pick().is_none()));
     assert!(shell.read_with(vcx, |shell, _| shell.open_dialog
         == Some(DialogKind::StickerSet)));
 }
@@ -975,7 +972,7 @@ fn add_an_existing_sticker_opens_the_chooser_and_cancel_returns(cx: &mut TestApp
 fn delete_for_myself_asks_with_the_set_title(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.sticker_box.confirm = crate::ui::sticker_set_box::state::SetConfirm::RemoveSet;
         cx.notify();
     });
@@ -985,17 +982,17 @@ fn delete_for_myself_asks_with_the_set_title(cx: &mut TestAppContext) {
     assert!(vcx.update(|window, _| window.try_find("sticker-set-remove-confirm").is_some()));
     vcx.update(|window, cx| window.click("sticker-set-remove-cancel", cx));
     frames(vcx);
-    assert!(!app.read_with(vcx, |app, _| app.sticker_box.confirm.is_remove_set()));
+    assert!(!app.peek(vcx, |app, _| app.sticker_box.confirm.is_remove_set()));
     assert!(shell.read_with(vcx, |shell, _| shell.open_dialog
         == Some(DialogKind::StickerSet)));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.sticker_box.confirm = crate::ui::sticker_set_box::state::SetConfirm::RemoveSet;
         cx.notify();
     });
     frames(vcx);
     vcx.update(|window, cx| window.click("sticker-set-remove-confirm", cx));
     frames(vcx);
-    assert!(!app.read_with(vcx, |app, _| app.sticker_box.confirm.is_remove_set()));
+    assert!(!app.peek(vcx, |app, _| app.sticker_box.confirm.is_remove_set()));
 }
 
 #[gpui_kit::test]
@@ -1004,10 +1001,10 @@ fn a_set_less_sticker_message_lists_the_owned_sets_to_join(cx: &mut TestAppConte
     use quill::telegram::envelope::{MessageContent, StickerContent, StickerFormat};
     let (app, shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.close_sticker_set_dialog(cx);
         // Turn a demo message into a sticker that belongs to no set.
-        let session = app.demo_session.as_mut().expect("demo");
+        let session = app.clients.main_demo_mut().expect("demo");
         let message = session
             .histories
             .get_mut(&11)
@@ -1047,7 +1044,7 @@ fn a_set_less_sticker_message_lists_the_owned_sets_to_join(cx: &mut TestAppConte
     assert!(vcx.update(|window, _| window.try_find(("menu-add-to-set", 78u64)).is_some()));
     vcx.update(|window, cx| window.click(("menu-add-to-set", 78u64), cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| !app.message_ui.menu.is_open()));
+    assert!(app.peek(vcx, |app, _| !app.message_ui.menu.is_open()));
 }
 
 #[gpui_kit::test]

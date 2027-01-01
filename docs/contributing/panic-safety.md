@@ -15,7 +15,7 @@ These rules apply to every PR, human or agent. Tests are exempt: `unwrap`,
    `unimplemented!` in production code.** Use `?`, `let .. else { return }`,
    `if let`, `unwrap_or`, `unwrap_or_default`. When a value was "checked
    above", restructure so the type carries the check
-   (`if let Some(live) = self.live.as_mut()`, not `is_some()` then `expect`).
+   (`if let Some(live) = self.window_client_mut()`, not `is_some()` then `expect`).
 2. **No indexing or slicing that can go out of range.** Use `.get(i)`,
    `.get(a..b)`, `.first()`, `.last()`, `split_first()`, iterators, or
    `chunks_exact`. Fixed-size arrays with constant indices are fine. Clippy

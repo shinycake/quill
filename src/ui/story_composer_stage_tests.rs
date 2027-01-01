@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
 use quill::ids::{ChatId, RequestId};
@@ -34,7 +35,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 
 /// Sends a request of `purpose` in the demo session, as the driver would.
 fn send(app: &mut QuillApp, purpose: RequestPurpose) -> RequestId {
-    match app.demo_session.as_deref_mut() {
+    match app.clients.main_demo_mut() {
         Some(session) => session.request(purpose, None),
         None => RequestId(0),
     }
@@ -42,7 +43,7 @@ fn send(app: &mut QuillApp, purpose: RequestPurpose) -> RequestId {
 
 /// Moves a request out of the registry, as an answer does.
 fn answered(app: &mut QuillApp, request: RequestId) {
-    if let Some(session) = app.demo_session.as_deref_mut() {
+    if let Some(session) = app.clients.main_demo_mut() {
         session.requests.take(request);
     }
 }
@@ -53,7 +54,7 @@ fn answer_check(
     result: Result<CanPostStoryResult, String>,
 ) {
     answered(app, request);
-    if let Some(session) = app.demo_session.as_deref_mut() {
+    if let Some(session) = app.clients.main_demo_mut() {
         session.stories.post.check.record(request, result);
     }
 }
@@ -64,7 +65,7 @@ fn answer_check(
 #[gpui_kit::test]
 fn a_check_answer_reaches_only_the_composer_that_asked(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_story_composer(window, cx);
         let first = send(app, RequestPurpose::CheckCanPostStory);
         let second = send(app, RequestPurpose::CheckCanPostStory);
@@ -98,7 +99,7 @@ fn a_check_answer_reaches_only_the_composer_that_asked(cx: &mut TestAppContext) 
 #[gpui_kit::test]
 fn a_link_edited_during_the_check_is_validated_again(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_story_composer(window, cx);
         let request = send(app, RequestPurpose::CheckCanPostStory);
         app.stories.composer.stage = ComposerStage::Checking {
@@ -123,7 +124,7 @@ fn a_link_edited_during_the_check_is_validated_again(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_lost_check_leaves_checking_with_an_error(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_story_composer(window, cx);
         let request = send(app, RequestPurpose::CheckCanPostStory);
         app.stories.composer.stage = ComposerStage::Checking {
@@ -147,12 +148,12 @@ fn a_lost_check_leaves_checking_with_an_error(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_save_settles_by_its_own_request(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_story_edit(5, 3, window, cx);
         app.stories.composer.stage = ComposerStage::Saving {
             request: RequestId(30),
         };
-        if let Some(session) = app.demo_session.as_deref_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             let manage = &mut session.stories.manage;
             manage.start(RequestId(30), ChatId(5), 3);
             // The viewer's cover editor takes the slot, and it fails first.
@@ -168,7 +169,7 @@ fn a_save_settles_by_its_own_request(cx: &mut TestAppContext) {
             "the cover's failure is not the edit's"
         );
         assert_eq!(app.stories.composer.error(), None);
-        if let Some(session) = app.demo_session.as_deref_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stories.manage.settle(RequestId(30), None);
         }
         app.story_composer_upkeep(cx);
@@ -179,12 +180,12 @@ fn a_save_settles_by_its_own_request(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_failed_save_shows_its_reason(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_story_edit(5, 3, window, cx);
         app.stories.composer.stage = ComposerStage::Saving {
             request: RequestId(40),
         };
-        if let Some(session) = app.demo_session.as_deref_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             let manage = &mut session.stories.manage;
             manage.start(RequestId(40), ChatId(5), 3);
             manage.start(RequestId(41), ChatId(5), 3);
@@ -205,8 +206,8 @@ fn a_failed_save_shows_its_reason(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_failed_cover_save_shows_under_its_story(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, _| {
-        if let Some(session) = app.demo_session.as_deref_mut() {
+    app.act_in(&mut vcx, |app, _, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let manage = &mut session.stories.manage;
             manage.start(RequestId(50), ChatId(5), 3);
             manage.start(RequestId(51), ChatId(5), 3);
@@ -219,7 +220,7 @@ fn a_failed_cover_save_shows_under_its_story(cx: &mut TestAppContext) {
         }
         app.show_story_manage_failure(RequestId(50), Some((5, 3)));
         let shown = app
-            .session()
+            .main_session()
             .and_then(|s| s.stories.manage.error_for(5, 3).map(str::to_string));
         assert_eq!(shown.as_deref(), Some("Story update failed: COVER"));
     });
@@ -230,7 +231,7 @@ fn a_failed_cover_save_shows_under_its_story(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_pick_for_a_closed_composer_is_not_taken_by_the_next(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_story_composer(window, cx);
         let asked = app.stories.composer.id;
         app.close_story_composer(cx);
@@ -241,7 +242,7 @@ fn a_pick_for_a_closed_composer_is_not_taken_by_the_next(cx: &mut TestAppContext
         assert!(app.stories.composer.media.is_none(), "not the asker's");
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         assert!(app.stories.composer.media.is_none(), "not the asker's");
         let current = app.stories.composer.id;
         let picked = [std::path::PathBuf::from("/tmp/late.mp4")];
@@ -250,7 +251,7 @@ fn a_pick_for_a_closed_composer_is_not_taken_by_the_next(cx: &mut TestAppContext
         app.take_story_media_asked_by(current, &picked, cx);
     });
     vcx.run_until_parked();
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         assert!(app.stories.composer.media.is_some(), "the asker's own");
     });
 }

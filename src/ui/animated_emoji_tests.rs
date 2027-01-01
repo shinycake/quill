@@ -10,6 +10,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -71,8 +72,8 @@ fn open_demo(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 fn settle(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     for _ in 0..3 {
         frames(vcx);
-        app.read_with(vcx, |app, _| app.players.stickers.settle());
-        app.update(vcx, |_, cx| cx.notify());
+        app.peek(vcx, |app, _| app.players.stickers.settle());
+        app.act(vcx, |_, cx| cx.notify());
     }
     frames(vcx);
 }
@@ -84,17 +85,16 @@ fn play_frozen_for(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, by: Dura
     let mut left = by;
     while !left.is_zero() {
         let now = step.min(left);
-        app.read_with(vcx, |app, _| app.players.stickers.skip(now));
-        app.update(vcx, |_, cx| cx.notify());
+        app.peek(vcx, |app, _| app.players.stickers.skip(now));
+        app.act(vcx, |_, cx| cx.notify());
         settle(app, vcx);
         left -= now;
     }
 }
 
 fn message(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: i64) -> HistoryMessage {
-    app.read_with(vcx, |app, _| {
-        app.demo_session
-            .as_ref()
+    app.peek(vcx, |app, _| {
+        app.main_demo()
             .and_then(|s| s.histories.get(&CHAT))
             .and_then(|history| history.messages.get(&id))
             .cloned()
@@ -114,9 +114,11 @@ fn a_lone_emoji_is_a_sticker_in_its_skin_tone(cx: &mut TestAppContext) {
             panic!("a text message");
         };
         assert_eq!(text.animated.as_ref().map(|a| a.fitz), Some(fitz));
-        let media = app.read_with(&vcx, |app, _| message_emoji_media(&message, app.session()));
+        let media = app.peek(&vcx, |app, _| {
+            message_emoji_media(&message, app.main_session())
+        });
         assert_eq!(media, Some(EmojiMedia::Sticker));
-        let view = app.update(&mut vcx, |app, cx| app.lone_emoji_view(&message, cx));
+        let view = app.act(&mut vcx, |app, cx| app.lone_emoji_view(&message, cx));
         assert!(view.is_some(), "the sticker plays");
     }
 }
@@ -127,8 +129,8 @@ fn a_lone_emoji_plays_once_and_a_tap_plays_it_again(cx: &mut TestAppContext) {
     let key = (CHAT, FIRST_MESSAGE);
     let message = message(&app, &mut vcx, FIRST_MESSAGE);
     // Shown: its first play started, and the next build notes it.
-    let _ = app.update(&mut vcx, |app, cx| app.lone_emoji_view(&message, cx));
-    app.read_with(&vcx, |app, _| {
+    let _ = app.act(&mut vcx, |app, cx| app.lone_emoji_view(&message, cx));
+    app.peek(&vcx, |app, _| {
         assert_eq!(
             app.players
                 .stickers
@@ -146,18 +148,18 @@ fn a_lone_emoji_plays_once_and_a_tap_plays_it_again(cx: &mut TestAppContext) {
             .head_progress(play_head(key, 0), HAND_FILE)
             .is_some_and(|(pos, total)| pos >= total)
     };
-    app.read_with(&vcx, |app, _| app.players.stickers.freeze());
+    app.peek(&vcx, |app, _| app.players.stickers.freeze());
     play_frozen_for(&app, &mut vcx, Duration::from_millis(1200));
-    assert!(app.read_with(&vcx, |app, _| done(app)), "it played through");
+    assert!(app.peek(&vcx, |app, _| done(app)), "it played through");
     // A tap plays it again, on a new head.
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         app.tap_animated_emoji(ChatId(CHAT), MessageId(FIRST_MESSAGE));
     });
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert_eq!(app.players.emoji_plays.borrow().generation(key), 1);
     });
     settle(&app, &mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert_eq!(
             app.players
                 .stickers
@@ -167,24 +169,24 @@ fn a_lone_emoji_plays_once_and_a_tap_plays_it_again(cx: &mut TestAppContext) {
         );
     });
     // A second tap while it plays does not start it over.
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         app.tap_animated_emoji(ChatId(CHAT), MessageId(FIRST_MESSAGE));
     });
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert_eq!(app.players.emoji_plays.borrow().generation(key), 1);
     });
     // Once it played through, a tap does.
     play_frozen_for(&app, &mut vcx, Duration::from_millis(1200));
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         app.tap_animated_emoji(ChatId(CHAT), MessageId(FIRST_MESSAGE));
     });
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert_eq!(app.players.emoji_plays.borrow().generation(key), 2);
     });
     // Leaving the chat forgets it: it plays again next time.
     let other = other_chat(&app, &vcx);
     open_in_main(&app, &mut vcx, other);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         let plays = app.players.emoji_plays.borrow();
         assert!(!plays.has_played(key));
         assert_eq!(plays.generation(key), 0);
@@ -197,11 +199,13 @@ fn custom_emoji_messages_take_their_sizes(cx: &mut TestAppContext) {
     for (id, side, count) in [(FIRST_MESSAGE + 2, 78, 2), (FIRST_MESSAGE + 3, 58, 3)] {
         let message = message(&app, &mut vcx, id);
         let media = app
-            .read_with(&vcx, |app, _| message_emoji_media(&message, app.session()))
+            .peek(&vcx, |app, _| {
+                message_emoji_media(&message, app.main_session())
+            })
             .expect("drawn big");
         assert_eq!(media.side(), side);
         let views = app
-            .update(&mut vcx, |app, cx| app.big_custom_emoji_views(&message, cx))
+            .act(&mut vcx, |app, cx| app.big_custom_emoji_views(&message, cx))
             .expect("big custom emoji");
         assert_eq!(views.len(), count);
     }
@@ -211,7 +215,7 @@ fn custom_emoji_messages_take_their_sizes(cx: &mut TestAppContext) {
 /// clock and the executor's move together, and timers due fire.
 fn idle(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, seconds: u64) {
     for _ in 0..seconds {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.players.stickers.skip(Duration::from_secs(1));
         });
         vcx.executor().advance_clock(Duration::from_secs(1));
@@ -220,11 +224,11 @@ fn idle(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, seconds: u64) {
 }
 
 fn open_clips(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> usize {
-    app.read_with(vcx, |app, _| app.players.stickers.engine().stats().clips)
+    app.peek(vcx, |app, _| app.players.stickers.engine().stats().clips)
 }
 
 fn hand_clips(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> usize {
-    app.read_with(vcx, |app, _| app.players.stickers.clips_of(HAND_FILE))
+    app.peek(vcx, |app, _| app.players.stickers.clips_of(HAND_FILE))
 }
 
 /// Every clip open at `first` (`Player::first_frames`) still is, with the
@@ -234,14 +238,14 @@ fn assert_still_open(
     vcx: &VisualTestContext,
     first: &[Option<quill::clock::Instant>],
 ) {
-    let now = app.read_with(vcx, |app, _| app.players.stickers.first_frames());
+    let now = app.peek(vcx, |app, _| app.players.stickers.first_frames());
     let gone: Vec<_> = first.iter().filter(|at| !now.contains(at)).collect();
     assert!(gone.is_empty(), "closed and opened again: {gone:?}");
 }
 
 /// One frame of the main window.
 fn main_frame(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |_, cx| cx.notify());
+    app.act(vcx, |_, cx| cx.notify());
     vcx.update(|window, cx| window.render_frame(cx));
 }
 
@@ -263,22 +267,22 @@ fn atlas_probe(image: &RenderImage) -> RenderImage {
 fn emoji_at_rest_on_the_layer_stay_open_while_nothing_draws(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_demo(cx);
     // Played through: the lone emoji rest.
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         app.players.stickers.skip(Duration::from_secs(2));
     });
     settle(&app, &mut vcx);
     let open = open_clips(&app, &vcx);
     assert!(open >= 3, "the emoji play: {open} clips");
-    let first = app.read_with(&vcx, |app, _| app.players.stickers.first_frames());
+    let first = app.peek(&vcx, |app, _| app.players.stickers.first_frames());
     idle(&app, &mut vcx, 10);
     assert_eq!(open_clips(&app, &vcx), open, "on screen: open");
-    let looks = app.read_with(&vcx, |app, _| app.players.stickers.looks());
+    let looks = app.peek(&vcx, |app, _| app.players.stickers.looks());
     for _ in 0..5 {
         main_frame(&app, &mut vcx);
         vcx.run_until_parked();
     }
     assert_still_open(&app, &vcx, &first);
-    let looked = app.read_with(&vcx, |app, _| app.players.stickers.looks()) - looks;
+    let looked = app.peek(&vcx, |app, _| app.players.stickers.looks()) - looks;
     assert!(looked <= 1, "the closer looked {looked} times in 5 frames");
 }
 
@@ -292,7 +296,7 @@ fn emoji_no_window_shows_close_and_free_their_frames_with_nothing_drawn(cx: &mut
     // The lone emoji show only in the messages (the chat list may show the
     // custom ones too).
     let frame = app
-        .read_with(&vcx, |app, _| app.players.stickers.any_frame(HAND_FILE))
+        .peek(&vcx, |app, _| app.players.stickers.any_frame(HAND_FILE))
         .expect("a lone emoji's frame");
     let probe = atlas_probe(&frame);
     let freed = Arc::downgrade(&frame);
@@ -326,9 +330,9 @@ fn emoji_no_window_shows_close_and_free_their_frames_with_nothing_drawn(cx: &mut
 /// drawn there until its emoji play and rest.
 /// The demo session receives `json`.
 fn receive(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, json: &str) {
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         let sink: Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
-        let session = app.demo_session.as_mut().expect("the demo session");
+        let session = app.clients.main_demo_mut().expect("the demo session");
         // `Session::apply` drops an envelope not newer than the last one.
         let seq = std::sync::atomic::AtomicU64::new(session.last_seq);
         let owned = quill::telegram::client::copy_and_parse(json, &seq, &sink);
@@ -349,7 +353,7 @@ fn chat_in_window(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> AnyWin
         ),
     );
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_chat_in_new_window(ChatId(CHAT), window, cx)
         });
     });
@@ -366,7 +370,7 @@ fn chat_in_window(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> AnyWin
     };
     for step in 0..4 {
         draw(vcx);
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             if step == 1 {
                 app.players.stickers.skip(Duration::from_secs(2));
             }
@@ -384,8 +388,8 @@ fn a_chat_windows_emoji_at_rest_stay_open_while_the_main_window_draws(cx: &mut T
     let (app, mut vcx) = open_demo(cx);
     let _chat_window = chat_in_window(&app, &mut vcx);
     let open = open_clips(&app, &vcx);
-    let shown = app.read_with(&vcx, |app, _| {
-        let session = app.demo_session.as_ref().expect("the demo");
+    let shown = app.peek(&vcx, |app, _| {
+        let session = app.main_demo().expect("the demo");
         let history = session.histories.get(&CHAT).map(|h| h.messages.len());
         let anchor = session.chats.get(&CHAT).and_then(|c| c.unread_anchor());
         (history, anchor, app.players.stickers.screen_stats())
@@ -394,7 +398,7 @@ fn a_chat_windows_emoji_at_rest_stay_open_while_the_main_window_draws(cx: &mut T
         open >= 3,
         "the emoji play in the chat window: {open} clips ({shown:?})"
     );
-    let first = app.read_with(&vcx, |app, _| app.players.stickers.first_frames());
+    let first = app.peek(&vcx, |app, _| app.players.stickers.first_frames());
     for _ in 0..3 {
         main_frame(&app, &mut vcx);
     }
@@ -411,7 +415,7 @@ fn a_chat_windows_emoji_close_with_it(cx: &mut TestAppContext) {
     let chat_window = chat_in_window(&app, &mut vcx);
     assert!(hand_clips(&app, &vcx) > 0);
     let frame = app
-        .read_with(&vcx, |app, _| app.players.stickers.any_frame(HAND_FILE))
+        .peek(&vcx, |app, _| app.players.stickers.any_frame(HAND_FILE))
         .expect("a lone emoji's frame");
     let freed = Arc::downgrade(&frame);
     drop(frame);
@@ -423,7 +427,7 @@ fn a_chat_windows_emoji_close_with_it(cx: &mut TestAppContext) {
     // What played there is forgotten: it plays from the start when the
     // chat shows again (tdesktop drops the window's played set).
     let key = (CHAT, FIRST_MESSAGE);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         let head = app
             .players
             .stickers
@@ -438,8 +442,8 @@ fn a_chat_windows_emoji_close_with_it(cx: &mut TestAppContext) {
 
 /// A chat in the demo's list other than the demo chat.
 fn other_chat(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> ChatId {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|session| {
                 session
                     .ordered_chats()
@@ -454,7 +458,7 @@ fn other_chat(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> ChatId {
 /// The main window opens `chat`.
 fn open_in_main(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: ChatId) {
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| app.select_listed_chat(chat, window, cx));
+        app.act(cx, |app, cx| app.select_listed_chat(chat, window, cx));
     });
 }
 
@@ -465,7 +469,7 @@ fn lone_emoji_play(
     vcx: &VisualTestContext,
 ) -> (Option<(Duration, Duration)>, bool) {
     let key = (CHAT, FIRST_MESSAGE);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let head = play_head(key, 0);
         (
             app.players.stickers.head_progress(head, HAND_FILE),
@@ -499,7 +503,7 @@ fn the_main_window_opening_a_chat_leaves_a_chat_windows_emoji_playing(cx: &mut T
     // The lone emoji show only in the window (the main window's chat list
     // may show the custom ones too).
     let hand_first = |app: &Entity<QuillApp>, vcx: &VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.players.stickers.first_frames_of(Some(HAND_FILE))
         })
     };
@@ -514,7 +518,7 @@ fn the_main_window_opening_a_chat_leaves_a_chat_windows_emoji_playing(cx: &mut T
         vcx.run_until_parked();
         vcx.update_window(chat_window, |_, window, cx| window.render_frame(cx))
             .expect("the chat window draws");
-        app.read_with(&vcx, |app, _| app.players.stickers.settle());
+        app.peek(&vcx, |app, _| app.players.stickers.settle());
     }
     assert_eq!(hand_first(&app, &vcx), first, "none opened again");
     went_on(&app, &vcx, "not started over");
@@ -529,10 +533,10 @@ fn the_chat_the_main_window_leaves_plays_again_and_closes_its_clips(cx: &mut Tes
     let other = other_chat(&app, &vcx);
     // The player's clock moves only as the test moves it: the lone emoji
     // plays 500 ms, a paint every 100 ms.
-    app.read_with(&vcx, |app, _| app.players.stickers.freeze());
+    app.peek(&vcx, |app, _| app.players.stickers.freeze());
     main_frame(&app, &mut vcx);
     for _ in 0..5 {
-        app.read_with(&vcx, |app, _| {
+        app.peek(&vcx, |app, _| {
             app.players.stickers.skip(Duration::from_millis(100));
         });
         main_frame(&app, &mut vcx);
@@ -555,7 +559,7 @@ fn the_chat_the_main_window_leaves_plays_again_and_closes_its_clips(cx: &mut Tes
     assert_eq!(head.map(|(pos, _)| pos), Some(Duration::ZERO), "{head:?}");
     assert!(played);
     let frame = app
-        .read_with(&vcx, |app, _| app.players.stickers.any_frame(HAND_FILE))
+        .peek(&vcx, |app, _| app.players.stickers.any_frame(HAND_FILE))
         .expect("a lone emoji's frame");
     assert_eq!(frame.as_bytes(0).and_then(|b| b.first().copied()), Some(0));
 }
@@ -566,7 +570,7 @@ fn the_chat_the_main_window_leaves_plays_again_and_closes_its_clips(cx: &mut Tes
 fn chat_in_both_windows(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> AnyWindowHandle {
     let chat_window = chat_in_window(app, vcx);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.select_chat_with(ChatId(CHAT), true, window, cx)
         });
     });
@@ -603,13 +607,13 @@ fn closing_a_chat_window_keeps_the_plays_of_a_chat_the_main_window_shows(cx: &mu
 fn closing_a_chat_window_keeps_the_clips_the_main_window_shares(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_demo(cx);
     let chat_window = chat_in_both_windows(&app, &mut vcx);
-    let first = app.read_with(&vcx, |app, _| {
+    let first = app.peek(&vcx, |app, _| {
         app.players.stickers.first_frames_of(Some(HAND_FILE))
     });
     assert!(!first.is_empty() && first.iter().all(Option::is_some));
     main_frame(&app, &mut vcx);
     let frame = app
-        .read_with(&vcx, |app, _| app.players.stickers.any_frame(HAND_FILE))
+        .peek(&vcx, |app, _| app.players.stickers.any_frame(HAND_FILE))
         .expect("a lone emoji's frame");
     let probe = atlas_probe(&frame);
     drop(frame);
@@ -623,7 +627,7 @@ fn closing_a_chat_window_keeps_the_clips_the_main_window_shares(cx: &mut TestApp
         main_frame(&app, &mut vcx);
         vcx.run_until_parked();
     }
-    let now = app.read_with(&vcx, |app, _| {
+    let now = app.peek(&vcx, |app, _| {
         app.players.stickers.first_frames_of(Some(HAND_FILE))
     });
     assert_eq!(now, first, "none closed and opened again");
@@ -665,8 +669,8 @@ fn sticker_item(file: i32, custom_emoji_id: Option<i64>) -> quill::telegram::env
 
 /// A chat in the list other than the demo chat and `other`.
 fn third_chat(app: &Entity<QuillApp>, vcx: &VisualTestContext, other: ChatId) -> ChatId {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|session| {
                 session
                     .ordered_chats()
@@ -681,11 +685,11 @@ fn third_chat(app: &Entity<QuillApp>, vcx: &VisualTestContext, other: ChatId) ->
 /// `chat` now has an animated emoji status, a one-second clip of its own.
 fn give_status(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: ChatId) {
     use quill::telegram::envelope::ChatKind;
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.players
             .stickers
             .set_fixture(STATUS_FILE, Arc::new(one_second));
-        let session = app.demo_session.as_mut().expect("the demo session");
+        let session = app.clients.main_demo_mut().expect("the demo session");
         let kind = session.chats.get(&chat.0).map(|chat| chat.kind.clone());
         match kind {
             Some(ChatKind::Private { user_id }) => {
@@ -709,8 +713,8 @@ fn give_status(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: ChatId
 /// Looping off, everything played from the start on the player's clock,
 /// which only the test moves.
 fn once_on_a_stopped_clock(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("the demo session");
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("the demo session");
         session.settings.media_prefs.loop_animated_stickers = false;
         app.stop_sticker_playback();
         app.players.stickers.freeze();
@@ -721,11 +725,11 @@ fn once_on_a_stopped_clock(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) 
 /// Two and a half seconds, a paint every 100 ms.
 fn play_on(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     for _ in 0..25 {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.players.stickers.skip(Duration::from_millis(100));
         });
         main_frame(app, vcx);
-        app.read_with(vcx, |app, _| app.players.stickers.settle());
+        app.peek(vcx, |app, _| app.players.stickers.settle());
     }
 }
 
@@ -774,7 +778,7 @@ fn the_chat_lists_emoji_stay_at_rest_when_the_main_window_opens_a_chat(cx: &mut 
         )])
         .collect();
     let progress = |app: &Entity<QuillApp>, vcx: &VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             heads
                 .iter()
                 .map(|(head, file)| app.players.stickers.head_progress(*head, *file))
@@ -789,7 +793,7 @@ fn the_chat_lists_emoji_stay_at_rest_when_the_main_window_opens_a_chat(cx: &mut 
         "played and at rest: {rested:?}"
     );
     let clips = |app: &Entity<QuillApp>, vcx: &VisualTestContext, file| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.players.stickers.first_frames_of(Some(file))
         })
     };
@@ -819,7 +823,7 @@ fn the_chat_lists_emoji_stay_at_rest_when_the_main_window_opens_a_chat(cx: &mut 
     };
     stayed(&app, &vcx, "opened");
     // The rows have their frames at once: no fallback while a clip opens.
-    let status_frame = app.read_with(&vcx, |app, _| app.players.stickers.any_frame(STATUS_FILE));
+    let status_frame = app.peek(&vcx, |app, _| app.players.stickers.any_frame(STATUS_FILE));
     assert!(status_frame.is_some(), "the status has a frame to show");
     main_frame(&app, &mut vcx);
     stayed(&app, &vcx, "the next frame");
@@ -840,11 +844,11 @@ fn an_empty_chats_greeting_closes_with_the_chat_and_plays_again(cx: &mut TestApp
     use crate::ui::stickers_ui::greeting_head;
     let (app, mut vcx) = open_demo(cx);
     let empty = other_chat(&app, &vcx);
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         app.players
             .stickers
             .set_fixture(GREETING_FILE, Arc::new(one_second));
-        let session = app.demo_session.as_mut().expect("the demo session");
+        let session = app.clients.main_demo_mut().expect("the demo session");
         session
             .histories
             .entry(empty.0)
@@ -861,7 +865,7 @@ fn an_empty_chats_greeting_closes_with_the_chat_and_plays_again(cx: &mut TestApp
     play_on(&app, &mut vcx);
     let head = greeting_head(empty, quill::ids::FileId(GREETING_FILE));
     let greeting = |app: &Entity<QuillApp>, vcx: &VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             let player = &app.players.stickers;
             (
                 player.clips_of(GREETING_FILE),
@@ -902,7 +906,7 @@ fn the_headers_status_plays_again_on_return_and_the_rows_stays_at_rest(cx: &mut 
     let header = status_head(StatusSurface::Header, CHAT, STATUS_ID);
     let row = status_head(StatusSurface::ListRow, CHAT, STATUS_ID);
     let progress = |app: &Entity<QuillApp>, vcx: &VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             let player = &app.players.stickers;
             [header, row].map(|head| player.head_progress(head, STATUS_FILE))
         })

@@ -140,14 +140,14 @@ fn confirm_popup(bot_name: &str, alt: &str) -> Popup {
 
 impl QuillApp {
     fn bot_has_emoji_status_access(&self, bot_id: i64) -> bool {
-        self.session()
+        self.window_session()
             .and_then(|session| session.bots.bot_info.get(&bot_id))
             .and_then(|info| info.as_ref())
             .is_some_and(|info| info.can_manage_emoji_status)
     }
 
     fn premium_for_emoji_status(&self) -> bool {
-        self.session()
+        self.window_session()
             .is_some_and(|session| session.my_is_premium())
     }
 
@@ -214,8 +214,7 @@ impl QuillApp {
             return;
         }
         let sent = self
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.set_bot_emoji_status_access(bot_id, true));
         match sent {
             Some(Ok(request)) => self.with_window(|window| {
@@ -253,8 +252,7 @@ impl QuillApp {
         // Not in the cache: its own lookup, which does not wait behind the
         // shared one (`ConnectDriver::resolve_suggested_emoji`).
         let lookup = self
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.resolve_suggested_emoji(custom_emoji_id));
         self.with_window(|window| match lookup {
             Some(Ok(request)) => {
@@ -271,7 +269,7 @@ impl QuillApp {
 
     /// The custom emoji's character, when its sticker is already known.
     fn suggested_emoji_alt(&self, id: i64) -> Option<String> {
-        self.session().and_then(|session| {
+        self.window_session().and_then(|session| {
             session
                 .stickers
                 .emoji
@@ -352,7 +350,7 @@ impl QuillApp {
             self.confirm_suggested_emoji(id, duration, alt, cx);
             return;
         }
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.window_client_mut().map(|live| {
             live.driver
                 .change_emoji_status(Some(request.custom_emoji_id), request.duration_secs)
         });
@@ -385,8 +383,7 @@ impl QuillApp {
     /// suggested emoji while it resolves.
     pub(super) fn poll_emoji_status(&mut self, cx: &mut Context<Self>) {
         let answers = self
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| std::mem::take(&mut live.driver.session.bots.web_apps.emoji_access))
             .unwrap_or_default();
         self.answer_emoji_access(answers);
@@ -394,7 +391,7 @@ impl QuillApp {
         // the app hears "no", and later requests are not turned away as busy.
         let dropped = match self.mini_apps.window.as_ref().map(|w| w.emoji.access) {
             Some(AccessStage::Granting(request)) => self
-                .session()
+                .window_session()
                 .is_some_and(|session| session.requests.get(request).is_none()),
             _ => false,
         };
@@ -437,7 +434,7 @@ impl QuillApp {
         // left flight) and the emoji is not an emoji-set sticker (or does
         // not exist), or it never answered.
         let in_flight = self
-            .session()
+            .window_session()
             .is_some_and(|session| session.requests.get(asked).is_some());
         if in_flight && since.elapsed() <= RESOLVE_TIMEOUT {
             return;

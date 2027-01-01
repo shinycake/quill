@@ -6,6 +6,7 @@
 
 use super::super::anim_layer::{AnimationLayer, Layer};
 use super::super::app::QuillApp;
+use super::super::chat_window::OsWindow;
 use super::super::media_viewer::ViewerCover;
 use super::{AppSlice, SliceKind, SliceParts};
 use gpui_kit::*;
@@ -126,8 +127,8 @@ impl WindowSlices {
         shape
     }
 
-    /// The slices of `window` (`None`: the main window).
-    pub(in crate::ui) fn new(window: Option<ChatId>, cx: &mut Context<QuillApp>) -> Self {
+    /// The slices of `window`.
+    pub(in crate::ui) fn new(window: OsWindow, cx: &mut Context<QuillApp>) -> Self {
         let app = cx.entity().downgrade();
         let layer = Layer::default();
         let conversation = SliceParts {

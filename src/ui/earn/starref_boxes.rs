@@ -298,7 +298,7 @@ impl QuillApp {
                 this.close_programs_box(cx);
             });
         app.update(cx, |this, cx| {
-            let Some(session) = this.session() else {
+            let Some(session) = this.window_session() else {
                 return dialog.on_close(on_close);
             };
             let earn = &session.payments.earn;
@@ -460,7 +460,7 @@ impl QuillApp {
                 this.close_join_box(cx);
             });
         app.update(cx, |this, cx| {
-            let Some(session) = this.session() else {
+            let Some(session) = this.window_session() else {
                 return dialog.on_close(on_close);
             };
             let earn = &session.payments.earn;
@@ -655,7 +655,7 @@ impl QuillApp {
             });
         app.update(cx, |this, cx| {
             let Some(link) = this
-                .session()
+                .window_session()
                 .and_then(|session| session.payments.earn.link_box.clone())
             else {
                 return dialog.on_close(on_close);
@@ -663,7 +663,7 @@ impl QuillApp {
             if let Some(open) = this.earn_mut().and_then(|e| e.link_box.as_mut()) {
                 open.note_drawn(Instant::now());
             }
-            let Some(session) = this.session() else {
+            let Some(session) = this.window_session() else {
                 return dialog.on_close(on_close);
             };
             let bot = EarnPeer::User(link.program.bot_user_id);
@@ -801,7 +801,7 @@ impl QuillApp {
                 this.close_revoke(cx);
             });
         app.update(cx, |this, cx| {
-            let Some(session) = this.session() else {
+            let Some(session) = this.window_session() else {
                 return dialog.on_close(on_close);
             };
             let Some(revoke) = session.payments.earn.revoke.clone() else {

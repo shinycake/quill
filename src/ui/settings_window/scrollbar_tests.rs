@@ -8,6 +8,7 @@ use crate::ui::scroll_bar::tests::{
     bounds, drag_scrolls, frames, init_with_bars, show_bars, thumb,
 };
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::scroll::ScrollbarMode;
 use gpui_kit::component::{Root, WindowExt as _};
 use gpui_kit::test::TestWindowExt as _;
@@ -40,7 +41,7 @@ fn open(cx: &mut TestAppContext, width: f32, height: f32) -> (Entity<QuillApp>, 
 }
 
 fn show_page(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, page: Page) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.demo_settings(page, cx);
         app.show_settings_page(page, cx);
     });
@@ -48,7 +49,7 @@ fn show_page(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, page: Page) {
 }
 
 fn offset(app: &Entity<QuillApp>, vcx: &VisualTestContext, page: Page) -> f32 {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         f32::from(app.settings_scroll(page).offset().y)
     })
 }
@@ -70,7 +71,7 @@ fn long_areas(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, case: &str) {
     drag_scrolls(vcx, "settings-page-advanced", &format!("{case}: a parent"));
     let parent = offset(app, vcx, Page::Advanced);
     let sub = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.show_settings_sub(super::SubPage::Experimental, cx);
         });
         frames(vcx);
@@ -82,17 +83,17 @@ fn long_areas(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, case: &str) {
         "settings-page-advanced",
         &format!("{case}: a sub page"),
     );
-    app.update(vcx, |app, cx| app.show_settings_page(Page::Advanced, cx));
+    app.act(vcx, |app, cx| app.show_settings_page(Page::Advanced, cx));
     frames(vcx);
     assert_eq!(offset(app, vcx, Page::Advanced), parent, "{case}: kept");
 
     show_page(app, vcx, Page::Account);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.focus_settings_search(Some("e"), window, cx)
     });
     frames(vcx);
     drag_scrolls(vcx, "settings-search-results", &format!("{case}: search"));
-    app.update_in(vcx, |app, window, cx| app.clear_settings_search(window, cx));
+    app.act_in(vcx, |app, window, cx| app.clear_settings_search(window, cx));
     frames(vcx);
 }
 
@@ -102,7 +103,7 @@ fn dress(
     layout: LayoutStyle,
     density: Density,
 ) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |a| {
             a.layout = layout;
             a.density = density;
@@ -143,14 +144,14 @@ fn a_page_that_fits_has_none(cx: &mut TestAppContext) {
             show_page(&app, vcx, Page::Power);
             let area = bounds(vcx, "settings-page-power");
             assert_eq!(thumb(vcx, area), None, "{case}: a page");
-            app.update(vcx, |app, cx| {
+            app.act(vcx, |app, cx| {
                 app.show_settings_page(Page::Advanced, cx);
                 app.show_settings_sub(super::SubPage::Experimental, cx);
             });
             frames(vcx);
             let area = bounds(vcx, "settings-page-advanced");
             assert_eq!(thumb(vcx, area), None, "{case}: a sub page");
-            app.update_in(vcx, |app, window, cx| {
+            app.act_in(vcx, |app, window, cx| {
                 app.focus_settings_search(Some("zoom"), window, cx)
             });
             frames(vcx);
@@ -178,7 +179,7 @@ fn a_privacy_screen_has_the_same_bar(cx: &mut TestAppContext) {
             if long {
                 drag_scrolls(vcx, "privacy-dialog-body", &case);
                 assert!(
-                    app.read_with(vcx, |app, _| app.privacy.layer.editor().is_some()),
+                    app.peek(vcx, |app, _| app.privacy.layer.editor().is_some()),
                     "{case}: the drag keeps the screen open"
                 );
             } else {
@@ -205,7 +206,7 @@ fn a_wide_bar_leaves_the_rows_to_the_pointer(cx: &mut TestAppContext) {
                 format!("format: 1;\nbase: {base}; scrollbar.width: 14; scrollbar.inset: 8;");
             std::fs::write(&file, body).expect("write");
             let path = file.clone();
-            app.update(vcx, |app, cx| app.follow_named_file(path, cx));
+            app.act(vcx, |app, cx| app.follow_named_file(path, cx));
             frames(vcx);
             show_bars(vcx);
             let case = format!("{base} {width}");
@@ -215,7 +216,7 @@ fn a_wide_bar_leaves_the_rows_to_the_pointer(cx: &mut TestAppContext) {
             let bar = thumb(vcx, area).expect("a bar");
             assert!(bar.size.width >= 13., "{case}: {bar:?}");
             // The row's last pixels, scrolled into view.
-            app.update(vcx, |app, cx| {
+            app.act(vcx, |app, cx| {
                 let scroll = app.settings_scroll(Page::Account);
                 scroll.set_offset(point(px(0.), px(0.)));
                 cx.notify();
@@ -225,7 +226,7 @@ fn a_wide_bar_leaves_the_rows_to_the_pointer(cx: &mut TestAppContext) {
                 vcx.update(|window, _| window.find("settings-row-name").bounds())
             };
             let below = row(vcx).bottom() - area.bottom() + px(20.);
-            app.update(vcx, |app, cx| {
+            app.act(vcx, |app, cx| {
                 let scroll = app.settings_scroll(Page::Account);
                 scroll.set_offset(point(px(0.), -below.max(px(0.))));
                 cx.notify();

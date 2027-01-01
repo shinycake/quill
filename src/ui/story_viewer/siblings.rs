@@ -21,7 +21,7 @@ impl QuillApp {
     /// The neighbour's picture when it still has to be downloaded.
     pub(in crate::ui) fn story_sibling_picture_to_download(&self, delta: i32) -> Option<FileId> {
         let item = self.story_sibling_item(delta)?;
-        let session = self.session()?;
+        let session = self.window_session()?;
         let roots = self.media_display_roots();
         let local = story_viewer_display_path(&item, &session.media.files, &roots).is_some();
         let busy = file_is_downloading(
@@ -73,7 +73,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let item = self.story_sibling_item(delta)?;
-        let session = self.session()?;
+        let session = self.window_session()?;
         let roots = self.media_display_roots();
         let picture = story_viewer_display_path(&item, &session.media.files, &roots);
         let title = session

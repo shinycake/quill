@@ -53,13 +53,13 @@ impl QuillApp {
     }
 
     /// The window the open app's flow started in: its answers and events
-    /// open their boxes and links there (`None`: the main window, also
-    /// while no app is open).
-    fn mini_app_asker(&self) -> Option<quill::ids::ChatId> {
+    /// open their boxes and links there (the main window while no app
+    /// is open).
+    fn mini_app_asker(&self) -> WindowKey {
         self.mini_apps
             .window
             .as_ref()
-            .and_then(|window| window.launch_window)
+            .map_or_else(|| self.windows.main(), |window| window.launch_window)
     }
 
     /// One poll step; `true` while there is still something to wait for.
@@ -91,7 +91,7 @@ impl QuillApp {
         self.mini_apps.window.is_some()
             || self.mini_apps.flow.is_waiting()
             || !self.mini_apps.data_sends.is_empty()
-            || self.session().is_some_and(|session| {
+            || self.window_session().is_some_and(|session| {
                 session.bots.web_apps.opening().is_some() || session.web_app_answer_due()
             })
     }
@@ -110,7 +110,7 @@ impl QuillApp {
             _ => return,
         };
         let lost = self
-            .session()
+            .window_session()
             .is_some_and(|session| session.requests.get(waiting).is_none());
         if lost {
             self.with_window(|window| {

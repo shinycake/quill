@@ -33,7 +33,7 @@ impl QuillApp {
     /// The comment row, or `None` while the viewer has not joined.
     pub(super) fn live_story_composer(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         self.live_story_shown()?;
-        let session = self.session()?;
+        let session = self.window_session()?;
         let live = session.stories.live.as_ref()?;
         let call = session.live_call();
         let admin = self.live_story_admin();

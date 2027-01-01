@@ -5,6 +5,7 @@
 use super::*;
 use crate::ui::forward_stage::ForwardStage;
 use crate::ui::reply_options_ui::ReplyPanel;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::point;
 use quill::state::InfoPanelTarget;
 
@@ -38,13 +39,13 @@ fn the_info_panel_behind_settings_stays(cx: &mut TestAppContext) {
         cx,
         "ready-chats",
         |ui| {
-            ui.app.update_in(&mut ui.vcx, |app, window, cx| {
+            ui.app.act_in(&mut ui.vcx, |app, window, cx| {
                 app.open_info_panel_target(InfoPanelTarget::SavedMessages, window, cx)
             });
             ui.frames();
         },
         |app| {
-            app.session()
+            app.main_session()
                 .is_some_and(|s| s.users_state.open_info_panel.is_some())
         },
     );
@@ -74,7 +75,7 @@ fn a_pending_forward_behind_settings_stays(cx: &mut TestAppContext) {
             ui.set(|app, _| {
                 let draft = app.share.forward.draft().expect("a selection").clone();
                 let dest = app
-                    .session()
+                    .main_session()
                     .and_then(|s| s.open_chat_id())
                     .expect("an open chat");
                 app.share.forward = ForwardStage::Bar { draft, dest };
@@ -100,7 +101,7 @@ fn a_chat_search_behind_settings_stays(cx: &mut TestAppContext) {
         cx,
         "ready-chats",
         |ui| {
-            ui.app.update_in(&mut ui.vcx, |app, window, cx| {
+            ui.app.act_in(&mut ui.vcx, |app, window, cx| {
                 app.open_chat_search_ui(window, cx)
             });
             ui.frames();
@@ -114,7 +115,7 @@ fn typing_in_settings_searches_with_a_reply_pending_behind(cx: &mut TestAppConte
     let mut ui = Ui::sized(cx, WIDE, 800., "ready-reply");
     ui.frames();
     ui.open_page(Page::Account);
-    ui.app.update_in(&mut ui.vcx, |app, window, cx| {
+    ui.app.act_in(&mut ui.vcx, |app, window, cx| {
         let focus = app.settings.focus.clone();
         window.focus(&focus, cx);
     });
@@ -123,7 +124,7 @@ fn typing_in_settings_searches_with_a_reply_pending_behind(cx: &mut TestAppConte
     ui.frames();
     let query = ui
         .app
-        .read_with(&ui.vcx, |app, cx| app.settings.search.query(cx));
+        .peek(&ui.vcx, |app, cx| app.settings.search.query(cx));
     assert_eq!(query, "n");
 }
 
@@ -145,7 +146,7 @@ fn the_reply_chooser_counts_over_settings(cx: &mut TestAppContext) {
     let mut ui = Ui::sized(cx, WIDE, 800., "ready-reply");
     ui.frames();
     ui.open_page(Page::Account);
-    ui.app.update_in(&mut ui.vcx, |app, window, cx| {
+    ui.app.act_in(&mut ui.vcx, |app, window, cx| {
         app.show_reply_panel(ReplyPanel::chooser(), window, cx)
     });
     assert_eq!(

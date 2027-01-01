@@ -14,7 +14,7 @@ impl QuillApp {
     /// that is restoring its session counts, one that needs a sign-in
     /// does not).
     pub(in crate::ui) fn title_account_name(&self) -> Option<String> {
-        let session = &self.live.as_ref()?.driver.session;
+        let session = &self.main_client()?.driver.session;
         if !matches!(session.auth, AuthorizationState::Ready) {
             return None;
         }

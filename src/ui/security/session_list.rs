@@ -162,7 +162,7 @@ impl QuillApp {
     /// "Terminate old sessions": the period as one menu button
     /// (tdesktop's "If inactive for..." row).
     pub(super) fn sessions_ttl_section(&self, cx: &mut Context<Self>) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let current = session.and_then(|s| s.settings.privacy_data.inactive_session_ttl.value());
         let error = session.and_then(|s| {
             s.settings
@@ -228,7 +228,7 @@ impl QuillApp {
 
     pub(in crate::ui) fn details_session(&self) -> Option<ParsedSession> {
         let id = self.privacy.devices.details()?;
-        self.session()?
+        self.window_session()?
             .settings
             .sessions
             .data()?
@@ -446,7 +446,7 @@ impl QuillApp {
             });
         let (footer, renaming) = app.update(cx, |this, cx| {
             let mutating = this
-                .session()
+                .window_session()
                 .is_some_and(|s| s.settings.sessions_op.is_mutating());
             let footer = this
                 .details_session()

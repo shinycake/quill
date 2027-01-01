@@ -2,6 +2,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
+use crate::ui::test_act::ActAsMain as _;
 
 use crate::ui::shell::QuillShell;
 use gpui_kit::component::Root;
@@ -34,8 +35,8 @@ fn settings(cx: &mut TestAppContext, premium: bool) -> (Entity<QuillApp>, Visual
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     frames(&mut vcx);
-    app.update(&mut vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(&mut vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.payments.premium_option = Some(premium);
         // One installed pack with its sticker, as TDLib brings them.
         let sticker = quill::telegram::envelope::StickerItem {
@@ -88,8 +89,8 @@ fn a_premium_account_picks_a_custom_quick_reaction(cx: &mut TestAppContext) {
         .expect("a custom emoji of the first pack");
     vcx.simulate_click(custom.center(), Modifiers::default());
     frames(&mut vcx);
-    app.read_with(&vcx, |app, _| {
-        let session = app.session().expect("session");
+    app.peek(&vcx, |app, _| {
+        let session = app.main_session().expect("session");
         assert_eq!(
             session.stickers.default_reaction,
             Some(quill::state::ReactionChoice::CustomEmoji(10))
@@ -116,9 +117,9 @@ fn the_heart_picked_in_the_selector_is_the_reaction_tdlib_knows(cx: &mut TestApp
     let heart = vcx.debug_bounds("panel-emoji-\u{2764}").expect("the heart");
     vcx.simulate_click(heart.center(), Modifiers::default());
     frames(&mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert_eq!(
-            app.session()
+            app.main_session()
                 .and_then(|s| s.stickers.default_reaction.clone()),
             Some(ReactionChoice::Emoji("\u{2764}".into()))
         );
@@ -129,9 +130,9 @@ const CHAT: ChatId = ChatId(11);
 
 /// The newest message of the open demo chat, and its chips' emoji.
 fn chips(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (MessageId, Vec<String>) {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let message = app
-            .session()
+            .main_session()
             .and_then(|s| s.histories.get(&CHAT.0))
             .and_then(|h| h.messages.values().next_back())
             .expect("a message");
@@ -147,14 +148,14 @@ fn chips(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (MessageId, Vec
 #[gpui_kit::test]
 fn the_heart_picked_for_a_message_is_the_reaction_tdlib_knows(cx: &mut TestAppContext) {
     let (app, mut vcx) = settings(cx, true);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.close_settings();
         app.select_listed_chat(CHAT, window, cx);
     });
     frames(&mut vcx);
     let (message, _) = chips(&app, &mut vcx);
-    app.update_in(&mut vcx, |app, window, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(&mut vcx, |app, window, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         crate::ui::demos::reaction_fixtures::seed_reaction_options(session, CHAT, message);
         app.open_reaction_selector(
             CHAT,
@@ -177,14 +178,14 @@ fn the_heart_picked_for_a_message_is_the_reaction_tdlib_knows(cx: &mut TestAppCo
 #[gpui_kit::test]
 fn a_double_click_with_a_reaction_not_allowed_does_nothing(cx: &mut TestAppContext) {
     let (app, mut vcx) = settings(cx, false);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.close_settings();
         app.select_listed_chat(CHAT, window, cx);
     });
     frames(&mut vcx);
     let (message, before) = chips(&app, &mut vcx);
-    app.update(&mut vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(&mut vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.stickers.default_reaction = Some(ReactionChoice::Emoji("\u{1f525}".into()));
         let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> =
             std::sync::Arc::new(quill::diagnostics::MemorySink::new());
@@ -212,7 +213,7 @@ fn the_settings_picker_and_its_selector_draw_the_reaction_pictures(cx: &mut Test
             .is_some(),
         "the emoji until Telegram's picture is known"
     );
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.players.stickers.set_fixture(
             41,
             std::sync::Arc::new(|edge| DecodedFrames {
@@ -221,7 +222,7 @@ fn the_settings_picker_and_its_selector_draw_the_reaction_pictures(cx: &mut Test
             }),
         );
         app.players.stickers.freeze();
-        let session = app.demo_session.as_mut().expect("demo session");
+        let session = app.clients.main_demo_mut().expect("demo session");
         let request = quill::ids::RequestId(9_999);
         let art = &mut session.stickers.reaction_art;
         art.asked("\u{1f44d}", request);
@@ -250,8 +251,8 @@ fn the_settings_picker_and_its_selector_draw_the_reaction_pictures(cx: &mut Test
     let settle = |vcx: &mut VisualTestContext| {
         for _ in 0..3 {
             frames(vcx);
-            app.read_with(vcx, |app, _| app.players.stickers.settle());
-            app.update(vcx, |_, cx| cx.notify());
+            app.peek(vcx, |app, _| app.players.stickers.settle());
+            app.act(vcx, |_, cx| cx.notify());
         }
         frames(vcx);
     };

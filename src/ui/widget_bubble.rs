@@ -176,7 +176,7 @@ impl QuillApp {
         y: f64,
         modifiers: i32,
     ) -> bool {
-        let window = self.windows.scope;
+        let window = self.windows.here();
         let Some(entry) = self.widgets.entries.get_mut(&key) else {
             return false;
         };
@@ -190,7 +190,7 @@ impl QuillApp {
         };
         live.pointer.contact = Contact::Pressed(button);
         // What this press opens (a link, a copy) shows in this window.
-        entry.input_window = window;
+        entry.input_window = Some(window);
         live.runtime.input(Input::Pointer {
             action: 0,
             x,

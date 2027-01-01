@@ -37,7 +37,7 @@ impl QuillApp {
     /// The identities to choose from, the user first; empty while the list
     /// is not in or holds no chat (nothing to choose).
     fn story_post_as_list(&self) -> Vec<PostAs> {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return Vec::new();
         };
         let chats: Vec<i64> = session
@@ -85,7 +85,7 @@ impl QuillApp {
             return None;
         }
         let error = self
-            .session()
+            .window_session()
             .and_then(|session| session.stories.post_as.error().map(str::to_owned));
         let list = self.story_post_as_list();
         if list.is_empty() {

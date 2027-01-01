@@ -19,7 +19,7 @@ impl QuillApp {
     ) -> impl IntoElement {
         let (chat_id, message_id) = (menu.chat_id, menu.message_id);
         let message = self
-            .session()
+            .window_session()
             .and_then(|session| session.pinned_message(chat_id, message_id))
             .cloned();
         let Some(message) = message else {
@@ -43,7 +43,7 @@ impl QuillApp {
         // What TDLib says this message allows (`messageProperties`), as
         // Telegram Desktop gates its menu. Until it arrives (a local call,
         // milliseconds), channel posts offer only what any reader can do.
-        let actions = self.session().and_then(|s| {
+        let actions = self.window_session().and_then(|s| {
             let menu = &s.messages.menu_actions;
             // A failed ask hides every gated row instead of leaving
             // the permissive local guess.
@@ -53,7 +53,7 @@ impl QuillApp {
             })
         });
         let chat_kind = self
-            .session()
+            .window_session()
             .and_then(|s| s.chats.get(&chat_id.0))
             .map(|chat| chat.kind.clone());
         let is_channel_post = matches!(
@@ -70,7 +70,9 @@ impl QuillApp {
         let can_reply = allows(!is_channel_post, |a| a.can_be_replied);
         // Until TDLib answers, a secret chat offers only what works in one,
         // so no row shows for a frame and leaves.
-        let is_secret = self.session().is_some_and(|s| s.is_secret_chat(chat_id));
+        let is_secret = self
+            .window_session()
+            .is_some_and(|s| s.is_secret_chat(chat_id));
 
         let menu_look = self.menu_look();
         let mut panel = div()
@@ -90,7 +92,9 @@ impl QuillApp {
         // strip in its own pill above the menu, expandable to every
         // reaction it allows.
         let page = self.message_ui.menu.page();
-        let can_react = self.session().is_some_and(|s| s.can_react_to(&message));
+        let can_react = self
+            .window_session()
+            .is_some_and(|s| s.can_react_to(&message));
         let strip = (can_react && page == MessageMenuPage::Main)
             .then(|| self.reaction_strip(chat_id, message_id, &message, cx))
             .flatten();
@@ -252,7 +256,7 @@ impl QuillApp {
         // Protected chats allow neither copying nor forwarding, before
         // TDLib's per-message answer arrives too.
         let protected = self
-            .session()
+            .window_session()
             .is_some_and(|session| session.chat_has_protected_content(chat_id));
         if let Some((label, text)) =
             copy.filter(|_| !protected && allows(true, |a| a.can_be_copied))
@@ -354,7 +358,7 @@ impl QuillApp {
                 ));
             }
             if matches!(link, quill::text::LinkTarget::TonAddress(_))
-                && self.session().is_some_and(|s| s.ton_wallet.can_use)
+                && self.window_session().is_some_and(|s| s.ton_wallet.can_use)
             {
                 rows.push((
                     order::TON_SEND_MONEY,
@@ -711,7 +715,9 @@ impl QuillApp {
         // Telegram Desktop offers "delete for everyone" exactly when TDLib
         // allows it (`can_be_deleted_for_all_users`), never in Saved
         // Messages; until the properties arrive, for your own messages.
-        let saved = self.session().is_some_and(|s| s.is_saved_messages(chat_id));
+        let saved = self
+            .window_session()
+            .is_some_and(|s| s.is_saved_messages(chat_id));
         let can_revoke = !saved && allows(message.is_outgoing, |a| a.can_be_deleted_for_all_users);
         let delete_confirm = delete_confirm.map(|mut confirm| {
             confirm.can_revoke = can_revoke;
@@ -782,7 +788,9 @@ impl QuillApp {
             && message.id.0 > 0
             && !message.is_outgoing
             && !saved
-            && !self.session().is_some_and(|s| s.is_replies_chat(chat_id))
+            && !self
+                .window_session()
+                .is_some_and(|s| s.is_replies_chat(chat_id))
             && allows(!is_secret, |a| a.can_report_chat);
         if reportable {
             let report = menu_row(
@@ -802,7 +810,7 @@ impl QuillApp {
         }
         // "This message contains emoji from X pack": opens the pack.
         let packs = self
-            .session()
+            .window_session()
             .map(|s| {
                 s.message_emoji_pack_ids(effective_content(
                     &message.content,
@@ -812,7 +820,7 @@ impl QuillApp {
             .unwrap_or_default();
         let pack_name = match packs[..] {
             [only] => self
-                .session()
+                .window_session()
                 .and_then(|s| s.stickers.emoji_pack_titles.get(&only))
                 .and_then(|title| title.known().map(str::to_owned)),
             _ => None,
@@ -864,7 +872,7 @@ impl QuillApp {
             // A private chat names the peer, or says it is a bot.
             let peer = match chat_kind {
                 Some(ChatKind::Private { user_id }) => self
-                    .session()
+                    .window_session()
                     .map(|s| (s.is_bot_user(user_id.0), s.user(user_id.0))),
                 _ => None,
             };

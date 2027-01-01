@@ -67,7 +67,7 @@ impl QuillApp {
     /// suitable chats, then the owned bots (`getOwnedBots`) that are in
     /// no community. A bot's chat is its user id.
     pub(crate) fn community_candidates(&self, query: &str) -> (Vec<Candidate>, CandidateView) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return (Vec::new(), CandidateView::Ready);
         };
         let query = query.trim().to_lowercase();
@@ -141,7 +141,7 @@ impl QuillApp {
     /// one that was not sent reads as failed in the box
     /// ([`Self::community_candidates`]), with its Retry.
     fn ask_community_candidates(&mut self) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         let suitable = live.driver.fetch_suitable_community_chats();
@@ -240,7 +240,7 @@ impl QuillApp {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             // An owned bot may have no chat yet; TDLib
                             // adds chats, so make it before the add.
-                            if let Some(live) = this.live.as_mut()
+                            if let Some(live) = this.window_client_mut()
                                 && let Err(err) = live.driver.ensure_private_chat(chat_id)
                             {
                                 this.set_note(StatusNote::error(user_error(&err)));
@@ -375,7 +375,7 @@ impl QuillApp {
             let muted = cx.theme().muted_foreground;
             let members = (kind != CommunityChatKind::Bot).then(|| {
                 let count = this
-                    .session()
+                    .window_session()
                     .and_then(|s| s.chats.get(&chat_id).and_then(|c| s.group_member_counts(c)))
                     .map_or(0, |(members, _)| members);
                 member_status(kind, count)

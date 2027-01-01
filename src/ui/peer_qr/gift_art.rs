@@ -191,7 +191,7 @@ impl QuillApp {
         };
         let mut gifts: Vec<ThemeGift> = open.state.gift().into_iter().cloned().collect();
         if open.motion.shown() == Some(quill::peer_qr::state::QrPanel::Gifts)
-            && let Some(session) = self.session()
+            && let Some(session) = self.window_session()
         {
             gifts.extend(session.users_state.peer_qr.gifts.list.iter().cloned());
         }
@@ -227,7 +227,7 @@ impl QuillApp {
             if self.peer_qr.gift_art.stills.contains_key(&key) {
                 continue;
             }
-            let path = self.session().and_then(|session| {
+            let path = self.window_session().and_then(|session| {
                 session
                     .media
                     .files
@@ -267,7 +267,7 @@ impl QuillApp {
                 .insert(key, Slot::Loading { _job: job });
         }
         if !missing.is_empty()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             live.driver.download_share_theme_files(&missing);
         }

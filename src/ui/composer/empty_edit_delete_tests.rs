@@ -4,6 +4,7 @@
 //! feature.
 
 use super::edit_format_tests::{ALICE, Chat, formatted};
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::topic_jump_tests::{FORUM, TALK};
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::test::TestWindowExt as _;
@@ -58,11 +59,11 @@ fn save_button(chat: &mut Chat) {
 fn editing(chat: &mut Chat) -> bool {
     chat.0
         .app
-        .read_with(&chat.0.vcx, |app, _| app.chat_ui.is_editing())
+        .peek(&chat.0.vcx, |app, _| app.chat_ui.is_editing())
 }
 
 fn note(chat: &mut Chat) -> String {
-    chat.0.app.read_with(&chat.0.vcx, |app, _| {
+    chat.0.app.peek(&chat.0.vcx, |app, _| {
         app.connection.note().text().to_string()
     })
 }
@@ -265,7 +266,7 @@ fn an_emptied_scheduled_message_is_deleted_after_the_box(cx: &mut gpui_kit::Test
     message["scheduling_state"] =
         json!({"@type": "messageSchedulingStateSendAtDate", "send_date": 1_900_000_000});
     chat.act(|app, _, _| {
-        let live = app.live.as_mut().expect("live");
+        let live = app.clients.main_mut().expect("live");
         let _ = live.driver.get_chat_scheduled_messages(ChatId(ALICE));
     });
     let asks = sent(&mut chat, "getChatScheduledMessages");
@@ -276,7 +277,7 @@ fn an_emptied_scheduled_message_is_deleted_after_the_box(cx: &mut gpui_kit::Test
     );
     chat.act(|app, window, cx| {
         let row = app
-            .session()
+            .main_session()
             .and_then(|s| s.messages.scheduled_messages.rows.first().cloned())
             .expect("a scheduled row");
         let mut edit =
@@ -294,9 +295,9 @@ fn an_emptied_scheduled_message_is_deleted_after_the_box(cx: &mut gpui_kit::Test
     assert_eq!(deletes[0]["revoke"], false);
     answer(&mut chat, &deletes[0], json!({"@type": "ok"}));
     assert!(!editing(&mut chat));
-    chat.0.app.read_with(&chat.0.vcx, |app, _| {
+    chat.0.app.peek(&chat.0.vcx, |app, _| {
         let rows = &app
-            .session()
+            .main_session()
             .expect("session")
             .messages
             .scheduled_messages
@@ -319,7 +320,7 @@ fn an_emptied_forum_topic_message_asks_to_delete(cx: &mut gpui_kit::TestAppConte
     );
     chat.act(|app, window, cx| {
         let edit = app
-            .session()
+            .main_session()
             .and_then(|s| {
                 let row = s.loaded_message(FORUM, MessageId(9_000))?;
                 ComposerEdit::from_own_content(FORUM, row.id, true, false, &row.content)
@@ -358,7 +359,7 @@ fn an_emptied_channel_post_asks_to_delete(cx: &mut gpui_kit::TestAppContext) {
     );
     chat.act(move |app, window, cx| {
         let edit = app
-            .session()
+            .main_session()
             .and_then(|s| {
                 let row = s.loaded_message(ChatId(channel), MessageId(9_100))?;
                 ComposerEdit::from_own_content(ChatId(channel), row.id, true, false, &row.content)
@@ -391,10 +392,10 @@ fn a_chat_window_asks_in_its_own_window(cx: &mut gpui_kit::TestAppContext) {
     vcx.run_until_parked();
     vcx.update(|window, cx| {
         window.activate_window();
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_of(window, cx, |app, window, cx| {
                 let edit = app
-                    .session()
+                    .main_session()
                     .and_then(|s| s.last_editable_message(ChatId(ALICE)))
                     .expect("an own message to edit");
                 app.begin_edit(edit, window, cx);
@@ -419,7 +420,7 @@ fn a_chat_window_asks_in_its_own_window(cx: &mut gpui_kit::TestAppContext) {
     answer(&mut chat, &deletes[0], json!({"@type": "ok"}));
     vcx.run_until_parked();
     let still = vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_of(window, cx, |app, _, _| app.chat_ui.is_editing())
         })
     });
@@ -475,7 +476,7 @@ fn typing_is_not_taken_while_the_delete_is_out(cx: &mut gpui_kit::TestAppContext
 fn an_emptied_edit_of_a_message_no_longer_loaded_asks_to_delete(cx: &mut gpui_kit::TestAppContext) {
     let mut chat = emptied(cx);
     chat.act(|app, _, _| {
-        let live = app.live.as_mut().expect("live");
+        let live = app.clients.main_mut().expect("live");
         live.driver.session.histories.remove(&ALICE);
     });
     chat.keys("enter");

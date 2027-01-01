@@ -17,7 +17,7 @@ impl QuillApp {
     ) {
         self.screen.connection.set_note_for(
             &self.screen.windows,
-            match self.live.as_mut() {
+            match self.clients.of_window_mut(self.screen.windows.in_place) {
                 Some(live) => match live
                     .driver
                     .delete_message_reactions_from(chat_id, message_id, sender)
@@ -40,7 +40,7 @@ impl QuillApp {
         chat_id: ChatId,
         user_id: i64,
     ) -> (ChannelMemberStatus, bool) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return (ChannelMemberStatus::Member, false);
         };
         let held = session
@@ -74,7 +74,7 @@ impl QuillApp {
         actions: Option<MessageActions>,
     ) -> Option<ModerationOffer> {
         use quill::moderation::{GroupFlavor, ModerateInput, moderate_options};
-        let session = self.session()?;
+        let session = self.window_session()?;
         let flavor = self.group_flavor(chat_id)?;
         let MessageSender::User { user_id } = message.sender? else {
             return None;

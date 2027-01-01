@@ -25,7 +25,7 @@ impl QuillApp {
         });
         app.update(cx, |this, cx| {
             let name = this
-                .session()
+                .main_session()
                 .and_then(|s| s.user(s.my_user_id?))
                 .map(|me| me.display_name())
                 .unwrap_or_default();

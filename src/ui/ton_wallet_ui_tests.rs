@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -53,7 +54,7 @@ fn find(vcx: &mut VisualTestContext, selector: String) -> bool {
 
 /// Adds a transfer as the newest message of the open chat.
 fn add_transfer(app: &mut QuillApp, id: i64, comment: &str, encrypted: bool) {
-    let session = app.demo_session.as_mut().expect("demo session");
+    let session = app.clients.main_demo_mut().expect("demo session");
     session.open_chat(OPEN);
     let history = session.histories.get_mut(&OPEN.0).expect("open history");
     let mut message = history
@@ -88,7 +89,7 @@ fn transfer_cards_show_the_comment_or_hide_an_encrypted_one(cx: &mut TestAppCont
         is_valid_ton_address(ADDRESS),
         "the fixture is a real address"
     );
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         add_transfer(app, 90_000_000_001, "for lunch", false);
         add_transfer(app, 90_000_000_002, "c2VjcmV0", true);
     });
@@ -102,8 +103,8 @@ fn transfer_cards_show_the_comment_or_hide_an_encrypted_one(cx: &mut TestAppCont
         !find(vcx, "ton-transfer-comment-90000000002".into()),
         "an encrypted comment is never printed"
     );
-    let line = app.read_with(vcx, |app, _| {
-        let session = app.demo_session.as_ref().unwrap();
+    let line = app.peek(vcx, |app, _| {
+        let session = app.main_demo().unwrap();
         let message = session
             .histories
             .get(&OPEN.0)
@@ -119,31 +120,30 @@ fn a_ton_address_opens_copy_and_explorer(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     frames(vcx);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.queue_link(LinkTarget::TonAddress(ADDRESS.into()), (OPEN.0, 1), cx);
     });
     frames(vcx);
-    let popup = app.read_with(vcx, |app, _| {
+    let popup = app.peek(vcx, |app, _| {
         app.chat_ui.link_popup.as_ref().map(|p| p.link.clone())
     });
     assert_eq!(popup, Some(LinkTarget::TonAddress(ADDRESS.into())));
     assert!(find(vcx, "link-popup-explorer".into()), "View in Explorer");
-    let url = app.read_with(vcx, |app, _| {
-        app.demo_session
-            .as_ref()
+    let url = app.peek(vcx, |app, _| {
+        app.main_demo()
             .unwrap()
             .ton_wallet
             .explorer_url_for(ADDRESS)
     });
     assert_eq!(url, format!("https://tonviewer.com/{ADDRESS}"));
     // Copy Address puts the address on the clipboard and closes the menu.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.chat_ui.link_popup = None;
         app.copy_ton_address(ADDRESS.to_string(), cx);
     });
     let copied = vcx.read_from_clipboard().and_then(|item| item.text());
     assert_eq!(copied.as_deref(), Some(ADDRESS));
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.connection.status_note(), "Address copied to clipboard");
     });
 }

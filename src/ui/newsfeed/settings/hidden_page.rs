@@ -17,7 +17,7 @@ use quill::local_path::sandboxed_display_path;
 impl QuillApp {
     /// How many channels are hidden, once the whole list was asked.
     pub(super) fn hidden_channels_count(&self) -> Option<String> {
-        let hidden = &self.session()?.newsfeed.hidden_channels;
+        let hidden = &self.main_session()?.newsfeed.hidden_channels;
         let list = hidden.list.data().filter(|_| hidden.query.is_empty())?;
         Some(list.total_count.max(0).to_string())
     }
@@ -25,7 +25,7 @@ impl QuillApp {
     /// Asks for the hidden channels that match `query`. One that cannot go
     /// out leaves the list as it was.
     pub(super) fn load_hidden_channels(&mut self, query: &str) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let _ = live.driver.fetch_newsfeed_hidden_chats(query);
         }
     }
@@ -43,13 +43,13 @@ impl QuillApp {
     }
 
     fn unhide_newsfeed_channel(&mut self, chat_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let sent = live.driver.set_newsfeed_chat_is_hidden(chat_id, false);
             if sent.is_err() {
                 let note = &mut live.driver.session.newsfeed.hidden_channels.note;
                 note.refused(None, tr(keys::Q_OPS_ERR_INVALID_REQUEST));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             if let Some(list) = session.newsfeed.hidden_channels.list.data_mut() {
                 list.chats.retain(|chat| chat.chat_id != chat_id);
                 list.total_count = i32::try_from(list.chats.len()).unwrap_or(i32::MAX);
@@ -60,7 +60,8 @@ impl QuillApp {
     }
 
     pub(super) fn newsfeed_settings_hidden(&self, cx: &mut Context<Self>) -> AnyElement {
-        let (Some(open), Some(session)) = (self.newsfeed.settings.as_ref(), self.session()) else {
+        let (Some(open), Some(session)) = (self.newsfeed.settings.as_ref(), self.main_session())
+        else {
             return div().into_any_element();
         };
         let hidden = &session.newsfeed.hidden_channels;
@@ -205,7 +206,7 @@ impl QuillApp {
     }
 
     fn load_more_hidden(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let _ = live.driver.fetch_more_newsfeed_hidden_chats();
         }
         cx.notify();
@@ -214,7 +215,7 @@ impl QuillApp {
     /// Try Again: the page that failed, or the first when none is held.
     fn retry_hidden_channels(&mut self, cx: &mut Context<Self>) {
         let held = self
-            .session()
+            .main_session()
             .is_some_and(|s| s.newsfeed.hidden_channels.list.data().is_some());
         if held {
             self.load_more_hidden(cx);

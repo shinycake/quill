@@ -6,6 +6,7 @@ use crate::ui::dialogs::{ContactNote, ProfileDialog};
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -47,7 +48,7 @@ fn note_state(
     app: &Entity<QuillApp>,
     vcx: &mut VisualTestContext,
 ) -> Option<(ContactNote, String)> {
-    app.read_with(vcx, |app, cx| match &app.dialogs.profile_dialog {
+    app.peek(vcx, |app, cx| match &app.dialogs.profile_dialog {
         Some(ProfileDialog::EditContact(dialog)) => {
             Some((dialog.note, dialog.note_input.read(cx).value().to_string()))
         }
@@ -59,8 +60,8 @@ fn note_state(
 fn edit_contact_waits_for_the_note_before_saving(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
-        if let Some(session) = app.session_mut() {
+    app.act_in(vcx, |app, window, cx| {
+        if let Some(session) = app.main_session_mut() {
             assert!(session.user(USER).is_some(), "the demo has user {USER}");
             session.users_state.user_full_infos.remove(&USER);
         }
@@ -74,13 +75,13 @@ fn edit_contact_waits_for_the_note_before_saving(cx: &mut TestAppContext) {
     // Round 17 C finding 24: Save before the note is known goes through
     // (the note is sent as "keep", null), so a full-info fetch that never
     // answers does not hold the rename up for good.
-    let saved = app.update_in(vcx, |app, _, cx| app.submit_edit_contact(cx));
+    let saved = app.act_in(vcx, |app, _, cx| app.submit_edit_contact(cx));
     assert!(saved);
 
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         let mut info = UserFullInfoData::default();
         info.extras.note = "Met at the conference".into();
-        if let Some(session) = app.session_mut() {
+        if let Some(session) = app.main_session_mut() {
             session.users_state.user_full_infos.insert(USER, info);
         }
     });
@@ -95,8 +96,8 @@ fn edit_contact_waits_for_the_note_before_saving(cx: &mut TestAppContext) {
 fn a_note_typed_while_waiting_is_kept(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
-        if let Some(session) = app.session_mut() {
+    app.act_in(vcx, |app, window, cx| {
+        if let Some(session) = app.main_session_mut() {
             session.users_state.user_full_infos.remove(&USER);
         }
         app.open_edit_contact_dialog(USER, window, cx);
@@ -107,7 +108,7 @@ fn a_note_typed_while_waiting_is_kept(cx: &mut TestAppContext) {
         }
         let mut info = UserFullInfoData::default();
         info.extras.note = "old".into();
-        if let Some(session) = app.session_mut() {
+        if let Some(session) = app.main_session_mut() {
             session.users_state.user_full_infos.insert(USER, info);
         }
     });
@@ -122,8 +123,8 @@ fn a_note_typed_while_waiting_is_kept(cx: &mut TestAppContext) {
 fn a_failed_full_info_ends_the_loading_wait(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
-        if let Some(session) = app.session_mut() {
+    app.act_in(vcx, |app, window, cx| {
+        if let Some(session) = app.main_session_mut() {
             session.users_state.user_full_infos.remove(&USER);
         }
         app.open_edit_contact_dialog(USER, window, cx);
@@ -133,8 +134,8 @@ fn a_failed_full_info_ends_the_loading_wait(cx: &mut TestAppContext) {
         note_state(&app, vcx).map(|(note, _)| note),
         Some(ContactNote::Unseeded)
     );
-    app.update_in(vcx, |app, _, _| {
-        if let Some(session) = app.session_mut() {
+    app.act_in(vcx, |app, _, _| {
+        if let Some(session) = app.main_session_mut() {
             session
                 .users_state
                 .user_full_infos
@@ -148,7 +149,7 @@ fn a_failed_full_info_ends_the_loading_wait(cx: &mut TestAppContext) {
         "the field stops saying Loading"
     );
     // The box can still save: the stored note is kept, not cleared.
-    let saved = app.update_in(vcx, |app, _, cx| app.submit_edit_contact(cx));
+    let saved = app.act_in(vcx, |app, _, cx| app.submit_edit_contact(cx));
     assert!(saved);
 }
 
@@ -156,7 +157,7 @@ fn a_failed_full_info_ends_the_loading_wait(cx: &mut TestAppContext) {
 fn a_birthday_refusal_goes_when_a_field_is_corrected(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.show_birthday_dialog(None, window, cx);
         let Some(ProfileDialog::Birthday(dialog)) = &app.dialogs.profile_dialog else {
             panic!("the birthday form is open");
@@ -190,7 +191,7 @@ fn replacing_a_saving_edit_contact_box_drops_its_wait(cx: &mut TestAppContext) {
     use quill::ids::RequestId;
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_edit_contact_dialog(USER, window, cx);
         if let Some(ProfileDialog::EditContact(dialog)) = &mut app.dialogs.profile_dialog {
             dialog.save = ContactSave::Saving(RequestId(77));

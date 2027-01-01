@@ -251,12 +251,12 @@ impl QuillApp {
             return;
         };
         let private = self
-            .session()
+            .window_session()
             .is_some_and(|session| session.chat_takes_message_effects(chat));
-        if private && let Some(live) = self.live.as_mut() {
+        if private && let Some(live) = self.window_client_mut() {
             let _ = live.driver.load_effect_picker();
         }
-        let reaction_effects = self.session().map_or(0, |session| {
+        let reaction_effects = self.window_session().map_or(0, |session| {
             quill::message_effects_picker::picker_lists(
                 &session.stickers.effects,
                 session.premium_possible(),
@@ -365,7 +365,7 @@ impl QuillApp {
         }
         // Words in other languages and synonyms (tdesktop's keyword
         // dictionaries); the catalog's names answer at once.
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.search_keyword_emojis(&trimmed);
         }
         cx.notify();

@@ -523,7 +523,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        if self.session().is_some_and(|s| s.my_is_premium()) {
+        if self.window_session().is_some_and(|s| s.my_is_premium()) {
             self.click_saved_tag(tag, Some(message_id), cx);
             cx.notify();
         } else {

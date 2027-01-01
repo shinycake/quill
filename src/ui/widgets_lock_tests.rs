@@ -3,6 +3,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::widgets_state::{Showing, WidgetEntry};
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -29,10 +30,10 @@ fn locking_takes_every_widget_off_screen(cx: &mut TestAppContext) {
         chat_id: ChatId(11),
         message_id: MessageId(5),
     };
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let mut entry = WidgetEntry::new(Stored::default(), 120.);
         entry.presence.show(
-            None,
+            app.window_at(None),
             Showing {
                 width: 300.,
                 view: None,
@@ -72,10 +73,10 @@ fn a_poll_whose_request_was_dropped_is_due_again(cx: &mut TestAppContext) {
         chat_id: ChatId(11),
         message_id: MessageId(6),
     };
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let mut entry = WidgetEntry::new(Stored::default(), 120.);
         entry.presence.show(
-            None,
+            app.window_at(None),
             Showing {
                 width: 300.,
                 view: None,
@@ -119,10 +120,10 @@ fn an_answer_waiting_for_the_drain_is_not_a_dropped_poll(cx: &mut TestAppContext
         chat_id: ChatId(11),
         message_id: MessageId(7),
     };
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let mut entry = WidgetEntry::new(Stored::default(), 120.);
         entry.presence.show(
-            None,
+            app.window_at(None),
             Showing {
                 width: 300.,
                 view: None,
@@ -138,7 +139,7 @@ fn an_answer_waiting_for_the_drain_is_not_a_dropped_poll(cx: &mut TestAppContext
             request: RequestId(4243),
             data: Some(("{}".into(), std::time::Duration::from_secs(30))),
         };
-        if let Some(session) = app.session_mut() {
+        if let Some(session) = app.main_session_mut() {
             session.bots.widget_answers.push(answer);
         }
         app.schedule_widget_polls(cx);
@@ -147,7 +148,7 @@ fn an_answer_waiting_for_the_drain_is_not_a_dropped_poll(cx: &mut TestAppContext
             "its answer is still to land"
         );
         let answers = app
-            .session_mut()
+            .main_session_mut()
             .map(|session| std::mem::take(&mut session.bots.widget_answers))
             .unwrap_or_default();
         app.land_widget_answers(answers, cx);

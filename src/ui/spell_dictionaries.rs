@@ -416,6 +416,7 @@ mod tests {
     use crate::ui::app::QuillApp;
     use crate::ui::screenshot_demo::ScreenshotDemo;
     use crate::ui::shell::QuillShell;
+    use crate::ui::test_act::ActAsMain as _;
     use gpui_kit::component::Root;
     use gpui_kit::{AppContext, TestAppContext, VisualTestContext, px, size};
     use quill::spell_download::Progress;
@@ -444,7 +445,7 @@ mod tests {
         let app = slot.borrow().clone().expect("the app view");
         let mut vcx = VisualTestContext::from_window(handle.into(), cx);
         let (progress, _worker) = Progress::start();
-        app.update(&mut vcx, |app, cx| {
+        app.act(&mut vcx, |app, cx| {
             app.spell.dict_manager.download = DictDownload::Running {
                 download: ActiveDownload {
                     code: "fr".into(),

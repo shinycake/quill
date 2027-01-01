@@ -3,6 +3,7 @@ use super::deleting_tests::{credentials, isolate, temp_root};
 use super::tests::new_app;
 use crate::ui::app::QuillApp;
 use crate::ui::connect_ui::ConnectStage;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
 use quill::connect::ConnectBlocker;
 use quill::disk_guard::FLOORS;
@@ -21,7 +22,7 @@ fn app_with_unsigned_accounts(
     let root = temp_root();
     isolate(&app, &mut vcx, &root, &[]);
     assert_eq!(add_account(&root, "Third").unwrap(), account(2));
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         app.credentials = Some(credentials());
     });
     (app, vcx, root)
@@ -31,7 +32,7 @@ fn app_with_unsigned_accounts(
 fn an_account_still_closing_when_space_returns_starts_again(cx: &mut TestAppContext) {
     let (app, mut vcx, root) = app_with_unsigned_accounts(cx);
     let fake = Fake::default();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.background.closing.push(account(2), fake.boxed(), false);
         app.apply_disk_reading(FULL, cx);
         app.apply_disk_reading(FULL, cx);
@@ -43,7 +44,7 @@ fn an_account_still_closing_when_space_returns_starts_again(cx: &mut TestAppCont
         );
     });
     fake.close();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.reap_closing(cx);
         assert!(
             app.background.client(&account(2)).is_some(),
@@ -57,13 +58,13 @@ fn an_account_still_closing_when_space_returns_starts_again(cx: &mut TestAppCont
 fn nothing_starts_while_the_disk_is_full(cx: &mut TestAppContext) {
     let (app, mut vcx, root) = app_with_unsigned_accounts(cx);
     let fake = Fake::default();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.background.closing.push(account(2), fake.boxed(), true);
         app.apply_disk_reading(FULL, cx);
         app.apply_disk_reading(FULL, cx);
     });
     fake.close();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.reap_closing(cx);
         app.ensure_background_accounts(cx);
         assert!(app.background.client(&account(2)).is_none());
@@ -79,7 +80,7 @@ fn nothing_starts_while_the_disk_is_full(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_refused_background_open_waits_for_a_reading_with_room(cx: &mut TestAppContext) {
     let (app, mut vcx, root) = app_with_unsigned_accounts(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.apply_disk_reading(NEARLY, cx);
         app.finish_background_start(account(1), Err(ConnectBlocker::DiskFull), cx);
         assert!(
@@ -99,7 +100,7 @@ fn a_refused_background_open_waits_for_a_reading_with_room(cx: &mut TestAppConte
 #[gpui_kit::test]
 fn a_background_open_that_fails_for_another_reason_keeps_its_status(cx: &mut TestAppContext) {
     let (app, mut vcx, root) = app_with_unsigned_accounts(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.finish_background_start(account(1), Err(ConnectBlocker::StoreError), cx);
         assert!(app.background.client(&account(1)).is_some());
     });
@@ -109,7 +110,7 @@ fn a_background_open_that_fails_for_another_reason_keeps_its_status(cx: &mut Tes
 #[gpui_kit::test]
 fn a_full_reading_ends_a_start_in_flight(cx: &mut TestAppContext) {
     let (app, mut vcx, root) = app_with_unsigned_accounts(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.ensure_background_accounts(cx);
         assert!(app.background.prepare.wanted(&account(1)));
         app.apply_disk_reading(FULL, cx);
@@ -117,7 +118,7 @@ fn a_full_reading_ends_a_start_in_flight(cx: &mut TestAppContext) {
         assert!(!app.background.prepare.wanted(&account(1)));
     });
     vcx.run_until_parked();
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.background.client(&account(1)).is_none());
     });
     let _ = std::fs::remove_dir_all(&root);
@@ -126,7 +127,7 @@ fn a_full_reading_ends_a_start_in_flight(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_refused_screen_leaves_other_accounts_running_above_close(cx: &mut TestAppContext) {
     let (app, mut vcx, root) = app_with_unsigned_accounts(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.open_client(Err(ConnectBlocker::DiskFull), cx);
         app.apply_disk_reading(NEARLY, cx);
         app.apply_disk_reading(NEARLY, cx);
@@ -141,16 +142,16 @@ fn a_refused_screen_leaves_other_accounts_running_above_close(cx: &mut TestAppCo
 #[gpui_kit::test]
 fn a_connection_prepared_before_the_disk_filled_opens_nothing(cx: &mut TestAppContext) {
     let (app, mut vcx, root) = app_with_unsigned_accounts(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.start_connection(cx);
         app.apply_disk_reading(FULL, cx);
         app.apply_disk_reading(FULL, cx);
     });
     vcx.run_until_parked();
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         // The prepared client was refused: the connection stage says so.
         assert!(matches!(app.auth_demo.stage, ConnectStage::DiskRefused));
-        assert!(app.live.is_none());
+        assert!(app.main_client().is_none());
         assert!(app.disk.is_full());
     });
     let _ = std::fs::remove_dir_all(&root);
@@ -164,7 +165,7 @@ fn an_account_that_could_not_start_is_started_again_by_the_next_pass(cx: &mut Te
     vcx.run_until_parked();
     let root = temp_root();
     isolate(&app, &mut vcx, &root, &[account(1)]);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.credentials = Some(credentials());
         app.finish_background_start(account(1), Err(ConnectBlocker::StoreError), cx);
         assert!(
@@ -194,7 +195,7 @@ fn a_failed_background_start_waits_for_its_delay_then_is_due(cx: &mut TestAppCon
     vcx.run_until_parked();
     let root = temp_root();
     isolate(&app, &mut vcx, &root, &[account(1)]);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.credentials = Some(credentials());
         app.finish_background_start(account(1), Err(ConnectBlocker::StoreError), cx);
         let now = quill::clock::Instant::now();
@@ -225,7 +226,7 @@ fn a_due_client_that_cannot_start_waits_again_instead_of_staying_due(cx: &mut Te
     let root = temp_root();
     isolate(&app, &mut vcx, &root, &[account(1)]);
     let fake = Fake::default();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.credentials = Some(credentials());
         app.finish_background_start(account(1), Err(ConnectBlocker::StoreError), cx);
         app.background.closing.push(account(1), fake.boxed(), false);

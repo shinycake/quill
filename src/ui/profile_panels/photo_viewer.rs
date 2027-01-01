@@ -4,6 +4,7 @@
 //! `SharedMediaType::ChatPhoto`).
 
 use super::*;
+use crate::ui::chat_window::WindowKey;
 use crate::ui::status_note::StatusNote;
 use quill::lang::{keys, tr, tr_with};
 use quill::media_viewer::{MediaViewer, MediaViewerItem, profile_photo_items};
@@ -33,7 +34,7 @@ fn gallery_items(gallery: &PhotoGallery) -> Vec<MediaViewerItem> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::ui) struct PendingGallery {
     owner: PhotoOwner,
-    window: Option<ChatId>,
+    window: WindowKey,
     chat: Option<ChatId>,
     panel: Option<InfoPanelTarget>,
     viewer_opens: quill::media_viewer::ViewerOpen,
@@ -69,7 +70,7 @@ impl QuillApp {
     /// is known, and its history fills in while the viewer is open.
     pub(in crate::ui) fn open_peer_photos(&mut self, owner: PhotoOwner, cx: &mut Context<Self>) {
         let mut chat_sent = Ok(());
-        if let (PhotoOwner::Chat(chat_id), Some(live)) = (owner, self.live.as_mut()) {
+        if let (PhotoOwner::Chat(chat_id), Some(live)) = (owner, self.window_client_mut()) {
             if matches!(
                 live.driver
                     .session
@@ -87,14 +88,14 @@ impl QuillApp {
             chat_sent = live.driver.fetch_chat_photos(chat_id);
         }
         let ready = self
-            .session()
+            .window_session()
             .and_then(|s| s.photo_gallery(owner))
             .is_some_and(|gallery| !gallery.photos.is_empty());
         if ready {
             self.show_photo_gallery(owner, cx);
             return;
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_PROFILE_PHOTOS_NEED_A_LIVE,
             )));
@@ -141,7 +142,7 @@ impl QuillApp {
             return changed;
         };
         let owner = pending.owner;
-        let failure = self.session().and_then(|s| match owner {
+        let failure = self.window_session().and_then(|s| match owner {
             PhotoOwner::User(user_id) => match s.users_state.user_profile_photos.get(&user_id) {
                 Some(ProfilePhotosFetch::Failed(reason)) => Some(reason.clone()),
                 // The first page's request ended without an answer.
@@ -159,7 +160,7 @@ impl QuillApp {
                 _ => None,
             },
         });
-        let Some(gallery) = self.session().and_then(|s| s.photo_gallery(owner)) else {
+        let Some(gallery) = self.window_session().and_then(|s| s.photo_gallery(owner)) else {
             if let Some(reason) = failure {
                 self.dialogs.pending_profile_gallery = None;
                 self.set_note(StatusNote::error(tr_with(
@@ -191,7 +192,7 @@ impl QuillApp {
     }
 
     fn show_photo_gallery(&mut self, owner: PhotoOwner, cx: &mut Context<Self>) {
-        let Some(gallery) = self.session().and_then(|s| s.photo_gallery(owner)) else {
+        let Some(gallery) = self.window_session().and_then(|s| s.photo_gallery(owner)) else {
             return;
         };
         let items = gallery_items(&gallery);
@@ -211,7 +212,7 @@ impl QuillApp {
         let Some(owner) = self.viewer.state.source().profile_owner() else {
             return false;
         };
-        let gallery = self.session().and_then(|s| s.photo_gallery(owner));
+        let gallery = self.window_session().and_then(|s| s.photo_gallery(owner));
         let mut changed = false;
         if let Some(gallery) = &gallery
             && (gallery.photos.len() != self.viewer.state.len()
@@ -227,7 +228,7 @@ impl QuillApp {
         self.download_viewer_strip_thumbs();
         if self.viewer.state.wants_more_photos()
             && gallery.is_some_and(|gallery| gallery.has_more)
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             let _ = live.driver.fetch_more_photos(owner);
         }
@@ -244,7 +245,7 @@ impl QuillApp {
         let Some(owner) = self.viewer.state.source().profile_owner() else {
             return;
         };
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_PROFILE_PHOTO_CHANGES_NEED_A,
             )));
@@ -297,7 +298,7 @@ impl QuillApp {
         reason: PhotoReportReason,
         cx: &mut Context<Self>,
     ) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_DEMO_MODE_REPORTS_NEED_A,
             )));

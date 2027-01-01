@@ -32,7 +32,7 @@ impl QuillApp {
         // A photo or video with a self-destruct timer opens alone and
         // starts its timer (tdesktop `markTimedMediaRead`).
         let timed = self
-            .session()
+            .window_session()
             .and_then(|session| session.loaded_message(chat_id, message_id))
             .and_then(quill::media_viewer::timed_viewer_item);
         if let Some(item) = timed {
@@ -98,7 +98,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         let state = &session.media.shared_media;
@@ -154,7 +154,7 @@ impl QuillApp {
         // this viewer's.
         let viewer_chat = self.viewer.state.current().map(|item| item.chat_id);
         let same_chat = self
-            .session()
+            .window_session()
             .is_some_and(|session| session.media.shared_media.chat_id() == viewer_chat);
         if !same_chat {
             return;
@@ -165,7 +165,7 @@ impl QuillApp {
             .items()
             .first()
             .map(|item| item.message_id);
-        let grown = self.session().and_then(|session| {
+        let grown = self.window_session().and_then(|session| {
             let state = session.media.shared_media.tabs.get(tab.index())?;
             (state.items.len() != seen).then(|| {
                 let older_items = shared_tab_items(
@@ -190,7 +190,7 @@ impl QuillApp {
                 cx.notify();
             }
         }
-        let askable = self.session().is_some_and(|session| {
+        let askable = self.window_session().is_some_and(|session| {
             session
                 .media
                 .shared_media
@@ -200,7 +200,7 @@ impl QuillApp {
         });
         if askable
             && self.viewer.state.wants_older()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             let _ = live.driver.fetch_more_shared_media(tab);
         }
@@ -214,7 +214,7 @@ impl QuillApp {
         // MED1: orientation and playback error are per-item state.
         let mut orientation = ViewerOrientation::default();
         if let Some(owner) = self.viewer.state.source().profile_owner()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             live.driver.retry_photo_page(owner);
         }
@@ -256,9 +256,10 @@ impl QuillApp {
         if !matches!(
             self.viewer.state.source(),
             ViewerSource::Profile(_) | ViewerSource::Poll
-        ) && let (Some(item), Some(live)) =
-            (self.screen.viewer.state.current(), self.live.as_mut())
-        {
+        ) && let (Some(item), Some(live)) = (
+            self.screen.viewer.state.current(),
+            self.clients.of_window_mut(self.screen.windows.in_place),
+        ) {
             let _ = live
                 .driver
                 .fetch_message_menu_actions(item.chat_id, item.message_id);
@@ -284,7 +285,7 @@ impl QuillApp {
         {
             let now_ms = quill::state::unix_ms_now();
             let should_expire = self
-                .session()
+                .window_session()
                 .and_then(|s| s.loaded_message(item.chat_id, item.message_id))
                 .is_some_and(|m| {
                     !m.is_outgoing
@@ -328,9 +329,9 @@ impl QuillApp {
                         session.revision = session.revision.saturating_add(1);
                     }
                 };
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.window_client_mut() {
                     expire(&mut live.driver.session);
-                } else if let Some(session) = self.demo_session.as_mut() {
+                } else if let Some(session) = self.window_demo_mut() {
                     expire(session);
                 }
             }
@@ -569,10 +570,10 @@ impl QuillApp {
             MediaViewerKind::ImageFile | MediaViewerKind::File
         ) {
             let local = self
-                .session()
+                .window_session()
                 .is_some_and(|s| s.has_local_file(item.download_file_id));
             let file = self
-                .session()
+                .window_session()
                 .and_then(|s| s.media.files.get(&item.download_file_id.0));
             let wanted = item.kind == MediaViewerKind::ImageFile
                 && !local
@@ -592,7 +593,7 @@ impl QuillApp {
             MediaViewerKind::Photo => std::slice::from_ref(&item.download_file_id),
             _ => &item.display_file_ids,
         };
-        let local = self.session().is_some_and(|session| {
+        let local = self.window_session().is_some_and(|session| {
             wanted.iter().any(|id| {
                 session
                     .media
@@ -627,7 +628,12 @@ impl QuillApp {
     /// (`state::own_originals`), as Telegram Desktop plays it while it exists.
     pub(in crate::ui) fn playable_clip_path(&self, play_id: FileId) -> Option<PathBuf> {
         let roots = self.media_display_roots();
-        let path = self.session()?.media.files.get(&play_id.0)?.usable_path()?;
+        let path = self
+            .window_session()?
+            .media
+            .files
+            .get(&play_id.0)?
+            .usable_path()?;
         sandboxed_display_path(path, &roots)
     }
 }

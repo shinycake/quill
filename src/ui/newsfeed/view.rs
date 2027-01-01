@@ -79,7 +79,7 @@ impl QuillApp {
         let layout = self.shell_layout();
         let sidebar_hidden = layout.list.is_none() || layout.list_column_hidden();
         let need_premium_gate = self
-            .session()
+            .main_session()
             .is_some_and(|s| s.newsfeed.availability.need_premium && !s.my_is_premium());
 
         let header = self.render_newsfeed_header(active_tab, layout.chat_back(), cx);
@@ -140,7 +140,7 @@ impl QuillApp {
         if active_tab == NewsfeedTab::ForYou {
             self.translate_newsfeed_posts(&visible_msgs);
         }
-        if let Some(session) = self.session() {
+        if let Some(session) = self.main_session() {
             let media_roots = self.media_display_roots();
             let prefer_large = self.newsfeed_view_mode() == NewsfeedViewMode::Expanded;
             let wanted = collect_uncached_media_files(
@@ -211,7 +211,7 @@ impl QuillApp {
         match active_tab {
             NewsfeedTab::ForYou => tr(keys::Q_NEWSFEED_TAB_FOR_YOU).to_string(),
             NewsfeedTab::Channels => self
-                .session()
+                .main_session()
                 .and_then(|s| {
                     let [folder_id] = s.newsfeed.sources().chat_folder_ids.as_slice() else {
                         return None;
@@ -308,7 +308,7 @@ impl QuillApp {
                             ),
                     )
                     .when(
-                        self.session().is_some_and(|s| s.newsfeed_available()),
+                        self.main_session().is_some_and(|s| s.newsfeed_available()),
                         |buttons| {
                             buttons.child(
                                 Button::new("newsfeed-settings-btn")
@@ -352,7 +352,7 @@ impl QuillApp {
             active_tab == NewsfeedTab::Channels && self.newsfeed_covers_all_channels();
         let interests_open = self.newsfeed.compact_interests == CompactInterestsDrawer::Open;
         let folders: Vec<(i32, String)> = self
-            .session()
+            .main_session()
             .map(|s| {
                 s.chat_list
                     .chat_folders
@@ -571,7 +571,7 @@ impl QuillApp {
 
         // If a search is active (driven from the Navigator sidebar), show search results.
         let search_state = self
-            .session()
+            .main_session()
             .map(|s| s.newsfeed.search.clone())
             .unwrap_or_default();
         match search_state {
@@ -625,9 +625,9 @@ impl QuillApp {
         }
 
         // Main "For You" recommended lists + interleaved sponsored messages.
-        let recommended = self.session().map(|s| &s.newsfeed.recommended);
+        let recommended = self.main_session().map(|s| &s.newsfeed.recommended);
         let ads = self
-            .session()
+            .main_session()
             .and_then(|s| s.newsfeed.sponsored(true).ads())
             .cloned();
 
@@ -768,7 +768,7 @@ impl QuillApp {
                 // Keep inline interests only as a clean dismissible first-run
                 // discovery card when the user has not chosen any interests yet.
                 let has_selected = self
-                    .session()
+                    .main_session()
                     .and_then(|s| s.newsfeed.interests.data())
                     .is_some_and(|cats| !cats.selected_category_ids.is_empty());
                 if has_selected || self.newsfeed.inline_interests == InlineInterestsCard::Dismissed
@@ -800,12 +800,12 @@ impl QuillApp {
             .mx_auto()
             .w_full();
 
-        let feed = self.session().map(|s| s.newsfeed.feed.clone());
+        let feed = self.main_session().map(|s| s.newsfeed.feed.clone());
         let changing_sources = self
-            .session()
+            .main_session()
             .is_some_and(|s| !s.newsfeed.source_changes.is_empty());
         let ads = self
-            .session()
+            .main_session()
             .and_then(|s| s.newsfeed.sponsored(false).ads())
             .cloned();
 

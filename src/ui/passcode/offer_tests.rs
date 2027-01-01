@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::passcode::lock_screen::LockScreen;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 
@@ -21,7 +22,7 @@ fn open_locked(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext)
     });
     let app: Entity<QuillApp> = slot.borrow().clone().expect("demo app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.account.passcode.enabled = true;
         app.lock_by_passcode(cx);
         // Locked with the system unlock on: the offer is due.
@@ -31,7 +32,7 @@ fn open_locked(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext)
 }
 
 fn screen(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> LockScreen {
-    app.read_with(vcx, |app, _| app.account.passcode.screen)
+    app.peek(vcx, |app, _| app.account.passcode.screen)
 }
 
 #[gpui_kit::test]
@@ -40,7 +41,7 @@ fn the_system_offer_waits_for_the_window_to_be_active(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     vcx.deactivate_window();
     assert!(!vcx.update(|window, _| window.is_window_active()));
-    app.update_in(vcx, |app, window, cx| app.passcode_frame(window, cx));
+    app.act_in(vcx, |app, window, cx| app.passcode_frame(window, cx));
     assert_eq!(
         screen(&app, vcx),
         LockScreen::OfferSystemUnlock,
@@ -49,7 +50,7 @@ fn the_system_offer_waits_for_the_window_to_be_active(cx: &mut TestAppContext) {
     vcx.update(|window, _| window.activate_window());
     vcx.run_until_parked();
     assert!(vcx.update(|window, _| window.is_window_active()));
-    app.update_in(vcx, |app, window, cx| app.passcode_frame(window, cx));
+    app.act_in(vcx, |app, window, cx| app.passcode_frame(window, cx));
     assert_ne!(
         screen(&app, vcx),
         LockScreen::OfferSystemUnlock,

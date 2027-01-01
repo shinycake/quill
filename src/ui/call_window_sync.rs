@@ -91,7 +91,7 @@ impl QuillApp {
         let target = self.call_window_target();
         let call_id = target.id();
         let second = self
-            .session()
+            .main_session()
             .and_then(|session| session.calls.second_call.prompt())
             .map(|(id, _, _)| id);
         let ringing = second.or(target.ringing());
@@ -167,7 +167,7 @@ impl QuillApp {
                     let call_id = *call_id;
                     this.call_screen.end = CallEnd::Over { call_id };
                 }
-                this.sync_call_windows(cx);
+                this.in_helper_window(cx, Self::sync_call_windows);
                 cx.notify();
             });
         })
@@ -190,7 +190,7 @@ impl QuillApp {
     /// is incoming and pending), its ended summary, or a ringing
     /// conference invite.
     pub(in crate::ui) fn call_window_target(&self) -> CallWindowTarget {
-        let Some(session) = self.session() else {
+        let Some(session) = self.main_session() else {
             return CallWindowTarget::None;
         };
         match (

@@ -91,10 +91,10 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let opened = match self.live.as_mut() {
+        let opened = match self.window_client_mut() {
             Some(live) => live.driver.open_gift_resale(gift_id, title).is_ok(),
             None => self
-                .session()
+                .window_session()
                 .and_then(|s| s.payments.gift_market.resale.as_ref())
                 .is_some_and(|search| search.gift_id == gift_id),
         };
@@ -103,7 +103,7 @@ impl QuillApp {
                 // Only an open send box names a recipient (its recipient
                 // stays in the session after it closes).
                 let recipient = self
-                    .session()
+                    .window_session()
                     .map(|s| &s.payments.gifts_manage.send)
                     .filter(|send| send.is_open())
                     .and_then(|send| send.recipient().cloned());
@@ -131,7 +131,7 @@ impl QuillApp {
     /// The collections the picker of `gift_id`'s resale box can add: the
     /// send box's other gifts with listings on resale.
     fn resale_collections(&self, gift_id: i64) -> Vec<ResaleCollection> {
-        self.session()
+        self.window_session()
             .map(|s| s.payments.gifts_manage.send.gifts())
             .unwrap_or_default()
             .iter()
@@ -155,10 +155,13 @@ impl QuillApp {
     ) {
         let query =
             cx.new(|cx| InputState::new(window, cx).placeholder(tr(keys::PARTICIPANT_FILTER)));
-        let changes = cx.subscribe(&query, |this, input, event: &InputEvent, cx| {
+        let opened_in = self.windows.in_place;
+        let changes = cx.subscribe(&query, move |this, input, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 let text = input.read(cx).value().to_string();
-                this.edit_resale_filter(|f| f.query = text, cx);
+                this.in_window_scope(opened_in, cx, |this, cx| {
+                    this.edit_resale_filter(|f| f.query = text, cx);
+                });
             }
         });
         self.gift_market.resale = Some(ResaleBoxUi {
@@ -169,7 +172,7 @@ impl QuillApp {
     }
 
     fn set_resale_filter(&mut self, filter: ResaleFilter, cx: &mut Context<Self>) {
-        match self.live.as_mut() {
+        match self.window_client_mut() {
             Some(live) => {
                 let _ = live.driver.set_gift_resale_filter(filter);
             }
@@ -187,7 +190,7 @@ impl QuillApp {
 
     /// Adds or removes a collection of the picker.
     pub(super) fn toggle_resale_collection(&mut self, gift_id: i64, cx: &mut Context<Self>) {
-        let Some((home, max)) = self.session().and_then(|s| {
+        let Some((home, max)) = self.window_session().and_then(|s| {
             let market = &s.payments.gift_market;
             Some((
                 market.resale.as_ref()?.gift_id,
@@ -211,7 +214,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let Some(mut filter) = self
-            .session()
+            .window_session()
             .and_then(|s| s.payments.gift_market.resale.as_ref())
             .map(|search| search.filter.clone())
         else {
@@ -222,7 +225,7 @@ impl QuillApp {
     }
 
     fn more_resale(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.load_more_gift_resale(false);
         }
         cx.notify();
@@ -231,7 +234,7 @@ impl QuillApp {
     pub(super) fn pick_resale_listing(&mut self, name: String, cx: &mut Context<Self>) {
         // The send box's recipient, or none for yourself.
         let recipient = self.gift_market.flow.recipient().cloned();
-        let started = match self.live.as_mut() {
+        let started = match self.window_client_mut() {
             Some(live) => {
                 let started = live
                     .driver
@@ -245,7 +248,10 @@ impl QuillApp {
                 started
             }
             None => {
-                let me = self.session().and_then(|s| s.my_user_id).unwrap_or(0);
+                let me = self
+                    .window_session()
+                    .and_then(|s| s.my_user_id)
+                    .unwrap_or(0);
                 self.gift_market_mut().is_some_and(|market| {
                     let listing = market
                         .resale
@@ -279,7 +285,7 @@ impl QuillApp {
 
     pub(super) fn resale_box(&mut self, cx: &mut Context<Self>) -> BoxView {
         let roots = self.media_display_roots();
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return BoxView::new(tr(keys::Q_REST_GIFTS_ON_SALE), div());
         };
         let Some(search) = session.payments.gift_market.resale.as_ref() else {

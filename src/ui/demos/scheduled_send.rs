@@ -34,7 +34,7 @@ fn text_message(id: i64, outgoing: bool, date: i64, extra: &str, text: &str) -> 
 
 impl QuillApp {
     fn demo_scheduled_send(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);

@@ -85,13 +85,13 @@ impl QuillApp {
         if !quill::rich::text_has_markdown_structure(&text) {
             return;
         }
-        let locked = !self.session().is_some_and(Session::my_is_premium);
+        let locked = !self.window_session().is_some_and(Session::my_is_premium);
         if locked && self.chat_prefs.rich_paste_toast_hidden {
             return;
         }
         let was = self.composer.read(cx).value().to_string();
         // The field takes the paste after this handler: compare once it has.
-        let scope = self.window_scope_of(window);
+        let scope = self.windows.key_of(window);
         self.defer_screen_in(window, cx, move |this, window, cx| {
             this.in_window_scope(scope, cx, |this, cx| {
                 this.show_rich_paste_notice(&was, locked, window, cx);

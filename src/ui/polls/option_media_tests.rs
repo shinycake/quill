@@ -2,6 +2,7 @@
 
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::ids::{ChatId, FileId, MessageId};
@@ -25,7 +26,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 
 /// The first poll of the demo session, with media on its first options.
 fn poll_with_media(app: &mut QuillApp, media: [PollOptionMedia; 2]) -> (ChatId, MessageId) {
-    let session = app.demo_session.as_mut().expect("demo session");
+    let session = app.clients.main_demo_mut().expect("demo session");
     for history in session.histories.values_mut() {
         for message in history.messages.values_mut() {
             if let MessageContent::Poll(poll) = &mut message.content {
@@ -60,7 +61,7 @@ fn photo() -> PollOptionMedia {
 #[gpui_kit::test]
 fn a_photo_opens_in_the_viewer_without_the_message_actions(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let link = PollOptionMedia::Link {
             url: "https://example.com/tacos".into(),
             photo: None,
@@ -93,7 +94,7 @@ fn a_photo_opens_in_the_viewer_without_the_message_actions(cx: &mut TestAppConte
 #[gpui_kit::test]
 fn a_new_add_clears_the_last_refusal(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let (chat, message) = poll_with_media(app, [photo(), photo()]);
         app.open_poll_add_option(chat, message, window, cx);
         app.submit_poll_add_option(cx);

@@ -33,7 +33,7 @@ impl QuillApp {
             return None;
         }
         let draft = self.forward_draft()?;
-        quill::rich_html::selection_target(self.session()?, chat_id, &draft.message_ids)
+        quill::rich_html::selection_target(self.window_session()?, chat_id, &draft.message_ids)
     }
 
     /// The bar's "Save as HTML" button.
@@ -117,7 +117,7 @@ impl QuillApp {
         base: Option<PathBuf>,
         cx: &mut Context<Self>,
     ) {
-        let started = self.live.as_mut().map(|live| {
+        let started = self.window_client_mut().map(|live| {
             live.driver
                 .start_rich_html_export(chat_id, message_id, base)
         });
@@ -128,7 +128,7 @@ impl QuillApp {
     }
 
     pub(super) fn poll_rich_html_exports(&mut self) -> bool {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return false;
         };
         let finished = live.driver.take_finished_rich_html_exports();

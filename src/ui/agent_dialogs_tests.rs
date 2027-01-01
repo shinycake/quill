@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -280,7 +281,7 @@ fn turning_access_off_closes_requests_and_the_consent(cx: &mut TestAppContext) {
     assert!(prompts::current_for(&AccountKey::primary()).is_none());
 
     // A consent left over from before can't show while access is off.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.agent_ui.shown =
             crate::ui::agent_state::AgentBox::Consent(crate::ui::agent_state::AllChatsConsent {
                 account: AccountKey::primary(),
@@ -296,7 +297,7 @@ fn turning_access_off_closes_requests_and_the_consent(cx: &mut TestAppContext) {
     quill::agent::access::set_enabled(false);
     settle(vcx);
     assert_eq!(open_kind(&shell, vcx), None, "off closes the consent");
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.agent_ui.shown = crate::ui::agent_state::AgentBox::None
     });
 }
@@ -325,17 +326,17 @@ fn revoke_ends_the_consent_and_the_reset_question(cx: &mut TestAppContext) {
     settle(vcx);
     assert!(quill::agent::access::enabled());
     for open in both_boxes() {
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.agent_ui.shown = open;
             app.turn_agent_access_off(cx);
             cx.notify();
         });
         settle(vcx);
         assert!(!quill::agent::access::enabled());
-        app.update(vcx, |app, cx| app.set_agent_access(true, cx));
+        app.act(vcx, |app, cx| app.set_agent_access(true, cx));
         settle(vcx);
         assert_eq!(open_kind(&shell, vcx), None, "no consent or reset box");
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             assert_eq!(app.agent_ui.shown, crate::ui::agent_state::AgentBox::None);
         });
     }
@@ -350,18 +351,18 @@ fn the_master_switch_ends_the_consent_and_the_reset_question(cx: &mut TestAppCon
     reset_for_test(&AccountKey::primary());
     settle(vcx);
     for open in both_boxes() {
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.agent_ui.shown = open;
             cx.notify();
         });
         settle(vcx);
-        app.update(vcx, |app, cx| app.set_agent_access(false, cx));
+        app.act(vcx, |app, cx| app.set_agent_access(false, cx));
         settle(vcx);
         // Turned on again, nothing asked before comes back.
-        app.update(vcx, |app, cx| app.set_agent_access(true, cx));
+        app.act(vcx, |app, cx| app.set_agent_access(true, cx));
         settle(vcx);
         assert_eq!(open_kind(&shell, vcx), None, "no consent or reset box");
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             assert_eq!(app.agent_ui.shown, crate::ui::agent_state::AgentBox::None);
         });
     }

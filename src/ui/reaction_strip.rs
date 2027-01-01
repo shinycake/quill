@@ -297,7 +297,7 @@ impl QuillApp {
     }
 
     pub(super) fn cell_art(&self, choice: &ReactionChoice) -> Option<CellArt> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         match choice {
             ReactionChoice::Emoji(emoji) => {
                 let stickers = session.stickers.reaction_art.stickers(emoji)?;
@@ -495,7 +495,7 @@ impl QuillApp {
             .focus_visible(move |style| style.shadow(vec![ring]))
             .role(gpui_kit::Role::Button)
             .aria_label(label)
-            .on_hover(cx.listener(move |_, over: &bool, window, cx| {
+            .on_hover(self.window_listener(cx, move |_, over: &bool, window, cx| {
                 let now = cx.background_executor().now();
                 if *over {
                     hovered.select(Some(target), now);
@@ -568,7 +568,7 @@ impl QuillApp {
     ) -> Option<AnyElement> {
         let strip = self.message_ui.menu.open()?.strip.clone();
         strip.new_frame();
-        let session = self.session();
+        let session = self.window_session();
         let state = session.map(|s| &s.stickers.message_reaction_options);
         let options = state.and_then(|state| state.ready_for(chat_id, message_id));
         let Some(options) = options else {
@@ -735,7 +735,7 @@ impl QuillApp {
                 // the full selector (search, every reaction, custom packs);
                 // otherwise the grid.
                 let custom = this
-                    .session()
+                    .window_session()
                     .and_then(|s| {
                         s.stickers
                             .message_reaction_options

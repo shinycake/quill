@@ -4,6 +4,7 @@
 //! Telegram.
 use super::open_tests::{frames, open_app};
 use crate::ui::app::QuillApp;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
 
 fn renders(
@@ -12,7 +13,7 @@ fn renders(
     tick: impl Fn(&mut QuillApp, &mut gpui_kit::Context<QuillApp>),
 ) -> std::collections::BTreeMap<&'static str, u32> {
     let _ = crate::ui::frame_clock::take_slice_renders();
-    app.update(vcx, |app, cx| tick(app, cx));
+    app.act(vcx, |app, cx| tick(app, cx));
     vcx.run_until_parked();
     // A display frame: dirty views only.
     vcx.update(|window, cx| window.draw(cx).clear(cx));
@@ -23,7 +24,7 @@ fn renders(
 fn the_tick_redraws_only_the_story_overlay(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
-    let open = app.read_with(vcx, |app, _| app.stories.viewer.is_open());
+    let open = app.peek(vcx, |app, _| app.stories.viewer.is_open());
     assert!(open, "the demo opens the viewer");
     let tick = renders(&app, vcx, |app, cx| app.notify_story(cx));
     assert!(tick.contains_key("story"), "{tick:?}");
@@ -46,7 +47,7 @@ fn a_step_shows_the_next_story_in_the_overlay(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
     let key = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.stories.viewer.current().map(|item| item.key())
         })
     };
@@ -61,19 +62,19 @@ fn the_emoji_warm_up_fetches_once_per_story_and_need(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
     let warm = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.update(vcx, |app, _| {
+        app.act(vcx, |app, _| {
             app.warm_story_custom_emoji_with(quill::clock::Instant::now(), |_, _| true)
         })
     };
     assert!(warm(&app, vcx), "the first tick warms");
     assert!(!warm(&app, vcx), "the next tick finds nothing new");
     assert!(!warm(&app, vcx));
-    app.update(vcx, |app, cx| app.step_story_viewer(1, cx));
+    app.act(vcx, |app, cx| app.step_story_viewer(1, cx));
     frames(vcx);
     assert!(warm(&app, vcx), "another story warms again");
     assert!(!warm(&app, vcx));
     // Closing the viewer forgets the record.
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.stories.emoji_warm = None;
     });
     assert!(warm(&app, vcx), "a cleared record warms again");
@@ -84,13 +85,13 @@ fn a_failed_emoji_fetch_is_retried_on_the_next_tick(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
     let tick = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, ok: bool| {
-        app.update(vcx, |app, _| {
+        app.act(vcx, |app, _| {
             app.warm_story_custom_emoji_with(quill::clock::Instant::now(), |_, _| ok)
         })
     };
     assert!(tick(&app, vcx, false), "the first fetch runs and fails");
     assert!(
-        app.read_with(vcx, |app, _| app.stories.emoji_warm.is_none()),
+        app.peek(vcx, |app, _| app.stories.emoji_warm.is_none()),
         "a failed fetch is not recorded"
     );
     assert!(tick(&app, vcx, false), "the next tick tries again");
@@ -104,15 +105,15 @@ fn a_tdlib_error_for_the_emoji_fetch_makes_the_next_tick_fetch_again(cx: &mut Te
     let vcx = &mut vcx;
     let now = quill::clock::Instant::now();
     let warm = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, at| {
-        app.update(vcx, |app, _| {
+        app.act(vcx, |app, _| {
             app.warm_story_custom_emoji_with(at, |_, _| true)
         })
     };
     assert!(warm(&app, vcx, now), "the fetch was sent and recorded");
     assert!(!warm(&app, vcx, now), "nothing new while it is out");
     // TDLib answers the request with an error.
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stories.custom_emoji_fetch_failed(None, now);
         }
     });

@@ -9,6 +9,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::send_effects::demo::{ARRIVING, CHAT, REACTION_EFFECTS, STICKER_EFFECTS};
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Modifiers, TestAppContext, VisualTestContext, point, px, size};
@@ -51,7 +52,7 @@ fn shown(vcx: &mut VisualTestContext, id: impl Into<gpui_kit::ElementId>) -> boo
 }
 
 fn menu_open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.update(vcx, |app, _| app.composer_ui.send_menu.open.is_some())
+    app.act(vcx, |app, _| app.composer_ui.send_menu.open.is_some())
 }
 
 #[gpui_kit::test]
@@ -70,8 +71,8 @@ fn a_click_on_the_badge_plays_the_effect_again(cx: &mut TestAppContext) {
 /// A message sent with an effect arrives, unread, while Quill is in front.
 fn arrive(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     vcx.update(|window, _| window.activate_window());
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_deref_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             crate::ui::send_effects::demo::arrive(session);
         }
         cx.notify();
@@ -86,8 +87,8 @@ fn let_the_history_settle(vcx: &mut VisualTestContext) {
 
 fn unwatched(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, key: (i64, i64)) -> bool {
     let key = quill::ids::ChatMessage::new(quill::ids::ChatId(key.0), quill::ids::MessageId(key.1));
-    app.update(vcx, |app, _| {
-        app.session()
+    app.act(vcx, |app, _| {
+        app.main_session()
             .is_some_and(|session| session.stickers.effects.watch.is_unwatched(key))
     })
 }
@@ -97,7 +98,7 @@ fn unwatched(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, key: (i64, i64
 fn let_effects_end(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     vcx.executor().advance_clock(Duration::from_secs(61));
     frames(vcx);
-    app.update(vcx, |_, cx| cx.notify());
+    app.act(vcx, |_, cx| cx.notify());
     frames(vcx);
 }
 
@@ -152,8 +153,8 @@ fn an_effect_that_arrives_behind_another_app_waits_without_drawing(cx: &mut Test
     let vcx = &mut vcx;
     let key = (CHAT, ARRIVING);
     vcx.deactivate_window();
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_deref_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             crate::ui::send_effects::demo::arrive(session);
         }
         cx.notify();
@@ -227,7 +228,7 @@ fn the_send_menu_offers_effects_and_sends_with_the_chosen_one(cx: &mut TestAppCo
     assert!(shown(vcx, "send-with-effect"));
 
     // The send carries the effect once, then the menu closes.
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         let once = crate::ui::composer_sends::SendOnce {
             effect: fire,
             ..Default::default()
@@ -237,7 +238,7 @@ fn the_send_menu_offers_effects_and_sends_with_the_chosen_one(cx: &mut TestAppCo
     vcx.update(|window, cx| window.click("send-with-effect", cx));
     frames(vcx);
     assert!(!menu_open(&app, vcx));
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         assert_eq!(app.composer_send_options(Default::default()).effect_id, 0);
     });
 }
@@ -254,7 +255,7 @@ fn a_click_on_the_card_hides_it_and_one_outside_closes_the_menu(cx: &mut TestApp
     let card = ("send-effect-card", party as u64);
     vcx.update(|window, cx| window.click_at(card, point(px(100.), px(40.)), cx));
     frames(vcx);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         let open = app.composer_ui.send_menu.open.as_ref().expect("still open");
         assert!(open.preview().is_some_and(|p| p.hiding().is_some()));
     });
@@ -279,7 +280,7 @@ fn a_hidden_card_is_dropped_once_its_fade_has_run(cx: &mut TestAppContext) {
     frames(vcx);
     // The fade runs on the executor's clock: it has not moved, so the card
     // is still drawn, however long the machine took.
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         assert!(
             app.composer_ui
                 .send_menu
@@ -291,7 +292,7 @@ fn a_hidden_card_is_dropped_once_its_fade_has_run(cx: &mut TestAppContext) {
     cx.executor()
         .advance_clock(Duration::from_millis(PREVIEW_TOGGLE_MS));
     frames(vcx);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         assert!(
             app.composer_ui
                 .send_menu
@@ -324,7 +325,7 @@ fn the_full_list_shows_every_effect_and_searches_them(cx: &mut TestAppContext) {
     assert!(!shown(vcx, ("send-effect-all", thumbs as u64)));
 
     // A sticker effect opens its card from the list too.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         if let Some(open) = app.composer_ui.send_menu.open.as_mut()
             && let super::EffectList::Expanded { query, .. } = &mut open.list
         {
@@ -346,7 +347,7 @@ fn the_full_list_shows_every_effect_and_searches_them(cx: &mut TestAppContext) {
 fn nothing_to_send_means_no_effects(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_send_menu(point(px(600.), px(900.)), false, window, cx);
     });
     frames(vcx);
@@ -358,7 +359,7 @@ fn nothing_to_send_means_no_effects(cx: &mut TestAppContext) {
 fn a_chat_in_its_own_window_plays_its_effects_there(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_chat_in_new_window(quill::ids::ChatId(CHAT), window, cx)
     });
     vcx.run_until_parked();
@@ -381,8 +382,8 @@ fn a_chat_in_its_own_window_plays_its_effects_there(cx: &mut TestAppContext) {
     };
     draw(vcx);
     let key = (CHAT, ARRIVING);
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_deref_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             crate::ui::send_effects::demo::arrive(session);
         }
         cx.notify();
@@ -413,7 +414,7 @@ fn the_cards_schedule_sends_with_the_effect_after_the_time_is_picked(cx: &mut Te
     let (app, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
     let (fire, _, _) = REACTION_EFFECTS[0];
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.schedule_with_effect(fire, window, cx);
         let picker = app.chat_ui.schedule_picker.as_ref().expect("picker");
         assert_eq!(
@@ -433,7 +434,7 @@ fn the_send_menu_closes_when_the_chat_changes(cx: &mut TestAppContext) {
     vcx.update(|window, cx| window.right_click("composer-send-wrap", cx));
     frames(vcx);
     assert!(menu_open(&app, vcx));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.enter_chat_ui(quill::ids::ChatId(CHAT + 1), cx);
     });
     assert!(!menu_open(&app, vcx));
@@ -446,7 +447,7 @@ fn a_new_chat_starts_with_a_settled_send_button(cx: &mut TestAppContext) {
     use quill::send_button::{SendButtonKind, SendMorph};
     let (app, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.chat_ui
             .send_morph
             .set(Some(SendMorph::new(SendButtonKind::Send)));

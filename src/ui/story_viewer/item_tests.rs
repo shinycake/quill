@@ -6,6 +6,7 @@ use super::icon_chrome::MenuAct;
 use super::open_tests::{frames, open_app};
 use crate::ui::stories_state::{PanelKind, StoryMenu, ViewerPanel};
 use crate::ui::story_albums::StoryPrivacyEdit;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::TestAppContext;
 use quill::ids::ChatId;
 use quill::story_composer::StoryPrivacy;
@@ -27,7 +28,7 @@ fn privacy_edit() -> StoryPrivacyEdit {
 #[gpui_kit::test]
 fn a_menu_answer_for_another_story_does_nothing(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.stories
             .with_viewer_ui(|open| open.menu.set((LEO, 2), true));
         app.run_story_menu(MenuAct::React, (LEO, 2), window, cx);
@@ -45,7 +46,7 @@ fn a_menu_answer_for_another_story_does_nothing(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_open_menu_and_the_composer_pause_the_story(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         assert!(!app.story_playback_paused());
         let shown = app
             .stories
@@ -82,7 +83,7 @@ fn the_open_menu_and_the_composer_pause_the_story(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_step_drops_the_last_storys_editors(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.stories.with_viewer_ui(|open| {
             open.show(ViewerPanel::Privacy(privacy_edit()));
             open.menu.set((LEO, 3), true);
@@ -90,7 +91,7 @@ fn a_step_drops_the_last_storys_editors(cx: &mut TestAppContext) {
         app.step_story_viewer(1, cx);
     });
     frames(&mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         let open = app.stories.viewer_ui();
         assert_ne!(
             app.stories.viewer.current().map(|item| item.chat_id),
@@ -105,14 +106,14 @@ fn a_step_drops_the_last_storys_editors(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn opening_over_the_viewer_starts_clean(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.stories.with_viewer_ui(|open| {
             open.show(ViewerPanel::Privacy(privacy_edit()));
         });
         app.open_story_viewer(ChatId(MAYA), 5, StoryOpenScope::Tray, cx);
     });
     frames(&mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         let open = app.stories.viewer_ui();
         assert!(app.stories.viewer.is_open());
         assert!(open.privacy_edit().is_none(), "the old viewer's editor");
@@ -127,7 +128,7 @@ fn opening_over_the_viewer_starts_clean(cx: &mut TestAppContext) {
 fn a_release_cancels_the_story_reply_being_recorded(cx: &mut TestAppContext) {
     use crate::ui::recording_state::CaptureFor;
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.recording.open_voice = std::sync::Arc::new(|| {
             let path = std::env::temp_dir().join("quill-story-reply-release-test.ogg");
             Ok(quill::voice::VoiceCapture::preview(path, 1, vec![4]))
@@ -136,7 +137,7 @@ fn a_release_cancels_the_story_reply_being_recorded(cx: &mut TestAppContext) {
         app.start_voice_capture(CaptureFor::StoryReply, cx);
     });
     vcx.run_until_parked();
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         assert!(app.recording_active(), "the reply is recording");
         app.release_story_viewer(cx);
         assert!(!app.recording_busy(), "the reply was cancelled");
@@ -151,8 +152,8 @@ fn a_finished_page_op_goes_with_the_story(cx: &mut TestAppContext) {
         state,
         chat_id: None,
     };
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_deref_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .stories
                 .page_ops
@@ -161,28 +162,22 @@ fn a_finished_page_op_goes_with_the_story(cx: &mut TestAppContext) {
                 }));
         }
         app.close_story_viewer(cx);
-        let kept = app
-            .demo_session
-            .as_deref()
-            .map(|s| !s.stories.page_ops.is_empty());
+        let kept = app.main_demo().map(|s| !s.stories.page_ops.is_empty());
         assert_eq!(kept, Some(true), "an op in flight keeps its line");
     });
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.open_story_viewer(LEO, 3, StoryOpenScope::Tray, cx);
     });
     frames(&mut vcx);
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_deref_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stories.page_ops.begin(op(StoryPageOpState::Failed {
                 request: quill::ids::RequestId(1),
                 reason: "no".into(),
             }));
         }
         app.close_story_viewer(cx);
-        let kept = app
-            .demo_session
-            .as_deref()
-            .map(|s| !s.stories.page_ops.is_empty());
+        let kept = app.main_demo().map(|s| !s.stories.page_ops.is_empty());
         assert_eq!(kept, Some(false), "a failed op's line was about this story");
     });
 }
@@ -193,10 +188,10 @@ fn a_finished_page_op_goes_with_the_story(cx: &mut TestAppContext) {
 fn a_late_story_answer_stays_with_its_story(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let request = quill::ids::RequestId(900);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.stories
             .with_viewer_ui(|open| open.page_op = Some(request));
-        if let Some(session) = app.demo_session.as_deref_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             let manage = &mut session.stories.manage;
             manage.start(request, LEO, 3);
             session.stories.page_ops.begin(StoryPageOp {
@@ -210,20 +205,20 @@ fn a_late_story_answer_stays_with_its_story(cx: &mut TestAppContext) {
         app.step_story_viewer(1, cx);
     });
     frames(&mut vcx);
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         let Some((chat_id, story_id)) = app.stories.viewer.current().map(|item| item.key()) else {
             panic!("the viewer moved on");
         };
         assert_ne!(chat_id, LEO);
         let busy = app
-            .session()
+            .main_session()
             .is_some_and(|s| s.stories.manage.pending_for(chat_id.0, story_id));
         assert!(
             !busy,
             "the next story's Edit, Cover and Privacy stay enabled"
         );
         // Both answers land now, as errors.
-        if let Some(session) = app.demo_session.as_deref_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             let manage = &mut session.stories.manage;
             manage.settle(
                 request,

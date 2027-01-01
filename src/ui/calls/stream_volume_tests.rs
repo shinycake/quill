@@ -3,6 +3,7 @@ use crate::ui::calls::stream_volume::KEY_STEP;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::component::slider::{SliderEvent, SliderState, SliderValue};
 use gpui_kit::test::TestWindowExt;
@@ -35,12 +36,12 @@ fn open_live_story(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestCont
 }
 
 fn slider(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Entity<SliderState> {
-    app.read_with(vcx, |app, _| app.stories.live.volume.clone())
+    app.peek(vcx, |app, _| app.stories.live.volume.clone())
         .expect("the header's volume slider")
 }
 
 fn volume(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> f32 {
-    app.read_with(vcx, |app, _| app.players.volume())
+    app.peek(vcx, |app, _| app.players.volume())
 }
 
 #[gpui_kit::test]
@@ -71,13 +72,13 @@ fn moving_the_slider_writes_the_media_viewer_volume(cx: &mut TestAppContext) {
 fn the_slider_follows_the_volume_and_steps_by_five(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_live_story(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| app.set_playback_volume(0.62, cx));
+    app.act(vcx, |app, cx| app.set_playback_volume(0.62, cx));
     frames(vcx);
     let shown = slider(&app, vcx).read_with(vcx, |s, _| s.value());
     assert_eq!(shown, SliderValue::Single(62.), "rebuilt from the setting");
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let call = app
-            .session()
+            .main_session()
             .and_then(|s| s.calls.story_stream.as_ref())
             .map(|c| c.id);
         app.step_stream_volume(KEY_STEP, call, cx);
@@ -87,7 +88,7 @@ fn the_slider_follows_the_volume_and_steps_by_five(cx: &mut TestAppContext) {
         (volume(&app, vcx) - 0.65).abs() < 1e-6,
         "Up lands on the 5 % grid"
     );
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_playback_volume(1.0, cx);
         app.step_stream_volume(KEY_STEP, None, cx);
     });
@@ -142,7 +143,7 @@ fn keyboard_focus_on_the_sound_toggle_opens_the_pill(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_live_story(cx);
     let vcx = &mut vcx;
     let pill_open = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.stories
                 .live
                 .volume_pill
@@ -151,7 +152,7 @@ fn keyboard_focus_on_the_sound_toggle_opens_the_pill(cx: &mut TestAppContext) {
     };
     assert!(!pill_open(&app, vcx));
     vcx.simulate_keystrokes("shift-down");
-    let focus = app.read_with(vcx, |app, _| app.stories.live.volume_focus.clone());
+    let focus = app.peek(vcx, |app, _| app.stories.live.volume_focus.clone());
     vcx.update(|window, cx| {
         window.activate_window();
         focus.focus(window, cx);

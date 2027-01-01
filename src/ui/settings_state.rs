@@ -175,7 +175,7 @@ impl super::on_screen::Farewell for SettingsUi {
         // The masks and emoji boxes keep their open flags in the session,
         // which goes to the background with the account (the archive box
         // is this screen's own, closed with it).
-        let (masks, emoji) = app.session().map_or((false, false), |session| {
+        let (masks, emoji) = app.main_session().map_or((false, false), |session| {
             (
                 session.stickers.masks.dialog_open(),
                 session.stickers.emoji.open,
@@ -194,10 +194,10 @@ impl super::on_screen::Farewell for SettingsUi {
         // The sticker panel and the manager's flag may outlive the box that
         // set them (the business start page's sticker pick opens the panel
         // too): neither stays open in the background session.
-        if let Some(live) = app.live.as_mut() {
+        if let Some(live) = app.main_client_mut() {
             live.driver.close_sticker_panel();
             live.driver.set_sticker_manager_open(false);
-        } else if let Some(session) = app.demo_session.as_mut() {
+        } else if let Some(session) = app.main_demo_mut() {
             session.stickers.stickers.close();
             session.stickers.manager.covers.hide();
         }

@@ -142,7 +142,7 @@ fn install_story_tray_focus(
 ) -> Subscription {
     cx.on_focus_in(handle, window, |this, window, cx| {
         this.defer_screen_in(window, cx, |this, window, cx| {
-            this.in_window_scope(None, cx, |this, cx| {
+            this.in_window_scope(this.windows.main(), cx, |this, cx| {
                 this.story_tray_focus_in(window, cx);
             });
         });
@@ -153,16 +153,16 @@ impl QuillApp {
     /// Rebuild the tile list when the session changed (every render would
     /// clone every title).
     pub(super) fn refresh_story_tiles(&mut self) {
-        let key = self.session().map(|s| StoryTilesKey {
+        let key = self.main_session().map(|s| StoryTilesKey {
             revision: s.revision,
-            demo: self.demo_session.is_some(),
+            demo: self.main_demo().is_some(),
         });
         if key.is_some() && key == self.stories.strip.tiles_key {
             return;
         }
         self.stories.strip.tiles_key = key;
         let roots = self.media_display_roots();
-        let Some(session) = self.session() else {
+        let Some(session) = self.main_session() else {
             self.stories.strip.tiles = Vec::new();
             return;
         };
@@ -480,7 +480,7 @@ impl QuillApp {
 
     fn story_tile_upload_status(&self, chat_id: i64) -> StoryTileUploadView {
         let Some(upload) = self
-            .session()
+            .main_session()
             .and_then(|s| s.stories.uploads.latest_for(ChatId(chat_id)))
         else {
             return StoryTileUploadView::None;
@@ -632,26 +632,42 @@ impl QuillApp {
                 // (including `#chat-rows` and the active tile's `FocusHandle`)
                 // while leaving `on_click` and tile mouse-down handlers intact.
                 .capture_any_mouse_down(|_, window, _| window.prevent_default())
-                .on_action(cx.listener(|this, _: &StoryTrayLeft, window, cx| {
-                    this.story_tray_move(|ix, _| ix.saturating_sub(1), window, cx);
-                }))
-                .on_action(cx.listener(|this, _: &StoryTrayRight, window, cx| {
-                    this.story_tray_move(|ix, len| (ix + 1).min(len.saturating_sub(1)), window, cx);
-                }))
-                .on_action(cx.listener(|this, _: &StoryTrayHome, window, cx| {
-                    this.story_tray_move(|_, _| 0, window, cx);
-                }))
-                .on_action(cx.listener(|this, _: &StoryTrayEnd, window, cx| {
-                    this.story_tray_move(|_, len| len.saturating_sub(1), window, cx);
-                }))
-                .on_action(cx.listener(|this, _: &CancelSearch, window, cx| {
-                    this.collapse_story_tray_escape(window, cx);
-                }))
-                .on_action(cx.listener(|this, _: &ShowContextMenu, window, cx| {
-                    if !this.open_active_story_context_menu(window, cx) {
-                        cx.propagate();
-                    }
-                }));
+                .on_action(
+                    self.window_listener(cx, |this, _: &StoryTrayLeft, window, cx| {
+                        this.story_tray_move(|ix, _| ix.saturating_sub(1), window, cx);
+                    }),
+                )
+                .on_action(
+                    self.window_listener(cx, |this, _: &StoryTrayRight, window, cx| {
+                        this.story_tray_move(
+                            |ix, len| (ix + 1).min(len.saturating_sub(1)),
+                            window,
+                            cx,
+                        );
+                    }),
+                )
+                .on_action(
+                    self.window_listener(cx, |this, _: &StoryTrayHome, window, cx| {
+                        this.story_tray_move(|_, _| 0, window, cx);
+                    }),
+                )
+                .on_action(
+                    self.window_listener(cx, |this, _: &StoryTrayEnd, window, cx| {
+                        this.story_tray_move(|_, len| len.saturating_sub(1), window, cx);
+                    }),
+                )
+                .on_action(
+                    self.window_listener(cx, |this, _: &CancelSearch, window, cx| {
+                        this.collapse_story_tray_escape(window, cx);
+                    }),
+                )
+                .on_action(
+                    self.window_listener(cx, |this, _: &ShowContextMenu, window, cx| {
+                        if !this.open_active_story_context_menu(window, cx) {
+                            cx.propagate();
+                        }
+                    }),
+                );
         }
         let tiles = self.stories.strip.tiles.clone();
         for (index, tile) in tiles.iter().enumerate() {

@@ -28,7 +28,7 @@ fn writer_channel(session: &Session, chat_id: ChatId) -> Option<ChatId> {
 impl QuillApp {
     /// The channel to go back to from its open direct messages.
     pub(super) fn direct_messages_channel(&self) -> Option<ChatId> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         writer_channel(session, session.open_chat_id()?)
     }
 
@@ -55,7 +55,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let chat = chat?;
-        let session = self.session()?;
+        let session = self.window_session()?;
         // The channel's admins answer from here; the card is for writers.
         let role = session.direct_messages_role(chat.id);
         if role == Some(DirectMessagesRole::Admin) {

@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::calls::proxy::ProxyKind;
@@ -35,7 +36,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, Entity<QuillShell>, Vi
 }
 
 fn fill(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, address: &str, secret: &str) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let Some(editor) = app.settings.proxy.editor.as_mut() else {
             return;
         };
@@ -55,7 +56,7 @@ fn fill(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, address: &str, secr
 fn the_form_offers_web_and_rejects_a_bad_address_or_secret(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_proxy_editor(None, false, window, cx);
     });
     vcx.run_until_parked();
@@ -65,8 +66,8 @@ fn the_form_offers_web_and_rejects_a_bad_address_or_secret(cx: &mut TestAppConte
 
     // An IP address is not a web proxy address.
     fill(&app, vcx, "127.0.0.1", SECRET);
-    app.update_in(vcx, |app, _, cx| app.save_proxy_editor(cx));
-    app.read_with(vcx, |app, _| {
+    app.act_in(vcx, |app, _, cx| app.save_proxy_editor(cx));
+    app.peek(vcx, |app, _| {
         let editor = app.settings.proxy.editor.as_ref().expect("still open");
         assert!(editor.error.is_some());
     });
@@ -74,8 +75,8 @@ fn the_form_offers_web_and_rejects_a_bad_address_or_secret(cx: &mut TestAppConte
     // A fake-TLS secret is not supported by web proxies.
     let fake_tls = quill::proxy::synthetic_fake_tls_secret();
     fill(&app, vcx, "proxy.example.com", &fake_tls);
-    app.update_in(vcx, |app, _, cx| app.save_proxy_editor(cx));
-    app.read_with(vcx, |app, _| {
+    app.act_in(vcx, |app, _, cx| app.save_proxy_editor(cx));
+    app.peek(vcx, |app, _| {
         let editor = app.settings.proxy.editor.as_ref().expect("still open");
         assert!(editor.error.is_some());
     });
@@ -83,9 +84,9 @@ fn the_form_offers_web_and_rejects_a_bad_address_or_secret(cx: &mut TestAppConte
     // A valid address (a pasted URL with a base path) and secret save; the
     // demo has no connection, so the form just closes.
     fill(&app, vcx, "https://Proxy.Example.com/app/", SECRET);
-    app.update_in(vcx, |app, _, cx| app.save_proxy_editor(cx));
+    app.act_in(vcx, |app, _, cx| app.save_proxy_editor(cx));
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.settings.proxy.editor.is_none());
     });
 }
@@ -97,7 +98,7 @@ fn an_account_switch_closes_the_proxy_editor(cx: &mut TestAppContext) {
     use crate::ui::on_screen::Farewell;
     let (app, _shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_proxy_editor(None, false, window, cx);
         assert!(app.settings.proxy.editor.is_some());
         crate::ui::settings_state::SettingsUi::farewell(app, window, cx);

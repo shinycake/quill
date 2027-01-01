@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -43,7 +44,7 @@ fn open_demo(
 }
 
 fn status(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<LinkLine> {
-    app.read_with(vcx, |app, cx| app.group_type_link_status(cx))
+    app.peek(vcx, |app, cx| app.group_type_link_status(cx))
 }
 
 #[gpui_kit::test]
@@ -55,13 +56,13 @@ fn a_taken_link_shows_the_error_and_blocks_save(cx: &mut TestAppContext) {
     vcx.update(|window, cx| window.click("group-type-private", cx));
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| app.group_type_box().map(|b| b.draft.public)),
+        app.peek(vcx, |app, _| app.group_type_box().map(|b| b.draft.public)),
         Some(false)
     );
     vcx.update(|window, cx| window.click("group-type-public", cx));
     frames(vcx);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             if let Some(type_box) = app.group_type_box() {
                 type_box
                     .link_input
@@ -71,7 +72,7 @@ fn a_taken_link_shows_the_error_and_blocks_save(cx: &mut TestAppContext) {
     });
     frames(vcx);
     assert_eq!(status(&app, vcx), Some(LinkLine::Pending));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.demo_answer_username_check(ChatId(PUBLIC_GROUP), TAKEN, UsernameCheckResult::Occupied);
         cx.notify();
     });
@@ -82,21 +83,21 @@ fn a_taken_link_shows_the_error_and_blocks_save(cx: &mut TestAppContext) {
     );
     vcx.update(|window, cx| window.click("group-type-save", cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.group_type_box().is_some()));
-    app.update(vcx, |app, cx| {
+    assert!(app.peek(vcx, |app, _| app.group_type_box().is_some()));
+    app.act(vcx, |app, cx| {
         app.demo_answer_username_check(ChatId(PUBLIC_GROUP), TAKEN, UsernameCheckResult::Available);
         cx.notify();
     });
     frames(vcx);
     vcx.update(|window, cx| window.click("group-type-save", cx));
     frames(vcx);
-    let choice = app.read_with(vcx, |app, _| {
+    let choice = app.peek(vcx, |app, _| {
         app.group_edit_box()
             .and_then(|edit| edit.type_choice.clone())
             .map(|choice| choice.username)
     });
     assert_eq!(choice.as_deref(), Some(TAKEN));
-    assert!(app.read_with(vcx, |app, _| app.group_type_box().is_none()));
+    assert!(app.peek(vcx, |app, _| app.group_type_box().is_none()));
     assert!(shell.read_with(vcx, |s, _| s.open_dialog == Some(DialogKind::GroupEditBox)));
 }
 
@@ -105,15 +106,16 @@ fn a_usernames_refusal_does_not_come_back_when_the_box_reopens(cx: &mut TestAppC
     use quill::state::UsernameToggleError;
     let (app, _shell, mut vcx) = open_demo(cx, "ready-group-type-box");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.session_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.main_session_mut() {
             session.groups.group_type.toggle_error =
                 Some((ChatId(PUBLIC_GROUP), UsernameToggleError::TooMany));
         }
         app.close_group_type_box(cx);
     });
-    let left = app.read_with(vcx, |app, _| {
-        app.session().and_then(|s| s.groups.group_type.toggle_error)
+    let left = app.peek(vcx, |app, _| {
+        app.main_session()
+            .and_then(|s| s.groups.group_type.toggle_error)
     });
     assert_eq!(left, None, "closing the box drops the refusal");
 }

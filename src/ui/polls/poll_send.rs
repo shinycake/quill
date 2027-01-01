@@ -82,7 +82,7 @@ impl QuillApp {
             cx.notify();
             return None;
         }
-        let plan = self.session().and_then(|session| {
+        let plan = self.window_session().and_then(|session| {
             let chat_id = session.open_chat_id()?;
             let chat = session.chats.get(&chat_id.0)?;
             chat.can_post().then_some(chat_id)
@@ -124,7 +124,7 @@ impl QuillApp {
         }
         // Slice G1: the poll carries the composer's quote, if any.
         let reply_to = self.send_reply_for(chat_id, cx);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = live
                 .driver
                 .send_poll_draft(chat_id, &draft, reply_to, options.as_ref());

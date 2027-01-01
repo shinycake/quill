@@ -53,10 +53,10 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         self.stories.page = Some(StoryPage::new(chat_id, window, cx));
-        if let Some(session) = self.demo_session.as_deref_mut() {
+        if let Some(session) = self.window_demo_mut() {
             session.settle_story_page_op();
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             // Another chat's finished op does not show on this page.
             live.driver.session.settle_story_page_op();
             if let Err(err) = live.driver.get_chat_story_albums(chat_id) {
@@ -100,7 +100,7 @@ impl QuillApp {
     ) {
         let keys: Vec<(i64, i32)> = story_ids.iter().map(|id| (chat_id.0, *id)).collect();
         let items = self
-            .session()
+            .window_session()
             .map(|session| {
                 quill::story_viewer::collect_found_story_items(&keys, &session.stories.stories)
             })
@@ -123,9 +123,9 @@ impl QuillApp {
         let chat_id = self.stories.page.take().map(|page| page.chat_id.0);
         // A finished op's line was about this page, and what it still
         // waits on is no longer tracked.
-        let session = match self.live.as_mut() {
+        let session = match self.window_client_mut() {
             Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
+            None => self.window_demo_mut(),
         };
         if let Some(session) = session {
             session.settle_story_page_op();
@@ -153,7 +153,7 @@ impl QuillApp {
             None => return,
         };
         let name = self
-            .session()
+            .window_session()
             .and_then(|s| s.stories.albums.get(&chat_id.0))
             .and_then(|albums| albums.iter().find(|a| a.id == album_id))
             .map(|a| a.name.clone())
@@ -164,11 +164,11 @@ impl QuillApp {
             });
         }
         let offset = self
-            .session()
+            .window_session()
             .and_then(|s| s.stories.album_stories.get(&(chat_id.0, album_id)))
             .map(|ids| ids.len() as i32)
             .unwrap_or(0);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if let Err(err) = live
                 .driver
                 .get_story_album_stories(chat_id, album_id, offset, 50)
@@ -229,12 +229,12 @@ impl QuillApp {
     ) -> PageSend {
         let chat = self.stories.page.as_ref().map(|page| page.chat_id);
         let busy = chat
-            .zip(self.session())
+            .zip(self.window_session())
             .is_some_and(|(chat, session)| session.stories.page_ops.mutating(chat));
         if busy {
             return PageSend::Nothing;
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::silent(tr_with(
                 keys::Q_MEDIA_DEMO_RUNS_WITH_LIVE_TDLIB,
                 &[("what", what)],
@@ -266,7 +266,7 @@ impl QuillApp {
         f: impl FnOnce(&mut LiveConnect) -> Result<(), quill::connect::ConnectSendError>,
         cx: &mut Context<Self>,
     ) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::silent(tr_with(
                 keys::Q_MEDIA_DEMO_RUNS_WITH_LIVE_TDLIB,
                 &[("what", what)],
@@ -385,7 +385,7 @@ impl QuillApp {
     /// Phase 9.7: move an album up/down in the list
     /// (`reorderStoryAlbums` with the full new order).
     pub(super) fn move_story_album(&mut self, album_id: i32, up: bool, cx: &mut Context<Self>) {
-        let (chat_id, order) = match self.session().zip(self.stories.page.as_ref()) {
+        let (chat_id, order) = match self.window_session().zip(self.stories.page.as_ref()) {
             Some((session, page)) => {
                 let mut ids: Vec<i32> = session
                     .stories
@@ -429,8 +429,7 @@ impl QuillApp {
         story_ids: &[i32],
     ) -> (Vec<i32>, Vec<i32>) {
         let stories = self
-            .live
-            .as_ref()
+            .window_client()
             .map(|live| &live.driver.session.stories.stories);
         story_ids.iter().copied().partition(|id| {
             stories
@@ -567,7 +566,7 @@ impl QuillApp {
     /// Phase 9.7: next archive page (`getChatArchivedStories` from the
     /// smallest loaded id).
     pub(super) fn load_more_archived_stories(&mut self, cx: &mut Context<Self>) {
-        let (chat_id, from_story_id) = match self.stories.page.as_ref().zip(self.session()) {
+        let (chat_id, from_story_id) = match self.stories.page.as_ref().zip(self.window_session()) {
             Some((page, session)) => match session.stories.archived_stories.get(&page.chat_id.0) {
                 Some(archived) => (page.chat_id, archived.next_from()),
                 None => (page.chat_id, 0),
@@ -588,7 +587,7 @@ impl QuillApp {
     /// Phase 9.7: next chat-page-stories page (from the smallest loaded
     /// id).
     pub(super) fn load_more_chat_page_stories(&mut self, cx: &mut Context<Self>) {
-        let (chat_id, from_story_id) = match self.stories.page.as_ref().zip(self.session()) {
+        let (chat_id, from_story_id) = match self.stories.page.as_ref().zip(self.window_session()) {
             Some((page, session)) => match session.stories.chat_page_stories.get(&page.chat_id.0) {
                 Some(chat_page) => (
                     page.chat_id,
@@ -613,7 +612,7 @@ impl QuillApp {
     /// full new list, so the current pinned ids are adjusted locally and
     /// the `ok` answer applies them (correlated via the pending request).
     pub(super) fn toggle_story_pin(&mut self, story_id: i32, cx: &mut Context<Self>) {
-        let (chat_id, pinned) = match self.stories.page.as_ref().zip(self.session()) {
+        let (chat_id, pinned) = match self.stories.page.as_ref().zip(self.window_session()) {
             Some((page, session)) => {
                 let mut pinned: Vec<i32> = session
                     .stories
@@ -645,7 +644,7 @@ impl QuillApp {
     /// only. `None` when idle.
     pub(super) fn story_manage_status(&self) -> Option<String> {
         let (chat_id, story_id) = self.stories.viewer.current()?.key();
-        let manage = &self.session()?.stories.manage;
+        let manage = &self.window_session()?.stories.manage;
         if manage.pending_for(chat_id.0, story_id) {
             Some(tr(keys::Q_MEDIA_SAVING).into())
         } else {
@@ -670,7 +669,7 @@ impl QuillApp {
             return;
         };
         let (privacy, selected_user_ids) = self
-            .session()
+            .window_session()
             .and_then(|s| s.stories.stories.get(&(item.chat_id.0, item.story_id)))
             .and_then(|story| story.privacy_settings.as_ref())
             .and_then(StoryPrivacy::from_settings_json)
@@ -806,7 +805,7 @@ impl QuillApp {
             .privacy_edit()
             .as_ref()
             .is_some_and(|edit| {
-                self.session()
+                self.window_session()
                     .is_some_and(|s| s.stories.manage.pending_for(edit.chat_id, edit.story_id))
             });
         panel = panel.child(
@@ -862,8 +861,8 @@ impl QuillApp {
         };
         // Demo mode: surface the same notice as `story_composer_save_edit`
         // — management calls need live TDLib.
-        if self.live.is_none() {
-            if let Some(demo) = self.demo_session.as_mut() {
+        if self.window_client().is_none() {
+            if let Some(demo) = self.window_demo_mut() {
                 demo.stories.manage.fail_locally(
                     edit.chat_id,
                     edit.story_id,
@@ -874,7 +873,7 @@ impl QuillApp {
             return;
         }
         if edit.privacy == StoryPrivacy::SelectedUsers && edit.selected_user_ids.is_empty() {
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.window_client_mut() {
                 live.driver.session.stories.manage.fail_locally(
                     edit.chat_id,
                     edit.story_id,
@@ -885,7 +884,7 @@ impl QuillApp {
             return;
         }
         let settings = edit.privacy.settings_json(&edit.selected_user_ids);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match live.driver.set_story_privacy_settings(
                 ChatId(edit.chat_id),
                 edit.story_id,

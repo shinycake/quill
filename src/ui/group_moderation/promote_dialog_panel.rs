@@ -18,7 +18,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let admin_ids: std::collections::HashSet<i64> = self
-            .session()
+            .window_session()
             .and_then(|session| session.groups.admin_lists.get(&chat_id.0))
             .and_then(|fetch| match fetch {
                 AdminListFetch::Loaded(list) => Some(list),
@@ -27,7 +27,7 @@ impl QuillApp {
             .map(|list| list.iter().map(|entry| entry.user_id).collect())
             .unwrap_or_default();
         let basic = self.chat_is_basic_group(chat_id);
-        let members = self.session().and_then(|session| {
+        let members = self.window_session().and_then(|session| {
             if basic {
                 return session.groups.basic_group_members.get(&chat_id.0).cloned();
             }
@@ -130,7 +130,7 @@ impl QuillApp {
                     .filter(|user_id| !admin_ids.contains(user_id))
                     .map(|user_id| {
                         let name = self
-                            .session()
+                            .window_session()
                             .and_then(|session| session.user(user_id))
                             .map(|user| user.display_name())
                             .unwrap_or_else(|| {
@@ -217,7 +217,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let fetch = self
-            .session()
+            .window_session()
             .and_then(|session| session.groups.admin_rights.get(&(chat_id.0, user_id)));
         let cached = fetch.and_then(|fetch| match fetch {
             AdminRightsFetch::Loaded(rights) => Some(*rights),

@@ -5,6 +5,7 @@
 
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::web_app_ui::helper_pipe::HelperWriter;
 use crate::ui::web_app_ui::invoice::InvoiceWatch;
 use crate::ui::web_app_ui::{
@@ -72,7 +73,7 @@ fn open_window(app: &mut QuillApp, cx: &mut gpui_kit::App) -> mpsc::Receiver<Hos
         settings_button: false,
         popups: Default::default(),
         popup_seq: 0,
-        launch_window: None,
+        launch_window: app.window_at(None),
         write_access: crate::ui::web_app_ui::launch_flow::WriteAccess::Idle,
         privacy_policy_url: None,
         in_attachment_menu: false,
@@ -114,7 +115,7 @@ fn answer(app: &mut QuillApp, id: &str, button: &str, cx: &mut gpui_kit::Context
 #[gpui_kit::test]
 fn the_phone_prompt_asks_and_cancel_answers_cancelled(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let received = open_window(app, cx);
         app.handle_web_app_event(WebAppEvent::RequestPhone, cx);
         let popup = prompt(&received);
@@ -153,7 +154,7 @@ fn the_phone_prompt_asks_and_cancel_answers_cancelled(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn sharing_without_a_connection_answers_cancelled(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let received = open_window(app, cx);
         app.handle_web_app_event(WebAppEvent::RequestPhone, cx);
         let popup = prompt(&received);
@@ -178,7 +179,7 @@ fn an_invoice_request_brings_the_main_window_forward(cx: &mut TestAppContext) {
     vcx.deactivate_window();
     vcx.run_until_parked();
     assert!(!vcx.update(|window, _| window.is_window_active()));
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let _received = open_window(app, cx);
         app.handle_web_app_event(WebAppEvent::OpenInvoice { slug: "abc".into() }, cx);
     });
@@ -189,7 +190,7 @@ fn an_invoice_request_brings_the_main_window_forward(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn an_invoice_request_opens_the_checkout_at_render_time(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let _received = open_window(app, cx);
         app.handle_web_app_event(WebAppEvent::OpenInvoice { slug: "abc".into() }, cx);
         assert_eq!(
@@ -207,7 +208,7 @@ fn an_invoice_request_opens_the_checkout_at_render_time(cx: &mut TestAppContext)
 #[gpui_kit::test]
 fn an_invoice_that_cannot_start_reports_failed(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let received = open_window(app, cx);
         // The demo has no connection, so the form cannot be requested.
         app.open_mini_app_invoice("abc".into(), window, cx);
@@ -222,7 +223,7 @@ fn an_invoice_that_cannot_start_reports_failed(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn closing_the_checkout_reports_cancelled(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let received = open_window(app, cx);
         app.open_payment_dialog(window, cx);
         app.mini_apps.window.as_mut().unwrap().invoice = Some(InvoiceWatch::new("abc"));
@@ -241,13 +242,13 @@ fn closing_the_checkout_reports_cancelled(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_paid_checkout_reports_paid_and_closes(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let received = open_window(app, cx);
         app.open_payment_dialog(window, cx);
         app.mini_apps.window.as_mut().unwrap().invoice = Some(InvoiceWatch::new("abc"));
         // The checkout shows the watched invoice: a payment of another
         // invoice would not be reported here.
-        let payments = &mut app.demo_session.as_mut().unwrap().payments;
+        let payments = &mut app.clients.main_demo_mut().unwrap().payments;
         let checkout = quill::state::Checkout::new(
             quill::telegram::envelope::PaymentFormData {
                 id: 1,
@@ -281,14 +282,18 @@ fn a_paid_checkout_reports_paid_and_closes(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_payment_refused_between_polls_reports_failed(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let received = open_window(app, cx);
         app.open_payment_dialog(window, cx);
         app.mini_apps.window.as_mut().unwrap().invoice = Some(InvoiceWatch::new("abc"));
-        app.demo_session.as_mut().unwrap().payments.record_outcome(
-            &quill::payment_invoice::InputInvoice::Name("abc".into()),
-            quill::state::PaymentVerdict::Refused,
-        );
+        app.clients
+            .main_demo_mut()
+            .unwrap()
+            .payments
+            .record_outcome(
+                &quill::payment_invoice::InputInvoice::Name("abc".into()),
+                quill::state::PaymentVerdict::Refused,
+            );
         app.close_payment_dialog(cx);
         app.poll_invoice(cx);
         let (event, data) = reply(&received);
@@ -303,7 +308,7 @@ fn a_payment_refused_between_polls_reports_failed(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn an_account_switch_closes_the_mini_app_and_what_waits(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let received = open_window(app, cx);
         let waiting = PendingOpen::Attach {
             chat_id: quill::ids::ChatId(11),
@@ -314,7 +319,7 @@ fn an_account_switch_closes_the_mini_app_and_what_waits(cx: &mut TestAppContext)
         let awaited = Awaited {
             request: quill::ids::RequestId(3),
             then: waiting,
-            window: None,
+            window: app.window_at(None),
         };
         app.mini_apps.flow.add(awaited);
         app.ensure_mini_app_poll(cx);
@@ -335,7 +340,7 @@ fn an_account_switch_closes_the_mini_app_and_what_waits(cx: &mut TestAppContext)
 #[gpui_kit::test]
 fn a_popup_replaced_by_another_is_answered(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let received = open_window(app, cx);
         app.handle_web_app_event(WebAppEvent::RequestPhone, cx);
         prompt(&received);
@@ -368,21 +373,22 @@ fn a_popup_replaced_by_another_is_answered(cx: &mut TestAppContext) {
 fn the_open_app_keeps_the_window_its_flow_started_in(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let window = Some(quill::ids::ChatId(12));
-    app.update_in(&mut vcx, |app, main, cx| {
+    app.act_in(&mut vcx, |app, main, cx| {
         app.open_chat_in_new_window(quill::ids::ChatId(12), main, cx)
     });
     vcx.run_until_parked();
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let _received = open_window(app, cx);
         assert_eq!(app.mini_app_window(), None);
-        app.with_window(|window| window.launch_window = Some(quill::ids::ChatId(12)));
+        let asked = app.window_at(quill::ids::ChatId(12));
+        app.with_window(|window| window.launch_window = asked);
         assert_eq!(app.mini_app_window(), window);
         // A mini-app link started from another window does not move it.
-        app.as_asked_by(Some(quill::ids::ChatId(13)), |app| {
+        app.as_asked_by(app.window_at(Some(quill::ids::ChatId(13))), |app| {
             app.ensure_mini_app_poll(cx)
         });
         assert_eq!(app.mini_app_window(), window, "the app's own window");
-        app.mini_app_window_closed(quill::ids::ChatId(12));
+        app.mini_app_window_closed(app.window_at(quill::ids::ChatId(12)));
         assert_eq!(app.mini_app_window(), None, "its window closed");
     });
 }
@@ -393,14 +399,16 @@ fn the_open_app_keeps_the_window_its_flow_started_in(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_launch_takes_the_window_it_was_pressed_in(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, main, cx| {
+    app.act_in(&mut vcx, |app, main, cx| {
         app.open_chat_in_new_window(quill::ids::ChatId(12), main, cx)
     });
     vcx.run_until_parked();
-    app.update(&mut vcx, |app, _| {
-        assert_eq!(app.launch_window(), None, "the main window");
-        let pressed = app.as_asked_by(Some(quill::ids::ChatId(12)), |app| app.launch_window());
-        assert_eq!(pressed, Some(quill::ids::ChatId(12)));
+    app.act(&mut vcx, |app, _| {
+        assert_eq!(app.launch_window(), app.window_at(None), "the main window");
+        let pressed = app.as_asked_by(app.window_at(Some(quill::ids::ChatId(12))), |app| {
+            app.launch_window()
+        });
+        assert_eq!(pressed, app.window_at(Some(quill::ids::ChatId(12))));
     });
 }
 
@@ -413,7 +421,7 @@ fn a_write_access_answer_must_be_for_the_request_the_window_waits_on(cx: &mut Te
     use quill::ids::RequestId;
     use quill::state::{WriteAccessResult, WriteAnswer};
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let received = open_window(app, cx);
         let state = |app: &QuillApp| app.mini_apps.window.as_ref().map(|w| w.write_access);
         app.with_window(|w| w.write_access = WriteAccess::Checking(RequestId(5)));
@@ -455,12 +463,12 @@ fn a_lost_write_access_request_answers_no(cx: &mut TestAppContext) {
     use quill::ids::RequestId;
     use quill::state::{BotsPurpose, RequestPurpose};
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let received = open_window(app, cx);
         let state = |app: &QuillApp| app.mini_apps.window.as_ref().map(|w| w.write_access);
         let out = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .map(|session| {
                 session.request(
                     RequestPurpose::Bots(BotsPurpose::CanBotSendMessages { bot_user_id: BOT }),
@@ -490,7 +498,7 @@ fn a_lost_write_access_request_answers_no(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_lost_data_send_ends_with_an_error(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         // A request nothing has in flight: dropped, as the stale sweep or
         // a reconnect leaves it.
         app.mini_apps

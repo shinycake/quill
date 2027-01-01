@@ -123,7 +123,7 @@ impl QuillApp {
         let key = PrivacySettingKey::AllowFindingByPhoneNumber;
         let target = PrivacyEditorTarget::Rule(key);
         let current: Option<PrivacyWho> = self
-            .session()
+            .window_session()
             .and_then(|s| s.settings.privacy.get(&key))
             .and_then(|st| st.detail())
             .and_then(|d| d.who);
@@ -146,7 +146,7 @@ impl QuillApp {
     /// `GiftsAutoSavePrivacyController`): the gift button in chats and the
     /// accepted gift kinds. Changing them needs Premium.
     pub(super) fn gift_settings_block(&self, cx: &mut Context<Self>) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let settings = session
             .and_then(|s| s.my_gift_settings())
             .unwrap_or_default();
@@ -275,7 +275,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let premium = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.payments.premium_option == Some(true));
         if !premium {
             self.set_note(StatusNote::info(tr(
@@ -285,18 +285,18 @@ impl QuillApp {
             return;
         }
         let mut next = self
-            .session()
+            .window_session()
             .and_then(|s| s.my_gift_settings())
             .unwrap_or_default();
         edit(&mut next);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if let Err(err) = live.driver.set_gift_settings(next) {
                 self.set_note(StatusNote::error(user_error_for(
                     keys::Q_NOTES_FAILED_GIFT_SETTINGS,
                     &err,
                 )));
             }
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.window_demo_mut() {
             demo.set_my_gift_settings_local(next);
         }
         cx.notify();
@@ -305,7 +305,7 @@ impl QuillApp {
     /// "Security" block of the main overlay: the 18+ switch (when the
     /// account may turn it on) and the file-open confirmations row.
     pub(crate) fn privacy_security_section(&self, cx: &mut Context<Self>) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let can_ignore = session.is_some_and(|s| s.settings.privacy_data.can_ignore_sensitive);
         let ignore = session
             .and_then(|s| s.settings.privacy_data.ignore_sensitive)
@@ -412,14 +412,14 @@ impl QuillApp {
     /// `setOption(ignore_sensitive_content_restrictions)`. Live: TDLib
     /// answers with `updateOption`. Demo: flips the fixture.
     pub(super) fn set_sensitive_content(&mut self, on: bool, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if let Err(err) = live.driver.set_ignore_sensitive_content(on) {
                 self.set_note(StatusNote::error(user_error_for(
                     keys::Q_NOTES_FAILED_SENSITIVE_SETTING,
                     &err,
                 )));
             }
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.window_demo_mut() {
             demo.settings.privacy_data.ignore_sensitive = Some(on);
         }
         cx.notify();
@@ -785,7 +785,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let check = self
-            .session()
+            .window_session()
             .map(|s| s.settings.privacy_data.password_check)
             .unwrap_or_default();
         let mut card = div()
@@ -903,9 +903,9 @@ impl QuillApp {
         if password.is_empty() {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.check_remembered_password(&password);
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.window_demo_mut() {
             // No server in the demo: any password "matches".
             demo.settings.privacy_data.password_check = PasswordCheck::Remembered;
         }
@@ -917,13 +917,13 @@ impl QuillApp {
     /// card once the request is sent; a refused send keeps the card and says
     /// so.
     fn dismiss_password_check(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if live.driver.hide_check_password_suggestion().is_err() {
                 self.set_note(StatusNote::error(tr(
                     keys::Q_MISC_COULDNT_REACH_TELEGRAM_TRY_AGAIN,
                 )));
             }
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.window_demo_mut() {
             demo.chat_list
                 .suggestions
                 .remove_action(quill::chatlist_suggestions::ACTION_PASSWORD);
@@ -991,6 +991,7 @@ mod dispatch_tests {
     use crate::ui::privacy::{PrivacyEditorTarget, PrivacyExceptionKind};
     use crate::ui::screenshot_demo::ScreenshotDemo;
     use crate::ui::shell::QuillShell;
+    use crate::ui::test_act::ActAsMain as _;
     use gpui_kit::component::Root;
     use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
     use quill::file_prefs::{self, FilePrefs, OpenWarning};
@@ -1022,13 +1023,7 @@ mod dispatch_tests {
     }
 
     fn rule_who(app: &QuillApp, key: PrivacySettingKey) -> Option<PrivacyWho> {
-        app.demo_session
-            .as_ref()?
-            .settings
-            .privacy
-            .get(&key)?
-            .detail()?
-            .who
+        app.main_demo()?.settings.privacy.get(&key)?.detail()?.who
     }
 
     #[gpui_kit::test]
@@ -1036,25 +1031,24 @@ mod dispatch_tests {
         let (app, mut vcx) = new_app(cx);
         let vcx = &mut vcx;
         let limited = |app: &QuillApp| {
-            app.demo_session
-                .as_ref()
+            app.main_demo()
                 .and_then(|s| s.my_gift_settings())
                 .map(|g| g.limited_gifts)
         };
-        assert_eq!(app.read_with(vcx, |app, _| limited(app)), Some(false));
-        app.update_in(vcx, |app, _, cx| {
+        assert_eq!(app.peek(vcx, |app, _| limited(app)), Some(false));
+        app.act_in(vcx, |app, _, cx| {
             app.update_gift_settings(|g| g.limited_gifts = true, cx);
         });
-        assert_eq!(app.read_with(vcx, |app, _| limited(app)), Some(true));
+        assert_eq!(app.peek(vcx, |app, _| limited(app)), Some(true));
         // Without Premium the change is refused and says why.
-        app.update_in(vcx, |app, _, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act_in(vcx, |app, _, cx| {
+            if let Some(session) = app.window_demo_mut() {
                 session.payments.premium_option = Some(false);
             }
             app.update_gift_settings(|g| g.limited_gifts = false, cx);
         });
-        assert_eq!(app.read_with(vcx, |app, _| limited(app)), Some(true));
-        let note = app.read_with(vcx, |app, _| app.connection.status_note().to_string());
+        assert_eq!(app.peek(vcx, |app, _| limited(app)), Some(true));
+        let note = app.peek(vcx, |app, _| app.connection.status_note().to_string());
         assert!(note.contains("Premium"), "{note}");
     }
 
@@ -1062,12 +1056,12 @@ mod dispatch_tests {
     fn messages_privacy_and_sensitive_switch_update_the_demo(cx: &mut TestAppContext) {
         let (app, mut vcx) = new_app(cx);
         let vcx = &mut vcx;
-        app.update_in(vcx, |app, _, cx| {
+        app.act_in(vcx, |app, _, cx| {
             app.pick_messages_policy(quill::paid_messages::MessagesPolicy::Everybody, cx);
             app.set_sensitive_content(true, cx);
         });
-        app.read_with(vcx, |app, _| {
-            let data = &app.demo_session.as_ref().unwrap().settings.privacy_data;
+        app.peek(vcx, |app, _| {
+            let data = &app.main_demo().unwrap().settings.privacy_data;
             assert!(matches!(
                 data.new_chat,
                 Some(NewChatPrivacyState::Ready(s)) if s.allow_from_unknown
@@ -1075,14 +1069,14 @@ mod dispatch_tests {
             assert_eq!(data.ignore_sensitive, Some(true));
         });
         // Restricting needs Premium.
-        app.update_in(vcx, |app, _, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act_in(vcx, |app, _, cx| {
+            if let Some(session) = app.window_demo_mut() {
                 session.payments.premium_option = Some(false);
             }
             app.pick_messages_policy(quill::paid_messages::MessagesPolicy::ContactsAndPremium, cx);
         });
-        app.read_with(vcx, |app, _| {
-            let data = &app.demo_session.as_ref().unwrap().settings.privacy_data;
+        app.peek(vcx, |app, _| {
+            let data = &app.main_demo().unwrap().settings.privacy_data;
             assert!(matches!(
                 data.new_chat,
                 Some(NewChatPrivacyState::Ready(s)) if s.allow_from_unknown
@@ -1096,24 +1090,24 @@ mod dispatch_tests {
         let vcx = &mut vcx;
         let key = PrivacySettingKey::AllowVoiceMessages;
         let target = PrivacyEditorTarget::Rule(key);
-        app.update_in(vcx, |app, window, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act_in(vcx, |app, window, cx| {
+            if let Some(session) = app.window_demo_mut() {
                 session.payments.premium_option = Some(false);
             }
             app.set_privacy_target_who(target, PrivacyWho::Nobody, window, cx);
         });
         assert_eq!(
-            app.read_with(vcx, |app, _| rule_who(app, key)),
+            app.peek(vcx, |app, _| rule_who(app, key)),
             Some(PrivacyWho::Everybody)
         );
-        app.update_in(vcx, |app, window, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act_in(vcx, |app, window, cx| {
+            if let Some(session) = app.window_demo_mut() {
                 session.payments.premium_option = Some(true);
             }
             app.set_privacy_target_who(target, PrivacyWho::Nobody, window, cx);
         });
         assert_eq!(
-            app.read_with(vcx, |app, _| rule_who(app, key)),
+            app.peek(vcx, |app, _| rule_who(app, key)),
             Some(PrivacyWho::Nobody)
         );
     }
@@ -1124,7 +1118,7 @@ mod dispatch_tests {
         let vcx = &mut vcx;
         let invites = PrivacyEditorTarget::Rule(PrivacySettingKey::AllowChatInvites);
         let gifts = PrivacyEditorTarget::Rule(PrivacySettingKey::AutosaveGifts);
-        app.update_in(vcx, |app, _, cx| {
+        app.act_in(vcx, |app, _, cx| {
             app.edit_exception_flag(
                 invites,
                 PrivacyExceptionKind::Always,
@@ -1141,8 +1135,8 @@ mod dispatch_tests {
             );
             app.edit_exception_chat(invites, PrivacyExceptionKind::Never, 9001, true, cx);
         });
-        app.read_with(vcx, |app, _| {
-            let session = app.demo_session.as_ref().unwrap();
+        app.peek(vcx, |app, _| {
+            let session = app.main_demo().unwrap();
             let detail = |key| match session.settings.privacy.get(&key) {
                 Some(state) if state.detail().is_some() => {
                     state.detail().cloned().unwrap_or_default()
@@ -1168,10 +1162,10 @@ mod dispatch_tests {
         file_prefs::set_persistence(false);
         file_prefs::store(FilePrefs::default());
         let path = std::path::PathBuf::from("/nonexistent/setup.bin");
-        app.update_in(vcx, |app, _, cx| {
+        app.act_in(vcx, |app, _, cx| {
             app.open_file_guarded(path.clone(), cx);
         });
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             assert_eq!(
                 app.privacy.extra.file_open,
                 Some(FileOpenConfirm {
@@ -1182,10 +1176,10 @@ mod dispatch_tests {
             );
         });
         // Confirm without ticking "remember": nothing is trusted.
-        app.update_in(vcx, |app, _, cx| app.confirm_file_open(cx));
+        app.act_in(vcx, |app, _, cx| app.confirm_file_open(cx));
         assert!(file_prefs::current().no_warning_extensions.is_empty());
         // Confirm with it ticked: the extension opens directly afterwards.
-        app.update_in(vcx, |app, _, cx| {
+        app.act_in(vcx, |app, _, cx| {
             app.open_file_guarded(path.clone(), cx);
             if let Some(open) = app.privacy.extra.file_open.as_mut() {
                 open.remember = true;
@@ -1193,10 +1187,10 @@ mod dispatch_tests {
             app.confirm_file_open(cx);
         });
         assert!(file_prefs::current().no_warning_extensions.contains("bin"));
-        app.update_in(vcx, |app, _, cx| {
+        app.act_in(vcx, |app, _, cx| {
             app.open_file_guarded(path.clone(), cx);
         });
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             assert!(
                 app.privacy.extra.file_open.is_none(),
                 "trusted type opens directly"
@@ -1211,7 +1205,7 @@ mod dispatch_tests {
     #[gpui_kit::test]
     fn the_password_check_card_and_the_2fa_box_keep_their_own_text(cx: &mut TestAppContext) {
         let (app, mut vcx) = new_app(cx);
-        app.update_in(&mut vcx, |app, window, cx| {
+        app.act_in(&mut vcx, |app, window, cx| {
             let set = |input: &Entity<gpui_kit::component::input::InputState>,
                        text: &str,
                        window: &mut gpui_kit::Window,

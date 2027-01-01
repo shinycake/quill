@@ -211,7 +211,7 @@ impl QuillApp {
 
     /// Whether an upload for `edit`'s message is out or about to go.
     pub(in crate::ui) fn media_save_running(&self, edit: &ComposerEdit) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         session
@@ -228,7 +228,7 @@ impl QuillApp {
 
     /// Keep a waiting Save whose edit bar is going away.
     pub(in crate::ui) fn park_save(&mut self, edit: ComposerEdit, text: FormattedText) {
-        let Some(account) = self.session().map(|session| session.account.clone()) else {
+        let Some(account) = self.window_session().map(|session| session.account.clone()) else {
             return;
         };
         self.composer_sends.parked_mut(&account).push(ParkedSave {
@@ -244,11 +244,10 @@ impl QuillApp {
         account: &AccountKey,
     ) -> Option<&mut quill::connect::LiveConnect> {
         if self
-            .live
-            .as_ref()
+            .window_client()
             .is_some_and(|live| live.driver.session.account == *account)
         {
-            return self.live.as_mut();
+            return self.window_client_mut();
         }
         self.background.live_of(account)
     }
@@ -351,8 +350,7 @@ impl QuillApp {
             None => return,
         };
         let on_screen = self
-            .live
-            .as_ref()
+            .window_client()
             .is_some_and(|live| live.driver.session.account == *account);
         let Some(live) = self.client_of(account) else {
             return;

@@ -84,10 +84,7 @@ pub(super) fn chat_title(session: Option<&Session>, chat_id: i64) -> String {
 
 impl QuillApp {
     fn session_mut_any(&mut self) -> Option<&mut Session> {
-        match self.live.as_mut() {
-            Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
-        }
+        self.window_session_mut()
     }
 
     // ------------------------------------------------------------------
@@ -102,7 +99,7 @@ impl QuillApp {
     ) {
         self.folders.share = Some(FolderShareDialog::new(folder_id));
         self.open_box(DialogKind::FolderShare);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             if live
                 .driver
                 .session
@@ -141,7 +138,7 @@ impl QuillApp {
 
     /// Chats a link may include, in the list's order.
     fn folder_link_choices(&self, folder_id: i32) -> Vec<i64> {
-        self.session()
+        self.window_session()
             .and_then(|s| {
                 s.chat_list
                     .folder_shares
@@ -162,7 +159,7 @@ impl QuillApp {
         };
         // tdesktop `FilterLinksLimitBox`: a folder has a few links at most.
         if link.is_none() {
-            let full = self.session().is_some_and(|s| {
+            let full = self.window_session().is_some_and(|s| {
                 let count = s
                     .chat_list
                     .folder_shares
@@ -237,7 +234,7 @@ impl QuillApp {
             return;
         }
         chat_ids.dedup();
-        let result = match self.live.as_mut() {
+        let result = match self.window_client_mut() {
             Some(live) => match &link {
                 Some(link) => live
                     .driver
@@ -280,7 +277,7 @@ impl QuillApp {
         name: String,
         chat_ids: Vec<i64>,
     ) {
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.window_demo_mut() else {
             return;
         };
         let share = session
@@ -330,13 +327,13 @@ impl QuillApp {
         if busy {
             return;
         }
-        let result = match self.live.as_mut() {
+        let result = match self.window_client_mut() {
             Some(live) => live
                 .driver
                 .delete_folder_invite_link(folder_id, link)
                 .map(Some),
             None => {
-                if let Some(session) = self.demo_session.as_mut()
+                if let Some(session) = self.window_demo_mut()
                     && let Some(links) = session
                         .chat_list
                         .folder_shares
@@ -437,7 +434,7 @@ impl QuillApp {
         let Some(folder_id) = self.folders.share.as_ref().map(|d| d.folder_id) else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.refetch_outdated_folder_links(folder_id);
         }
     }
@@ -447,7 +444,7 @@ impl QuillApp {
         let Some(folder_id) = self.folders.share.as_ref().map(|d| d.folder_id) else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let spec_missing = live
                 .driver
                 .session
@@ -506,7 +503,7 @@ impl QuillApp {
             };
             let folder_id = state.folder_id;
             let name = this
-                .session()
+                .window_session()
                 .and_then(|s| s.chat_list.chat_folders.iter().find(|f| f.id == folder_id))
                 .map(|f| f.name.clone())
                 .unwrap_or_default();
@@ -554,16 +551,16 @@ impl QuillApp {
         let folder_id = state.folder_id;
         let muted = cx.theme().muted_foreground;
         let spec = self
-            .session()
+            .window_session()
             .and_then(|s| s.chat_list.folder_specs.get(&folder_id).cloned());
-        let spec_error = self.session().and_then(|s| {
+        let spec_error = self.window_session().and_then(|s| {
             s.chat_list
                 .folder_specs
                 .error(folder_id)
                 .map(str::to_string)
         });
         let share = self
-            .session()
+            .window_session()
             .and_then(|s| s.chat_list.folder_shares.get(&folder_id));
         let links = share.and_then(|share| share.links.data().cloned());
         let links_error = share.and_then(|share| share.links.error().map(str::to_owned));
@@ -761,7 +758,7 @@ impl QuillApp {
         }
         body = body.child(list);
         let choices = self.folder_link_choices(folder_id);
-        let loaded = self.session().is_some_and(|s| {
+        let loaded = self.window_session().is_some_and(|s| {
             s.chat_list
                 .folder_shares
                 .get(&folder_id)
@@ -797,7 +794,7 @@ impl QuillApp {
         };
         let muted = cx.theme().muted_foreground;
         let choices = self.folder_link_choices(state.folder_id);
-        let session = self.session();
+        let session = self.window_session();
         let Some(form) = state.form() else {
             return div().into_any_element();
         };

@@ -1,11 +1,11 @@
 //! A view of a clip: one place it shows, with its own play head.
 #![deny(clippy::indexing_slicing)]
 
+use super::super::chat_window::OsWindow;
 use super::super::frame_clock::TickDraw;
 use super::{ClipSpec, HeadId, OPENING_FPS, Player, display_of, high_rate, open_gave_up};
 use gpui_kit::*;
 use quill::clock::Instant;
-use quill::ids::ChatId;
 use quill::sticker_playback::player::{PlayMode, edge_for};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -48,7 +48,7 @@ pub(in crate::ui) struct StickerView {
     /// The window was active when the view was made.
     pub(super) active: bool,
     /// The window it shows in (`None`: the main window).
-    pub(super) window: Option<ChatId>,
+    pub(super) window: OsWindow,
 }
 
 impl StickerView {

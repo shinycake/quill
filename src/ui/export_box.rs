@@ -99,7 +99,7 @@ impl QuillApp {
             return;
         }
         if self
-            .session()
+            .window_session()
             .is_some_and(|s| s.settings.chat_export.is_some())
         {
             // A draft left open by another window gives way to the run.
@@ -109,7 +109,7 @@ impl QuillApp {
             return;
         }
         let title = self
-            .session()
+            .window_session()
             .and_then(|s| s.chats.get(&chat_id.0))
             .map(|c| c.title.clone())
             .unwrap_or_else(|| "chat".to_string());
@@ -152,11 +152,12 @@ impl QuillApp {
         if quill::agent::ui_driver::guard::refuse_if_injecting("export a chat") {
             return;
         }
+        let in_place = self.windows.in_place;
         let Some(draft) = self.screen.dialogs.chat_export.draft_mut() else {
             return;
         };
         let settings = draft.settings.clone();
-        let started = match self.live.as_mut() {
+        let started = match self.clients.of_window_mut(in_place) {
             Some(live) => live.driver.start_chat_export(settings),
             None => Err(std::io::Error::other(tr(
                 keys::Q_OPS_CONNECT_TO_EXPORT_A_CHAT,
@@ -630,7 +631,7 @@ crate::ui::shell::register_dialogs! {
             app.dialogs.chat_export.is_options()
                 || (app.dialogs.chat_export.is_progress()
                     && app
-                        .session()
+                        .main_session()
                         .is_some_and(|s| s.settings.chat_export.is_some()))
         },
         QuillApp::build_chat_export_dialog,

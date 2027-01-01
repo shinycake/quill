@@ -34,7 +34,7 @@ impl QuillApp {
                     // call rings (`background_accounts::calls`); the pick
                     // only answers that account's call.
                     let ringing_here = this.background_ring_account() == Some(&account);
-                    let on_screen = this.session().is_some_and(|s| s.account == account);
+                    let on_screen = this.main_session().is_some_and(|s| s.account == account);
                     if !ringing_here && !on_screen {
                         return;
                     }
@@ -255,7 +255,7 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let _ = live.driver.mark_chat_as_read(chat_id);
         }
         self.dismiss_os_notification(chat_id, cx);
@@ -276,7 +276,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> InlineReplyOutcome {
         let locked = self.account.passcode.is_locked();
-        let Some(session) = self.session().filter(|s| &s.account == account) else {
+        let Some(session) = self.main_session().filter(|s| &s.account == account) else {
             return InlineReplyOutcome::NotHere;
         };
         let private_chat = session.chats.get(&chat_id.0).is_none_or(|chat| {
@@ -299,7 +299,7 @@ impl QuillApp {
                 plan.reply_to
                     .map(|message_id| ComposerReplyTo::new(chat_id, message_id)),
             );
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.main_client_mut() else {
             return InlineReplyOutcome::NotHere;
         };
         match live.driver.send_text_snapshot(&snapshot) {

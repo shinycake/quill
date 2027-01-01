@@ -3,6 +3,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::{Root, WindowExt};
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::premium_limits::PremiumLimitKind;
@@ -33,8 +34,8 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn set_premium(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, premium: bool) {
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.premium_option = Some(premium);
             session.payments.hub.close_limit_box();
         }
@@ -44,7 +45,7 @@ fn set_premium(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, premium: boo
 }
 
 fn show(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, kind: PremiumLimitKind) {
-    app.update_in(vcx, |app, _, cx| app.show_premium_limit(kind, 0, cx));
+    app.act_in(vcx, |app, _, cx| app.show_premium_limit(kind, 0, cx));
     vcx.run_until_parked();
     vcx.run_until_parked();
 }
@@ -54,8 +55,8 @@ fn toasts(vcx: &mut VisualTestContext) -> usize {
 }
 
 fn limit_box(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<PremiumLimitKind> {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.payments.hub.limit_box())
             .map(|(kind, _)| kind)
     })
@@ -94,8 +95,9 @@ fn toast_kinds_push_a_toast_and_open_no_box(cx: &mut TestAppContext) {
         show(&app, vcx, kind);
         assert_eq!(toasts(vcx), before + 1, "{kind:?} (#{n})");
         assert_eq!(limit_box(&app, vcx), None, "{kind:?}");
-        let queued = app.read_with(vcx, |app, _| {
-            app.session().and_then(|s| s.payments.hub.limit_toast())
+        let queued = app.peek(vcx, |app, _| {
+            app.main_session()
+                .and_then(|s| s.payments.hub.limit_toast())
         });
         assert_eq!(queued, None);
     }
@@ -107,7 +109,7 @@ fn the_similar_unlock_shows_for_a_free_account_only(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     vcx.run_until_parked();
     set_premium(&app, vcx, false);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_info_panel_target(
             InfoPanelTarget::Supergroup(-SIMILAR_SOURCE_CHANNEL - 1_000_000_000_000),
             window,
@@ -141,9 +143,9 @@ fn a_story_refused_over_a_limit_opens_its_box_over_the_composer(cx: &mut TestApp
         ),
         (CanPostStoryResult::BoostNeeded, None),
     ] {
-        app.update_in(vcx, |app, window, cx| {
+        app.act_in(vcx, |app, window, cx| {
             app.open_story_composer(window, cx);
-            if let Some(session) = app.demo_session.as_mut() {
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.payments.hub.close_limit_box();
             }
             let target = app.story_composer_target_chat();
@@ -156,7 +158,7 @@ fn a_story_refused_over_a_limit_opens_its_box_over_the_composer(cx: &mut TestApp
             kind.is_some(),
             "{answer:?}"
         );
-        let reason = app.read_with(vcx, |app, _| {
+        let reason = app.peek(vcx, |app, _| {
             app.stories.composer.error().map(str::to_string)
         });
         assert_eq!(reason, Some(answer.user_message()));

@@ -7,6 +7,7 @@ use crate::ui::conversation::HistoryViewport;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -52,7 +53,7 @@ fn open_demo(
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     vcx.update(|window, _| window.activate_window());
     if layout != LayoutStyle::Classic {
-        app.update(&mut vcx, |app, cx| {
+        app.act(&mut vcx, |app, cx| {
             app.set_appearance(cx, |a| a.layout = layout);
         });
     }
@@ -61,8 +62,8 @@ fn open_demo(
 }
 
 fn apply(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, jsons: &[String]) {
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
         let seq = AtomicU64::new(session.last_seq);
         for json in jsons {
@@ -83,7 +84,7 @@ fn message_json(id: i64, date: i64, outgoing: bool, text: &str) -> String {
 }
 
 fn viewport(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> HistoryViewport {
-    app.read_with(vcx, |app, _| app.history.viewport.get())
+    app.peek(vcx, |app, _| app.history.viewport.get())
         .expect("history painted")
 }
 
@@ -92,7 +93,7 @@ fn row_bounds(
     vcx: &mut VisualTestContext,
     id: i64,
 ) -> Option<Bounds<Pixels>> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.history
             .hit_rows
             .borrow()
@@ -154,7 +155,7 @@ fn short_chat_anchors_at_the_bottom_above_the_composer(cx: &mut TestAppContext) 
             "{layout:?}: last row must sit just above composer/readable bottom (gap={gap_below:?})"
         );
 
-        app.read_with(vcx, |app, cx| {
+        app.peek(vcx, |app, cx| {
             let scroller = app.history.scroller.read(cx);
             let count = scroller.item_count();
             assert_eq!(count, 3);
@@ -218,7 +219,7 @@ fn short_chat_grows_past_viewport_and_transitions_to_tail_following(cx: &mut Tes
             last.bottom(),
             view.readable.bottom()
         );
-        app.read_with(vcx, |app, cx| {
+        app.peek(vcx, |app, cx| {
             let scroller = app.history.scroller.read(cx);
             assert!(
                 scroller.is_following_tail(),
@@ -229,7 +230,7 @@ fn short_chat_grows_past_viewport_and_transitions_to_tail_following(cx: &mut Tes
     }
 
     // Now tall: row 101 is above the viewport and `distance_to_edges` sees it.
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         let (above, below, _) = app
             .history
             .scroller
@@ -243,7 +244,7 @@ fn short_chat_grows_past_viewport_and_transitions_to_tail_following(cx: &mut Tes
     // Wheel up leaves the tail; jumping back to latest resumes tail following.
     let center = viewport(&app, vcx).full.center();
     wheel(vcx, center, 400.);
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         let scroller = app.history.scroller.read(cx);
         assert!(scroller.is_scrolled_up());
         assert!(!scroller.is_following_tail());
@@ -251,9 +252,9 @@ fn short_chat_grows_past_viewport_and_transitions_to_tail_following(cx: &mut Tes
         assert!(scroller.logical_scroll_top().item_ix < scroller.item_count());
     });
 
-    app.update(vcx, |app, cx| app.jump_to_latest_messages(cx));
+    app.act(vcx, |app, cx| app.jump_to_latest_messages(cx));
     frames(vcx);
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         let scroller = app.history.scroller.read(cx);
         assert!(scroller.is_following_tail());
         assert!(!scroller.is_scrolled_up());
@@ -270,29 +271,29 @@ fn switching_away_and_back_keeps_short_chat_at_tail_and_restores_scrolled_tall_c
     let vcx = &mut vcx;
 
     // Short chat A starts at tail with nothing in `scroll_memory`.
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         assert!(app.history.scroller.read(cx).is_following_tail());
         assert_eq!(app.history.scroll_memory.get((A.0, None, 0)), None);
     });
 
     // Switch to short chat B (1 message): B also anchors at the bottom.
-    app.update_in(vcx, |app, window, cx| app.select_listed_chat(B, window, cx));
+    app.act_in(vcx, |app, window, cx| app.select_listed_chat(B, window, cx));
     frames(vcx);
     let view_b = viewport(&app, vcx);
     let row_b = row_bounds(&app, vcx, 40).expect("chat B message painted");
     assert!(row_b.top() > view_b.readable.top() + px(200.));
     assert!(view_b.readable.bottom() - row_b.bottom() <= px(24.));
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         assert!(app.history.scroller.read(cx).is_following_tail());
     });
 
     // Switch back to short chat A: still at tail, anchored at the bottom.
-    app.update_in(vcx, |app, window, cx| app.select_listed_chat(A, window, cx));
+    app.act_in(vcx, |app, window, cx| app.select_listed_chat(A, window, cx));
     frames(vcx);
     let view_a = viewport(&app, vcx);
     let last_a = row_bounds(&app, vcx, 103).expect("chat A last message painted");
     assert!(view_a.readable.bottom() - last_a.bottom() <= px(24.));
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         assert!(app.history.scroller.read(cx).is_following_tail());
         assert_eq!(app.history.scroll_memory.get((A.0, None, 0)), None);
     });
@@ -318,7 +319,7 @@ fn switching_away_and_back_keeps_short_chat_at_tail_and_restores_scrolled_tall_c
         )],
     );
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.history.scroller.update(cx, |state, cx| {
             state.scroll_to_offset(
                 ListOffset {
@@ -331,7 +332,7 @@ fn switching_away_and_back_keeps_short_chat_at_tail_and_restores_scrolled_tall_c
     });
     frames(vcx);
 
-    let expected_id = app.read_with(vcx, |app, cx| {
+    let expected_id = app.peek(vcx, |app, cx| {
         let (ix, off) = app
             .history
             .scroller
@@ -352,18 +353,18 @@ fn switching_away_and_back_keeps_short_chat_at_tail_and_restores_scrolled_tall_c
 
     // Leave A without dropping its saved scroll (as when opening a reply thread
     // over A) and return: `anchor_opened_history` restores row 20 + 12px.
-    app.update(vcx, |app, cx| {
-        app.demo_session.as_mut().expect("demo").open_chat(B);
+    app.act(vcx, |app, cx| {
+        app.clients.main_demo_mut().expect("demo").open_chat(B);
         cx.notify();
     });
     frames(vcx);
-    app.update(vcx, |app, cx| {
-        app.demo_session.as_mut().expect("demo").open_chat(A);
+    app.act(vcx, |app, cx| {
+        app.clients.main_demo_mut().expect("demo").open_chat(A);
         cx.notify();
     });
     frames(vcx);
 
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         let scroller = app.history.scroller.read(cx);
         assert!(!scroller.is_following_tail());
         assert!(scroller.is_scrolled_up());
@@ -373,11 +374,11 @@ fn switching_away_and_back_keeps_short_chat_at_tail_and_restores_scrolled_tall_c
     });
 
     // Opening A again from the chat list drops saved scroll and lands at the bottom.
-    app.update_in(vcx, |app, window, cx| app.select_listed_chat(B, window, cx));
+    app.act_in(vcx, |app, window, cx| app.select_listed_chat(B, window, cx));
     frames(vcx);
-    app.update_in(vcx, |app, window, cx| app.select_listed_chat(A, window, cx));
+    app.act_in(vcx, |app, window, cx| app.select_listed_chat(A, window, cx));
     frames(vcx);
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         assert!(app.history.scroller.read(cx).is_following_tail());
         assert_eq!(app.history.scroll_memory.get((A.0, None, 0)), None);
     });
@@ -399,23 +400,23 @@ fn opening_at_unread_reply_and_target_message_offsets(cx: &mut TestAppContext) {
             A.0
         )],
     );
-    app.update_in(vcx, |app, window, cx| app.select_listed_chat(B, window, cx));
+    app.act_in(vcx, |app, window, cx| app.select_listed_chat(B, window, cx));
     frames(vcx);
-    app.update_in(vcx, |app, window, cx| app.select_listed_chat(A, window, cx));
+    app.act_in(vcx, |app, window, cx| app.select_listed_chat(A, window, cx));
     frames(vcx);
     let view = viewport(&app, vcx);
     let last = row_bounds(&app, vcx, 103).expect("last row painted");
     assert!(view.readable.bottom() - last.bottom() <= px(24.));
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         assert!(app.history.scroller.read(cx).is_following_tail());
         assert_eq!(app.history.aim.landing(), None);
     });
 
     // 2. Jumping to a message in a short chat finishes landing and keeps bottom alignment.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let _ = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .expect("demo")
             .begin_chat_search_jump(MessageId(101));
         cx.notify();
@@ -424,7 +425,7 @@ fn opening_at_unread_reply_and_target_message_offsets(cx: &mut TestAppContext) {
     let view = viewport(&app, vcx);
     let last = row_bounds(&app, vcx, 103).expect("last row painted");
     assert!(view.readable.bottom() - last.bottom() <= px(24.));
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.history.aim.landing(), None);
     });
 
@@ -454,10 +455,10 @@ fn opening_at_unread_reply_and_target_message_offsets(cx: &mut TestAppContext) {
     // Pick a message a few rows from the end so initial `scroll_to_offset`
     // hits bottom clamp and `advance_landing` must `scroll_by(negative)`.
     let target = 152i64;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let _ = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .expect("demo")
             .begin_chat_search_jump(MessageId(target));
         cx.notify();
@@ -521,7 +522,7 @@ fn prepending_older_messages_to_short_and_tall_chats_does_not_jump(cx: &mut Test
         before_103.bottom(),
         after_103.bottom()
     );
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         assert!(app.history.scroller.read(cx).is_following_tail());
     });
 
@@ -529,7 +530,7 @@ fn prepending_older_messages_to_short_and_tall_chats_does_not_jump(cx: &mut Test
     // the visible top row does not jump.
     let center = viewport(&app, vcx).full.center();
     wheel(vcx, center, 400.);
-    let watched = app.read_with(vcx, |app, cx| {
+    let watched = app.peek(vcx, |app, cx| {
         let (ix, _) = app
             .history
             .scroller

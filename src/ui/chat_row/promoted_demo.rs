@@ -43,14 +43,14 @@ fn position(id: i64, order: i64, source: &str) -> String {
 impl QuillApp {
     fn demo_promoted_chat_about(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.demo_promoted_chats(window, cx);
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.main_demo_mut() {
             session.restore_psa_about(Default::default(), quill::clock::Instant::now());
             session.open_chat(quill::ids::ChatId(91));
         }
     }
 
     fn demo_promoted_chats(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         let seq = AtomicU64::new(session.last_seq);

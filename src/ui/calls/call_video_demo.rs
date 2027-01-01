@@ -41,7 +41,7 @@ impl QuillApp {
     fn demo_video_call(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let screen = std::env::var_os("QUILL_DEMO_SCREEN").is_some();
         self.demo_high_contrast(cx);
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             let sink: Arc<dyn DiagnosticSink> = self.demo_ui.sink.clone();
             seed_video_call(session, screen, &sink, &self.demo_ui.seq);

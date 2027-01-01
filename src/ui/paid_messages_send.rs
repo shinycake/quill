@@ -36,7 +36,7 @@ impl QuillApp {
         request: Option<quill::ids::RequestId>,
     ) -> bool {
         request
-            .zip(self.live.as_ref())
+            .zip(self.window_client())
             .is_some_and(|(request, live)| {
                 live.driver.paid_send_outcome(request)
                     == quill::paid_messages_guard::PaidOutcome::Discarded
@@ -44,10 +44,7 @@ impl QuillApp {
     }
 
     fn paid_session_mut(&mut self) -> Option<&mut Session> {
-        match self.live.as_mut() {
-            Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
-        }
+        self.window_session_mut()
     }
 
     /// The composer's send, with no price agreed beforehand.
@@ -73,7 +70,7 @@ impl QuillApp {
         agreed: Option<(i64, i64)>,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         let stars = session.send_gate(chat_id).stars();
@@ -82,7 +79,7 @@ impl QuillApp {
         if agreed == Some((chat_id.0, stars)) {
             return false;
         }
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         if !session
@@ -115,7 +112,7 @@ impl QuillApp {
             trust: false,
         };
         self.open_box(DialogKind::PaidSendConfirm);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // The balance for the Pay check.
             let _ = live.driver.maybe_fetch_star_transactions();
         }
@@ -130,8 +127,8 @@ impl QuillApp {
         if let Some(pending) = self.paid_messages.confirm.composer() {
             return Some((pending.ask.clone(), false));
         }
-        let held = self.live.as_ref()?.driver.held_paid_send()?;
-        let name = self.session()?.chats.get(&held.chat_id).map_or_else(
+        let held = self.window_client()?.driver.held_paid_send()?;
+        let name = self.window_session()?.chats.get(&held.chat_id).map_or_else(
             || tr(keys::Q_MONEY_THIS_CHAT_2).to_string(),
             |chat| chat.title.clone(),
         );
@@ -177,7 +174,7 @@ impl QuillApp {
         let composer = std::mem::replace(&mut self.paid_messages.confirm, PaidConfirmStage::None)
             .composer()
             .is_some();
-        if !composer && let Some(live) = self.live.as_mut() {
+        if !composer && let Some(live) = self.window_client_mut() {
             live.driver.discard_paid_send();
         }
         cx.notify();
@@ -198,7 +195,7 @@ impl QuillApp {
             ..
         } = std::mem::replace(&mut self.paid_messages.confirm, PaidConfirmStage::None)
         else {
-            if let Some(live) = self.live.as_mut()
+            if let Some(live) = self.window_client_mut()
                 && live.driver.held_paid_send().is_some()
                 && live.driver.release_paid_send(remember).is_err()
             {
@@ -218,7 +215,7 @@ impl QuillApp {
         }
         let chat = ChatId(confirm.chat_id);
         if remember {
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.window_client_mut() {
                 live.driver.remember_paid_trust(chat, confirm.per_message);
                 if let Some(error) = live
                     .driver
@@ -244,7 +241,7 @@ impl QuillApp {
         // Not trusted: what the send left held is released up to the total
         // the user just agreed to, never more.
         let mut budget = total;
-        while let Some(live) = self.live.as_mut()
+        while let Some(live) = self.window_client_mut()
             && let Some(next) = live.driver.held_paid_send()
             && next.chat_id == chat.0
             && next.total() <= budget
@@ -261,7 +258,7 @@ impl QuillApp {
     /// The line over the composer: what the other side charges, or that
     /// they pay the account with the Remove Fee button.
     pub(super) fn paid_messages_notice(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat_id = session.open_chat_id()?;
         let title = session.chats.get(&chat_id.0)?.title.clone();
         // A channel's direct messages say the price in the empty chat's card
@@ -326,7 +323,7 @@ impl QuillApp {
 
     /// Opens the Remove Fee box and asks what the user paid so far.
     pub(super) fn open_remove_fee(&mut self, user_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.fetch_paid_message_revenue(user_id);
         }
         self.open_remove_fee_for(user_id, None, cx);
@@ -340,10 +337,13 @@ impl QuillApp {
         direct: Option<(ChatId, i64)>,
         cx: &mut Context<Self>,
     ) {
-        let name = self.session().and_then(|s| s.user(user_id)).map_or_else(
-            || tr(keys::Q_MONEY_THIS_USER_2).to_string(),
-            |u| u.display_name(),
-        );
+        let name = self
+            .window_session()
+            .and_then(|s| s.user(user_id))
+            .map_or_else(
+                || tr(keys::Q_MONEY_THIS_USER_2).to_string(),
+                |u| u.display_name(),
+            );
         if let Some(session) = self.paid_session_mut() {
             session
                 .payments
@@ -381,7 +381,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if live
                 .driver
                 .allow_unpaid_messages(boxed.user_id, refund)
@@ -391,7 +391,7 @@ impl QuillApp {
                     keys::Q_MONEY_COULDNT_REMOVE_THE_FEE_TRY,
                 )));
             }
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.window_demo_mut() {
             demo.payments
                 .paid_messages
                 .save
@@ -402,7 +402,7 @@ impl QuillApp {
     }
 
     fn remove_fee_paid(&self, boxed: &RemoveFeeBox) -> i64 {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return 0;
         };
         match boxed.direct {
@@ -432,7 +432,7 @@ impl QuillApp {
                 return dialog.overlay(true).on_close(on_close);
             };
             let balance = this
-                .session()
+                .window_session()
                 .and_then(|s| s.payments.hub.balance)
                 .map(|b| b.stars);
             let short = balance.filter(|stars| *stars < confirm.total());

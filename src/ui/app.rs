@@ -6,10 +6,8 @@ use super::synthetic::SyntheticChat;
 use gpui_kit::component::menu::AppMenuBar;
 use gpui_kit::component::*;
 use gpui_kit::*;
-use quill::connect::LiveConnect;
 use quill::credentials::TelegramCredentials;
 use quill::settings::{AppearancePrefs, ChatPrefs};
-use quill::state::Session;
 use quill::telegram::envelope::AuthorizationState;
 use std::path::PathBuf;
 pub struct QuillApp {
@@ -54,15 +52,15 @@ pub struct QuillApp {
     /// The connection count, bumped for every client put on screen (`ui/connection_state.rs`).
     pub(super) connect: super::connection_state::ConnectGeneration,
     pub(super) disk: super::disk_state::DiskUi,
-    pub(super) live: Option<LiveConnect>,
+    /// The main window account's client, or a demo's session. Code reaches
+    /// a client through the accessor that names its account (`ui/clients.rs`).
+    pub(super) clients: super::clients::Clients,
     /// Slice auth-logout-warning: the startup credentials, kept so a
     /// `logOut`-driven Closed can restart the live connection and return
     /// the user to the login screen (same sensitivity class as the
     /// driver's own copy). Also read by the account switcher
     /// (parity:auth-multi-account) to reconnect as another account.
     pub(super) credentials: Option<TelegramCredentials>,
-    /// Screenshot Ready list: same reducers as live, injected JSON only.
-    pub(super) demo_session: Option<Box<Session>>,
     /// Screenshot-demo stand-ins for devices, call video and the log sink (`ui/demo_state.rs`).
     pub(super) demo_ui: super::demo_state::DemoUi,
     /// One-to-one call UI: the call window, tick, sounds, images and notifications.
@@ -163,36 +161,21 @@ impl QuillApp {
     /// time: a replaced connection has a fresh bridge, so there is no flag
     /// to clear and none to go stale.
     pub(super) fn connection_lost(&self) -> bool {
-        self.live
-            .as_ref()
+        self.main_client()
             .is_some_and(|live| live.bridge.stopped_unexpectedly())
     }
 
     pub(super) fn current_auth(&self) -> AuthorizationState {
-        if let Some(live) = self.live.as_ref() {
+        if let Some(live) = self.main_client() {
             super::connection_state::auth_for_bridge(
                 live.bridge.stopped_unexpectedly(),
                 live.driver.session.auth.clone(),
             )
-        } else if let Some(session) = self.demo_session.as_ref() {
+        } else if let Some(session) = self.main_demo() {
             session.auth.clone()
         } else {
             self.auth_demo.stage.auth()
         }
-    }
-
-    pub(crate) fn session(&self) -> Option<&Session> {
-        self.live
-            .as_ref()
-            .map(|live| &live.driver.session)
-            .or(self.demo_session.as_deref())
-    }
-
-    pub(crate) fn session_mut(&mut self) -> Option<&mut Session> {
-        self.live
-            .as_mut()
-            .map(|live| &mut live.driver.session)
-            .or(self.demo_session.as_deref_mut())
     }
 
     pub(super) fn media_display_roots(&self) -> std::rc::Rc<[PathBuf]> {
@@ -206,9 +189,9 @@ impl QuillApp {
     }
 
     fn compute_media_display_roots(&self) -> Vec<PathBuf> {
-        let primary = if let Some(live) = self.live.as_ref() {
+        let primary = if let Some(live) = self.main_client() {
             live.driver.tdlib_media_roots()
-        } else if self.demo_session.is_some() {
+        } else if self.main_demo().is_some() {
             let mut roots = vec![demo_media_allowlist()];
             roots.extend(super::demo::demo_stress_avatar_dir());
             roots.extend(super::demo::demo_stress_photo_dir());
@@ -225,13 +208,15 @@ impl QuillApp {
 
     pub(super) fn pane_mode(&self) -> PaneMode {
         if self
-            .session()
+            .main_session()
             .is_some_and(|session| matches!(session.auth, AuthorizationState::Ready))
         {
             return PaneMode::Ready;
         }
         match self.auth_demo.stage {
-            ConnectStage::NeedCredentials if self.live.is_none() && !self.auth_demo.demo_inputs => {
+            ConnectStage::NeedCredentials
+                if self.main_client().is_none() && !self.auth_demo.demo_inputs =>
+            {
                 PaneMode::Synthetic
             }
             _ => PaneMode::Connecting,

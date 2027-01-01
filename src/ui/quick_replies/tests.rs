@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
@@ -35,8 +36,8 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn seed(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
-    app.update(cx, |app, _| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(cx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         for (id, name, count) in [(1, "hours", 2), (2, "hello", 1)] {
             session.apply_quick_replies(QuickRepliesUpdate::Shortcut(QuickReplyShortcut {
                 id,
@@ -52,7 +53,7 @@ fn seed(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
 
 fn open(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
-        app.update(cx, |app, cx| app.open_quick_replies(window, cx));
+        app.act(cx, |app, cx| app.open_quick_replies(window, cx));
     });
     for _ in 0..2 {
         cx.update(|window, cx| window.render_frame(cx));
@@ -61,7 +62,7 @@ fn open(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
 }
 
 fn view(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> View {
-    app.read_with(cx, |app, _| {
+    app.peek(cx, |app, _| {
         app.dialogs
             .quick_replies_dialog
             .as_ref()
@@ -72,7 +73,7 @@ fn view(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> View {
 }
 
 fn error(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Option<String> {
-    app.read_with(cx, |app, _| {
+    app.peek(cx, |app, _| {
         app.dialogs
             .quick_replies_dialog
             .as_ref()
@@ -85,7 +86,7 @@ fn error(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Option<String> {
 
 fn type_name(app: &Entity<QuillApp>, cx: &mut VisualTestContext, name: &str) {
     cx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             let input = app
                 .dialogs
                 .quick_replies_dialog
@@ -102,14 +103,14 @@ fn type_name(app: &Entity<QuillApp>, cx: &mut VisualTestContext, name: &str) {
 
 fn submit_name(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
-        app.update(cx, |app, cx| app.submit_quick_reply_name(window, cx));
+        app.act(cx, |app, cx| app.submit_quick_reply_name(window, cx));
     });
     cx.run_until_parked();
 }
 
 fn go(app: &Entity<QuillApp>, cx: &mut VisualTestContext, view: View) {
     cx.update(|window, cx| {
-        app.update(cx, |app, cx| app.quick_replies_go(view, window, cx));
+        app.act(cx, |app, cx| app.quick_replies_go(view, window, cx));
     });
     for _ in 0..2 {
         cx.update(|window, cx| window.render_frame(cx));
@@ -202,7 +203,7 @@ fn adding_a_message_without_a_live_session_says_so(cx: &mut TestAppContext) {
         },
     );
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             let input = app
                 .dialogs
                 .quick_replies_dialog
@@ -225,8 +226,8 @@ fn opening_the_box_clears_the_last_refusal_and_retries_a_failed_load(cx: &mut Te
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     seed(&app, vcx);
-    app.update(vcx, |app, _| {
-        let state = &mut app.demo_session.as_mut().unwrap().settings.quick_replies;
+    app.act(vcx, |app, _| {
+        let state = &mut app.clients.main_demo_mut().unwrap().settings.quick_replies;
         state.error = Some("Quick replies: FLOOD_WAIT".into());
         state.messages.insert(
             1,
@@ -237,8 +238,8 @@ fn opening_the_box_clears_the_last_refusal_and_retries_a_failed_load(cx: &mut Te
         );
     });
     open(&app, vcx);
-    app.read_with(vcx, |app, _| {
-        let state = &app.demo_session.as_ref().unwrap().settings.quick_replies;
+    app.peek(vcx, |app, _| {
+        let state = &app.main_demo().unwrap().settings.quick_replies;
         assert!(state.error.is_none());
         assert!(!state.messages.contains_key(&1));
         assert!(!state.messages_settled(1));
@@ -263,7 +264,7 @@ fn the_poll_lives_in_its_stage_and_leaving_the_stage_ends_it(cx: &mut TestAppCon
     );
     let start = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
         vcx.update(|window, cx| {
-            app.update(cx, |app, cx| {
+            app.act(cx, |app, cx| {
                 let poll = app.quick_replies_poll(window, cx);
                 let weak = poll.weak();
                 if let Some(dialog) = app.dialogs.quick_replies_dialog.as_mut() {
@@ -275,7 +276,7 @@ fn the_poll_lives_in_its_stage_and_leaving_the_stage_ends_it(cx: &mut TestAppCon
     };
     let replaced = start(&app, vcx);
     assert!(replaced.upgrade().is_some(), "the waiting stage holds it");
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         if let Some(dialog) = app.dialogs.quick_replies_dialog.as_mut() {
             dialog.pane.stage = super::PaneStage::default();
         }
@@ -283,15 +284,15 @@ fn the_poll_lives_in_its_stage_and_leaving_the_stage_ends_it(cx: &mut TestAppCon
     assert!(replaced.upgrade().is_none(), "leaving the stage ends it");
     let closed = start(&app, vcx);
     assert!(closed.upgrade().is_some());
-    app.update(vcx, |app, cx| app.close_quick_replies(cx));
+    app.act(vcx, |app, cx| app.close_quick_replies(cx));
     assert!(closed.upgrade().is_none(), "the poll goes with its box");
 }
 
 /// Open a private chat with a person and type `/` in the composer.
 fn type_slash(app: &Entity<QuillApp>, cx: &mut VisualTestContext, text: &str) {
     cx.update(|window, cx| {
-        app.update(cx, |app, cx| {
-            let session = app.demo_session.as_mut().expect("demo session");
+        app.act(cx, |app, cx| {
+            let session = app.clients.main_demo_mut().expect("demo session");
             let chat = session.open_chat_id().expect("open chat");
             let user_id = quill::ids::UserId(chat.0);
             session.chats.get_mut(&chat.0).unwrap().kind =
@@ -312,7 +313,7 @@ fn the_slash_list_starts_below_the_edit_row_and_tab_inserts(cx: &mut TestAppCont
     let vcx = &mut vcx;
     seed(&app, vcx);
     type_slash(&app, vcx, "/");
-    let (items, selected) = app.update(vcx, |app, cx| {
+    let (items, selected) = app.act(vcx, |app, cx| {
         (
             app.command_menu_state(cx).expect("menu is open").1,
             app.chat_ui.command_menu.selected(),
@@ -323,11 +324,11 @@ fn the_slash_list_starts_below_the_edit_row_and_tab_inserts(cx: &mut TestAppCont
     assert_eq!(selected, 1);
 
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             assert!(app.insert_command_menu_selection(window, cx));
         });
     });
-    let text = app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string());
+    let text = app.peek(vcx, |app, cx| app.composer.read(cx).value().to_string());
     assert_eq!(text, "/hello ");
 }
 
@@ -337,7 +338,7 @@ fn a_prefix_filters_the_shortcuts_and_the_edit_row_stays(cx: &mut TestAppContext
     let vcx = &mut vcx;
     seed(&app, vcx);
     type_slash(&app, vcx, "/ho");
-    let items = app.update(vcx, |app, cx| app.command_menu_state(cx).unwrap().1);
+    let items = app.act(vcx, |app, cx| app.command_menu_state(cx).unwrap().1);
     let names: Vec<_> = items.iter().map(|i| i.command.as_str()).collect();
     assert_eq!(names, ["", "hours"]);
 }
@@ -349,11 +350,11 @@ fn the_edit_row_opens_the_dialog_and_clears_the_slash(cx: &mut TestAppContext) {
     seed(&app, vcx);
     type_slash(&app, vcx, "/");
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| app.send_command_menu_index(0, window, cx));
+        app.act(cx, |app, cx| app.send_command_menu_index(0, window, cx));
     });
     vcx.run_until_parked();
-    assert!(app.read_with(vcx, |app, _| app.dialogs.quick_replies_dialog.is_some()));
-    let text = app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string());
+    assert!(app.peek(vcx, |app, _| app.dialogs.quick_replies_dialog.is_some()));
+    let text = app.peek(vcx, |app, cx| app.composer.read(cx).value().to_string());
     assert!(text.is_empty());
 }
 
@@ -371,11 +372,10 @@ fn a_new_shortcut_nobody_reported_does_not_keep_the_poll_running(cx: &mut TestAp
             id: None,
         },
     );
-    let done =
-        vcx.update(|window, cx| app.update(cx, |app, cx| app.quick_replies_pump(window, cx)));
+    let done = vcx.update(|window, cx| app.act(cx, |app, cx| app.quick_replies_pump(window, cx)));
     assert!(done, "nothing was accepted, so there is no id to wait for");
     let waiting = vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             let poll = app.quick_replies_poll(window, cx);
             if let Some(dialog) = app.dialogs.quick_replies_dialog.as_mut() {
                 dialog.pane.stage = super::PaneStage::Accepted { _poll: poll };
@@ -404,7 +404,7 @@ fn the_poll_reads_the_answer_after_the_pass_applied_it(cx: &mut TestAppContext) 
         },
     );
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             let poll = app.quick_replies_poll(window, cx);
             if let Some(dialog) = app.dialogs.quick_replies_dialog.as_mut() {
                 dialog.pane.stage = super::PaneStage::Accepted { _poll: poll };
@@ -413,7 +413,7 @@ fn the_poll_reads_the_answer_after_the_pass_applied_it(cx: &mut TestAppContext) 
     });
     vcx.run_until_parked();
     let waiting = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.dialogs
                 .quick_replies_dialog
                 .as_ref()
@@ -423,8 +423,8 @@ fn the_poll_reads_the_answer_after_the_pass_applied_it(cx: &mut TestAppContext) 
     // The receive thread pokes first; the pass has not applied anything.
     quill::wake::UPDATES.poke();
     vcx.run_until_parked();
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.apply_quick_replies(QuickRepliesUpdate::Shortcut(QuickReplyShortcut {
             id: 9,
             name: "brand-new".into(),
@@ -455,20 +455,20 @@ fn the_delete_question_is_dropped_by_another_action(cx: &mut TestAppContext) {
         },
     );
     let stage = |vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.dialogs
                 .quick_replies_dialog
                 .as_ref()
                 .map(|dialog| dialog.pane.stage.clone())
         })
     };
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         if let Some(dialog) = app.dialogs.quick_replies_dialog.as_mut() {
             dialog.pane.stage = super::PaneStage::ConfirmDelete { editing: None };
         }
     });
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.begin_quick_reply_edit(7, "text".into(), window, cx)
         })
     });
@@ -491,9 +491,9 @@ fn an_account_switch_closes_the_box_and_forgets_its_save(cx: &mut TestAppContext
     open(&app, vcx);
     let id = RequestId(41);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             let poll = app.quick_replies_poll(window, cx);
-            if let Some(session) = app.session_mut() {
+            if let Some(session) = app.main_session_mut() {
                 session.acks.expect(id);
             }
             if let Some(dialog) = app.dialogs.quick_replies_dialog.as_mut() {
@@ -507,9 +507,9 @@ fn an_account_switch_closes_the_box_and_forgets_its_save(cx: &mut TestAppContext
             crate::ui::dialogs_state::DialogUi::farewell(app, window, cx);
         });
     });
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         assert!(app.dialogs.quick_replies_dialog.is_none());
-        let Some(session) = app.session_mut() else {
+        let Some(session) = app.main_session_mut() else {
             return;
         };
         session.acks.settle(id, Answer::Done);

@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -32,7 +33,7 @@ fn phone_step(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) 
 }
 
 fn field(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> String {
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         app.auth_ui.phone_input.read(cx).value().to_string()
     })
 }
@@ -41,7 +42,7 @@ fn field(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> String {
 fn a_number_types_in_order_after_the_picked_country(cx: &mut TestAppContext) {
     let (app, mut vcx) = phone_step(cx);
     // France (+33): the demo's list has no Italy; the path is the same.
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.signin_pick_country("FR", window, cx);
     });
     vcx.run_until_parked();
@@ -62,7 +63,7 @@ fn a_number_types_in_order_after_the_picked_country(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn backspace_after_a_space_steps_over_it(cx: &mut TestAppContext) {
     let (app, mut vcx) = phone_step(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.signin_pick_country("FR", window, cx);
     });
     vcx.run_until_parked();
@@ -78,7 +79,7 @@ fn backspace_after_a_space_steps_over_it(cx: &mut TestAppContext) {
         panic!("the number is grouped: {text}");
     };
     let before = quill::phone::digits_only(text.get(..space).unwrap_or_default());
-    let input = app.read_with(&vcx, |app, _| app.auth_ui.phone_input.clone());
+    let input = app.peek(&vcx, |app, _| app.auth_ui.phone_input.clone());
     input.update(&mut vcx, |input, cx| {
         input.set_selected_range(space + 1..space + 1, cx);
     });

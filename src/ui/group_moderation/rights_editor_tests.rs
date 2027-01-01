@@ -3,6 +3,7 @@
 
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
+use crate::ui::test_act::ActInWindow as _;
 use gpui_kit::TestAppContext;
 use quill::ids::ChatId;
 use quill::lang::{keys, tr};
@@ -19,9 +20,9 @@ fn save_with_untouched_rights_uses_the_fetched_ones(cx: &mut TestAppContext) {
         QuillApp::new_with_demo(window, cx, None, Some(ScreenshotDemo::named("ready-chats")))
     });
     window
-        .update(cx, |app, _, cx| {
+        .act_here(cx, |app, _, cx| {
             app.open_rights_editor(CHAT, ADMIN, cx);
-            if let Some(session) = app.demo_session.as_mut() {
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.groups.admin_rights.insert(
                     (CHAT.0, ADMIN),
                     AdminRightsFetch::Loaded(ChatAdminRights::default()),

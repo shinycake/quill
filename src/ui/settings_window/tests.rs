@@ -7,6 +7,7 @@ use super::SubPage;
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -70,7 +71,7 @@ fn settings_cover_the_chats_and_esc_brings_them_back(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     frames(vcx);
     assert!(!shown(vcx, "settings-window"));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_settings(None, cx);
         cx.notify();
     });
@@ -80,7 +81,7 @@ fn settings_cover_the_chats_and_esc_brings_them_back(cx: &mut TestAppContext) {
     assert!(shown(vcx, "settings-page-account"));
     vcx.simulate_keystrokes("escape");
     frames(vcx);
-    app.read_with(vcx, |app, _| assert!(!app.settings.open()));
+    app.peek(vcx, |app, _| assert!(!app.settings.open()));
     assert!(!shown(vcx, "settings-window"));
 }
 
@@ -88,22 +89,22 @@ fn settings_cover_the_chats_and_esc_brings_them_back(cx: &mut TestAppContext) {
 fn pages_switch_and_esc_leaves_a_subpage_first(cx: &mut TestAppContext) {
     let (app, _, mut vcx) = new_app(cx, 1100.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_settings(None, cx);
         cx.notify();
     });
     frames(vcx);
-    app.update(vcx, |app, cx| app.show_settings_page(Page::Privacy, cx));
+    app.act(vcx, |app, cx| app.show_settings_page(Page::Privacy, cx));
     frames(vcx);
     assert!(shown(vcx, "settings-page-privacy"));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.show_settings_sub(SubPage::AskQuestion, cx)
     });
     frames(vcx);
     assert!(shown(vcx, "settings-page-about"));
     vcx.simulate_keystrokes("escape");
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.settings.open());
         assert_eq!(app.settings.page(), Some(Page::About));
         assert_eq!(app.settings.sub(), None);
@@ -114,19 +115,19 @@ fn pages_switch_and_esc_leaves_a_subpage_first(cx: &mut TestAppContext) {
 fn a_box_opens_over_settings_and_closing_it_comes_back(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx, 1100.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_settings(Some(Page::Account), cx);
         cx.notify();
     });
     frames(vcx);
     vcx.update(|window, cx| window.click("settings-row-Accounts", cx));
     assert_eq!(open_dialog(&shell, vcx), Some(DialogKind::Accounts));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.account.accounts.dialog = crate::ui::accounts::AccountsDialog::Closed;
         cx.notify();
     });
     assert_eq!(open_dialog(&shell, vcx), None);
-    app.read_with(vcx, |app, _| assert!(app.settings.open()));
+    app.peek(vcx, |app, _| assert!(app.settings.open()));
     assert!(shown(vcx, "settings-page-account"));
 }
 
@@ -134,7 +135,7 @@ fn a_box_opens_over_settings_and_closing_it_comes_back(cx: &mut TestAppContext) 
 fn log_out_asks_before_signing_out(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app_sized(cx, 1100., 1600.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.demo_settings(Page::Account, cx);
         cx.notify();
     });
@@ -143,7 +144,7 @@ fn log_out_asks_before_signing_out(cx: &mut TestAppContext) {
     assert_eq!(open_dialog(&shell, vcx), Some(DialogKind::LogOut));
     vcx.update(|window, cx| window.click("log-out-cancel", cx));
     assert_eq!(open_dialog(&shell, vcx), None);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.settings.open());
         assert!(
             !app.settings
@@ -156,22 +157,22 @@ fn log_out_asks_before_signing_out(cx: &mut TestAppContext) {
 fn opening_a_chat_closes_settings(cx: &mut TestAppContext) {
     let (app, _, mut vcx) = new_app(cx, 1100.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_settings(Some(Page::Calls), cx);
         cx.notify();
     });
     frames(vcx);
-    let chat = app.read_with(vcx, |app, _| {
-        app.session()
+    let chat = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.chats.keys().min().copied())
             .map(ChatId)
             .expect("a demo chat")
     });
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(chat, window, cx)
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| assert!(!app.settings.open()));
+    app.peek(vcx, |app, _| assert!(!app.settings.open()));
     assert!(!shown(vcx, "settings-window"));
 }
 
@@ -179,35 +180,35 @@ fn opening_a_chat_closes_settings(cx: &mut TestAppContext) {
 fn a_narrow_window_shows_the_list_then_a_page_with_a_way_back(cx: &mut TestAppContext) {
     let (app, _, mut vcx) = new_app(cx, 600.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_settings(None, cx);
         cx.notify();
     });
     frames(vcx);
     assert!(shown(vcx, "settings-sidebar"));
     assert!(!shown(vcx, "settings-page-account"));
-    app.update(vcx, |app, cx| app.show_settings_page(Page::Calls, cx));
+    app.act(vcx, |app, cx| app.show_settings_page(Page::Calls, cx));
     frames(vcx);
     assert!(!shown(vcx, "settings-sidebar"));
     assert!(shown(vcx, "settings-page-calls"));
     vcx.update(|window, cx| window.click("settings-page-back", cx));
     frames(vcx);
     assert!(shown(vcx, "settings-sidebar"));
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.settings.open());
         assert_eq!(app.settings.page(), None);
     });
 }
 
 fn query(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> String {
-    app.read_with(vcx, |app, cx| app.settings.search.query(cx))
+    app.peek(vcx, |app, cx| app.settings.search.query(cx))
 }
 
 #[gpui_kit::test]
 fn typing_searches_and_enter_opens_the_best_match(cx: &mut TestAppContext) {
     let (app, _, mut vcx) = new_app(cx, 1100.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_settings(None, cx);
         cx.notify();
     });
@@ -226,7 +227,7 @@ fn typing_searches_and_enter_opens_the_best_match(cx: &mut TestAppContext) {
     frames(vcx);
     assert_eq!(query(&app, vcx), "");
     assert!(shown(vcx, "settings-page-connection"));
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let recent = app.settings.search.recent_ids();
         assert!(
             recent
@@ -241,7 +242,7 @@ fn typing_searches_and_enter_opens_the_best_match(cx: &mut TestAppContext) {
 fn esc_clears_the_search_before_leaving_settings(cx: &mut TestAppContext) {
     let (app, _, mut vcx) = new_app(cx, 1100.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_settings(Some(Page::Calls), cx);
         cx.notify();
     });
@@ -255,22 +256,22 @@ fn esc_clears_the_search_before_leaving_settings(cx: &mut TestAppContext) {
     frames(vcx);
     assert!(shown(vcx, "settings-search-results"));
     vcx.simulate_keystrokes("down up down");
-    app.read_with(vcx, |app, _| assert_eq!(app.settings.search.selected(), 1));
+    app.peek(vcx, |app, _| assert_eq!(app.settings.search.selected(), 1));
     vcx.simulate_keystrokes("escape");
     frames(vcx);
     assert_eq!(query(&app, vcx), "");
     assert!(shown(vcx, "settings-page-calls"));
-    app.read_with(vcx, |app, _| assert!(app.settings.open()));
+    app.peek(vcx, |app, _| assert!(app.settings.open()));
     vcx.simulate_keystrokes("escape");
     frames(vcx);
-    app.read_with(vcx, |app, _| assert!(!app.settings.open()));
+    app.peek(vcx, |app, _| assert!(!app.settings.open()));
 }
 
 #[gpui_kit::test]
 fn closing_settings_drops_the_search_text_for_the_next_open(cx: &mut TestAppContext) {
     let (app, _, mut vcx) = new_app(cx, 1100.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_settings(Some(Page::Calls), cx);
         cx.notify();
     });
@@ -283,12 +284,12 @@ fn closing_settings_drops_the_search_text_for_the_next_open(cx: &mut TestAppCont
     vcx.simulate_input("notif");
     frames(vcx);
     assert_eq!(query(&app, vcx), "notif");
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.close_settings();
         cx.notify();
     });
     frames(vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_settings(None, cx);
         cx.notify();
     });
@@ -301,7 +302,7 @@ fn closing_settings_drops_the_search_text_for_the_next_open(cx: &mut TestAppCont
 fn a_narrow_window_shows_results_in_place_of_the_list(cx: &mut TestAppContext) {
     let (app, _, mut vcx) = new_app(cx, 600.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_settings(None, cx);
         cx.notify();
     });
@@ -324,30 +325,30 @@ fn a_narrow_window_shows_results_in_place_of_the_list(cx: &mut TestAppContext) {
 fn account_rows_open_their_editors(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app_sized(cx, 1100., 1600.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.demo_settings(Page::Account, cx);
         cx.notify();
     });
     frames(vcx);
     vcx.update(|window, cx| window.click("settings-row-name", cx));
     assert_eq!(open_dialog(&shell, vcx), Some(DialogKind::EditProfile));
-    app.update(vcx, |app, cx| app.close_edit_profile_dialog(cx));
+    app.act(vcx, |app, cx| app.close_edit_profile_dialog(cx));
     assert_eq!(open_dialog(&shell, vcx), None);
     vcx.update(|window, cx| window.click("settings-row-name-color", cx));
     assert!(open_dialog(&shell, vcx).is_some());
-    app.read_with(vcx, |app, _| assert!(app.settings.open()));
+    app.peek(vcx, |app, _| assert!(app.settings.open()));
 }
 
 #[gpui_kit::test]
 fn notifications_live_on_their_page_and_reset_asks_first(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app_sized(cx, 1100., 3000.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.demo_settings(Page::Account, cx);
         cx.notify();
     });
     frames(vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.show_settings_page(Page::Notifications, cx)
     });
     frames(vcx);
@@ -356,19 +357,19 @@ fn notifications_live_on_their_page_and_reset_asks_first(cx: &mut TestAppContext
 
     vcx.update(|window, cx| window.click("settings-row-reset-notifications", cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.notify.notifications_confirm.is_some()));
+    assert!(app.peek(vcx, |app, _| app.notify.notifications_confirm.is_some()));
 
     // Leaving the page drops the pending reset.
-    app.update(vcx, |app, cx| app.show_settings_page(Page::Account, cx));
+    app.act(vcx, |app, cx| app.show_settings_page(Page::Account, cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.notify.notifications_confirm.is_none()));
+    assert!(app.peek(vcx, |app, _| app.notify.notifications_confirm.is_none()));
 }
 
 #[gpui_kit::test]
 fn privacy_rules_open_over_the_page_and_esc_closes_them_first(cx: &mut TestAppContext) {
     let (app, _, mut vcx) = new_app_sized(cx, 1100., 2400.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.demo_settings(Page::Account, cx);
         app.show_settings_page(Page::Privacy, cx);
     });
@@ -376,11 +377,11 @@ fn privacy_rules_open_over_the_page_and_esc_closes_them_first(cx: &mut TestAppCo
     assert!(shown(vcx, "settings-page-privacy"));
     vcx.update(|window, cx| window.click("privacy-rule-userPrivacySettingShowStatus", cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.privacy.layer.editor().is_some()));
+    assert!(app.peek(vcx, |app, _| app.privacy.layer.editor().is_some()));
 
     vcx.simulate_keystrokes("escape");
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.privacy.layer.editor().is_none()));
+    assert!(app.peek(vcx, |app, _| app.privacy.layer.editor().is_none()));
     assert!(shown(vcx, "settings-page-privacy"), "the page stays");
 }
 
@@ -388,13 +389,13 @@ fn privacy_rules_open_over_the_page_and_esc_closes_them_first(cx: &mut TestAppCo
 fn auto_download_box_opens_in_the_page_and_leaving_drops_it(cx: &mut TestAppContext) {
     let (app, _, mut vcx) = new_app_sized(cx, 1100., 2400.);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.demo_ready_storage_usage(window, cx)
     });
     frames(vcx);
     assert!(shown(vcx, "settings-page-data"));
     let open = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| app.settings.auto_download_editor.is_open())
+        app.peek(vcx, |app, _| app.settings.auto_download_editor.is_open())
     };
     vcx.update(|window, cx| window.click("auto-download-open-private", cx));
     frames(vcx);
@@ -406,7 +407,7 @@ fn auto_download_box_opens_in_the_page_and_leaving_drops_it(cx: &mut TestAppCont
     vcx.update(|window, cx| window.click("auto-download-open-channels", cx));
     frames(vcx);
     assert!(open(&app, vcx));
-    app.update(vcx, |app, cx| app.show_settings_page(Page::Connection, cx));
+    app.act(vcx, |app, cx| app.show_settings_page(Page::Connection, cx));
     frames(vcx);
     assert!(!open(&app, vcx), "leaving the page closes the box");
     assert!(shown(vcx, "settings-page-connection"));
@@ -416,12 +417,12 @@ fn auto_download_box_opens_in_the_page_and_leaving_drops_it(cx: &mut TestAppCont
 fn devices_page_esc_leaves_session_details_before_the_page(cx: &mut TestAppContext) {
     let (app, _, mut vcx) = new_app_sized(cx, 1100., 2400.);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| app.demo_ready_sessions(window, cx));
+    app.act_in(vcx, |app, window, cx| app.demo_ready_sessions(window, cx));
     frames(vcx);
     assert!(shown(vcx, "settings-page-devices"));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let first = app
-            .session()
+            .main_session()
             .and_then(|s| s.settings.sessions.data())
             .and_then(|list| list.first().map(|s| s.id));
         if let Some(id) = first {
@@ -430,11 +431,11 @@ fn devices_page_esc_leaves_session_details_before_the_page(cx: &mut TestAppConte
         cx.notify();
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.privacy.devices.details().is_some()));
+    assert!(app.peek(vcx, |app, _| app.privacy.devices.details().is_some()));
 
     vcx.simulate_keystrokes("escape");
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.privacy.devices.details().is_none()));
+    assert!(app.peek(vcx, |app, _| app.privacy.devices.details().is_none()));
     assert!(shown(vcx, "settings-page-devices"), "the page stays");
 }
 
@@ -445,15 +446,15 @@ fn leaving_the_calls_page_disarms_the_push_to_talk_capture(cx: &mut TestAppConte
     let (app, _shell, mut vcx) = new_app(cx, 1100.);
     let vcx = &mut vcx;
     let armed = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| app.preferences.keybinding.ptt_armed())
+        app.peek(vcx, |app, _| app.preferences.keybinding.ptt_armed())
     };
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_settings(Some(Page::Calls), cx);
         app.preferences.keybinding.toggle_ptt_capture();
         app.switch_settings_page(Page::Privacy, cx);
     });
     assert!(!armed(&app, vcx), "another page");
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.switch_settings_page(Page::Calls, cx);
         app.preferences.keybinding.toggle_ptt_capture();
         app.close_settings();
@@ -466,19 +467,19 @@ fn the_reset_statistics_confirm_does_not_come_back_with_the_page(cx: &mut TestAp
     use crate::ui::dialogs::data_extra::NetworkReset;
     let (app, _, mut vcx) = new_app_sized(cx, 1100., 2400.);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.demo_ready_storage_usage(window, cx)
     });
     frames(vcx);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.privacy.extra.network_reset = NetworkReset::Confirming;
     });
-    app.update(vcx, |app, cx| app.show_settings_page(Page::Connection, cx));
+    app.act(vcx, |app, cx| app.show_settings_page(Page::Connection, cx));
     frames(vcx);
-    app.update(vcx, |app, cx| app.show_settings_page(Page::DataStorage, cx));
+    app.act(vcx, |app, cx| app.show_settings_page(Page::DataStorage, cx));
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| app.privacy.extra.network_reset.clone()),
+        app.peek(vcx, |app, _| app.privacy.extra.network_reset.clone()),
         NetworkReset::Idle,
         "Reset is not armed again"
     );
@@ -489,17 +490,17 @@ fn clear_selected_keeps_the_ticks_until_the_clear_went_out(cx: &mut TestAppConte
     use crate::ui::dialogs::local_storage::StorageClear;
     let (app, _, mut vcx) = new_app_sized(cx, 1100., 2400.);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.demo_ready_storage_usage(window, cx)
     });
     frames(vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.settings.storage_selected.insert("fileTypePhoto");
         app.settings.storage_confirm = Some(StorageClear::Selected);
         app.run_storage_clear(cx);
     });
     // The demo "sends" it: the ticks go with a clear that went out.
-    assert!(app.read_with(vcx, |app, _| app.settings.storage_selected.is_empty()));
+    assert!(app.peek(vcx, |app, _| app.settings.storage_selected.is_empty()));
 }
 
 #[gpui_kit::test]
@@ -507,11 +508,11 @@ fn a_session_box_whose_session_left_the_list_is_not_a_layer(cx: &mut TestAppCont
     let (app, _, mut vcx) = new_app(cx, 1100.);
     let vcx = &mut vcx;
     frames(vcx);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.privacy.devices.open_details(i64::MAX);
     });
     assert!(
-        !app.read_with(vcx, |app, _| app.sessions_layer_open()),
+        !app.peek(vcx, |app, _| app.sessions_layer_open()),
         "Esc is not spent on an invisible layer"
     );
 }
@@ -520,20 +521,20 @@ fn a_session_box_whose_session_left_the_list_is_not_a_layer(cx: &mut TestAppCont
 fn sidebar_items_use_stable_page_ids(cx: &mut TestAppContext) {
     let (app, _, mut vcx) = new_app(cx, 1100.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_settings(Some(Page::Account), cx);
         cx.notify();
     });
     frames(vcx);
     assert!(shown(vcx, "settings-sidebar"));
     assert!(shown(vcx, "settings-page-account"));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.show_settings_page(Page::Calls, cx);
         cx.notify();
     });
     frames(vcx);
     assert!(shown(vcx, "settings-page-calls"));
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.settings.page(), Some(Page::Calls));
     });
 }
@@ -544,8 +545,8 @@ fn click(vcx: &mut VisualTestContext, id: &'static str) {
 }
 
 fn media_prefs(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> quill::settings::MediaPrefs {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .map(|session| session.settings.media_prefs.clone())
             .unwrap_or_default()
     })
@@ -559,7 +560,7 @@ fn found(vcx: &mut VisualTestContext, selector: &'static str) -> bool {
 fn autoplay_for_clips_is_in_battery_and_animations_not_in_the_downloads(cx: &mut TestAppContext) {
     let (app, _, mut vcx) = new_app_sized(cx, 1100., 1800.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_settings(Some(Page::Power), cx);
         cx.notify();
     });
@@ -588,7 +589,7 @@ fn autoplay_for_clips_is_in_battery_and_animations_not_in_the_downloads(cx: &mut
     assert!(!prefs.autoplay_videos && !prefs.autoplay_gifs);
     // The Chats page no longer has them, nor does Data & Storage.
     for page in [Page::Chats, Page::DataStorage] {
-        app.update(vcx, |app, cx| app.show_settings_page(page, cx));
+        app.act(vcx, |app, cx| app.show_settings_page(page, cx));
         frames(vcx);
         for id in ids {
             assert!(!found(vcx, id), "{id} is not on {page:?}");

@@ -98,7 +98,7 @@ pub(super) fn tag_chip(text: String, color_id: i32) -> Div {
 
 impl QuillApp {
     fn is_premium(&self) -> bool {
-        self.session().is_some_and(|s| s.my_is_premium())
+        self.window_session().is_some_and(|s| s.my_is_premium())
     }
 
     // ------------------------------------------------------------------
@@ -121,7 +121,7 @@ impl QuillApp {
     /// unread: the menu shows "Mark as read" only then (tdesktop
     /// `MarkAsReadMenu::AddChatListAction`).
     fn folder_has_unread(&self, folder_id: Option<i32>) -> bool {
-        self.session().is_some_and(|s| {
+        self.window_session().is_some_and(|s| {
             s.chats.values().any(|c| {
                 c.is_unread()
                     && match folder_id {
@@ -138,14 +138,14 @@ impl QuillApp {
             self.mark_all_chats_as_read(false, cx);
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if let Err(err) = live.driver.mark_folder_as_read(folder_id) {
                 self.set_note(StatusNote::error(user_error_for(
                     keys::Q_NOTES_FAILED_FOLDER_READ,
                     &err,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.mark_chats_read_locally(|chat| chat.folder_positions.contains_key(&folder_id));
         }
         cx.notify();
@@ -279,7 +279,7 @@ impl QuillApp {
     /// Ask for the open shared folder's new chats (the driver keeps to the
     /// update period). Called when a folder opens and from the poll loop.
     pub(super) fn poll_folder_new_chats(&mut self) {
-        let (Some(folder_id), Some(live)) = (self.chat_list.view.folder(), self.live.as_mut())
+        let (Some(folder_id), Some(live)) = (self.chat_list.view.folder(), self.main_client_mut())
         else {
             return;
         };
@@ -289,7 +289,7 @@ impl QuillApp {
     /// The bar above the list of a shared folder with new chats.
     pub(super) fn folder_new_chats_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let folder_id = self.chat_list.view.folder()?;
-        let new_chats = &self.session()?.chat_list.folder_new_chats;
+        let new_chats = &self.window_session()?.chat_list.folder_new_chats;
         if new_chats.get(&folder_id).is_none_or(Vec::is_empty) {
             return None;
         }
@@ -304,7 +304,7 @@ impl QuillApp {
     fn folder_new_chats_bar_body(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let folder_id = self.chat_list.view.folder()?;
         let count = self
-            .session()?
+            .window_session()?
             .chat_list
             .folder_new_chats
             .get(&folder_id)
@@ -374,7 +374,7 @@ impl QuillApp {
 
     /// The bar's ✕: tell Telegram the offer is hidden (empty list).
     fn dismiss_folder_new_chats(&mut self, folder_id: i32, cx: &mut Context<Self>) {
-        match self.live.as_mut() {
+        match self.window_client_mut() {
             Some(live) => {
                 if let Err(err) = live.driver.process_folder_new_chats(folder_id, &[]) {
                     self.set_note(StatusNote::error(user_error_for(
@@ -384,7 +384,7 @@ impl QuillApp {
                 }
             }
             None => {
-                if let Some(session) = self.demo_session.as_mut() {
+                if let Some(session) = self.window_demo_mut() {
                     session.chat_list.folder_new_chats.remove(&folder_id);
                 }
             }
@@ -394,7 +394,7 @@ impl QuillApp {
 
     pub(super) fn open_folder_new_chats(&mut self, folder_id: i32, cx: &mut Context<Self>) {
         let ids: Vec<i64> = self
-            .session()
+            .window_session()
             .and_then(|s| s.chat_list.folder_new_chats.get(&folder_id).cloned())
             .unwrap_or_default();
         self.folders.new_chats_dialog = Some(FolderNewChatsDialog {
@@ -419,7 +419,7 @@ impl QuillApp {
             return;
         }
         let offered: Vec<i64> = self
-            .session()
+            .window_session()
             .and_then(|s| s.chat_list.folder_new_chats.get(&dialog.folder_id).cloned())
             .unwrap_or_default();
         let ids = dialog.still_offered(&offered);
@@ -429,7 +429,7 @@ impl QuillApp {
             self.close_folder_new_chats(cx);
             return;
         }
-        match self.live.as_mut() {
+        match self.window_client_mut() {
             Some(live) => match live.driver.process_folder_new_chats(folder_id, &ids) {
                 Ok(Some(request)) => {
                     if let Some(dialog) = self.folders.new_chats_dialog.as_mut() {
@@ -452,7 +452,7 @@ impl QuillApp {
                 ))),
             },
             None => {
-                if let Some(session) = self.demo_session.as_mut() {
+                if let Some(session) = self.window_demo_mut() {
                     session.chat_list.folder_new_chats.remove(&folder_id);
                 }
                 self.folders.new_chats_dialog = None;
@@ -476,7 +476,7 @@ impl QuillApp {
         let JoinStage::Joining { request } = dialog.stage else {
             return;
         };
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         if session.requests.get(request).is_some() {
@@ -519,12 +519,12 @@ impl QuillApp {
             let muted = cx.theme().muted_foreground;
             let folder_id = state.folder_id;
             let folder_name = this
-                .session()
+                .window_session()
                 .and_then(|s| s.chat_list.chat_folders.iter().find(|f| f.id == folder_id))
                 .map(|f| f.name.clone())
                 .unwrap_or_default();
             let chats: Vec<i64> = this
-                .session()
+                .window_session()
                 .and_then(|s| s.chat_list.folder_new_chats.get(&folder_id).cloned())
                 .unwrap_or_default();
             let all_selected =
@@ -586,7 +586,7 @@ impl QuillApp {
                 list = list.child(
                     Checkbox::new(("folder-new-chat", chat_id as u64))
                         .checked(checked)
-                        .label(chat_title(this.session(), chat_id))
+                        .label(chat_title(this.window_session(), chat_id))
                         .on_click(cx.listener(move |this, &on, _, cx| {
                             if let Some(dialog) = this.folders.new_chats_dialog.as_mut() {
                                 if on {
@@ -648,7 +648,7 @@ impl QuillApp {
     pub(super) fn show_folder_limit(&mut self, kind: FolderLimitKind, cx: &mut Context<Self>) {
         self.folders.limit_box = Some(kind);
         self.open_box(DialogKind::FolderLimit);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.fetch_premium_limit(kind);
         }
         cx.notify();
@@ -658,11 +658,10 @@ impl QuillApp {
     /// the window of the box that sent the request. That box's own answer
     /// ends its wait; no other box is touched.
     pub(super) fn drain_folder_limit(&mut self, cx: &mut Context<Self>) -> bool {
-        let hit = match self.live.as_mut() {
+        let hit = match self.window_client_mut() {
             Some(live) => live.driver.session.chat_list.take_folder_limit_hit(),
             None => self
-                .demo_session
-                .as_mut()
+                .window_demo_mut()
                 .and_then(|s| s.chat_list.take_folder_limit_hit()),
         };
         let Some((kind, request)) = hit else {
@@ -731,7 +730,7 @@ impl QuillApp {
             };
             let premium = this.is_premium();
             let (current, premium_value) = this
-                .session()
+                .window_session()
                 .map(|s| {
                     (
                         s.chat_list.folder_limits.current(kind, premium),
@@ -767,7 +766,7 @@ impl QuillApp {
                         .child(div().font_semibold().child(value.to_string()))
                 };
                 let free = this
-                    .session()
+                    .window_session()
                     .map_or(current, |s| s.chat_list.folder_limits.default_value(kind));
                 let plus = premium_value;
                 body = body.child(
@@ -834,7 +833,7 @@ impl QuillApp {
     fn choose_folder_tag_color(&mut self, color_id: i32, cx: &mut Context<Self>) {
         let (premium, tags_enabled) = (
             self.is_premium(),
-            self.session()
+            self.window_session()
                 .is_some_and(|s| s.chat_list.are_folder_tags_enabled),
         );
         if !premium {
@@ -858,7 +857,7 @@ impl QuillApp {
         let dialog = self.folders.editor.as_ref()?;
         let premium = self.is_premium();
         let tags_enabled = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.chat_list.are_folder_tags_enabled);
         if !tag_picker_visible(premium, tags_enabled) {
             return None;

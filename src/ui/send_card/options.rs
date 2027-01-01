@@ -74,7 +74,7 @@ impl QuillApp {
                 .iter()
                 .any(|attachment| attachment.kind != AttachmentKind::Document),
             remember: self
-                .session()
+                .window_session()
                 .is_some_and(|s| s.settings.media_prefs.media_grouping.is_remembered()),
             quality: self.send_card_quality(),
             caption_above: (!self.open_chat_is_secret()

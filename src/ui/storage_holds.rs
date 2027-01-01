@@ -99,7 +99,7 @@ impl QuillApp {
                 StoryContentView::Live { .. } | StoryContentView::Unsupported => {}
             }
         }
-        if let Some(session) = self.session() {
+        if let Some(session) = self.main_session() {
             paths.extend(
                 shown
                     .iter()
@@ -134,6 +134,7 @@ mod tests {
 mod app_tests {
     use super::*;
     use crate::ui::screenshot_demo::ScreenshotDemo;
+    use crate::ui::test_act::ActInWindow as _;
     use gpui_kit::{TestAppContext, px, size};
     use quill::composer::{AttachmentKind, ComposerAttachment};
 
@@ -148,7 +149,7 @@ mod app_tests {
         });
         let _player = FileHold::new(played);
         let held = window
-            .update(cx, |app, _, _| {
+            .act_here(cx, |app, _, _| {
                 app.seed_demo_attachments(vec![ComposerAttachment {
                     id: Default::default(),
                     path: attached.clone(),
@@ -178,7 +179,7 @@ mod app_tests {
             ["opened", "then", "shown", "previewed"].map(|name| dir.join(name));
         std::fs::write(&previewed, b"x").expect("file");
         let held = window
-            .update(cx, |app, window, cx| {
+            .act_here(cx, |app, window, cx| {
                 app.open_file(&opened, "failed", cx);
                 app.open_file_then(&then, cx, |_, _, _| {});
                 app.reveal_in_folder(&shown, cx);

@@ -8,6 +8,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::diagnostics::DiagnosticSink;
@@ -70,8 +71,8 @@ fn scripts() -> Vec<Rc<RefCell<Script>>> {
 /// The clip's file as TDLib reports it: `active` while it transfers,
 /// `done` once it is whole.
 fn set_clip(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, active: bool, done: bool) {
-    app.update(vcx, |app, _| {
-        let Some(session) = app.demo_session.as_mut() else {
+    app.act(vcx, |app, _| {
+        let Some(session) = app.clients.main_demo_mut() else {
             panic!("the demo session");
         };
         session.media.files.update(CLIP_FILE, |file| {
@@ -88,8 +89,8 @@ fn set_clip(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, active: bool, d
 
 /// The clip's file arriving as a TDLib `updateFile`, through the reducer.
 fn update_clip(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, active: bool, done: bool) {
-    app.update(vcx, |app, _| {
-        let Some(session) = app.demo_session.as_mut() else {
+    app.act(vcx, |app, _| {
+        let Some(session) = app.clients.main_demo_mut() else {
             panic!("the demo session");
         };
         let path = session
@@ -111,7 +112,7 @@ fn update_clip(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, active: bool
 
 /// What the poll loop runs for parked plays after each batch of updates.
 fn poll(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.discard_stopped_media_playback(cx);
         app.resume_play_intent(cx);
     });
@@ -119,15 +120,15 @@ fn poll(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 }
 
 fn viewer_plays(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| app.viewer_video_playing())
+    app.peek(vcx, |app, _| app.viewer_video_playing())
 }
 
 /// The demo chat with the viewer's clip in it, not downloaded.
 fn chat_with_clip(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     let (app, mut vcx) = new_app(cx);
     vcx.update(|window, _| window.activate_window());
-    app.update(&mut vcx, |app, _| {
-        let Some(session) = app.demo_session.as_mut() else {
+    app.act(&mut vcx, |app, _| {
+        let Some(session) = app.clients.main_demo_mut() else {
             panic!("the demo session");
         };
         app.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
@@ -138,8 +139,8 @@ fn chat_with_clip(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestConte
         );
     });
     set_clip(&app, &mut vcx, false, false);
-    app.update(&mut vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut()
+    app.act(&mut vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut()
             && let Some(history) = session.histories.get_mut(&CHAT.0)
             && let Some(msg) = history.messages.get_mut(&CLIP.0)
             && let quill::telegram::envelope::MessageContent::Video(video) = &mut msg.content
@@ -152,8 +153,8 @@ fn chat_with_clip(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestConte
 }
 
 fn user_downloads_clip(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .is_some_and(|session| session.media.downloads.is_user(CLIP_FILE))
     })
 }
@@ -163,7 +164,7 @@ fn one_press_downloads_and_plays_the_clip(cx: &mut TestAppContext) {
     let _scripts = scripts();
     let (app, mut vcx) = chat_with_clip(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| app.open_media_viewer(CHAT, CLIP, cx));
+    app.act(vcx, |app, cx| app.open_media_viewer(CHAT, CLIP, cx));
     settle(vcx);
     assert!(!viewer_plays(&app, vcx), "nothing to play yet");
 
@@ -185,7 +186,7 @@ fn a_transfer_that_idles_and_resumes_still_plays(cx: &mut TestAppContext) {
     let _scripts = scripts();
     let (app, mut vcx) = chat_with_clip(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| app.open_media_viewer(CHAT, CLIP, cx));
+    app.act(vcx, |app, cx| app.open_media_viewer(CHAT, CLIP, cx));
     settle(vcx);
     update_clip(&app, vcx, true, false);
     poll(&app, vcx);
@@ -206,8 +207,8 @@ fn a_press_takes_over_the_background_prefetch(cx: &mut TestAppContext) {
     let _scripts = scripts();
     let (app, mut vcx) = chat_with_clip(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
-        let Some(session) = app.demo_session.as_mut() else {
+    app.act(vcx, |app, _| {
+        let Some(session) = app.clients.main_demo_mut() else {
             panic!("the demo session");
         };
         session.begin_download(quill::ids::FileId(CLIP_FILE));
@@ -215,7 +216,7 @@ fn a_press_takes_over_the_background_prefetch(cx: &mut TestAppContext) {
     update_clip(&app, vcx, true, false);
     assert!(!user_downloads_clip(&app, vcx), "only the prefetch runs");
 
-    app.update(vcx, |app, cx| app.open_media_viewer(CHAT, CLIP, cx));
+    app.act(vcx, |app, cx| app.open_media_viewer(CHAT, CLIP, cx));
     settle(vcx);
     assert!(user_downloads_clip(&app, vcx), "the press asks as the user");
     poll(&app, vcx);

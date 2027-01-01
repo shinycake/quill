@@ -122,7 +122,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let adding = self
-            .session()
+            .window_session()
             .and_then(|s| s.loaded_message(chat_id, message_id))
             .is_some_and(|message| !message.chosen_reaction(&choice));
         if !self.toggle_reaction(chat_id, message_id, choice.clone(), cx) || !adding {
@@ -194,7 +194,7 @@ impl QuillApp {
     /// [`Self::end_flight`] after this render, in the window that drew it.
     fn defer_end_flight(&self, path: Rc<Cell<FlightPath>>, cx: &mut Context<Self>) {
         path.set(FlightPath::Over);
-        let window = self.windows.scope;
+        let window = self.windows.in_place;
         self.defer_screen(cx, move |this, cx| {
             this.in_window_scope(window, cx, |this, cx| this.end_flight(&path, cx));
         });

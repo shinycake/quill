@@ -150,14 +150,14 @@ pub(super) static ESC_LAYERS: &[EscLayer] = &[
     // The window's page layers are under the viewers they open.
     layer!(
         "instant-view",
-        |app| app.live.as_ref().is_some_and(|live| live
+        |app| app.window_client().is_some_and(|live| live
             .driver
             .session
             .messages
             .instant_view
             .is_some()),
         |app, _, cx| {
-            if let Some(live) = app.live.as_mut() {
+            if let Some(live) = app.window_client_mut() {
                 live.driver.session.messages.instant_view = None;
             }
             cx.notify();
@@ -185,7 +185,7 @@ pub(super) static ESC_LAYERS: &[EscLayer] = &[
     layer!(
         "payment-receipt",
         |app| app
-            .session()
+            .window_session()
             .is_some_and(|session| session.payments.receipt.is_open()),
         |app, _, cx| app.close_payment_receipt(cx)
     ),
@@ -242,7 +242,7 @@ pub(super) static ESC_LAYERS: &[EscLayer] = &[
     ),
     layer!(
         "sponsored-report",
-        |app| app.session().is_some_and(|session| session
+        |app| app.window_session().is_some_and(|session| session
             .messages
             .sponsored_report
             .flight()
@@ -279,14 +279,14 @@ pub(super) static ESC_LAYERS: &[EscLayer] = &[
     // jump closes the gallery into a chat search).
     layer!(
         "shared-media",
-        |app| app.session().is_some_and(|session| {
+        |app| app.window_session().is_some_and(|session| {
             session.media.shared_media.open()
                 || session.media.shared_media.playlist_user().is_some()
         }),
         |app, _, cx| {
             // Esc leaves the Playlist page first, back to the gallery.
             if app
-                .session()
+                .window_session()
                 .is_some_and(|session| session.media.shared_media.playlist_user().is_some())
             {
                 app.close_playlist_ui(cx);
@@ -304,7 +304,7 @@ pub(super) static ESC_LAYERS: &[EscLayer] = &[
         "chat-search-list",
         |app| app.chat_search_is_open()
             && app
-                .session()
+                .window_session()
                 .is_some_and(|session| session.search.chat_search.list_shown()),
         |app, _, cx| app.fold_chat_search_list(cx)
     ),
@@ -340,7 +340,7 @@ pub(super) static ESC_LAYERS: &[EscLayer] = &[
     layer!(
         "selection-mode",
         |app| app
-            .session()
+            .window_session()
             .and_then(|session| session.open_chat_id())
             .is_some_and(|chat| app.selecting_in(chat)),
         |app, window, cx| app.end_selection(window, cx)
@@ -384,7 +384,7 @@ pub(super) static ESC_LAYERS: &[EscLayer] = &[
         "info-panel",
         |app| !app.profile_modal_active()
             && app
-                .session()
+                .window_session()
                 .is_some_and(|session| session.users_state.open_info_panel.is_some()),
         |app, _, cx| app.close_info_panel(cx)
     ),
@@ -764,6 +764,7 @@ mod dispatch_tests {
     use crate::ui::keybindings::bind_keys;
     use crate::ui::screenshot_demo::ScreenshotDemo;
     use crate::ui::shell::QuillShell;
+    use crate::ui::test_act::ActAsMain as _;
     use gpui_kit::component::Root;
     use gpui_kit::test::TestWindowExt;
     use gpui_kit::{
@@ -797,7 +798,7 @@ mod dispatch_tests {
     }
 
     fn top(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Option<&'static str> {
-        app.read_with(cx, |app, _| app.topmost_esc_layer().map(|l| l.name))
+        app.peek(cx, |app, _| app.topmost_esc_layer().map(|l| l.name))
     }
 
     fn any_rule() -> crate::ui::privacy::PrivacyEditorTarget {
@@ -846,7 +847,7 @@ mod dispatch_tests {
         let (app, mut vcx) = new_app(cx);
         let vcx = &mut vcx;
         for (name, open) in openers() {
-            app.update_in(vcx, open);
+            app.act_in(vcx, open);
             assert_eq!(top(&app, vcx), Some(name), "{name} should be on top");
             vcx.simulate_keystrokes("escape");
             // The privacy picker peels first, then the exceptions list, then
@@ -866,9 +867,9 @@ mod dispatch_tests {
     fn the_downloads_panel_starts_closed_on_a_replaced_screen(cx: &mut TestAppContext) {
         let (app, mut vcx) = new_app(cx);
         let vcx = &mut vcx;
-        app.update_in(vcx, |app, _, _| app.chat_list.downloads_panel_open = true);
+        app.act_in(vcx, |app, _, _| app.chat_list.downloads_panel_open = true);
         assert_eq!(top(&app, vcx), Some("downloads-panel"));
-        app.update_in(vcx, |app, window, cx| app.replace_screen(window, cx));
+        app.act_in(vcx, |app, window, cx| app.replace_screen(window, cx));
         assert_eq!(top(&app, vcx), None);
     }
 
@@ -878,8 +879,8 @@ mod dispatch_tests {
     fn main_window_escape_skips_the_call_windows_boxes(cx: &mut TestAppContext) {
         let (app, mut vcx) = new_app(cx);
         let vcx = &mut vcx;
-        app.update_in(vcx, |app, window, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act_in(vcx, |app, window, cx| {
+            if let Some(session) = app.window_demo_mut() {
                 session.calls.active_group_call = Some(quill::state::ActiveGroupCall::fresh(77));
             }
             app.open_call_box(crate::ui::group_call_state::CallBox::Rename(
@@ -896,7 +897,7 @@ mod dispatch_tests {
         assert_eq!(top(&app, vcx), Some("story-page"));
         vcx.simulate_keystrokes("escape");
         assert_eq!(top(&app, vcx), None, "the main window's own layer closed");
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             assert!(app.title_dialog().is_some());
             assert!(app.screen_share.chooser.privacy_for().is_some());
         });
@@ -906,7 +907,7 @@ mod dispatch_tests {
     fn escape_closes_only_the_topmost(cx: &mut TestAppContext) {
         let (app, mut vcx) = new_app(cx);
         let vcx = &mut vcx;
-        app.update_in(vcx, |app, window, cx| {
+        app.act_in(vcx, |app, window, cx| {
             app.privacy.layer.open_editor(any_rule());
             app.stories.page = Some(crate::ui::story_page::StoryPage::new(ChatId(1), window, cx));
             app.chat_ui.link_popup = Some(crate::ui::entity_links::LinkPopup {
@@ -917,7 +918,7 @@ mod dispatch_tests {
         assert_eq!(top(&app, vcx), Some("link-popup"));
         vcx.simulate_keystrokes("escape");
         assert_eq!(top(&app, vcx), Some("story-page"));
-        assert!(app.read_with(vcx, |app, _| app.privacy.layer.editor().is_some()));
+        assert!(app.peek(vcx, |app, _| app.privacy.layer.editor().is_some()));
         vcx.simulate_keystrokes("escape");
         assert_eq!(top(&app, vcx), Some("privacy"));
         vcx.simulate_keystrokes("escape");
@@ -928,12 +929,12 @@ mod dispatch_tests {
     fn lock_screen_ignores_escape(cx: &mut TestAppContext) {
         let (app, mut vcx) = new_app(cx);
         let vcx = &mut vcx;
-        app.update_in(vcx, |app, _, _| {
+        app.act_in(vcx, |app, _, _| {
             app.privacy.layer.open_editor(any_rule());
             app.account.passcode.force_locked(true);
         });
         vcx.simulate_keystrokes("escape");
-        let (still_open, still_locked) = app.read_with(vcx, |app, _| {
+        let (still_open, still_locked) = app.peek(vcx, |app, _| {
             (
                 app.privacy.layer.editor().is_some(),
                 app.account.passcode.is_locked(),
@@ -997,7 +998,7 @@ mod dispatch_tests {
         ];
         for (name, set, get) in flags {
             cx.update_window(handle.into(), |_, window, cx| {
-                app.update(cx, |a, cx| {
+                app.act(cx, |a, cx| {
                     set(a);
                     cx.notify();
                 });

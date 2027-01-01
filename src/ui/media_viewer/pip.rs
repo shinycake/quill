@@ -7,18 +7,18 @@
 //!
 //! The window goes when the clip's message is deleted, the app locks, the
 //! account it belongs to logs out (tdesktop's `itemRemoved`,
-//! `passcodeLockChanges`, `sessionChanges`), and when another sound
-//! starts ([`QuillApp::sound_starts`]). Switching to another account
-//! keeps it playing, as tdesktop keeps the other account's session.
+//! `passcodeLockChanges`, `sessionChanges`), when another sound starts
+//! ([`QuillApp::sound_starts`]), and when another account comes on screen.
 #![deny(clippy::indexing_slicing)]
 
 use super::*;
+use crate::ui::chat_window::WindowKey;
 use crate::ui::status_note::StatusNote;
 use crate::ui::video_player::VideoPlayer;
 use crate::ui::video_player::controls::pip::{
     PipHooks, PipOpen, PipWindow, PipWindowStage, open_pip_window,
 };
-use quill::ids::{AccountKey, ChatId};
+use quill::ids::AccountKey;
 use quill::lang::{keys, tr};
 use quill::media_viewer::pip::reopen::{ClipRef, reopen_index};
 use std::rc::Rc;
@@ -91,10 +91,10 @@ impl QuillApp {
         self.close_live_pip(cx);
         self.close_media_viewer(cx);
         let last_volume = self.players.volume.last_audible();
-        let account = self.session().map(|session| session.account.clone());
+        let account = self.window_session().map(|session| session.account.clone());
         let weak = cx.entity().downgrade();
         // The link belongs to the viewer of the window that opened it.
-        let scope = self.windows.scope;
+        let scope = self.windows.here();
         let hooks = pip_hooks(weak.clone(), scope);
         let screen = self.screen_epoch();
         // Window creation draws at once: let this update finish first.
@@ -249,7 +249,7 @@ impl QuillApp {
         {
             let file_id = stream.buffer.file_id();
             stream.buffer.cancel();
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.window_client_mut() {
                 let _ = live.driver.cancel_download(file_id);
             }
         }
@@ -264,7 +264,7 @@ impl QuillApp {
         };
         // The clip's own account: the one on screen or a background client.
         let session = self
-            .session()
+            .window_session()
             .filter(|session| &session.account == account)
             .or_else(|| {
                 let live = self.background.client(account)?.live()?;
@@ -287,7 +287,7 @@ impl QuillApp {
         Option<crate::ui::viewer_parts::ActiveVideoStream>,
     )> {
         let link = self.viewer.pip.as_ref()?;
-        let account = self.session().map(|session| session.account.clone());
+        let account = self.window_session().map(|session| session.account.clone());
         if !link.clip.is(item) || link.item.chat_id != item.chat_id || account != link.account {
             return None;
         }
@@ -339,7 +339,7 @@ impl QuillApp {
         let Some(link) = self.viewer.pip.as_ref() else {
             return;
         };
-        let account = self.session().map(|session| session.account.clone());
+        let account = self.window_session().map(|session| session.account.clone());
         if account != link.account {
             return;
         }
@@ -410,17 +410,18 @@ fn close_pip_window(link: PipLink, cx: &mut App) {
 }
 
 /// What the window tells the app (each deferred by the window). `scope`
-/// is the window whose viewer opened it (`None`: the main window): its
-/// link sits in that window's slot, and "back to the viewer" reopens
-/// that window's viewer.
-fn pip_hooks(app: WeakEntity<QuillApp>, scope: Option<ChatId>) -> PipHooks {
+/// is the window whose viewer opened it: its link sits in that window's
+/// slot, and "back to the viewer" reopens that window's viewer.
+fn pip_hooks(app: WeakEntity<QuillApp>, scope: WindowKey) -> PipHooks {
     let closed = app.clone();
     let enlarge = app.clone();
     PipHooks {
         closed: Rc::new(move |cx| {
             let _ = closed.update(cx, |app, cx| {
                 // A link whose view is gone; a newer window keeps its own.
-                app.check_video_pip(cx);
+                // As the main window, not as `scope`: that one may have
+                // closed, and a stream still downloading stops all the same.
+                app.in_window_scope(app.windows.main(), cx, |app, cx| app.check_video_pip(cx))
             });
         }),
         enlarge: Rc::new(move |cx| {

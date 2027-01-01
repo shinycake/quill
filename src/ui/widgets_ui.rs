@@ -14,8 +14,8 @@ use super::widgets_state::{
     Identity, Lander, Live, Noted, Poll, PresenceChange, ProfilePass, Showing, WidgetEntry,
     WidgetStorage, prune_hidden, write_pending,
 };
+use crate::ui::chat_window::WindowKey;
 use gpui_kit::*;
-use quill::ids::ChatId;
 use quill::lang::{keys, tr_with};
 use quill::message_widget::storage;
 use quill::message_widget::surface::{ContentSafeArea, Surface};
@@ -47,7 +47,7 @@ impl QuillApp {
         else {
             return None;
         };
-        let message = self.session()?.loaded_message(chat_id, message_id)?;
+        let message = self.window_session()?.loaded_message(chat_id, message_id)?;
         match &message.content {
             MessageContent::Widget(widget) => Some((widget, message.is_outgoing)),
             _ => None,
@@ -79,7 +79,7 @@ impl QuillApp {
     pub(in crate::ui) fn widget_dir(&self) -> Option<std::path::PathBuf> {
         // No account, no folder: never `widgets/default`. A logged-out
         // account's folder is gone and stays gone.
-        self.session()?;
+        self.window_session()?;
         if self.widgets.storage == WidgetStorage::Forgotten {
             return None;
         }
@@ -94,7 +94,7 @@ impl QuillApp {
     /// note themselves while they render, and once the pass is drawn the
     /// widgets it did not draw go off screen ([`Self::reconcile_widgets`]).
     pub(super) fn begin_widget_pass(&self, view: Option<EntityId>, cx: &mut Context<Self>) {
-        let window = self.windows.scope;
+        let window = self.windows.here();
         // Taken and put back, so no guard is held over the defer below.
         let mut passes = self.widgets.passes.take();
         passes.seen.insert(window, Default::default());
@@ -116,7 +116,7 @@ impl QuillApp {
 
     /// A widget row rendered in this pass at `width` CSS px.
     pub(super) fn note_widget(&self, key: WidgetKey, width: f32) {
-        let window = self.windows.scope;
+        let window = self.windows.here();
         let mut passes = self.widgets.passes.take();
         passes
             .seen
@@ -126,11 +126,11 @@ impl QuillApp {
         self.widgets.passes.set(passes);
     }
 
-    /// A frame of the window `window` (`None`: the main one) starts: the
+    /// A frame of the window `window` starts: the
     /// animating widgets it owns take one display frame each, and ask for
     /// the next. Each widget ticks in its owner's frames, once a frame; its
     /// frames redraw every window that shows it ([`Self::land_widgets`]).
-    pub(super) fn widgets_frame_start(&self, window: Option<ChatId>, cx: &mut Context<Self>) {
+    pub(super) fn widgets_frame_start(&self, window: WindowKey, cx: &mut Context<Self>) {
         let mut views = Vec::new();
         for entry in self.widgets.entries.values() {
             if entry.presence.owner() != Some(window) || !entry.ticks() {
@@ -180,10 +180,10 @@ impl QuillApp {
         );
     }
 
-    /// `window` (`None`: the main one) stopped drawing the widget `key`:
+    /// `window` stopped drawing the widget `key`:
     /// another window that draws it takes it over at its width, or it goes
     /// off screen, stops drawing and drops what it can rebuild.
-    pub(in crate::ui) fn widget_left(&mut self, key: WidgetKey, window: Option<ChatId>) {
+    pub(in crate::ui) fn widget_left(&mut self, key: WidgetKey, window: WindowKey) {
         let clock = self.widgets.clock.saturating_add(1);
         let Some(entry) = self.widgets.entries.get_mut(&key) else {
             return;
@@ -212,24 +212,24 @@ impl QuillApp {
 
     /// Message widgets in `window`'s history left (e.g. main window shows no
     /// conversation), while any open bot profile widget stays alive.
-    pub(super) fn widgets_left_history(&mut self, window: Option<ChatId>) {
+    pub(super) fn widgets_left_history(&mut self, window: WindowKey) {
         self.widgets_leave(window, false);
     }
 
-    /// The window `window` (`None`: the main one) closed or locked: it draws
+    /// The window `window` closed or locked: it draws
     /// none of its widgets now, not at the next pass of some other window.
-    pub(super) fn widgets_left_window(&mut self, window: Option<ChatId>) {
+    pub(super) fn widgets_left_window(&mut self, window: WindowKey) {
         self.widgets_leave(window, true);
     }
 
-    fn widgets_leave(&mut self, window: Option<ChatId>, include_profile: bool) {
+    fn widgets_leave(&mut self, window: WindowKey, include_profile: bool) {
         {
             let passes = self.widgets.passes.get_mut();
             passes.seen.remove(&window);
             passes.views.remove(&window);
             passes.queued.remove(&window);
         }
-        if include_profile && window.is_none() {
+        if include_profile && window.is_main() {
             self.widgets.profile_pass.set(ProfilePass::Idle);
         }
         let left: Vec<WidgetKey> = self
@@ -252,7 +252,7 @@ impl QuillApp {
 
     /// The pass of `window` was drawn: what it showed is on screen, what it
     /// did not show of that window's widgets is not.
-    fn reconcile_widgets(&mut self, window: Option<ChatId>, cx: &mut Context<Self>) {
+    fn reconcile_widgets(&mut self, window: WindowKey, cx: &mut Context<Self>) {
         let (seen, view) = {
             let passes = self.widgets.passes.get_mut();
             passes.queued.remove(&window);
@@ -308,7 +308,7 @@ impl QuillApp {
             let came_back = change == PresenceChange::CameBack;
             if came_back {
                 // Its links ask from the window that shows it now.
-                entry.input_window = window;
+                entry.input_window = Some(window);
                 resume |= entry.ticks();
             }
             if let PresenceChange::Width(width) = change
@@ -476,7 +476,7 @@ impl QuillApp {
                 let content = content.clone();
                 let (theme, background) = self.widget_theme(outgoing, cx);
                 let chat_type = self
-                    .session()
+                    .window_session()
                     .and_then(|s| s.chats.get(&chat_id.0))
                     .map(|chat| match chat.kind {
                         ChatKind::Private { .. } | ChatKind::Secret { .. } => "private",
@@ -602,7 +602,8 @@ impl QuillApp {
                     .widgets
                     .entries
                     .get(&key)
-                    .and_then(WidgetEntry::asking_window);
+                    .and_then(WidgetEntry::asking_window)
+                    .unwrap_or_else(|| self.windows.main());
                 let mut event = Some(event);
                 self.in_window_scope(window, cx, |this, cx| {
                     if let Some(event) = event.take() {
@@ -659,7 +660,8 @@ impl QuillApp {
                     .widgets
                     .entries
                     .get(&key)
-                    .and_then(WidgetEntry::asking_window);
+                    .and_then(WidgetEntry::asking_window)
+                    .unwrap_or_else(|| self.windows.main());
                 self.as_asked_by(window, |this| this.open_link(&url, cx));
             }
             RuntimeEvent::Link {
@@ -713,8 +715,7 @@ impl QuillApp {
                 // The query is known by the request it went out as; a send
                 // that failed answers the widget at once.
                 let sent = self
-                    .live
-                    .as_mut()
+                    .window_client_mut()
                     .and_then(|live| live.driver.send_widget_query(key, data.as_bytes()).ok());
                 match sent {
                     Some(request) => {
@@ -863,7 +864,7 @@ impl QuillApp {
                 // `bots.widget_answers` until the drain lands it (held back
                 // while the app is locked), and is not a dropped one.
                 Poll::Asking { request, .. }
-                    if self.session().is_some_and(|session| {
+                    if self.window_session().is_some_and(|session| {
                         session.requests.get(request).is_none()
                             && !session.bots.widget_answers.iter().any(|answer| {
                                 matches!(answer, WidgetAnswer::PublicData { request: asked, .. } if *asked == request)
@@ -889,8 +890,7 @@ impl QuillApp {
             .collect();
         for key in due {
             let asked = self
-                .live
-                .as_mut()
+                .window_client_mut()
                 .and_then(|live| live.driver.poll_widget_public_data(key).ok());
             if let Some(entry) = self.widgets.entries.get_mut(&key) {
                 entry.poll = match asked {
@@ -964,7 +964,11 @@ impl QuillApp {
     /// back), and `sessionStorage` goes with them. The runtimes go too: a
     /// live one would report storage or a height and write the folder back.
     pub(super) fn forget_widget_storage(&mut self, account: &quill::ids::AccountKey) {
-        if self.web_app_account() != account.to_string() {
+        // The widgets kept are of the main window's account.
+        if self
+            .main_session()
+            .is_some_and(|session| session.account != *account)
+        {
             return;
         }
         self.widgets.storage = WidgetStorage::Forgotten;

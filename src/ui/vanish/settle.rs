@@ -73,7 +73,7 @@ impl QuillApp {
         let now = self.vanish_clock_now();
         let unseen = self.drop_unseen_deleted();
         let vanishing = &self.screen.history.vanishing;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             for request in unseen {
                 live.driver.session.acks.forget(request);
             }
@@ -87,7 +87,7 @@ impl QuillApp {
     /// they held are returned to be forgotten.
     fn drop_unseen_deleted(&self) -> Vec<RequestId> {
         let shown = self.vanish_chat_shown();
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return Vec::new();
         };
         let Ok(mut vanishing) = self.history.vanishing.try_borrow_mut() else {

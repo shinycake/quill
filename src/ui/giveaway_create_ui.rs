@@ -106,13 +106,17 @@ impl QuillApp {
                 .placeholder(tr(keys::Q_MONEY_SEARCH))
                 .submit_on_enter(false)
         });
-        cx.subscribe_in(&search, window, |this, _, event: &InputEvent, _, cx| {
-            if matches!(event, InputEvent::Change) {
-                this.giveaway_search_changed(cx);
-            }
-        })
+        cx.subscribe_in(
+            &search,
+            window,
+            |this, _, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::Change) {
+                    this.in_window_of(window, cx, |this, _, cx| this.giveaway_search_changed(cx));
+                }
+            },
+        )
         .detach();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let giveaway = &mut live.driver.session.payments.giveaway;
             giveaway.launches.for_form(chat_id.0);
             if new_giveaway {
@@ -134,7 +138,7 @@ impl QuillApp {
 
     pub(super) fn close_giveaway_form(&mut self, cx: &mut Context<Self>) {
         let boosted = self.giveaway.form.take().map(|f| f.draft.boosted_chat_id);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let giveaway = &mut live.driver.session.payments.giveaway;
             if let Some(chat) = boosted {
                 let launched = giveaway.launches.is_started_for(chat);
@@ -150,9 +154,9 @@ impl QuillApp {
     /// The draft with its option fields settled on what is offered.
     fn settled_draft(&self) -> Option<GiveawayDraft> {
         let form = self.giveaway.form.as_ref()?;
-        let options = &self.session()?.payments.giveaway.options;
+        let options = &self.window_session()?.payments.giveaway.options;
         let mut draft = form.draft.clone();
-        draft.limits = self.session()?.payments.giveaway.limits;
+        draft.limits = self.window_session()?.payments.giveaway.limits;
         if draft.prepaid.is_none() {
             match draft.kind {
                 GiveawayKind::Premium => settle_premium(&mut draft, options.premium_options()),
@@ -176,7 +180,9 @@ impl QuillApp {
         };
         edit(&mut draft);
         if draft.prepaid.is_none()
-            && let Some(options) = self.session().map(|s| s.payments.giveaway.options.clone())
+            && let Some(options) = self
+                .window_session()
+                .map(|s| s.payments.giveaway.options.clone())
         {
             match draft.kind {
                 GiveawayKind::Premium => settle_premium(&mut draft, options.premium_options()),
@@ -202,7 +208,7 @@ impl QuillApp {
         };
         form.note = None;
         let chat = form.draft.boosted_chat_id;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver
                 .session
                 .payments
@@ -268,7 +274,7 @@ impl QuillApp {
         let Some(draft) = self.giveaway_draft_now(cx) else {
             return;
         };
-        let note = match self.live.as_mut() {
+        let note = match self.window_client_mut() {
             Some(live) => live
                 .driver
                 .launch_prepaid_giveaway(&draft, now_unix() as i32)
@@ -468,7 +474,7 @@ impl QuillApp {
         draft: &GiveawayDraft,
         cx: &mut Context<Self>,
     ) -> Div {
-        let options = self.session().map(|s| &s.payments.giveaway.options);
+        let options = self.window_session().map(|s| &s.payments.giveaway.options);
         let failed = options.is_some_and(|o| match draft.kind {
             GiveawayKind::Premium => o.premium.error().is_some(),
             GiveawayKind::Stars => o.stars.error().is_some(),
@@ -484,7 +490,7 @@ impl QuillApp {
                     .label(tr(keys::Q_PEOPLE_RETRY))
                     .small()
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(live) = this.live.as_mut() {
+                        if let Some(live) = this.window_client_mut() {
                             let _ = live.driver.request_giveaway_options(chat_id);
                         }
                         cx.notify();
@@ -517,7 +523,7 @@ impl QuillApp {
     }
 
     fn giveaway_form_body(&self, form: &GiveawayForm, cx: &mut Context<Self>) -> AnyElement {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return div().into_any_element();
         };
         let draft = self.settled_draft().unwrap_or_else(|| form.draft.clone());
@@ -658,14 +664,14 @@ impl QuillApp {
             let settled_chat = draft.as_ref().map(|d| d.boosted_chat_id);
             let confirming = form.page == GiveawayPage::Confirming;
             let launch = this
-                .session()
+                .window_session()
                 .map(|s| s.payments.giveaway.launches.clone())
                 .unwrap_or_default();
             let launching = settled_chat.is_some_and(|chat| launch.is_launching_for(chat));
             let launched = settled_chat.is_some_and(|chat| launch.is_done_for(chat));
             let verifying = settled_chat.filter(|chat| launch.is_verifying_for(*chat));
             let paying = settled_chat.is_some_and(|chat| {
-                this.session()
+                this.window_session()
                     .is_some_and(|s| s.payments.giveaway_paying(chat))
             });
             let body = this.giveaway_form_body(form, cx);
@@ -693,7 +699,7 @@ impl QuillApp {
                             .label(tr(keys::Q_MONEY_GIVEAWAY_START_OVER))
                             .ghost()
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                if let Some(live) = this.live.as_mut() {
+                                if let Some(live) = this.window_client_mut() {
                                     live.driver
                                         .session
                                         .payments

@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
 use quill::ids::ChatId;
@@ -90,7 +91,7 @@ fn drafts_with_one(folder: &Folder, poster: Option<i64>, caption: &str) -> (Stor
 
 /// The demo account's own id, set when the demo has none.
 fn me(app: &mut QuillApp) -> ChatId {
-    let session = app.demo_session.as_deref_mut().expect("demo session");
+    let session = app.clients.main_demo_mut().expect("demo session");
     ChatId(*session.my_user_id.get_or_insert(777))
 }
 
@@ -100,7 +101,7 @@ fn me(app: &mut QuillApp) -> ChatId {
 fn closing_asks_only_after_a_change(cx: &mut TestAppContext) {
     let dir = folder("close");
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_story_composer(window, cx);
         app.close_story_composer(cx);
         assert!(
@@ -114,7 +115,7 @@ fn closing_asks_only_after_a_change(cx: &mut TestAppContext) {
     // A video opens the editor off the UI thread; one it can't read goes
     // to the send box as it is.
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.close_story_composer(cx);
         let id = app.stories.composer.id;
         assert_eq!(
@@ -138,7 +139,7 @@ fn closing_asks_only_after_a_change(cx: &mut TestAppContext) {
 fn drafts_are_offered_first_and_open_as_saved(cx: &mut TestAppContext) {
     let dir = folder("chooser");
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let (drafts, id) = drafts_with_one(&dir, None, "beach");
         app.stories.posting.set_demo_drafts(drafts);
         let me = me(app);
@@ -182,7 +183,7 @@ fn drafts_are_offered_first_and_open_as_saved(cx: &mut TestAppContext) {
 fn a_drop_opens_the_composer_with_it(cx: &mut TestAppContext) {
     let dir = folder("drop");
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let (drafts, _) = drafts_with_one(&dir, Some(-100), "");
         app.stories.posting.set_demo_drafts(drafts);
         assert!(!app.has_story_drafts(None));
@@ -190,7 +191,7 @@ fn a_drop_opens_the_composer_with_it(cx: &mut TestAppContext) {
         app.start_new_story(me, Some(vec![video(&dir)]), window, cx);
     });
     vcx.run_until_parked();
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         assert!(app.stories.composer.is_open());
         assert!(app.stories.composer.media.is_some());
         assert_eq!(app.stories.posting.boxed, PostingBox::Closed);
@@ -203,7 +204,7 @@ fn a_drop_opens_the_composer_with_it(cx: &mut TestAppContext) {
 fn deleting_the_last_draft_closes_the_list(cx: &mut TestAppContext) {
     let dir = folder("delete");
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let (drafts, id) = drafts_with_one(&dir, None, "");
         app.stories.posting.set_demo_drafts(drafts);
         app.open_story_drafts(cx);
@@ -230,14 +231,14 @@ fn deleting_the_last_draft_closes_the_list(cx: &mut TestAppContext) {
 fn a_sent_post_closes_the_composer_and_keeps_its_draft(cx: &mut TestAppContext) {
     let dir = folder("post");
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let (drafts, id) = drafts_with_one(&dir, None, "");
         app.stories.posting.set_demo_drafts(drafts);
         app.open_story_draft(id, window, cx);
         let me = me(app);
         let request = app
-            .demo_session
-            .as_deref_mut()
+            .clients
+            .main_demo_mut()
             .map(|session| {
                 let request = session.request(RequestPurpose::PostStory, None);
                 session
@@ -250,7 +251,7 @@ fn a_sent_post_closes_the_composer_and_keeps_its_draft(cx: &mut TestAppContext) 
         app.story_post_sent(request, cx);
         assert!(!app.stories.composer.is_open());
         let upload = app
-            .session()
+            .main_session()
             .and_then(|s| s.stories.uploads.list().first().cloned())
             .expect("the post");
         assert_eq!(upload.draft, Some(id));

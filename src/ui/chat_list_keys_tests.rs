@@ -10,6 +10,7 @@ use crate::ui::chat_row::ChatListItem;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
@@ -47,8 +48,8 @@ fn open_long(
     extra: usize,
 ) -> (Entity<QuillApp>, VisualTestContext) {
     let (app, mut vcx) = open(cx, "ready-chats", height);
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             crate::ui::demo::add_stress_chats(session, extra);
         }
         app.notify_sidebar(cx);
@@ -59,7 +60,7 @@ fn open_long(
 }
 
 fn focus_list(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, window, cx| app.focus_chat_list(window, cx));
+    app.act_in(vcx, |app, window, cx| app.focus_chat_list(window, cx));
     frames(vcx);
 }
 
@@ -70,7 +71,7 @@ fn press(vcx: &mut VisualTestContext, keys: &str) {
 
 /// The chat rows as listed, top to bottom.
 fn listed(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<ChatId> {
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.chat_list
             .items
             .iter()
@@ -84,24 +85,26 @@ fn listed(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<ChatId> {
 
 fn highlighted(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<ChatId> {
     let ids = listed(app, vcx);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         ids.into_iter()
             .find(|id| app.chat_list.keys.list_highlighted(ListRow::Chat(*id)))
     })
 }
 
 fn open_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<ChatId> {
-    app.update(vcx, |app, _| app.session().and_then(|s| s.open_chat_id()))
+    app.act(vcx, |app, _| {
+        app.main_session().and_then(|s| s.open_chat_id())
+    })
 }
 
 fn list_focused(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.update_in(vcx, |app, window, _| {
+    app.act_in(vcx, |app, window, _| {
         app.chat_list.focus_chat_list.is_focused(window)
     })
 }
 
 fn composer_focused(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer.read(cx).focus_handle(cx).is_focused(window)
     })
 }
@@ -156,13 +159,13 @@ fn end_scrolls_the_virtual_list_to_the_row(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     focus_list(&app, vcx);
     press(vcx, "down");
-    let top = app.update(vcx, |app, _| app.chat_list.scroll.offset().y);
+    let top = app.act(vcx, |app, _| app.chat_list.scroll.offset().y);
     assert_eq!(top, px(0.));
     press(vcx, "end");
-    let bottom = app.update(vcx, |app, _| app.chat_list.scroll.offset().y);
+    let bottom = app.act(vcx, |app, _| app.chat_list.scroll.offset().y);
     assert!(bottom < px(0.), "End did not scroll the list ({bottom:?})");
     press(vcx, "home");
-    let back = app.update(vcx, |app, _| app.chat_list.scroll.offset().y);
+    let back = app.act(vcx, |app, _| app.chat_list.scroll.offset().y);
     assert_eq!(back, px(0.));
 }
 
@@ -172,7 +175,7 @@ fn page_keys_move_by_a_page(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     let ids = listed(&app, vcx);
     focus_list(&app, vcx);
-    let page = app.update(vcx, |app, _| {
+    let page = app.act(vcx, |app, _| {
         crate::ui::chat_list_keys::rows_per_page(
             app.chat_list.scroll.bounds().size.height,
             crate::ui::chat_row::chat_row_height(false, app.appearance.preview_lines, &app.shape()),
@@ -185,7 +188,7 @@ fn page_keys_move_by_a_page(cx: &mut TestAppContext) {
     assert_eq!(highlighted(&app, vcx), expected);
     press(vcx, "pageup");
     assert_eq!(highlighted(&app, vcx), ids.first().copied());
-    let scrolled = app.update(vcx, |app, _| app.chat_list.scroll.offset().y);
+    let scrolled = app.act(vcx, |app, _| app.chat_list.scroll.offset().y);
     assert_eq!(scrolled, px(0.));
 }
 
@@ -262,7 +265,7 @@ fn escape_then_down_then_enter_from_a_mouse_opened_chat(cx: &mut TestAppContext)
     let ids = listed(&app, vcx);
     let opened = open_chat(&app, vcx);
     assert!(opened.is_some(), "the demo opens a chat");
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer.update(cx, |input, cx| input.focus(window, cx));
     });
     frames(vcx);
@@ -297,7 +300,7 @@ fn escape_in_the_list_goes_back_to_the_open_chat(cx: &mut TestAppContext) {
 fn arrows_in_the_composer_leave_the_list_alone(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, "ready-chats-composer", 800.);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer.update(cx, |input, cx| input.focus(window, cx));
     });
     frames(vcx);
@@ -314,7 +317,7 @@ fn a_mouse_move_over_the_list_hands_the_selection_back(cx: &mut TestAppContext) 
     focus_list(&app, vcx);
     press(vcx, "down");
     assert!(highlighted(&app, vcx).is_some());
-    let bounds = app.update(vcx, |app, _| app.chat_list.scroll.bounds());
+    let bounds = app.act(vcx, |app, _| app.chat_list.scroll.bounds());
     vcx.simulate_mouse_move(bounds.center(), None, gpui_kit::Modifiers::default());
     frames(vcx);
     assert_eq!(highlighted(&app, vcx), None);
@@ -325,27 +328,27 @@ fn the_list_shows_focus_only_from_the_keyboard(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, "ready-chats", 800.);
     let vcx = &mut vcx;
     focus_list(&app, vcx);
-    let pointer = app.update_in(vcx, |app, window, _| app.chat_list_focus_visible(window));
+    let pointer = app.act_in(vcx, |app, window, _| app.chat_list_focus_visible(window));
     assert!(!pointer);
     press(vcx, "down");
-    let keyboard = app.update_in(vcx, |app, window, _| app.chat_list_focus_visible(window));
+    let keyboard = app.act_in(vcx, |app, window, _| app.chat_list_focus_visible(window));
     assert!(keyboard);
 }
 
 fn search_highlight(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<SearchRow> {
-    app.update(vcx, |app, _| app.chat_list.keys.search_highlight())
+    app.act(vcx, |app, _| app.chat_list.keys.search_highlight())
 }
 
 #[gpui_kit::test]
 fn arrows_in_the_search_field_walk_the_results_and_enter_opens_one(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, "ready-chats", 800.);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| app.open_search_ui(window, cx));
+    app.act_in(vcx, |app, window, cx| app.open_search_ui(window, cx));
     frames(vcx);
     // The demo filters its chats by title locally.
     vcx.simulate_input("a");
     frames(vcx);
-    let order = app.update(vcx, |app, _| app.chat_list.keys.search_rows());
+    let order = app.act(vcx, |app, _| app.chat_list.keys.search_rows());
     assert!(order.len() >= 2, "{} search rows", order.len());
     press(vcx, "down");
     assert_eq!(search_highlight(&app, vcx), order.first().copied());
@@ -369,9 +372,9 @@ fn arrows_in_the_search_field_walk_the_results_and_enter_opens_one(cx: &mut Test
     };
     press(vcx, "enter");
     assert_eq!(open_chat(&app, vcx), Some(target));
-    assert!(!app.update(vcx, |app, _| app.search_is_open()));
+    assert!(!app.act(vcx, |app, _| app.search_is_open()));
     assert!(
-        app.read_with(vcx, |app, cx| app
+        app.peek(vcx, |app, cx| app
             .search_ui
             .input
             .read(cx)
@@ -382,13 +385,13 @@ fn arrows_in_the_search_field_walk_the_results_and_enter_opens_one(cx: &mut Test
 
     // Pressing Enter with no matching results must also consume Enter without
     // inserting a literal newline into the single-row search field.
-    app.update_in(vcx, |app, window, cx| app.open_search_ui(window, cx));
+    app.act_in(vcx, |app, window, cx| app.open_search_ui(window, cx));
     frames(vcx);
     vcx.simulate_input("zzzz-no-match");
     frames(vcx);
     press(vcx, "enter");
     assert_eq!(
-        app.read_with(vcx, |app, cx| app
+        app.peek(vcx, |app, cx| app
             .search_ui
             .input
             .read(cx)
@@ -396,11 +399,11 @@ fn arrows_in_the_search_field_walk_the_results_and_enter_opens_one(cx: &mut Test
             .to_string()),
         "zzzz-no-match"
     );
-    assert!(app.update(vcx, |app, _| app.search_is_open()));
+    assert!(app.act(vcx, |app, _| app.search_is_open()));
 
     // Calling `focus_chat_list` while search is open returns focus to the
     // search input so `Down` + `Enter` still drive the results.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.search_ui
             .input
             .update(cx, |input, cx| input.set_value("a", window, cx));
@@ -409,10 +412,10 @@ fn arrows_in_the_search_field_walk_the_results_and_enter_opens_one(cx: &mut Test
         app.focus_chat_list(window, cx);
     });
     frames(vcx);
-    let results = app.update(vcx, |app, _| app.chat_list.keys.search_rows());
+    let results = app.act(vcx, |app, _| app.chat_list.keys.search_rows());
     assert!(!results.is_empty());
     press(vcx, "down");
     assert_eq!(search_highlight(&app, vcx), results.first().copied());
     press(vcx, "enter");
-    assert!(!app.update(vcx, |app, _| app.search_is_open()));
+    assert!(!app.act(vcx, |app, _| app.search_is_open()));
 }

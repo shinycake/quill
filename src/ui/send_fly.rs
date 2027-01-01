@@ -19,6 +19,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::app::QuillApp;
+use crate::ui::chat_window::WindowKey;
 use gpui_kit::*;
 use quill::clock::Instant;
 use quill::ids::{ChatId, FileId};
@@ -65,7 +66,7 @@ thread_local! {
 /// the main window's, as `WindowScope`).
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct CellKey {
-    window: Option<ChatId>,
+    window: WindowKey,
     file: i32,
 }
 
@@ -111,7 +112,7 @@ fn with_taken<T: Default, R>(
 struct Fly {
     /// The window the sticker was sent from (`None`: the main window):
     /// only its conversation draws the flight, in its own coordinates.
-    window: Option<ChatId>,
+    window: WindowKey,
     chat_id: i64,
     file: i32,
     /// Unix time the sticker was sent: older messages are not its message.
@@ -203,7 +204,7 @@ fn matches_fly(fly: &Fly, message: &HistoryMessage, yours: bool, sticker: &Stick
 }
 
 /// Notes where a panel sticker cell is painted.
-pub(super) fn cell_probe(scope: Option<ChatId>, file: FileId) -> impl IntoElement {
+pub(super) fn cell_probe(scope: WindowKey, file: FileId) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
@@ -356,7 +357,7 @@ impl QuillApp {
     /// flies. Ends the flight (and shows the message) when it lands.
     pub(super) fn send_fly_overlay(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         // Another window's flight: its coordinates and target are not ours.
-        let here = self.windows.scope;
+        let here = self.windows.here();
         if with_taken(&FLIGHT, |flight| {
             flight.fly().is_some_and(|fly| fly.window != here)
         }) {
@@ -445,9 +446,9 @@ impl QuillApp {
 /// The chat window `closed` is gone: a flight armed in it can never land
 /// (only its own conversation draws and ends it), so the sticker it hides
 /// in the main window is shown again.
-pub(super) fn window_closed(closed: ChatId) {
+pub(super) fn window_closed(closed: WindowKey) {
     let own = with_taken(&FLIGHT, |flight| {
-        let own = flight.fly().is_some_and(|fly| fly.window == Some(closed));
+        let own = flight.fly().is_some_and(|fly| fly.window == closed);
         if own {
             *flight = Flight::Idle;
         }
@@ -482,12 +483,7 @@ pub(super) fn flight_state() -> Option<bool> {
 /// clock), as `arm_send_fly` leaves it.
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
-pub(super) fn arm_for_test(
-    window: Option<ChatId>,
-    chat: ChatId,
-    image: ImageSource,
-    armed: Instant,
-) {
+pub(super) fn arm_for_test(window: WindowKey, chat: ChatId, image: ImageSource, armed: Instant) {
     let from = Bounds::new(point(px(10.), px(10.)), size(px(40.), px(40.)));
     FLIGHT.set(Flight::Waiting(Fly {
         window,
@@ -544,7 +540,7 @@ mod tests {
             panic!("a sticker");
         };
         let fly = Fly {
-            window: None,
+            window: crate::ui::chat_window::WindowKey::for_tests(None),
             chat_id: 13,
             file: 5,
             since: 100,

@@ -67,13 +67,13 @@ impl QuillApp {
         self.close_auto_download();
         self.forget_storage_sliders();
         self.settings.storage_confirm = None;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.settings.reset_storage_freed();
             let _ = live.driver.maybe_fetch_storage_statistics();
             let _ = live.driver.fetch_network_statistics();
         }
         self.privacy.extra.network_reset = Default::default();
-        if let Some(demo) = self.demo_session.as_mut() {
+        if let Some(demo) = self.window_demo_mut() {
             demo.settings.reset_storage_freed();
             if demo.settings.privacy_data.network.data().is_none() {
                 demo.settings.privacy_data.network =
@@ -120,7 +120,7 @@ impl QuillApp {
     /// a failure line from an earlier visit goes (only a success cleared it).
     pub(crate) fn arrive_data_storage(&mut self) {
         self.forget_storage_sliders();
-        if let Some(session) = self.session_mut() {
+        if let Some(session) = self.window_session_mut() {
             session.settings.data_storage_save.clear();
             if session.settings.storage_clear.failed().is_some() {
                 session.settings.storage_clear = quill::state::StorageClear::Idle;
@@ -142,7 +142,7 @@ impl QuillApp {
     /// network rows, the less-data-for-calls toggle, the storage
     /// breakdown (totals, per-type, per-chat), and clear cache.
     pub(crate) fn data_storage_body(&self, cx: &mut Context<Self>) -> Div {
-        let session = self.session();
+        let session = self.window_session();
         let mut body = div().flex().flex_col().gap_4();
         // Failures surface here, never as toasts (the S3 pattern).
         if let Some(err) = session
@@ -173,7 +173,7 @@ impl QuillApp {
             cx.listener(|this, _, _, cx| this.open_account_export(cx)),
             cx,
         )
-        .disabled(self.live.is_none())
+        .disabled(self.window_client().is_none())
         .into_any_element();
         body = body.child(self.setting_spot(
             &["data.export"],

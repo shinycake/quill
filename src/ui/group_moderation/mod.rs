@@ -60,7 +60,7 @@ impl QuillApp {
             .unwrap_or_else(ChatAdminRights::all);
         self.admin.admin_dialog = Some(AdminDialog::promote(window, cx, chat_id, rights));
         let basic = self.chat_is_basic_group(chat_id);
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && if basic {
                 // A basic group's members come with its full info.
                 live.driver.fetch_basic_group_members(chat_id).is_err()
@@ -90,7 +90,7 @@ impl QuillApp {
         if self.chat_is_basic_group(chat_id) {
             // All members are held: narrowed by the text, asked again only
             // while there is no list (its Retry).
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.window_client_mut() {
                 let _ = live.driver.fetch_basic_group_members(chat_id);
             }
             if let Some(AdminDialogKind::Promote { searched, .. }) = self
@@ -101,7 +101,7 @@ impl QuillApp {
             {
                 query.trim().clone_into(searched);
             }
-        } else if let Some(live) = self.live.as_mut() {
+        } else if let Some(live) = self.window_client_mut() {
             let filter = if query.trim().is_empty() {
                 MemberListFilter::Recent
             } else {
@@ -150,15 +150,15 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let cached = self
-            .session()
-            .filter(|_| self.live.is_none())
+            .window_session()
+            .filter(|_| self.in_demo())
             .and_then(|session| session.groups.admin_rights.get(&(chat_id.0, user_id)))
             .and_then(|fetch| match fetch {
                 AdminRightsFetch::Loaded(rights) => Some(*rights),
                 _ => None,
             });
         self.admin.admin_dialog = Some(AdminDialog::edit_rights(chat_id, user_id, cached));
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live.driver.refresh_admin_rights(chat_id, user_id).is_err()
         {
             self.set_note(StatusNote::error(tr(
@@ -175,7 +175,7 @@ impl QuillApp {
         user_id: i64,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live.driver.refresh_admin_rights(chat_id, user_id).is_err()
         {
             self.set_note(StatusNote::error(tr(
@@ -207,7 +207,7 @@ impl QuillApp {
     /// stays, sending, until TDLib answers; it closes on the answer and
     /// stays with the reason on an error (`settle_moderation_submits`).
     pub(super) fn submit_admin_dialog(&mut self, cx: &mut Context<Self>) {
-        let requests = self.session().map(|session| &session.requests);
+        let requests = self.window_session().map(|session| &session.requests);
         let Some(dialog) = self.admin.admin_dialog.as_ref() else {
             return;
         };
@@ -228,7 +228,7 @@ impl QuillApp {
                 ..
             } => Err(StatusNote::info(tr(keys::Q_PEOPLE_SELECT_A_MEMBER_FIRST))),
             AdminDialogKind::EditRights { user_id, rights } => {
-                let fetch = self.session().and_then(|session| {
+                let fetch = self.window_session().and_then(|session| {
                     session
                         .groups
                         .admin_rights
@@ -255,7 +255,7 @@ impl QuillApp {
             }
             AdminDialogKind::DemoteConfirm { user_id } => Ok(AdminAction::Demote(*user_id)),
         };
-        let sent = match (action, self.live.as_mut()) {
+        let sent = match (action, self.window_client_mut()) {
             (Err(note), _) => Err(note),
             (Ok(_), None) => Err(StatusNote::info(tr(
                 keys::Q_PEOPLE_ADMIN_ACTIONS_NEED_A_LIVE,
@@ -298,7 +298,7 @@ impl QuillApp {
     /// on its answer: the box closes with its note, or stays with the
     /// reason TDLib gave. Called from `poll_live`.
     pub(in crate::ui) fn settle_moderation_submits(&mut self, cx: &mut Context<Self>) {
-        let requests = self.session().map(|session| &session.requests);
+        let requests = self.window_session().map(|session| &session.requests);
         let admin = self
             .admin
             .admin_dialog
@@ -329,7 +329,7 @@ impl QuillApp {
     /// Slice G1: lift a restriction or ban (`setChatMemberStatus` →
     /// `chatMemberStatusMember`).
     pub(super) fn unban_member(&mut self, chat_id: ChatId, user_id: i64, cx: &mut Context<Self>) {
-        let note = match self.live.as_mut() {
+        let note = match self.window_client_mut() {
             // `Ok(None)` is a driver refusal, not success. A sent request
             // is settled by its answer (`settle_member_changes`).
             Some(live) => match live.driver.unban_chat_member(chat_id, user_id) {
@@ -358,7 +358,7 @@ impl QuillApp {
             return;
         }
         let changes = std::mem::take(&mut self.admin.member_changes);
-        let Some(requests) = self.session().map(|session| &session.requests) else {
+        let Some(requests) = self.window_session().map(|session| &session.requests) else {
             // No session answers for them any more.
             return;
         };
@@ -451,7 +451,7 @@ impl QuillApp {
     /// The rights a viewer who is not the owner may hand out: their own
     /// (tdesktop `EditAdminBox`, `filterByMyRights`). `None`: no limit.
     pub(in crate::ui) fn rights_viewer_may_give(&self, chat_id: ChatId) -> Option<ChatAdminRights> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let ChatKind::Supergroup { supergroup_id, .. } = session.chats.get(&chat_id.0)?.kind else {
             return None;
         };
@@ -479,7 +479,7 @@ impl QuillApp {
                     rights: None,
                 } if prefix == "admin-edit-right" => {
                     let cached = self
-                        .session()
+                        .window_session()
                         .and_then(|session| {
                             session
                                 .groups

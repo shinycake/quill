@@ -9,6 +9,7 @@ use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::history::saved_sender::saved_chrome;
 use crate::ui::history_row::RowChrome;
 use crate::ui::message_text::code_look;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Bounds, Entity, Pixels, TestAppContext, VisualTestContext, px, size};
 use quill::density::Density;
@@ -323,8 +324,8 @@ fn a_forward_shows_who_it_is_from(cx: &mut TestAppContext) {
         // Not Saved Messages: nobody is named over the line.
         assert!(!sender, "{base}");
     }
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("a session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("a session");
         let me = match session.chats.get(&11).map(|chat| &chat.kind) {
             Some(quill::telegram::envelope::ChatKind::Private { user_id }) => user_id.0,
             other => panic!("chat 11 is private: {other:?}"),
@@ -338,8 +339,8 @@ fn a_forward_shows_who_it_is_from(cx: &mut TestAppContext) {
     assert!(sender, "Saved Messages names who it is from");
     // An open sublist holds one chat's messages: no row is named again.
     let renamed = |vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
-            let session = app.demo_session.as_ref().expect("a session");
+        app.peek(vcx, |app, _| {
+            let session = app.main_demo().expect("a session");
             let message = session
                 .all_loaded_messages()
                 .find(|message| message.id.0 == id as i64)
@@ -359,8 +360,8 @@ fn a_forward_shows_who_it_is_from(cx: &mut TestAppContext) {
         })
     };
     assert!(renamed(vcx));
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("a session");
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("a session");
         session.threads.saved.sublist = Some(quill::state::SavedSublistView {
             topic_id: 5,
             history: Default::default(),

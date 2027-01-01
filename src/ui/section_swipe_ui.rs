@@ -149,7 +149,7 @@ impl QuillApp {
             return;
         }
         let at = cx.background_executor().now();
-        let surfaces: &[SwipeSurface] = if self.windows.scope.is_some() {
+        let surfaces: &[SwipeSurface] = if self.windows.in_window() {
             &[SwipeSurface::History]
         } else {
             &[
@@ -316,7 +316,7 @@ impl QuillApp {
         if self.message_ui.selection_drag.is_some() {
             return None;
         }
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat = session.open_chat_id()?;
         let row = self.history_row_at(position);
         let service = row
@@ -333,7 +333,7 @@ impl QuillApp {
         if direction == Direction::Right {
             // A chat's own window has nothing behind it but a thread, or
             // the topics a narrow forum window hides behind a topic.
-            return (self.windows.scope.is_none()
+            return (!self.windows.in_window()
                 || self.thread_active()
                 || self.window_topic_back(window))
             .then(|| arrow(SwipeTarget::Back))
@@ -370,7 +370,7 @@ impl QuillApp {
     /// asked about this one, allows a reply.
     fn swipe_can_reply_here(&self, chat: ChatId, message: MessageId) -> bool {
         self.open_chat_takes_messages()
-            && self.session().is_some_and(|session| {
+            && self.window_session().is_some_and(|session| {
                 session
                     .messages
                     .menu_actions
@@ -383,7 +383,7 @@ impl QuillApp {
     /// been asked about this message, too (as in the message menu).
     fn swipe_can_reply_elsewhere(&self, chat: ChatId, message: MessageId) -> bool {
         self.reply_elsewhere_allowed(chat, message)
-            && self.session().is_some_and(|session| {
+            && self.window_session().is_some_and(|session| {
                 session
                     .messages
                     .menu_actions
@@ -397,7 +397,7 @@ impl QuillApp {
     fn swipe_reply_still_shown(&self, chat: ChatId, row: MessageId, message: MessageId) -> bool {
         self.open_chat_id() == Some(chat)
             && self
-                .session()
+                .window_session()
                 .is_some_and(|session| !session.message_deleted(chat, message))
             && self
                 .history
@@ -410,9 +410,9 @@ impl QuillApp {
     /// conversation, shows a topic: back goes to the topics, as the topic
     /// strip's button does. (The main window decides in `step_back`.)
     fn window_topic_back(&self, window: &Window) -> bool {
-        self.windows.scope.is_some()
+        self.windows.in_window()
             && self
-                .session()
+                .window_session()
                 .is_some_and(|session| session.open_forum_topic().is_some())
             && self.forum_column_layout(window) == ForumColumn::Replacing
     }
@@ -423,7 +423,7 @@ impl QuillApp {
         self.chat_list.tab == SidebarTab::Chats
             && self.chat_list.view.filter() == ChatListFilter::All
             && folder.is_none_or(|id| {
-                self.session().is_some_and(|session| {
+                self.window_session().is_some_and(|session| {
                     session
                         .chat_list
                         .folder_order()
@@ -470,7 +470,7 @@ impl QuillApp {
     /// The folder tab beside the open one (`CheckAndJumpToNearChatsFilter`).
     fn swipe_folder(&self, forward: bool) -> Option<Option<i32>> {
         let tabs: Vec<Option<i32>> = self
-            .session()?
+            .window_session()?
             .chat_list
             .folder_order()
             .tabs()
@@ -495,7 +495,7 @@ impl QuillApp {
         window: &Window,
         _: &App,
     ) -> Option<Offer<SwipeTarget>> {
-        if direction == Direction::Left || self.windows.scope.is_some() {
+        if direction == Direction::Left || self.windows.in_window() {
             return None;
         }
         let forum = self.open_chat_id()?;
@@ -528,7 +528,7 @@ impl QuillApp {
                 }
             }
             SwipeTarget::Back if self.thread_active() => self.leave_thread_view(window, cx),
-            SwipeTarget::Back if self.windows.scope.is_none() => self.step_back(window, cx),
+            SwipeTarget::Back if !self.windows.in_window() => self.step_back(window, cx),
             SwipeTarget::Back => {
                 if self.window_topic_back(window) {
                     self.deselect_topic_ui(cx);

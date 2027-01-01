@@ -3,6 +3,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::ids::ChatId;
@@ -29,12 +30,12 @@ fn open_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 fn a_save_in_flight_keeps_its_topic_editor(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx);
     let chat = ChatId(-1001);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_forum_manage_dialog(chat, window, cx);
         app.begin_topic_editor(None, window, cx);
         let request = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .map(|session| session.request(RequestPurpose::CreateForumTopic, Some(chat)))
             .expect("the demo session");
         if let Some(editor) = app
@@ -74,12 +75,12 @@ fn a_save_in_flight_keeps_its_topic_editor(cx: &mut TestAppContext) {
 fn cancel_waits_for_a_create_in_flight(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx);
     let chat = ChatId(-1001);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_forum_manage_dialog(chat, window, cx);
         app.begin_topic_editor(None, window, cx);
         let request = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .map(|session| session.request(RequestPurpose::CreateForumTopic, Some(chat)))
             .expect("the demo session");
         fn editor(app: &mut QuillApp) -> Option<&mut Submit> {
@@ -113,12 +114,12 @@ fn cancel_waits_for_a_create_in_flight(cx: &mut TestAppContext) {
 fn closing_the_manage_dialog_keeps_a_create_in_flight(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx);
     let chat = ChatId(-1001);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_forum_manage_dialog(chat, window, cx);
         app.begin_topic_editor(None, window, cx);
         let request = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .map(|session| session.request(RequestPurpose::CreateForumTopic, Some(chat)))
             .expect("the demo session");
         if let Some(editor) = app
@@ -144,7 +145,7 @@ fn closing_the_manage_dialog_keeps_a_create_in_flight(cx: &mut TestAppContext) {
         let mut owned =
             quill::telegram::client::copy_and_parse(&json, &app.demo_ui.seq, &sink).unwrap();
         owned.seq = quill::telegram::client::LOCAL_ANSWER_SEQ;
-        app.demo_session.as_mut().unwrap().apply(owned);
+        app.clients.main_demo_mut().unwrap().apply(owned);
         app.settle_topic_editor(cx);
         assert!(app.admin.closed_topic_sends.is_empty());
         let note = app.screen.connection.status_note().to_string();

@@ -20,7 +20,7 @@ impl QuillApp {
             chat_avatar(title, photo, 96.).into_any_element(),
         );
         let has_photo = self
-            .session()
+            .window_session()
             .and_then(|s| s.chats.get(&chat_id.0))
             .is_some_and(|chat| chat.photo_file_id.is_some());
         if !has_photo {
@@ -82,7 +82,7 @@ impl QuillApp {
         if self.should_show_bot_widget_page(user_id) {
             return self.bot_widget_page(user_id, cx);
         }
-        let session = self.session();
+        let session = self.window_session();
         let is_self = session
             .and_then(|s| s.my_user_id)
             .is_some_and(|me| me == user_id);
@@ -327,7 +327,8 @@ impl QuillApp {
         user_id: i64,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let name = Self::secret_peer_name(self.session(), user_id, tr(keys::Q_PEOPLE_THIS_CHAT));
+        let name =
+            Self::secret_peer_name(self.window_session(), user_id, tr(keys::Q_PEOPLE_THIS_CHAT));
         div()
             .flex()
             .flex_col()
@@ -372,7 +373,7 @@ impl QuillApp {
         supergroup_id: i64,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let Some((title, chat_id, is_channel)) = session
             .and_then(|s| s.supergroup_chat(supergroup_id))
             .and_then(|chat| match chat.kind {
@@ -506,7 +507,7 @@ impl QuillApp {
         members: i32,
         cx: &mut Context<Self>,
     ) -> Div {
-        let session = self.session();
+        let session = self.window_session();
         let online = session
             .and_then(|s| {
                 s.chats
@@ -587,7 +588,7 @@ impl QuillApp {
         basic_group_id: i64,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let Some((title, chat_id)) = self.session().and_then(|s| {
+        let Some((title, chat_id)) = self.window_session().and_then(|s| {
             s.chats.values().find_map(|chat| match chat.kind {
                 ChatKind::BasicGroup { basic_group_id: id } if id == basic_group_id => {
                     Some((chat.title.clone(), chat.id))
@@ -601,14 +602,14 @@ impl QuillApp {
             ));
         };
         let member_count = self
-            .session()
+            .window_session()
             .and_then(|s| s.groups.basic_group_members.get(&chat_id.0))
             .and_then(|fetch| match fetch {
                 SupergroupMembersFetch::Loaded { total_count, .. } => Some(*total_count),
                 _ => None,
             });
         let online = self
-            .session()
+            .window_session()
             .and_then(|s| {
                 s.chats
                     .get(&chat_id.0)
@@ -617,7 +618,7 @@ impl QuillApp {
             .map_or(0, |(_, online)| online);
         let roots = self.media_display_roots();
         let photo = self
-            .session()
+            .window_session()
             .and_then(|s| s.chat_photo_path(chat_id))
             .and_then(|path| sandboxed_display_path(path, &roots));
         let mut body = div()
@@ -655,7 +656,7 @@ impl QuillApp {
         body = body.children(self.profile_action_row(ProfilePeer::Chat(chat_id), cx));
         // `basicGroupFullInfo.description`, plain text.
         let description = self
-            .session()
+            .window_session()
             .and_then(|s| s.chat_description(chat_id))
             .unwrap_or_default()
             .to_string();

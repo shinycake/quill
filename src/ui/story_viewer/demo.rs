@@ -48,7 +48,7 @@ register_demos![
 impl QuillApp {
     fn demo_story_viewer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let variant = std::env::var("QUILL_DEMO_STORY").unwrap_or_default();
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
@@ -87,7 +87,7 @@ impl QuillApp {
                     if let Some(open) = self.stories.viewer_ui_mut() {
                         open.show(ViewerPanel::Viewers);
                     }
-                    if let Some(session) = self.demo_session.as_mut() {
+                    if let Some(session) = self.main_demo_mut() {
                         session.stories.viewers =
                             Some(demo_viewers(variant == "own-viewers-loading"));
                     }

@@ -20,7 +20,7 @@ const GLYPH: f32 = 32.;
 
 impl QuillApp {
     pub(super) fn open_ai_style_icons(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.load_forum_topic_icons();
             let _ = live.driver.open_media_panel();
         }
@@ -37,7 +37,7 @@ impl QuillApp {
         if let Some(path) = self.custom_emoji_still(id) {
             return Some(path);
         }
-        let session = self.session()?;
+        let session = self.window_session()?;
         let item = session
             .threads
             .forum_topic_icons
@@ -49,7 +49,7 @@ impl QuillApp {
     }
 
     fn ai_style_icon_sections(&self) -> Vec<(Option<String>, Vec<StickerItem>)> {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return Vec::new();
         };
         let icons: Vec<StickerItem> = session
@@ -84,7 +84,7 @@ impl QuillApp {
             return;
         }
         let set_ids: Vec<i64> = self
-            .session()
+            .window_session()
             .map(|s| {
                 s.stickers
                     .emoji
@@ -104,7 +104,7 @@ impl QuillApp {
             .filter(|item| self.panel_still(item).is_none())
             .filter_map(|item| item.display_file_id())
             .collect();
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         let _ = live.driver.ensure_library_sets(&set_ids);

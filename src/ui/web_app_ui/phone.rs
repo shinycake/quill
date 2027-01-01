@@ -151,11 +151,10 @@ impl QuillApp {
             return;
         }
         let sent = self
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.set_chat_user_blocked(ChatId(bot_id), false));
         if let Some(Ok(Some(request))) = sent {
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.window_client_mut() {
                 live.driver.session.acks.expect(request);
             }
             self.with_window(|window| {
@@ -170,13 +169,13 @@ impl QuillApp {
     }
 
     fn bot_chat_blocked(&self, bot_id: i64) -> bool {
-        self.session()
+        self.window_session()
             .and_then(|session| session.chats.get(&bot_id))
             .is_some_and(|chat| chat.blocked)
     }
 
     fn send_phone_contact(&mut self, bot_id: i64, cx: &mut Context<Self>) {
-        let contact = self.session().and_then(|session| {
+        let contact = self.window_session().and_then(|session| {
             let me = session.my_user_id?;
             let user = session.user(me)?;
             Some(ContactShare {
@@ -187,8 +186,7 @@ impl QuillApp {
             })
         });
         let sent = contact.and_then(|contact| {
-            self.live
-                .as_mut()
+            self.window_client_mut()
                 .map(|live| live.driver.share_phone_with_bot(bot_id, &contact))
         });
         if let Some(Ok(request)) = sent {
@@ -210,7 +208,7 @@ impl QuillApp {
             .as_ref()
             .and_then(|window| window.phone.waiting_on());
         // An answer that comes after this (a timed-out send) is nobody's.
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && let Some(request) = waiting
         {
             live.driver.session.acks.forget(request);
@@ -234,8 +232,7 @@ impl QuillApp {
                 _ => None,
             });
         let sent = self
-            .live
-            .as_mut()
+            .window_client_mut()
             .and_then(|live| live.driver.session.bots.web_apps.take_phone_share(waiting));
         let Some((flow, bot_id)) = self
             .mini_apps
@@ -248,7 +245,7 @@ impl QuillApp {
         if matches!(flow, PhoneFlow::Idle | PhoneFlow::Asking { .. }) {
             return;
         }
-        let unblocked = match (flow, self.live.as_mut()) {
+        let unblocked = match (flow, self.window_client_mut()) {
             (PhoneFlow::Unblocking { request, .. }, Some(live)) => live
                 .driver
                 .session

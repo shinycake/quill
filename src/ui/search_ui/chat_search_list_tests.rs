@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
@@ -41,7 +42,7 @@ fn frames(cx: &mut VisualTestContext) {
 /// Open the bar and search the demo chat for "e" (three hits).
 fn search(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_chat_search_ui(window, cx);
             app.sync_chat_search_query("e", cx);
         });
@@ -50,19 +51,19 @@ fn search(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
 }
 
 fn list_shown(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> bool {
-    app.read_with(cx, |app, _| {
-        app.session()
+    app.peek(cx, |app, _| {
+        app.main_session()
             .is_some_and(|session| session.search.chat_search.list_shown())
     })
 }
 
 fn search_open(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> bool {
-    app.read_with(cx, |app, _| app.chat_search_is_open())
+    app.peek(cx, |app, _| app.chat_search_is_open())
 }
 
 fn hit(app: &Entity<QuillApp>, cx: &mut VisualTestContext, index: usize) -> MessageId {
-    app.read_with(cx, |app, _| {
-        app.session()
+    app.peek(cx, |app, _| {
+        app.main_session()
             .and_then(|session| session.search.chat_search.hits().get(index))
             .map(|hit| hit.message_id)
     })
@@ -83,8 +84,8 @@ fn escape(cx: &mut VisualTestContext) {
 fn a_new_search_lists_its_hits(cx: &mut TestAppContext) {
     let (app, mut cx) = new_app(cx);
     search(&app, &mut cx);
-    assert!(app.read_with(&cx, |app, _| {
-        app.session()
+    assert!(app.peek(&cx, |app, _| {
+        app.main_session()
             .is_some_and(|session| session.search.chat_search.hits().len() > 1)
     }));
     // Landing on the first hit is the search's, not the user's pick.
@@ -96,12 +97,12 @@ fn picking_a_hit_folds_the_list_and_keeps_the_bar(cx: &mut TestAppContext) {
     let (app, mut cx) = new_app(cx);
     search(&app, &mut cx);
     let second = hit(&app, &mut cx, 1);
-    app.update(&mut cx, |app, cx| app.jump_chat_search_message(second, cx));
+    app.act(&mut cx, |app, cx| app.jump_chat_search_message(second, cx));
     frames(&mut cx);
     assert!(!list_shown(&app, &mut cx));
     assert!(search_open(&app, &mut cx));
-    let position = app.read_with(&cx, |app, _| {
-        app.session()
+    let position = app.peek(&cx, |app, _| {
+        app.main_session()
             .map(|session| session.search.chat_search.position_label())
     });
     assert_eq!(position.as_deref(), Some("2 of 3"));

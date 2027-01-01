@@ -17,6 +17,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::menu_states::{ChatMenuKind, ChatMenuState};
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::accesskit::{HasPopup, NodeId, Role, Toggled};
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
@@ -131,7 +132,7 @@ fn open_demo_named(
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app entity");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     vcx.update(|window, _| window.activate_window());
-    app.update(&mut vcx, |app, _| app.frame.sidebar.pin());
+    app.act(&mut vcx, |app, _| app.frame.sidebar.pin());
     frames(&mut vcx);
     (app, vcx)
 }
@@ -202,12 +203,12 @@ fn search_tab_id(tree: &A11yTreeSnapshot, label: &str) -> NodeId {
 }
 
 fn highlight(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<SearchRow> {
-    app.read_with(vcx, |app, _| app.chat_list.keys.search_highlight())
+    app.peek(vcx, |app, _| app.chat_list.keys.search_highlight())
 }
 
 fn active_search_tab(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<SearchTab> {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .map(|s| SearchTab::of(&s.search.search.filters))
     })
 }
@@ -228,7 +229,7 @@ fn click_button(
 }
 
 fn search_input_focused(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.search_ui
             .input
             .read(cx)
@@ -238,7 +239,7 @@ fn search_input_focused(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> 
 }
 
 fn focus_search_input(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.search_ui
             .input
             .update(cx, |input, cx| input.focus(window, cx));
@@ -325,7 +326,7 @@ fn tab_and_a11y_focus_do_not_expand_search_while_click_enter_down_and_typing_do(
     a11y_action(vcx, search_input_id, AccessibleAction::Focus);
     assert!(search_input_focused(&app, vcx));
     assert!(
-        !app.read_with(vcx, |app, _| app.search_is_open()),
+        !app.peek(vcx, |app, _| app.search_is_open()),
         "Action::Focus on search field must not expand search"
     );
 
@@ -333,7 +334,7 @@ fn tab_and_a11y_focus_do_not_expand_search_while_click_enter_down_and_typing_do(
     let mut reached_chat_list = false;
     for _ in 0..8 {
         press_key(vcx, "tab");
-        if app.update_in(vcx, |app, window, _| {
+        if app.act_in(vcx, |app, window, _| {
             app.chat_list.focus_chat_list.is_focused(window)
         }) {
             reached_chat_list = true;
@@ -347,7 +348,7 @@ fn tab_and_a11y_focus_do_not_expand_search_while_click_enter_down_and_typing_do(
 
     // Clicking an already-focused closed search field opens search.
     a11y_action(vcx, search_input_id, AccessibleAction::Focus);
-    assert!(!app.read_with(vcx, |app, _| app.search_is_open()));
+    assert!(!app.peek(vcx, |app, _| app.search_is_open()));
     let field_center = draw_a11y_tree(vcx)
         .nodes
         .iter()
@@ -358,15 +359,15 @@ fn tab_and_a11y_focus_do_not_expand_search_while_click_enter_down_and_typing_do(
     vcx.simulate_click(field_center, Modifiers::default());
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.search_is_open()),
+        app.peek(vcx, |app, _| app.search_is_open()),
         "mouse click on focused closed search field must open search"
     );
 
     // Escape closes search and returns focus to focus_chat_list.
     press_key(vcx, "escape");
-    assert!(!app.read_with(vcx, |app, _| app.search_is_open()));
+    assert!(!app.peek(vcx, |app, _| app.search_is_open()));
     assert!(
-        app.update_in(vcx, |app, window, _| {
+        app.act_in(vcx, |app, window, _| {
             app.chat_list.focus_chat_list.is_focused(window)
         }),
         "closing search must return focus to focus_chat_list"
@@ -375,13 +376,13 @@ fn tab_and_a11y_focus_do_not_expand_search_while_click_enter_down_and_typing_do(
     // Active IME composition in the closed search field lets Enter propagate to
     // the platform IME instead of opening search.
     focus_search_input(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.search_ui.input.update(cx, |input, cx| {
             input.replace_and_mark_text_in_range(None, "n", None, window, cx);
         });
     });
     frames(vcx);
-    assert!(!app.read_with(vcx, |app, _| app.search_is_open()));
+    assert!(!app.peek(vcx, |app, _| app.search_is_open()));
     let enter_result = vcx.update(|window, cx| {
         window.dispatch_event(
             gpui_kit::PlatformInput::KeyDown(gpui_kit::KeyDownEvent {
@@ -395,10 +396,10 @@ fn tab_and_a11y_focus_do_not_expand_search_while_click_enter_down_and_typing_do(
     });
     frames(vcx);
     assert!(
-        enter_result.propagate && !app.read_with(vcx, |app, _| app.search_is_open()),
+        enter_result.propagate && !app.peek(vcx, |app, _| app.search_is_open()),
         "Enter during active IME composition must propagate without opening search"
     );
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.search_ui
             .input
             .update(cx, |input, cx| input.set_value("", window, cx));
@@ -407,10 +408,10 @@ fn tab_and_a11y_focus_do_not_expand_search_while_click_enter_down_and_typing_do(
 
     // Closed-field Enter opens search with highlight = None and no newline.
     press_key(vcx, "enter");
-    assert!(app.read_with(vcx, |app, _| app.search_is_open()));
+    assert!(app.peek(vcx, |app, _| app.search_is_open()));
     assert_eq!(highlight(&app, vcx), None);
     assert_eq!(
-        app.read_with(vcx, |app, cx| app
+        app.peek(vcx, |app, cx| app
             .search_ui
             .input
             .read(cx)
@@ -419,7 +420,7 @@ fn tab_and_a11y_focus_do_not_expand_search_while_click_enter_down_and_typing_do(
         ""
     );
     press_key(vcx, "escape");
-    assert!(!app.read_with(vcx, |app, _| app.search_is_open()));
+    assert!(!app.peek(vcx, |app, _| app.search_is_open()));
 
     // Typing any character — including a leading space — into the closed search
     // field opens search instead of silently staying collapsed.
@@ -427,16 +428,16 @@ fn tab_and_a11y_focus_do_not_expand_search_while_click_enter_down_and_typing_do(
     vcx.simulate_input(" ");
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.search_is_open()),
+        app.peek(vcx, |app, _| app.search_is_open()),
         "typing a space in the closed search field must open search"
     );
     press_key(vcx, "escape");
-    assert!(!app.read_with(vcx, |app, _| app.search_is_open()));
+    assert!(!app.peek(vcx, |app, _| app.search_is_open()));
 
     // Closed-field empty Down with cached recents already present selects row 0
     // immediately without waiting for draw to mutate selection.
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .search
                 .search
@@ -446,7 +447,7 @@ fn tab_and_a11y_focus_do_not_expand_search_while_click_enter_down_and_typing_do(
     });
     focus_search_input(&app, vcx);
     press_key(vcx, "down");
-    assert!(app.read_with(vcx, |app, _| app.search_is_open()));
+    assert!(app.peek(vcx, |app, _| app.search_is_open()));
     assert_eq!(
         highlight(&app, vcx),
         Some(SearchRow::Top(ChatId(12))),
@@ -459,20 +460,20 @@ fn tab_and_a11y_focus_do_not_expand_search_while_click_enter_down_and_typing_do(
         "AccessKit focus must move to row 0 ListBoxOption via aria_active_descendant_for"
     );
     press_key(vcx, "escape");
-    assert!(!app.read_with(vcx, |app, _| app.search_is_open()));
+    assert!(!app.peek(vcx, |app, _| app.search_is_open()));
 
     // Cold open (no rows yet, `searchRecentlyFoundChats` in flight): drawing
     // never mutates selection; row 0 is chosen when the awaited RequestId lands
     // and `drain_search_initial_selection` runs.
-    let recents_req = app.update_in(vcx, |app, window, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    let recents_req = app.act_in(vcx, |app, window, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.search.search.top_chats = Default::default();
             session.search.search.chat_ids.clear();
         }
         app.open_search_ui(window, cx);
         let req = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .expect("demo session")
             .request_search(quill::state::RequestPurpose::SearchRecentlyFoundChats);
         app.chat_list.keys.wait_search_initial_first_row(vec![req]);
@@ -486,12 +487,11 @@ fn tab_and_a11y_focus_do_not_expand_search_while_click_enter_down_and_typing_do(
         "drawing while recents are still in flight must not invent a selection"
     );
     // Apply the real TDLib response for `recents_req` and run the arrival drain.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> =
             std::sync::Arc::new(quill::diagnostics::MemorySink::new());
         let next_seq = app
-            .demo_session
-            .as_ref()
+            .main_demo()
             .expect("demo session")
             .last_seq
             .saturating_add(1);
@@ -502,8 +502,8 @@ fn tab_and_a11y_focus_do_not_expand_search_while_click_enter_down_and_typing_do(
         );
         let parsed = quill::telegram::client::copy_and_parse(&json, &seq, &sink)
             .expect("valid recents json");
-        app.demo_session
-            .as_mut()
+        app.clients
+            .main_demo_mut()
             .expect("demo session")
             .apply(parsed);
         assert!(
@@ -525,12 +525,12 @@ fn tab_and_a11y_focus_do_not_expand_search_while_click_enter_down_and_typing_do(
 
     // Late-answer safety: if the user blurs the search field while a slow
     // request is in flight, its later arrival must not hijack selection.
-    let late_req = app.update_in(vcx, |app, window, cx| {
+    let late_req = app.act_in(vcx, |app, window, cx| {
         app.close_search_ui(window, cx);
         app.open_search_ui(window, cx);
         let req = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .expect("demo session")
             .request_search(quill::state::RequestPurpose::SearchRecentlyFoundChats);
         app.chat_list.keys.wait_search_initial_first_row(vec![req]);
@@ -539,12 +539,11 @@ fn tab_and_a11y_focus_do_not_expand_search_while_click_enter_down_and_typing_do(
         req
     });
     frames(vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> =
             std::sync::Arc::new(quill::diagnostics::MemorySink::new());
         let next_seq = app
-            .demo_session
-            .as_ref()
+            .main_demo()
             .expect("demo session")
             .last_seq
             .saturating_add(1);
@@ -555,8 +554,8 @@ fn tab_and_a11y_focus_do_not_expand_search_while_click_enter_down_and_typing_do(
         );
         let parsed = quill::telegram::client::copy_and_parse(&json, &seq, &sink)
             .expect("valid late recents json");
-        app.demo_session
-            .as_mut()
+        app.clients
+            .main_demo_mut()
             .expect("demo session")
             .apply(parsed);
         assert!(
@@ -575,7 +574,7 @@ fn combobox_active_descendant_blur_replay_safety_up_from_row_zero_and_dedup(
     let (app, mut vcx) = open_demo(cx, 1100., 800.);
     let vcx = &mut vcx;
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_search_ui(window, cx);
         app.search_ui
             .input
@@ -583,7 +582,7 @@ fn combobox_active_descendant_blur_replay_safety_up_from_row_zero_and_dedup(
         app.sync_search_query("a", cx);
         // Inject duplicate chat IDs and duplicate message hits to verify
         // pre-render deduplication prevents double ActiveDescendant panics.
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.search.search.chat_ids = vec![ChatId(11), ChatId(11), ChatId(12)];
             session.search.search.messages = vec![
                 make_text_hit(ChatId(11), MessageId(501), "Alpha message", 1_790_631_720),
@@ -637,7 +636,7 @@ fn combobox_active_descendant_blur_replay_safety_up_from_row_zero_and_dedup(
 
     // Down again, then blur search input: cached sidebar replay must never
     // retain a stale ActiveDescendant on the previously highlighted row.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.search_ui
             .input
             .update(cx, |input, cx| input.set_value("a", window, cx));
@@ -649,7 +648,7 @@ fn combobox_active_descendant_blur_replay_safety_up_from_row_zero_and_dedup(
     // Conversation-only redraw keeps AppSlice::Sidebar cached, exercising
     // real cached A11y::replay while a search row holds ActiveDescendant.
     let (conversation_slice, _) = app
-        .read_with(vcx, |app, _| app.slices.conversation_ids())
+        .peek(vcx, |app, _| app.slices.conversation_ids())
         .expect("conversation slice");
     let _ = take_slice_renders();
     vcx.update(|_, cx| cx.notify(conversation_slice));
@@ -718,8 +717,8 @@ fn sections_have_external_headings_pure_named_listboxes_actions_and_secret_previ
     // Seed top_people + recents + a reply draft + a secret chat so we verify
     // Recents + Frequent contacts headings, horizontal ListBox, draft a11y
     // formatting, and secret-chat preview parity with visual rows.
-    app.update_in(vcx, |app, window, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, window, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             if let Some(chat) = session.chats.get_mut(&11) {
                 chat.title = "Ada Lovelace".into();
                 chat.unread_count = 0;
@@ -813,8 +812,8 @@ fn sections_have_external_headings_pure_named_listboxes_actions_and_secret_previ
                 .is_some_and(|l| l.starts_with("Secret chat. "))
         })
         .expect("secret chat option");
-    let secret_preview = app.read_with(vcx, |app, _| {
-        app.session()
+    let secret_preview = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.chats.get(&12))
             .map(|c| c.sidebar_preview())
             .unwrap_or_default()
@@ -841,11 +840,8 @@ fn sections_have_external_headings_pure_named_listboxes_actions_and_secret_previ
 
     // AccessKit Action::Click opens the chat directly.
     a11y_action(vcx, secret_opt_id, AccessibleAction::Click);
-    assert_eq!(
-        app.read_with(vcx, |app, _| app.open_chat_id()),
-        Some(ChatId(12))
-    );
-    assert!(!app.read_with(vcx, |app, _| app.search_is_open()));
+    assert_eq!(app.peek(vcx, |app, _| app.open_chat_id()), Some(ChatId(12)));
+    assert!(!app.peek(vcx, |app, _| app.search_is_open()));
 }
 
 #[gpui_kit::test]
@@ -856,8 +852,8 @@ fn recent_remove_button_is_mouse_only_and_keyboard_context_menu_moves_to_neighbo
     let (app, mut vcx) = open_demo(cx, 1100., 800.);
     let vcx = &mut vcx;
 
-    app.update_in(vcx, |app, window, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, window, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.search.search = SearchState::default();
             session.open_search();
             session.search.search.top_chats = Fetch::Ready(Vec::new());
@@ -898,7 +894,7 @@ fn recent_remove_button_is_mouse_only_and_keyboard_context_menu_moves_to_neighbo
     assert_eq!(highlight(&app, vcx), Some(SearchRow::Chat(ChatId(12))));
     let label_before_menu = focused_node(&draw_a11y_tree(vcx)).and_then(|n| n.label.clone());
     press_key(vcx, "shift-f10");
-    let menu = app.read_with(vcx, |app, _| app.message_ui.menu.row_copy());
+    let menu = app.peek(vcx, |app, _| app.message_ui.menu.row_copy());
     assert_eq!(
         menu.map(|m| (m.chat_id, m.kind)),
         Some((ChatId(12), ChatMenuKind::RecentSearch))
@@ -909,7 +905,7 @@ fn recent_remove_button_is_mouse_only_and_keyboard_context_menu_moves_to_neighbo
         "open context menu must not leave stale ActiveDescendant on the search row"
     );
     press_key(vcx, "escape");
-    assert!(!app.read_with(vcx, |app, _| app.context_menu_open()));
+    assert!(!app.peek(vcx, |app, _| app.context_menu_open()));
     assert!(search_input_focused(&app, vcx));
     assert_eq!(highlight(&app, vcx), Some(SearchRow::Chat(ChatId(12))));
     assert_eq!(
@@ -926,7 +922,7 @@ fn recent_remove_button_is_mouse_only_and_keyboard_context_menu_moves_to_neighbo
         .center();
     vcx.simulate_click(remove_center, Modifiers::default());
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.message_ui.menu.row().is_none()));
+    assert!(app.peek(vcx, |app, _| app.message_ui.menu.row().is_none()));
     assert!(search_input_focused(&app, vcx));
     assert_eq!(
         highlight(&app, vcx),
@@ -963,8 +959,8 @@ fn recent_remove_button_is_mouse_only_and_keyboard_context_menu_moves_to_neighbo
     // mouse-only Recent remove introduces no keyboard highlight; mouse-clicking
     // top-menu-remove on a keyboard-highlighted Top tile advances to its neighbor.
     let saved_id = ChatId(777);
-    app.update_in(vcx, |app, window, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, window, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.my_user_id = Some(saved_id.0);
             session.chats.remove(&saved_id.0);
             session.search.search.top_chats = Fetch::Ready(vec![ChatId(11), ChatId(12)]);
@@ -981,14 +977,14 @@ fn recent_remove_button_is_mouse_only_and_keyboard_context_menu_moves_to_neighbo
     });
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.message_ui.menu.row().map(|m| (m.chat_id, m.kind))
         }),
         Some((saved_id, ChatMenuKind::RecentSearch))
     );
     press_key(vcx, "escape");
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.chat_list.keys.set_search_keyboard(None);
         app.message_ui.menu.open_row(ChatMenuState::recent_search(
             ChatId(11),
@@ -1022,12 +1018,12 @@ fn recent_remove_button_is_mouse_only_and_keyboard_context_menu_moves_to_neighbo
 
     // On a non-menu search row (typed query message), Shift+F10 must be swallowed
     // and never leak to a context menu behind search.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.search_ui
             .input
             .update(cx, |input, cx| input.set_value("hello", window, cx));
         app.sync_search_query("hello", cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.search.search.chat_ids.clear();
             session.search.search.messages = vec![make_text_hit(
                 ChatId(11),
@@ -1046,7 +1042,7 @@ fn recent_remove_button_is_mouse_only_and_keyboard_context_menu_moves_to_neighbo
     );
     press_key(vcx, "shift-f10");
     assert!(
-        !app.read_with(vcx, |app, _| app.context_menu_open()),
+        !app.peek(vcx, |app, _| app.context_menu_open()),
         "Shift+F10 on a message hit must be swallowed without opening a menu behind search"
     );
 }
@@ -1063,11 +1059,11 @@ fn channels_and_media_tabs_unify_onto_search_row_with_readable_dates_and_enter_f
     // `chat_ids` on the Chats tab first so switching to Channels verifies both:
     // (1) Enter before redraw never activates a stale row from Chats;
     // (2) ChatId(901) in `chat_ids` is not poisoned out of idle Channels by `seen`.
-    let (sixth_channel_id, similar_channel_id) = app.update_in(vcx, |app, window, cx| {
+    let (sixth_channel_id, similar_channel_id) = app.act_in(vcx, |app, window, cx| {
         app.open_search_ui(window, cx);
         let mut sixth = None;
         let mut similar = None;
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open_chat(ChatId(13));
             seed_joined_channels(session, 901, 6, "Joined Channel", true);
             sixth = Some(ChatId(906));
@@ -1090,20 +1086,17 @@ fn channels_and_media_tabs_unify_onto_search_row_with_readable_dates_and_enter_f
     frames(vcx);
     // Switching tabs clears stale order immediately: Enter before the next
     // frame renders on an empty tab (Posts) must NOT activate stale ChatId(901).
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.pick_search_tab(SearchTab::Posts, cx);
         app.chat_list_open(window, cx);
     });
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.search_is_open()),
+        app.peek(vcx, |app, _| app.search_is_open()),
         "Enter before redraw after switching tab must not activate a stale row from Chats"
     );
-    assert_eq!(
-        app.read_with(vcx, |app, _| app.open_chat_id()),
-        Some(ChatId(13))
-    );
-    app.update(vcx, |app, cx| app.pick_search_tab(SearchTab::Channels, cx));
+    assert_eq!(app.peek(vcx, |app, _| app.open_chat_id()), Some(ChatId(13)));
+    app.act(vcx, |app, cx| app.pick_search_tab(SearchTab::Channels, cx));
     frames(vcx);
 
     let tree = draw_a11y_tree(vcx);
@@ -1134,7 +1127,7 @@ fn channels_and_media_tabs_unify_onto_search_row_with_readable_dates_and_enter_f
     assert!(matches!(first_channel, Some(SearchRow::Chat(_))));
     press_key(vcx, "shift-f10");
     assert!(
-        !app.read_with(vcx, |app, _| app.context_menu_open()),
+        !app.peek(vcx, |app, _| app.context_menu_open()),
         "Shift+F10 on a Channels row with an empty query must not open a Recent context menu"
     );
     let tree = draw_a11y_tree(vcx);
@@ -1200,9 +1193,9 @@ fn channels_and_media_tabs_unify_onto_search_row_with_readable_dates_and_enter_f
     // Switch to Files media tab with one hit + failed paging: verify month
     // Role::ListBox, File kind prefix + readable audio date, LoadMore arrow
     // reachability, and Enter fallback opening first media hit.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.pick_search_tab(SearchTab::Files, cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open_chat(ChatId(13));
             session.search.search.messages = vec![make_doc_hit(
                 ChatId(11),
@@ -1243,16 +1236,13 @@ fn channels_and_media_tabs_unify_onto_search_row_with_readable_dates_and_enter_f
     );
     press_key(vcx, "enter");
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.search_is_open()));
+    assert!(app.peek(vcx, |app, _| app.search_is_open()));
     assert_eq!(highlight(&app, vcx), None);
 
     // Pressing Enter without highlighting falls back to search_order().first()
     // and opens the media hit's chat.
     press_key(vcx, "enter");
-    assert_eq!(
-        app.read_with(vcx, |app, _| app.open_chat_id()),
-        Some(ChatId(11))
-    );
+    assert_eq!(app.peek(vcx, |app, _| app.open_chat_id()), Some(ChatId(11)));
 }
 
 #[gpui_kit::test]
@@ -1263,8 +1253,8 @@ fn search_tab_strip_roving_tabs_mouse_refocus_and_clean_community_filter_chips(
     let (app, mut vcx) = open_demo(cx, 1100., 800.);
     let vcx = &mut vcx;
 
-    app.update_in(vcx, |app, window, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, window, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.groups.communities.insert(
                 501,
                 ParsedCommunity {
@@ -1363,11 +1353,11 @@ fn search_tab_strip_roving_tabs_mouse_refocus_and_clean_community_filter_chips(
     // is revealed in the viewport, Left moves forward, Right moves back, End
     // scrolls to the far end, and close/reopen re-reveals the active tab.
     // LayoutDirection is always restored to LTR before assertions.
-    app.update(vcx, |app, cx| app.pick_search_tab(SearchTab::Chats, cx));
+    app.act(vcx, |app, cx| app.pick_search_tab(SearchTab::Chats, cx));
     vcx.update(|_, cx| gpui_kit::base::LayoutDirection::Rtl.set_global(cx));
     frames(vcx);
-    let rtl_viewport = app.read_with(vcx, |app, _| app.search_ui.tabs_scroll.bounds());
-    let rtl_max_offset = app.read_with(vcx, |app, _| app.search_ui.tabs_scroll.max_offset().x);
+    let rtl_viewport = app.peek(vcx, |app, _| app.search_ui.tabs_scroll.bounds());
+    let rtl_max_offset = app.peek(vcx, |app, _| app.search_ui.tabs_scroll.max_offset().x);
     let chats_rtl = vcx.update(|w, _| w.find(("search-tab", SearchTab::Chats as u64)).bounds());
     let channels_rtl =
         vcx.update(|w, _| w.find(("search-tab", SearchTab::Channels as u64)).bounds());
@@ -1381,11 +1371,11 @@ fn search_tab_strip_roving_tabs_mouse_refocus_and_clean_community_filter_chips(
     press_key(vcx, "end");
     let last_tab = SearchTab::strip(false).last().copied().expect("last tab");
     let end_rtl_bounds = vcx.update(|w, _| w.find(("search-tab", last_tab as u64)).bounds());
-    app.update_in(vcx, |app, window, cx| app.close_search_ui(window, cx));
+    app.act_in(vcx, |app, window, cx| app.close_search_ui(window, cx));
     frames(vcx);
-    app.update_in(vcx, |app, window, cx| app.open_search_ui(window, cx));
+    app.act_in(vcx, |app, window, cx| app.open_search_ui(window, cx));
     frames(vcx);
-    let reopened_viewport = app.read_with(vcx, |app, _| app.search_ui.tabs_scroll.bounds());
+    let reopened_viewport = app.peek(vcx, |app, _| app.search_ui.tabs_scroll.bounds());
     let reopened_chats_rtl =
         vcx.update(|w, _| w.find(("search-tab", SearchTab::Chats as u64)).bounds());
     vcx.update(|_, cx| gpui_kit::base::LayoutDirection::Ltr.set_global(cx));
@@ -1426,7 +1416,7 @@ fn caret_selection_edge_delete_and_click_return_a11y_focus_to_search_input(
     let vcx = &mut vcx;
 
     // Open search and type a query with results so the top-people strip is hidden.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_search_ui(window, cx);
         app.search_ui
             .input
@@ -1434,14 +1424,14 @@ fn caret_selection_edge_delete_and_click_return_a11y_focus_to_search_input(
         app.sync_search_query("a", cx);
     });
     frames(vcx);
-    let seed_query = app.read_with(vcx, |app, _| {
-        app.session()
+    let seed_query = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.chats.values().next().map(|c| c.title.clone()))
             .filter(|t| !t.is_empty())
             .unwrap_or_else(|| "a".to_string())
     });
     let short_query: String = seed_query.chars().take(3).collect();
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.search_ui.input.update(cx, |input, cx| {
             input.set_value(short_query.clone(), window, cx);
         });
@@ -1449,7 +1439,7 @@ fn caret_selection_edge_delete_and_click_return_a11y_focus_to_search_input(
     });
     frames(vcx);
     assert!(
-        !app.read_with(vcx, |app, _| app.chat_list.keys.search_rows().is_empty()),
+        !app.peek(vcx, |app, _| app.chat_list.keys.search_rows().is_empty()),
         "query must produce at least one search result row"
     );
 
@@ -1477,12 +1467,10 @@ fn caret_selection_edge_delete_and_click_return_a11y_focus_to_search_input(
     // Left moves caret in the field AND returns AccessKit focus to SearchInput.
     press_key(vcx, "end");
     highlight_first_row(vcx);
-    let cursor_before_left = app.read_with(vcx, |app, cx| app.search_ui.input.read(cx).cursor());
+    let cursor_before_left = app.peek(vcx, |app, cx| app.search_ui.input.read(cx).cursor());
     assert!(cursor_before_left > 0);
     press_key(vcx, "left");
-    assert!(
-        app.read_with(vcx, |app, cx| app.search_ui.input.read(cx).cursor()) < cursor_before_left
-    );
+    assert!(app.peek(vcx, |app, cx| app.search_ui.input.read(cx).cursor()) < cursor_before_left);
     assert_returns_to_input(vcx, "Left");
 
     for key in ["right", "home", "end", "shift-left"] {
@@ -1558,8 +1546,8 @@ fn clear_recent_button_tab_order_context_menu_and_modal_confirm_dialog(cx: &mut 
     let (app, mut vcx) = open_demo(cx, 1100., 800.);
     let vcx = &mut vcx;
 
-    app.update_in(vcx, |app, window, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, window, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.search.search = SearchState::default();
             session.open_search();
             session.search.search.top_chats = Fetch::Ready(vec![]);
@@ -1627,8 +1615,8 @@ fn clear_recent_button_tab_order_context_menu_and_modal_confirm_dialog(cx: &mut 
     press_key(vcx, "escape");
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| {
-            app.session()
+        app.peek(vcx, |app, _| {
+            app.main_session()
                 .map(|s| s.search.search.chat_ids.clone())
                 .unwrap_or_default()
         }),
@@ -1659,7 +1647,7 @@ fn clear_recent_button_tab_order_context_menu_and_modal_confirm_dialog(cx: &mut 
         .center();
     vcx.simulate_click(clear_all_center, Modifiers::default());
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.message_ui.menu.row().is_none()));
+    assert!(app.peek(vcx, |app, _| app.message_ui.menu.row().is_none()));
     let tree = draw_a11y_tree(vcx);
     assert!(
         tree.nodes
@@ -1673,8 +1661,8 @@ fn clear_recent_button_tab_order_context_menu_and_modal_confirm_dialog(cx: &mut 
     confirm_search_dialog(vcx, Some("Clear all"));
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| {
-            app.session().is_some_and(|s| {
+        app.peek(vcx, |app, _| {
+            app.main_session().is_some_and(|s| {
                 s.search.search.chat_ids.is_empty() && s.search.search.confirm.is_none()
             })
         }),
@@ -1693,9 +1681,9 @@ fn filter_bar_buttons_and_paid_posts_button_accessibility_metadata(cx: &mut Test
     let (app, mut vcx) = open_demo(cx, 1100., 800.);
     let vcx = &mut vcx;
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_search_ui(window, cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open_chat(ChatId(13));
             session.search.search.query = "rust".into();
         }
@@ -1728,8 +1716,8 @@ fn filter_bar_buttons_and_paid_posts_button_accessibility_metadata(cx: &mut Test
 
     // Switch to Posts tab with exceeded free limits and a Premium account:
     // the paid search button announces the pluralized Star price.
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.premium_option = Some(true);
             session.search.search.filters = SearchTab::Posts.apply(session.search.search.filters);
             session.search.search.accept_messages(Vec::new(), false);
@@ -1749,8 +1737,8 @@ fn filter_bar_buttons_and_paid_posts_button_accessibility_metadata(cx: &mut Test
     let tree = draw_a11y_tree(vcx);
     let _ = find_node(&tree, Role::Button, "Search public posts for 10 Stars");
 
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.search.search.tabs.limits = Fetch::Ready(PublicPostLimits {
                 daily_free: 2,
                 remaining_free: 0,
@@ -1788,8 +1776,8 @@ fn filter_bar_buttons_and_paid_posts_button_accessibility_metadata(cx: &mut Test
     press_key(vcx, "enter");
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| {
-            app.session().is_some_and(|s| {
+        app.peek(vcx, |app, _| {
+            app.main_session().is_some_and(|s| {
                 matches!(
                     s.search.search.confirm,
                     Some(quill::state::SearchConfirm::PaidPostSearch { price: 1, .. })
@@ -1809,14 +1797,14 @@ fn filter_bar_buttons_and_paid_posts_button_accessibility_metadata(cx: &mut Test
         quill::lang::tr_with(quill::lang::keys::Q_CHAT_SEARCH_FOR, &[("paid_price", "1")]);
     confirm_search_dialog(vcx, Some(pay_label.as_str()));
     assert!(
-        app.read_with(vcx, |app, _| {
-            app.session()
+        app.peek(vcx, |app, _| {
+            app.main_session()
                 .is_some_and(|s| s.search.search.confirm.is_none())
         }),
         "confirming PaidPostSearch dialog must clear search confirmation state"
     );
     assert!(
-        app.read_with(vcx, |app, _| app.search_is_open()),
+        app.peek(vcx, |app, _| app.search_is_open()),
         "confirming PaidPostSearch must keep search open"
     );
     assert!(
@@ -1838,9 +1826,9 @@ fn apps_tab_unifies_onto_search_row_with_headings_listboxes_dedup_and_retry(
     let (app, mut vcx) = open_demo(cx, 1100., 800.);
     let vcx = &mut vcx;
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_search_ui(window, cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.users.insert(
                 801,
                 ParsedUser {
@@ -1938,8 +1926,8 @@ fn apps_tab_unifies_onto_search_row_with_headings_listboxes_dedup_and_retry(
     assert_eq!(highlight(&app, vcx), Some(SearchRow::App(801)));
 
     // Failed grossing fetch exposes Retry as a Role::Button reachable via arrow keys.
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.bots.web_apps.attachment_menu_bots.clear();
             session.bots.web_apps.grossing = Fetch::Failed {
                 error: "timeout".into(),
@@ -1971,10 +1959,10 @@ fn public_stories_section_unifies_prompt_and_found_stories_onto_search_row(
     let vcx = &mut vcx;
 
     // Typed #tag shows the Public stories heading and arrow-navigable prompt button.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.close_story_viewer(cx);
         app.open_search_ui(window, cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.search.search.query = "#sunset".into();
             session.search.search.chat_ids.clear();
             session.search.search.public_chat_ids.clear();
@@ -2003,8 +1991,8 @@ fn public_stories_section_unifies_prompt_and_found_stories_onto_search_row(
     assert_eq!(highlight(&app, vcx), None);
 
     // Seed two real demo stories (plus a duplicate of the first) as search hits.
-    let seeded_keys: Vec<(i64, i32)> = app.update(vcx, |app, cx| {
-        let Some(session) = app.demo_session.as_mut() else {
+    let seeded_keys: Vec<(i64, i32)> = app.act(vcx, |app, cx| {
+        let Some(session) = app.clients.main_demo_mut() else {
             return Vec::new();
         };
         let mut keys: Vec<(i64, i32)> = session.stories.stories.keys().copied().collect();
@@ -2066,7 +2054,7 @@ fn public_stories_section_unifies_prompt_and_found_stories_onto_search_row(
 
     press_key(vcx, "enter");
     assert_eq!(
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.stories
                 .viewer
                 .current()
@@ -2080,9 +2068,9 @@ fn public_stories_section_unifies_prompt_and_found_stories_onto_search_row(
     // found stories so both `results_scroll` and inner `found_scroll` overflow.
     // `AccessibleAction::ScrollIntoView` on the last hidden story scrolls both
     // viewports without changing highlight or focus.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.close_story_viewer(cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             let mut chat_ids: Vec<ChatId> = session.chats.keys().copied().map(ChatId).collect();
             chat_ids.sort_by_key(|c| c.0);
             session.search.search.chat_ids = chat_ids;
@@ -2118,16 +2106,16 @@ fn public_stories_section_unifies_prompt_and_found_stories_onto_search_row(
         .expect("last story option")
         .id;
     assert_eq!(
-        app.read_with(vcx, |app, _| app.stories.found_scroll.offset().y),
+        app.peek(vcx, |app, _| app.stories.found_scroll.offset().y),
         px(0.)
     );
     a11y_action(vcx, last_story_id, AccessibleAction::ScrollIntoView);
     assert!(
-        app.read_with(vcx, |app, _| app.stories.found_scroll.offset().y) < px(0.),
+        app.peek(vcx, |app, _| app.stories.found_scroll.offset().y) < px(0.),
         "ScrollIntoView on hidden story must scroll inner found_scroll"
     );
     assert!(
-        app.read_with(vcx, |app, _| app.search_ui.results_scroll.offset().y) < px(0.),
+        app.peek(vcx, |app, _| app.search_ui.results_scroll.offset().y) < px(0.),
         "ScrollIntoView on hidden story below chats must scroll outer results_scroll"
     );
     assert_eq!(
@@ -2146,9 +2134,9 @@ fn search_overlays_block_interactions_and_search_clear_preserves_right_panel(
     let vcx = &mut vcx;
 
     // Seed search with results under the open story-viewer overlay.
-    let open_before = app.update_in(vcx, |app, window, cx| {
+    let open_before = app.act_in(vcx, |app, window, cx| {
         app.open_search_ui(window, cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open_chat(ChatId(13));
             session.search.search.chat_ids = vec![ChatId(11), ChatId(12)];
             session.search.search.surface = SearchSurface::Recents;
@@ -2157,23 +2145,23 @@ fn search_overlays_block_interactions_and_search_clear_preserves_right_panel(
         app.open_chat_id()
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.stories.viewer.is_open()));
+    assert!(app.peek(vcx, |app, _| app.stories.viewer.is_open()));
 
     // Under story-viewer, real Enter (`PressEnter` + `ChatListOpen`), Down, and
     // Shift+F10 must NOT activate or mutate search behind the overlay.
     press_key(vcx, "down");
     press_key(vcx, "enter");
     press_key(vcx, "shift-f10");
-    assert!(app.read_with(vcx, |app, _| app.search_is_open()));
-    assert_eq!(app.read_with(vcx, |app, _| app.open_chat_id()), open_before);
+    assert!(app.peek(vcx, |app, _| app.search_is_open()));
+    assert_eq!(app.peek(vcx, |app, _| app.open_chat_id()), open_before);
     assert_eq!(highlight(&app, vcx), None);
-    assert!(!app.read_with(vcx, |app, _| app.context_menu_open()));
+    assert!(!app.peek(vcx, |app, _| app.context_menu_open()));
 
     // Close story-viewer, seed Channels tab (with Show more nav button), capture
     // node IDs, then open Settings over search.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.close_story_viewer(cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             seed_joined_channels(session, 930, 6, "Overlay Channel", false);
         }
         app.pick_search_tab(SearchTab::Channels, cx);
@@ -2192,7 +2180,7 @@ fn search_overlays_block_interactions_and_search_clear_preserves_right_panel(
     let apps_tab_id = find_node(&tree, Role::Tab, "Apps").id;
     let show_more_id = find_node(&tree, Role::Button, "Show more").id;
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_settings(None, cx);
         app.search_ui
             .input
@@ -2208,26 +2196,26 @@ fn search_overlays_block_interactions_and_search_clear_preserves_right_panel(
         window.simulate_a11y_action(show_more_id, AccessibleAction::Click, None, cx);
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.search_is_open()));
-    assert_eq!(app.read_with(vcx, |app, _| app.open_chat_id()), open_before);
+    assert!(app.peek(vcx, |app, _| app.search_is_open()));
+    assert_eq!(app.peek(vcx, |app, _| app.open_chat_id()), open_before);
     assert_eq!(
-        app.read_with(vcx, |app, _| app
-            .session()
+        app.peek(vcx, |app, _| app
+            .main_session()
             .map(|s| SearchTab::of(&s.search.search.filters))),
         Some(SearchTab::Channels)
     );
-    assert!(!app.read_with(vcx, |app, _| app.search_ui.channels_expanded));
+    assert!(!app.peek(vcx, |app, _| app.search_ui.channels_expanded));
 
     // Close Settings, open a non-blocking right-column panel (chat-search), and
     // click `search-clear` (reached via Tab from `search_ui.input`, distinct
     // from the title bar's search button): global search must close while
     // chat-search stays open.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.close_settings();
         app.open_chat_search_ui(window, cx);
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.chat_search_is_open()));
+    assert!(app.peek(vcx, |app, _| app.chat_search_is_open()));
     focus_search_input(&app, vcx);
     press_key(vcx, "tab");
     let tree = draw_a11y_tree(vcx);
@@ -2241,11 +2229,11 @@ fn search_overlays_block_interactions_and_search_clear_preserves_right_panel(
     vcx.simulate_click(clear_center, Modifiers::default());
     frames(vcx);
     assert!(
-        !app.read_with(vcx, |app, _| app.search_is_open()),
+        !app.peek(vcx, |app, _| app.search_is_open()),
         "search-clear must close global search directly"
     );
     assert!(
-        app.read_with(vcx, |app, _| app.chat_search_is_open()),
+        app.peek(vcx, |app, _| app.chat_search_is_open()),
         "search-clear must not dismiss an open right-column panel"
     );
 }
@@ -2260,9 +2248,9 @@ fn search_results_mouse_keeps_input_focus_a11y_tab_click_and_recent_remove_clear
 
     // Seed 6 joined channels so Channels tab shows `Show more` (`chat_search_nav_button`),
     // plus Frequent contacts and Recents on Chats tab.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_search_ui(window, cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             seed_joined_channels(session, 940, 6, "Mouse Channel", false);
             session.search.search.top_chats = Fetch::Ready(vec![ChatId(11), ChatId(12)]);
             session.search.search.chat_ids = vec![ChatId(11), ChatId(12)];
@@ -2281,7 +2269,7 @@ fn search_results_mouse_keeps_input_focus_a11y_tab_click_and_recent_remove_clear
             "{step}: search_ui.input must keep focus"
         );
         assert!(
-            !app.update_in(vcx, |app, window, _| app.focus_sidebar.is_focused(window)),
+            !app.act_in(vcx, |app, window, _| app.focus_sidebar.is_focused(window)),
             "{step}: focus_sidebar must not steal focus"
         );
     };
@@ -2296,12 +2284,12 @@ fn search_results_mouse_keeps_input_focus_a11y_tab_click_and_recent_remove_clear
         .center();
     vcx.simulate_click(show_more_center, Modifiers::default());
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.search_ui.channels_expanded));
+    assert!(app.peek(vcx, |app, _| app.search_ui.channels_expanded));
     assert_input_not_sidebar(vcx, "LMB on Show more");
 
     // Switch back to Chats tab: RMB on Recent + Escape, RMB on Frequent + Escape,
     // MMB and LMB on blank space inside `#search-results` keep focus in search_ui.input.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.pick_search_tab(SearchTab::Chats, cx);
         app.search_ui
             .input
@@ -2333,7 +2321,7 @@ fn search_results_mouse_keeps_input_focus_a11y_tab_click_and_recent_remove_clear
     press_key(vcx, "escape");
     assert_input_not_sidebar(vcx, "RMB on Frequent + Escape");
 
-    let results_bounds = app.read_with(vcx, |app, _| app.search_ui.results_scroll.bounds());
+    let results_bounds = app.peek(vcx, |app, _| app.search_ui.results_scroll.bounds());
     let blank_pt = gpui_kit::point(results_bounds.center().x, results_bounds.bottom() - px(16.));
     for button in [MouseButton::Middle, MouseButton::Left] {
         vcx.simulate_mouse_down(blank_pt, button, Modifiers::default());
@@ -2361,7 +2349,7 @@ fn search_results_mouse_keeps_input_focus_a11y_tab_click_and_recent_remove_clear
     // AccessKit `Click` on a scrolled-off `#search-tabs` tab switches to it
     // without moving focus back to `search_ui.input`.
     assert!(
-        app.read_with(vcx, |app, _| app.search_ui.tabs_scroll.max_offset().x) > px(0.),
+        app.peek(vcx, |app, _| app.search_ui.tabs_scroll.max_offset().x) > px(0.),
         "#search-tabs must overflow horizontally to verify scrolled-off a11y Click"
     );
     let tree = draw_a11y_tree(vcx);
@@ -2452,7 +2440,7 @@ fn title_bar_search_button_tab_stop_only_when_sidebar_hidden_and_search_closed(
     let _prefs = own_appearance_prefs("quill-m5-title-bar-search-tab-stop");
     let (app, mut vcx) = open_demo(cx, 1100., 800.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| app.frame.sidebar.pin());
+    app.act(vcx, |app, _| app.frame.sidebar.pin());
     frames(vcx);
 
     let title_buttons = vcx
@@ -2474,7 +2462,7 @@ fn title_bar_search_button_tab_stop_only_when_sidebar_hidden_and_search_closed(
 
     // Sidebar visible, search open: the title-bar Close search button is also
     // skipped from Tab order (only search-clear next to the field is a Tab stop).
-    app.update_in(vcx, |app, window, cx| app.open_search_ui(window, cx));
+    app.act_in(vcx, |app, window, cx| app.open_search_ui(window, cx));
     frames(vcx);
     vcx.update(|window, cx| window.blur(cx));
     press_key(vcx, "tab");
@@ -2486,13 +2474,13 @@ fn title_bar_search_button_tab_stop_only_when_sidebar_hidden_and_search_closed(
             .is_none_or(|bounds| !title_buttons.contains(&bounds.center())),
         "title-bar Close search button must not be a Tab stop while search is open: {focused:?}"
     );
-    app.update_in(vcx, |app, window, cx| app.close_search_ui(window, cx));
+    app.act_in(vcx, |app, window, cx| app.close_search_ui(window, cx));
     frames(vcx);
 
     // Sidebar hidden, search closed: the title-bar Search button becomes a Tab
     // stop so keyboard users can still reach global search without knowing Ctrl+K.
-    app.update_in(vcx, |app, window, cx| app.toggle_sidebar(window, cx));
-    app.update(vcx, |app, _| {
+    app.act_in(vcx, |app, window, cx| app.toggle_sidebar(window, cx));
+    app.act(vcx, |app, _| {
         app.frame.sidebar.advance(
             crate::ui::sidebar_reveal::SLIDE_DURATION + std::time::Duration::from_millis(60),
         );
@@ -2514,7 +2502,7 @@ fn title_bar_search_button_tab_stop_only_when_sidebar_hidden_and_search_closed(
     // Narrow pictures column (`list_is_pictures()`): title-bar Search button is
     // a Tab stop; activating it expands the sidebar and focuses search_ui.input,
     // and Escape closes search back to the narrow column without losing focus.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.toggle_sidebar(window, cx);
         app.set_list_form(
             crate::ui::chat_list::pictures::ListForm::Pictures,
@@ -2522,7 +2510,7 @@ fn title_bar_search_button_tab_stop_only_when_sidebar_hidden_and_search_closed(
             cx,
         );
     });
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.frame.sidebar.advance(
             crate::ui::sidebar_reveal::SLIDE_DURATION + std::time::Duration::from_millis(60),
         );
@@ -2531,7 +2519,7 @@ fn title_bar_search_button_tab_stop_only_when_sidebar_hidden_and_search_closed(
         .advance_clock(std::time::Duration::from_millis(300));
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.list_is_pictures()),
+        app.peek(vcx, |app, _| app.list_is_pictures()),
         "sidebar must be in narrow pictures mode"
     );
     vcx.update(|window, cx| window.blur(cx));
@@ -2550,9 +2538,9 @@ fn title_bar_search_button_tab_stop_only_when_sidebar_hidden_and_search_closed(
     vcx.background_executor
         .advance_clock(std::time::Duration::from_millis(300));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.search_is_open()));
+    assert!(app.peek(vcx, |app, _| app.search_is_open()));
     assert!(
-        !app.read_with(vcx, |app, _| app.list_is_pictures()),
+        !app.peek(vcx, |app, _| app.list_is_pictures()),
         "opening search from narrow pictures mode must expand the sidebar"
     );
     assert!(
@@ -2563,13 +2551,13 @@ fn title_bar_search_button_tab_stop_only_when_sidebar_hidden_and_search_closed(
     vcx.background_executor
         .advance_clock(std::time::Duration::from_millis(300));
     frames(vcx);
-    assert!(!app.read_with(vcx, |app, _| app.search_is_open()));
+    assert!(!app.peek(vcx, |app, _| app.search_is_open()));
     assert!(
-        app.read_with(vcx, |app, _| app.list_is_pictures()),
+        app.peek(vcx, |app, _| app.list_is_pictures()),
         "Escape must return the sidebar to narrow pictures mode"
     );
     assert!(
-        app.update_in(vcx, |app, window, _| {
+        app.act_in(vcx, |app, window, _| {
             app.chat_list.focus_chat_list.is_focused(window)
         }),
         "closing search back to narrow pictures mode must keep focus on #chat-rows"
@@ -2584,9 +2572,9 @@ fn clicking_sidebar_padding_beside_search_results_keeps_focus_and_keys_working(
     let (app, mut vcx) = open_demo(cx, 1100., 800.);
     let vcx = &mut vcx;
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_search_ui(window, cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.search.search.chat_ids = vec![ChatId(11), ChatId(12)];
             session.search.search.surface = SearchSurface::Recents;
         }
@@ -2594,8 +2582,8 @@ fn clicking_sidebar_padding_beside_search_results_keeps_focus_and_keys_working(
     });
     frames(vcx);
 
-    let results_bounds = app.read_with(vcx, |app, _| app.search_ui.results_scroll.bounds());
-    let list_width = app.read_with(vcx, |app, _| app.list_width());
+    let results_bounds = app.peek(vcx, |app, _| app.search_ui.results_scroll.bounds());
+    let list_width = app.peek(vcx, |app, _| app.list_width());
     assert!(
         results_bounds.left() > px(2.) && results_bounds.right() < list_width,
         "expected non-zero sidebar horizontal padding around #search-results ({results_bounds:?}, list_width={list_width:?})"
@@ -2615,7 +2603,7 @@ fn clicking_sidebar_padding_beside_search_results_keeps_focus_and_keys_working(
         "LMB on sidebar padding must keep focus in search_ui.input"
     );
     assert!(
-        !app.update_in(vcx, |app, window, _| app.focus_sidebar.is_focused(window)),
+        !app.act_in(vcx, |app, window, _| app.focus_sidebar.is_focused(window)),
         "focus_sidebar must not take focus while search is open"
     );
 
@@ -2625,7 +2613,7 @@ fn clicking_sidebar_padding_beside_search_results_keeps_focus_and_keys_working(
     frames(vcx);
     assert!(
         search_input_focused(&app, vcx)
-            && !app.update_in(vcx, |app, window, _| app.focus_sidebar.is_focused(window)),
+            && !app.act_in(vcx, |app, window, _| app.focus_sidebar.is_focused(window)),
         "RMB on sidebar padding must keep focus in search_ui.input"
     );
 
@@ -2643,18 +2631,18 @@ fn clicking_sidebar_padding_beside_search_results_keeps_focus_and_keys_working(
     // Moving focus elsewhere (e.g. the message composer) and clicking an empty
     // spot inside #search-results must also return focus to search_ui.input so
     // Down and Enter immediately work.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer.update(cx, |input, cx| input.focus(window, cx));
     });
     frames(vcx);
     assert!(
         !search_input_focused(&app, vcx)
-            && app.update_in(vcx, |app, window, cx| {
+            && app.act_in(vcx, |app, window, cx| {
                 app.composer.read(cx).focus_handle(cx).is_focused(window)
             }),
         "composer must hold focus before clicking empty space inside #search-results"
     );
-    let last_row_bottom = app.read_with(vcx, |app, _| {
+    let last_row_bottom = app.peek(vcx, |app, _| {
         app.chat_list
             .keys
             .search_bounds_of(&SearchRow::Chat(ChatId(12)))
@@ -2674,7 +2662,7 @@ fn clicking_sidebar_padding_beside_search_results_keeps_focus_and_keys_working(
     frames(vcx);
     assert!(
         search_input_focused(&app, vcx)
-            && !app.update_in(vcx, |app, window, _| app.focus_sidebar.is_focused(window)),
+            && !app.act_in(vcx, |app, window, _| app.focus_sidebar.is_focused(window)),
         "clicking empty space inside #search-results must return focus to search_ui.input"
     );
 
@@ -2687,11 +2675,13 @@ fn clicking_sidebar_padding_beside_search_results_keeps_focus_and_keys_working(
     press_key(vcx, "enter");
     frames(vcx);
     assert!(
-        !app.read_with(vcx, |app, _| app.search_is_open()),
+        !app.peek(vcx, |app, _| app.search_is_open()),
         "Enter must open the selected search result after clicking inside #search-results"
     );
     assert_eq!(
-        app.read_with(vcx, |app, _| app.session().and_then(|s| s.open_chat_id())),
+        app.peek(vcx, |app, _| app
+            .main_session()
+            .and_then(|s| s.open_chat_id())),
         Some(ChatId(11))
     );
 }
@@ -2705,7 +2695,7 @@ fn search_confirm_dialog_keeps_question_during_closing_animation_and_shared_conf
     let vcx = &mut vcx;
     vcx.update(|_, cx| cx.set_reduce_motion(false));
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_search_ui(window, cx);
         app.set_search_prompt(Some(quill::state::SearchConfirm::DisableTopChats), cx);
     });
@@ -2732,8 +2722,8 @@ fn search_confirm_dialog_keeps_question_during_closing_animation_and_shared_conf
     vcx.run_until_parked();
 
     assert!(
-        app.read_with(vcx, |app, _| {
-            app.session()
+        app.peek(vcx, |app, _| {
+            app.main_session()
                 .is_some_and(|s| s.search.search.confirm.is_none())
         }),
         "session confirm must already be cleared during closing animation"
@@ -2767,7 +2757,7 @@ fn search_confirm_dialog_keeps_question_during_closing_animation_and_shared_conf
     // Shared `confirm_box` dialogs (e.g. StopPollConfirm) must keep their
     // close cross button (`.close_button(false)` applies only to SearchConfirm).
     vcx.update(|_, cx| cx.set_reduce_motion(true));
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.close_search_ui(window, cx);
         app.chat_ui.pending_stop_poll = Some((ChatId(11), MessageId(101), false));
         app.open_box(crate::ui::shell::DialogKind::StopPollConfirm);
@@ -2797,9 +2787,9 @@ fn enter_without_selection_opens_first_recent_not_frequent_contact(cx: &mut Test
     let (app, mut vcx) = open_demo(cx, 1100., 800.);
     let vcx = &mut vcx;
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_search_ui(window, cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .search
                 .search
@@ -2818,15 +2808,17 @@ fn enter_without_selection_opens_first_recent_not_frequent_contact(cx: &mut Test
     press_key(vcx, "enter");
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| app.session().and_then(|s| s.open_chat_id())),
+        app.peek(vcx, |app, _| app
+            .main_session()
+            .and_then(|s| s.open_chat_id())),
         Some(ChatId(11)),
         "Enter without selection must open the first Recent chat, not a Frequent contact"
     );
 
     // Explicitly selecting the Frequent contact with Down, then Enter, opens it.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_search_ui(window, cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .search
                 .search
@@ -2843,7 +2835,9 @@ fn enter_without_selection_opens_first_recent_not_frequent_contact(cx: &mut Test
     press_key(vcx, "enter");
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| app.session().and_then(|s| s.open_chat_id())),
+        app.peek(vcx, |app, _| app
+            .main_session()
+            .and_then(|s| s.open_chat_id())),
         Some(ChatId(12)),
         "Enter with a Frequent contact selected must open that contact"
     );
@@ -2855,10 +2849,10 @@ fn search_tabs_and_nav_buttons_follow_compact_and_standard_density(cx: &mut Test
     let (app, mut vcx) = open_demo(cx, 1100., 800.);
     let vcx = &mut vcx;
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.appearance.density = quill::density::Density::Standard;
         app.open_search_ui(window, cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             seed_joined_channels(session, 960, 6, "Density Channel", false);
             session.bots.web_apps.attachment_menu_bots.clear();
             session.bots.web_apps.grossing = Fetch::Failed {
@@ -2879,13 +2873,13 @@ fn search_tabs_and_nav_buttons_follow_compact_and_standard_density(cx: &mut Test
     let standard_show_more_h =
         vcx.update(|w, _| w.find("search-channels-more").bounds().size.height);
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.pick_search_tab(SearchTab::Apps, cx);
     });
     frames(vcx);
     let standard_retry_h = vcx.update(|w, _| w.find("search-apps-retry").bounds().size.height);
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.appearance.density = quill::density::Density::Compact;
         app.pick_search_tab(SearchTab::Channels, cx);
     });
@@ -2900,7 +2894,7 @@ fn search_tabs_and_nav_buttons_follow_compact_and_standard_density(cx: &mut Test
     let compact_show_more_h =
         vcx.update(|w, _| w.find("search-channels-more").bounds().size.height);
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.pick_search_tab(SearchTab::Apps, cx);
     });
     frames(vcx);

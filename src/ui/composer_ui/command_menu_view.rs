@@ -108,7 +108,7 @@ impl QuillApp {
             let highlighted = index == selected;
             let avatar = item.bot.as_ref().map(|bot| {
                 let photo = self
-                    .session()
+                    .window_session()
                     .and_then(|s| s.user_photo_path(bot.user_id))
                     .and_then(|path| {
                         quill::local_path::sandboxed_display_path(path, &self.media_display_roots())

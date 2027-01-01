@@ -370,20 +370,20 @@ use quill::lang::Key;
 
 impl QuillApp {
     fn community_chat_kind(&self, chat_id: i64) -> CommunityChatKind {
-        self.session()
+        self.window_session()
             .and_then(|s| s.community_chat_kind(chat_id))
             .unwrap_or(CommunityChatKind::Group)
     }
 
     fn community_chat_title(&self, chat_id: i64) -> String {
-        self.session()
+        self.window_session()
             .and_then(|s| s.chats.get(&chat_id))
             .map(|chat| chat.title.clone())
             .unwrap_or_default()
     }
 
     fn community_name(&self, community_id: i64) -> String {
-        self.session()
+        self.window_session()
             .and_then(|s| s.groups.communities.get(&community_id))
             .map(|community| community.name.clone())
             .unwrap_or_else(|| tr(keys::COMMUNITY_TITLE).to_string())
@@ -402,7 +402,7 @@ impl QuillApp {
             Ok(Some(_)) => true,
             Ok(None) => {
                 let accessible = community_id.is_some_and(|id| {
-                    self.session()
+                    self.window_session()
                         .and_then(|s| s.groups.communities.get(&id))
                         .is_some_and(|community| community.have_access)
                 });
@@ -437,7 +437,7 @@ impl QuillApp {
 
     /// The manage screen's "Add Group to a Community".
     pub(super) fn open_add_to_community(&mut self, chat_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && let Err(err) = live.driver.fetch_joined_communities()
         {
             self.set_note(StatusNote::error(user_error(&err)));
@@ -519,7 +519,7 @@ impl QuillApp {
             return;
         };
         let can_edit = self
-            .session()
+            .window_session()
             .and_then(|s| s.groups.communities.get(&community_id))
             .is_some_and(|community| community.can_edit_chat_list);
         if can_edit {
@@ -544,7 +544,7 @@ impl QuillApp {
         hidden: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let sent = live
                 .driver
                 .add_community_chat(community_id, chat_id, hidden);
@@ -561,7 +561,7 @@ impl QuillApp {
     /// then `close()`). A refusal says so in a toast (`CollapseFailed`); one
     /// the driver refuses to send is a note.
     pub(super) fn confirm_ungroup(&mut self, community_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && let Some(note) = send_ungroup(&mut live.driver, community_id)
         {
             self.set_note(StatusNote::error(note));
@@ -611,7 +611,7 @@ impl QuillApp {
         else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let sent = live.driver.remove_community_chat(community_id, chat_id);
             self.community_step_went(Some(community_id), sent);
         }
@@ -625,7 +625,7 @@ impl QuillApp {
         collapsed: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && let Err(err) = live
                 .driver
                 .toggle_community_chats_collapsed(community_id, collapsed)
@@ -637,7 +637,7 @@ impl QuillApp {
 
     /// The collapsed rows of the main list, or none outside it.
     pub(super) fn listed_community_rows(&self) -> Vec<CommunityRowSummary> {
-        self.session()
+        self.window_session()
             .map(|session| session.collapsed_community_rows())
             .unwrap_or_default()
     }
@@ -652,7 +652,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let over = QuillShell::open_dialog_name(self);
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         let sent = live

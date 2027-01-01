@@ -3,6 +3,7 @@
 #![cfg(feature = "demo-capture")]
 
 use super::task_rig_tests::*;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::TestAppContext;
 use quill::ids::MessageId;
 use serde_json::json;
@@ -28,7 +29,7 @@ pub(super) fn group(cx: &mut TestAppContext) -> Live {
 }
 
 pub(super) fn select(rig: &mut Live, id: i64) {
-    rig.app.update(&mut rig.vcx, |app, cx| {
+    rig.app.act(&mut rig.vcx, |app, cx| {
         app.toggle_forward_select(GROUP, MessageId(id), false, cx)
     });
     frames(&mut rig.vcx);
@@ -47,9 +48,9 @@ pub(super) fn clipboard(rig: &mut Live) -> String {
 }
 
 pub(super) fn edit_mine(rig: &mut Live) {
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         let edit = app
-            .session()
+            .main_session()
             .and_then(|session| session.last_editable_message(GROUP))
             .expect("an own message");
         app.begin_edit(edit, window, cx);
@@ -58,6 +59,5 @@ pub(super) fn edit_mine(rig: &mut Live) {
 }
 
 pub(super) fn editing(rig: &mut Live) -> bool {
-    rig.app
-        .read_with(&rig.vcx, |app, _| app.chat_ui.is_editing())
+    rig.app.peek(&rig.vcx, |app, _| app.chat_ui.is_editing())
 }

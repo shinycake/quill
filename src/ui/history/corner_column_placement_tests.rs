@@ -83,7 +83,7 @@ fn send(
         Some(content) => vec![content.to_string()],
         None => vec![photo(""), photo("An album with a caption")],
     };
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         for (ix, content) in parts.iter().enumerate() {
             let id = id + ix as i64;
             let group = if album {
@@ -104,7 +104,7 @@ fn send(
                 ),
             );
             // Several reactions, so the button has a column to open.
-            if let Some(session) = app.demo_session.as_mut() {
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.stickers.default_reaction =
                     Some(quill::state::ReactionChoice::Emoji("👍".into()));
                 crate::ui::demos::reaction_fixtures::seed_reaction_options(
@@ -193,8 +193,7 @@ fn check_message(
     let corners = buttons(vcx, sent.row);
     // Where it stood before it first moved (832785ff5^).
     let ours = sent.kind.ends_with("true");
-    let right =
-        quill::chat_wide::has_right_layout(ours, vcx.update(|_, cx| app.read(cx).chat_wide()));
+    let right = quill::chat_wide::has_right_layout(ours, app.peek(vcx, |app, _| app.chat_wide()));
     let center = point(
         if right {
             bubble.left() - px(7.)

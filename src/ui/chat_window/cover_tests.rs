@@ -10,6 +10,7 @@ use crate::ui::frame_clock::{TickDraw, follow_app, frames_over};
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::{Root, WindowExt as _};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -66,8 +67,8 @@ fn open(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
             window.render_frame(cx);
         });
         vcx.run_until_parked();
-        app.read_with(&vcx, |app, _| app.players.stickers.settle());
-        app.update(&mut vcx, |_, cx| cx.notify());
+        app.peek(&vcx, |app, _| app.players.stickers.settle());
+        app.act(&mut vcx, |_, cx| cx.notify());
     }
     vcx.run_until_parked();
     (app, vcx)
@@ -81,7 +82,7 @@ fn open_chat_window(
     bounds: Bounds<Pixels>,
 ) -> AnyWindowHandle {
     let before = vcx.windows();
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_chat_window_at(chat, Some(bounds), window, cx);
     });
     vcx.run_until_parked();
@@ -157,7 +158,7 @@ fn beside() -> Bounds<Pixels> {
 /// mode puts the main window's back at every poll (`poll_live`); input in
 /// a chat window leaves that window's until then.
 fn scope(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: Option<ChatId>) {
-    app.update(vcx, |app, _| app.set_window_scope(chat));
+    app.act(vcx, |app, _| app.set_window_scope(app.window_at(chat)));
 }
 
 /// A window like the group call's: its view follows the app, and its
@@ -174,7 +175,7 @@ struct CallWindow {
 impl Render for CallWindow {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.app
-            .update(cx, |app, cx| app.request_animation_tick(30, cx));
+            .act(cx, |app, cx| app.request_animation_tick(30, cx));
         div().size_full().child(
             self.picture
                 .clone()
@@ -246,7 +247,7 @@ fn open_ticking_dialog(
     let app = app.clone();
     vcx.update_window(window, |_, window, cx| {
         window.open_dialog(cx, move |dialog, _, cx| {
-            app.update(cx, |app, cx| app.request_animation_tick(30, cx));
+            app.act(cx, |app, cx| app.request_animation_tick(30, cx));
             dialog.child("Loading examples")
         });
     })
@@ -297,7 +298,7 @@ fn a_covered_main_window_animates_once_resized_past_or_closed(cx: &mut TestAppCo
     .expect("the chat window");
     vcx.run_until_parked();
     assert!(
-        !app.read_with(vcx, |app, _| app.windows.has(OTHER)),
+        !app.peek(vcx, |app, _| app.windows.has_window(OTHER)),
         "closed"
     );
     vcx.update(|window, _| window.activate_window());
@@ -372,8 +373,8 @@ fn a_covering_chat_window_keeps_its_own_stickers_animating(cx: &mut TestAppConte
     let vcx = &mut vcx;
     let chat = open_chat_window(&app, vcx, OPEN, beside());
     for _ in 0..4 {
-        app.read_with(vcx, |app, _| app.players.stickers.settle());
-        app.update(vcx, |_, cx| cx.notify());
+        app.peek(vcx, |app, _| app.players.stickers.settle());
+        app.act(vcx, |_, cx| cx.notify());
         let _ = frames_over(vcx, 1);
     }
     let shown = frames_of(chat, vcx);
@@ -393,8 +394,8 @@ fn a_chat_window_beside_the_main_window_ticks_alone(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     let chat = open_chat_window(&app, vcx, OPEN, beside());
     for _ in 0..4 {
-        app.read_with(vcx, |app, _| app.players.stickers.settle());
-        app.update(vcx, |_, cx| cx.notify());
+        app.peek(vcx, |app, _| app.players.stickers.settle());
+        app.act(vcx, |_, cx| cx.notify());
         let _ = frames_over(vcx, 1);
     }
     let frame = |vcx: &mut VisualTestContext| {
@@ -504,7 +505,7 @@ fn a_tick_draws_a_sticker_frame_due_before_the_main_windows_next_refresh(cx: &mu
     use std::time::Duration;
     let (app, mut vcx) = open(cx);
     let vcx = &mut vcx;
-    let (painter, layer) = app.read_with(vcx, |app, _| {
+    let (painter, layer) = app.peek(vcx, |app, _| {
         let (_, painter) = app.slices.conversation_ids().expect("its layer");
         (painter, app.slices.conversation_layer().expect("its layer"))
     });
@@ -513,10 +514,10 @@ fn a_tick_draws_a_sticker_frame_due_before_the_main_windows_next_refresh(cx: &mu
     let mut draws = Vec::new();
     while !layer.changes_in(TickDraw::Within(Duration::ZERO)) {
         assert!(draws.len() < 40, "no frame of a 30 fps sticker in 40 ms");
-        draws.push(app.read_with(vcx, |app, _| {
+        draws.push(app.peek(vcx, |app, _| {
             app.idle_layer_tick(painter, app.tick_draw(None)).is_none()
         }));
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.players.stickers.skip(Duration::from_millis(1));
         });
     }
@@ -549,8 +550,8 @@ fn a_chat_window_hidden_behind_the_active_one_draws_nothing(cx: &mut TestAppCont
     let vcx = &mut vcx;
     let under = open_chat_window(&app, vcx, OPEN, inside());
     for _ in 0..4 {
-        app.read_with(vcx, |app, _| app.players.stickers.settle());
-        app.update(vcx, |_, cx| cx.notify());
+        app.peek(vcx, |app, _| app.players.stickers.settle());
+        app.act(vcx, |_, cx| cx.notify());
         let _ = frames_over(vcx, 1);
     }
     let front = open_chat_window(&app, vcx, OTHER, beside());

@@ -293,7 +293,7 @@ impl QuillApp {
                             .icon(IconName::Eye)
                             .on_click(move |_, window, cx| {
                                 let _ = owner.update(cx, |this, cx| {
-                                    let scope = this.window_scope_of(window);
+                                    let scope = this.windows.key_of(window);
                                     this.in_window_scope(scope, cx, |this, cx| {
                                         this.preview_send_card_item(&item, window, cx)
                                     });
@@ -392,7 +392,7 @@ impl QuillApp {
                 self.pending_attachments().len(),
                 self.composer_group_media_effective(),
             )
-            && self.session().is_some_and(|session| {
+            && self.window_session().is_some_and(|session| {
                 session
                     .open_chat_id()
                     .is_some_and(|chat| session_allows_cover(session, chat))

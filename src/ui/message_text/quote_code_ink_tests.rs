@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::chat_theme::{bg_canvas, bg_code};
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::{ActiveTheme as _, Root};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Hsla, Rgba, TestAppContext, VisualTestContext, px, size};
@@ -67,9 +68,9 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
         panic!("the window builder did not run");
     };
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
-        let session = app.demo_session.as_mut().expect("a demo session");
+        let session = app.clients.main_demo_mut().expect("a demo session");
         app.demo_ui
             .seq
             .store(session.last_seq, std::sync::atomic::Ordering::SeqCst);
@@ -118,7 +119,7 @@ fn appearances() -> Vec<Appearance> {
 
 fn draw(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, look: Appearance) -> Vec<Drawn> {
     vcx.simulate_resize(size(px(if look.wide { 1700. } else { 800. }), px(900.)));
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.appearance.theme = if look.dark {
             ThemeChoice::Dark
         } else {
@@ -142,7 +143,7 @@ fn draw(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, look: Appearance) -
         vcx.update(|window, cx| window.render_frame(cx));
     }
     drawn::take();
-    app.update(vcx, |_, cx| cx.notify());
+    app.act(vcx, |_, cx| cx.notify());
     vcx.run_until_parked();
     vcx.update(|window, cx| window.render_frame(cx));
     drawn::take()
@@ -185,7 +186,7 @@ fn an_outgoing_quote_and_code_block_read_in_every_appearance(cx: &mut TestAppCon
                     LayoutStyle::Floating => "floating",
                 };
                 let path = on_bubble_style(base);
-                app.update(vcx, |app, cx| app.follow_named_file(path, cx));
+                app.act(vcx, |app, cx| app.follow_named_file(path, cx));
             }
             let what = format!("{look:?} code on bubble {on_bubble}");
             let drawn = draw(&app, vcx, look);
@@ -197,14 +198,14 @@ fn an_outgoing_quote_and_code_block_read_in_every_appearance(cx: &mut TestAppCon
 
             // The toggle: the color set on it, or the kit's own.
             let set = drawn.iter().find(|piece| piece.id.contains(&toggle));
-            let kit: Hsla = app.update(vcx, |_, cx| cx.theme().foreground);
+            let kit: Hsla = app.act(vcx, |_, cx| cx.theme().foreground);
             let button = set.map_or(kit, |piece| piece.ink);
             let read = ratio(over(canvas, button.into()), canvas);
             assert!(read >= READS, "{what}: the toggle reads {read:.2}");
 
             let block = piece(&drawn, &code, &what);
             if on_bubble {
-                let (fill, ink) = app.update(vcx, |app, cx| {
+                let (fill, ink) = app.act(vcx, |app, cx| {
                     let look = app.bubble_look(cx);
                     (look.outgoing_fill(), look.outgoing_text())
                 });
@@ -216,7 +217,7 @@ fn an_outgoing_quote_and_code_block_read_in_every_appearance(cx: &mut TestAppCon
 
             // Inline code in the quote: its chip is painted, and the text
             // on it reads.
-            let chip = app.update(vcx, |app, cx| {
+            let chip = app.act(vcx, |app, cx| {
                 let bubble = app.bubble_look(cx);
                 let _bubble = crate::ui::message_text::bubble_ink::enter(&bubble, true, cx);
                 let _quote = super::on_fill(canvas.into(), words.ink);

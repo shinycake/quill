@@ -6,6 +6,7 @@ use crate::ui::menu_states::MessageMenuState;
 use crate::ui::message_menu_ui::item_rows::inject_menu_facts;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, point, px, size};
@@ -54,8 +55,8 @@ fn frames(cx: &mut VisualTestContext) {
 
 /// What TDLib would answer for the message the menu opens on.
 fn facts(app: &Entity<QuillApp>, cx: &mut VisualTestContext, mode: &str) {
-    app.update(cx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(cx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             inject_menu_facts(session, mode);
         }
         cx.notify();
@@ -64,8 +65,8 @@ fn facts(app: &Entity<QuillApp>, cx: &mut VisualTestContext, mode: &str) {
 }
 
 fn open_chat(app: &Entity<QuillApp>, cx: &mut VisualTestContext, chat: ChatId) {
-    app.update(cx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(cx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open_chat(chat);
         }
         cx.notify();
@@ -74,11 +75,11 @@ fn open_chat(app: &Entity<QuillApp>, cx: &mut VisualTestContext, chat: ChatId) {
 }
 
 fn menu_item(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> ReplyItem {
-    app.read_with(cx, |app, _| app.message_ui.menu.item())
+    app.peek(cx, |app, _| app.message_ui.menu.item())
 }
 
 fn menu_open(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> bool {
-    app.read_with(cx, |app, _| app.message_ui.menu.is_open())
+    app.peek(cx, |app, _| app.message_ui.menu.is_open())
 }
 
 fn has(cx: &mut VisualTestContext, id: &'static str) -> bool {
@@ -91,7 +92,7 @@ fn click(cx: &mut VisualTestContext, id: &'static str) {
 }
 
 fn reply_item(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Option<ReplyItem> {
-    app.read_with(cx, |app, _| {
+    app.peek(cx, |app, _| {
         app.chat_ui.reply().map(|reply| reply.item.clone())
     })
 }
@@ -103,7 +104,7 @@ fn open_menu_on(
     message: MessageId,
 ) {
     cx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_message_menu(
                 MessageMenuState {
                     chat_id: chat,
@@ -154,7 +155,7 @@ fn right_clicking_an_option_offers_its_rows_and_replies_to_it(cx: &mut TestAppCo
     );
     assert!(!menu_open(&app, vcx));
     // The reply goes out naming the option.
-    let sent = app.read_with(vcx, |app, _| {
+    let sent = app.peek(vcx, |app, _| {
         app.chat_ui
             .reply()
             .and_then(|reply| reply.send_target(GROUP))
@@ -185,14 +186,14 @@ fn a_reply_to_a_vanished_task_becomes_a_plain_reply(cx: &mut TestAppContext) {
     use quill::composer::ComposerReplyTo;
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.chat_ui.set_reply(Some(
             ComposerReplyTo::new(GROUP, MessageId(CHECKLIST)).to_item(ReplyItem::Task(99)),
         ));
         cx.notify();
     });
     frames(vcx);
-    let (sent, draft) = app.update(vcx, |app, cx| {
+    let (sent, draft) = app.act(vcx, |app, cx| {
         let sent = app.send_reply_for(GROUP, cx).map(|reply| reply.item);
         let draft = app
             .draft_reply(app.chat_ui.reply(), GROUP)
@@ -208,7 +209,7 @@ fn a_reply_to_an_existing_task_keeps_it(cx: &mut TestAppContext) {
     use quill::composer::ComposerReplyTo;
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.chat_ui.set_reply(Some(
             ComposerReplyTo::new(GROUP, MessageId(CHECKLIST)).to_item(ReplyItem::Task(2)),
         ));
@@ -256,10 +257,10 @@ fn the_reply_bar_shows_the_task_text(cx: &mut TestAppContext) {
     });
     frames(vcx);
     click(vcx, "menu-reply-task");
-    let text = app.read_with(vcx, |app, _| {
+    let text = app.peek(vcx, |app, _| {
         let reply = app.chat_ui.reply()?;
         let message = app
-            .session()?
+            .main_session()?
             .reply_target(reply.chat_id, reply.message_id)?
             .clone();
         quill::composer::reply_item::item_text(&message.content, &reply.item)
@@ -318,10 +319,10 @@ fn the_author_row_waits_for_the_answer_and_hides_on_failure(cx: &mut TestAppCont
     let vcx = &mut vcx;
     open_chat(&app, vcx, CHANNEL);
     facts(&app, vcx, "author");
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         if let Some(audience) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|session| session.messages.message_audience.as_mut())
         {
             audience.author = quill::state::Audience::Loading {
@@ -332,10 +333,10 @@ fn the_author_row_waits_for_the_answer_and_hides_on_failure(cx: &mut TestAppCont
     open_menu_on(&app, vcx, CHANNEL, POST);
     assert!(has(vcx, "menu-author-loading"));
     assert!(!has(vcx, "menu-author"));
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         if let Some(audience) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|session| session.messages.message_audience.as_mut())
         {
             audience.author = quill::state::Audience::Failed;

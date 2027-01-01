@@ -330,7 +330,7 @@ impl QuillApp {
     /// A chat's title as the open account knows it now, else as it was
     /// granted.
     fn agent_chat_title(&self, chat_id: i64) -> String {
-        self.session()
+        self.main_session()
             .filter(|_| self.agent_settings_on_open_account())
             .and_then(|s| s.chats.get(&chat_id))
             .map(|chat| chat.title.clone())

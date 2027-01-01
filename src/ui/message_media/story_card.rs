@@ -88,7 +88,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let state = self
-            .session()
+            .window_session()
             .map(|s| s.story_card_state(poster.0, story_id));
         if state == Some(StoryCardView::Expired) {
             self.set_status_note(StatusNote::silent(tr(keys::FORWARDED_STORY_EXPIRED)), cx);

@@ -85,7 +85,7 @@ impl QuillApp {
         &self,
         info: Option<GiftValueInfo>,
     ) -> Option<GiftValueLookup> {
-        let session = self.session()?;
+        let session = self.main_session()?;
         let gift = session.payments.hub.selected_gift()?;
         let collectible = gift.gift.collectible.as_deref()?;
         Some(GiftValueLookup {
@@ -126,7 +126,7 @@ impl QuillApp {
                     lookup
                 }),
         };
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.main_demo_mut() {
             session.payments.hub.gift_value = lookup;
         }
         self.set_note(StatusNote::silent("screenshot demo — gift value"));

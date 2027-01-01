@@ -8,6 +8,7 @@ use crate::ui::demos::video_avatar::{CLIP_FILE, VIDEO_GROUP};
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::ids::{ChatId, FileId};
@@ -53,7 +54,7 @@ fn ready_script() -> Rc<RefCell<Script>> {
 }
 
 fn cover_playing(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<bool> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.video_avatar.player().map(|player| player.wants_play())
     })
 }
@@ -92,7 +93,7 @@ fn the_cover_plays_pauses_under_the_viewer_and_stops_with_the_panel(cx: &mut Tes
 
     // The viewer covers the panel: the cover pauses, the viewer loops the
     // clip with no transport.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_peer_photos(PhotoOwner::Chat(ChatId(VIDEO_GROUP)), cx)
     });
     settle(vcx);
@@ -101,7 +102,7 @@ fn the_cover_plays_pauses_under_the_viewer_and_stops_with_the_panel(cx: &mut Tes
         Some(false),
         "paused under the viewer"
     );
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let item = app.viewer.state.current().expect("the current photo");
         assert_eq!(item.play_file_id, Some(FileId(CLIP_FILE)));
         assert!(app.viewer_loops(), "a video photo loops");
@@ -111,13 +112,13 @@ fn the_cover_plays_pauses_under_the_viewer_and_stops_with_the_panel(cx: &mut Tes
     assert!(super::calls(&viewer).contains(&"seek 1".to_string()));
 
     // Back to the panel: the cover plays on.
-    app.update_in(vcx, |app, _, cx| app.close_media_viewer(cx));
+    app.act_in(vcx, |app, _, cx| app.close_media_viewer(cx));
     settle(vcx);
     assert_eq!(cover_playing(&app, vcx), Some(true));
     assert!(viewer.borrow().dropped);
 
     // Closing the panel drops the player and its decoder.
-    app.update_in(vcx, |app, _, cx| app.close_info_panel(cx));
+    app.act_in(vcx, |app, _, cx| app.close_info_panel(cx));
     settle(vcx);
     assert_eq!(cover_playing(&app, vcx), None);
     assert!(
@@ -135,8 +136,8 @@ fn with_autoplay_off_the_cover_stays_still(cx: &mut TestAppContext) {
     vcx.update(|window, _| window.activate_window());
     settle(vcx);
     assert_eq!(cover_playing(&app, vcx), Some(true));
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.settings.media_prefs.autoplay_gifs = false;
         }
         cx.notify();

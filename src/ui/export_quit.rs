@@ -50,28 +50,21 @@ fn exporting(session: &Session) -> bool {
 }
 
 impl QuillApp {
-    fn all_sessions(&self) -> impl Iterator<Item = &Session> {
-        let background = self.background.clients().iter();
-        self.session()
-            .into_iter()
-            .chain(background.filter_map(|client| client.live().map(|live| &live.driver.session)))
-    }
-
     fn stop_exports(&self) {
-        self.all_sessions()
+        self.every_account()
             .flat_map(|session| session.settings.export_links())
             .for_each(|link| link.cancel());
     }
 
     pub(in crate::ui) fn stop_exports_and_wait(&self, until: Instant) {
         self.stop_exports();
-        for link in self.all_sessions().flat_map(|s| s.settings.export_links()) {
+        for link in self.every_account().flat_map(|s| s.settings.export_links()) {
             link.wait_ended(until);
         }
     }
 
     pub(in crate::ui) fn exporting_anywhere(&self) -> bool {
-        self.all_sessions().any(exporting)
+        self.every_account().any(exporting)
     }
 
     pub(crate) fn exit_held_by_export(
@@ -80,7 +73,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if !self.all_sessions().any(exporting) {
+        if !self.every_account().any(exporting) {
             return false;
         }
         // Locked: the "Stop and quit?" box would be a box of a locked

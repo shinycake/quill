@@ -4,7 +4,7 @@ impl QuillApp {
     fn demo_reaction_packs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use quill::telegram::envelope::{StickerFormat, StickerSetInfo};
         let (chat_id, message_id) = (ChatId(11), MessageId(101));
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         self.demo_ui

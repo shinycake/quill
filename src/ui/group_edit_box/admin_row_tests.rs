@@ -5,6 +5,7 @@
 #![cfg(feature = "demo-capture")]
 
 use super::admin_ui_tests::{ADA, BOB, GROUP, Rig, Viewer, admin, member};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{ElementId, SharedString, TestAppContext};
 use serde_json::{Value, json};
 
@@ -138,7 +139,7 @@ fn rows(who: Who) -> Vec<(&'static str, ElementId, Then)> {
 
 /// The refusal reaches the screen: the status note or a line of a box.
 fn says_refused(rig: &mut Rig) -> bool {
-    rig.app.read_with(&rig.vcx, |app, _| {
+    rig.app.peek(&rig.vcx, |app, _| {
         app.connection.status_note().contains("400")
     })
 }
@@ -302,7 +303,7 @@ fn a_refused_delete_is_said(cx: &mut TestAppContext) {
     rig.click("g1-confirm-submit");
     rig.answer("deleteChat", refusal());
     // The box draws "Couldn't save" with this reason.
-    rig.app.read_with(&rig.vcx, |app, _| {
+    rig.app.peek(&rig.vcx, |app, _| {
         assert!(matches!(
             app.group_edit_box().map(|edit| &edit.saving),
             Some(super::SaveStage::Refused(_))
@@ -354,7 +355,7 @@ fn a_channels_own_rows_work(cx: &mut TestAppContext) {
     rig.click(switch("g2-toggle-sign-messages"));
     rig.click("group-edit-save");
     rig.answer("toggleSupergroupSignMessages", refusal());
-    rig.app.read_with(&rig.vcx, |app, _| {
+    rig.app.peek(&rig.vcx, |app, _| {
         assert!(
             matches!(
                 app.group_edit_box().map(|edit| &edit.saving),

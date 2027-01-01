@@ -174,7 +174,7 @@ impl QuillApp {
                     .timer(std::time::Duration::from_millis(1800))
                     .await;
                 let _ = app.update(cx, |app, cx| {
-                    if let Some(session) = app.demo_session.as_deref_mut() {
+                    if let Some(session) = app.main_demo_mut() {
                         arrive(session);
                     }
                     cx.notify();
@@ -184,7 +184,7 @@ impl QuillApp {
             return;
         }
         if stage == "arrive" {
-            if let Some(session) = self.demo_session.as_deref_mut() {
+            if let Some(session) = self.main_demo_mut() {
                 arrive(session);
             }
             return;

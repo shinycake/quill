@@ -127,7 +127,7 @@ impl QuillApp {
     /// One check per folder; `None` for an account without folders.
     fn newsfeed_folder_checks(&self, cx: &mut Context<Self>) -> Option<GroupBox> {
         let draft = &self.newsfeed.settings.as_ref()?.draft;
-        let folders = &self.session()?.chat_list.chat_folders;
+        let folders = &self.main_session()?.chat_list.chat_folders;
         if folders.is_empty() {
             return None;
         }

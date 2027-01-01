@@ -89,7 +89,7 @@ impl QuillApp {
 
     /// A listing on sale: bought for the user, then it fills a slot.
     fn pick_craft_listing(&mut self, name: String, cx: &mut Context<Self>) {
-        let started = match self.live.as_mut() {
+        let started = match self.window_client_mut() {
             Some(live) => {
                 let started = live.driver.start_gift_resale_buy(&name, None, true).is_ok();
                 if !started {
@@ -100,7 +100,10 @@ impl QuillApp {
                 started
             }
             None => {
-                let me = self.session().and_then(|s| s.my_user_id).unwrap_or(0);
+                let me = self
+                    .window_session()
+                    .and_then(|s| s.my_user_id)
+                    .unwrap_or(0);
                 self.gift_market_mut().is_some_and(|market| {
                     let listing = market
                         .craft
@@ -134,28 +137,28 @@ impl QuillApp {
     }
 
     fn more_craft_candidates(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.load_more_craft_candidates();
         }
         cx.notify();
     }
 
     fn retry_craft_candidates(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.retry_craft_candidates();
         }
         cx.notify();
     }
 
     fn retry_craft_listings(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.retry_craft_listings();
         }
         cx.notify();
     }
 
     fn more_craft_listings(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.load_more_gift_resale(true);
         }
         cx.notify();
@@ -163,7 +166,7 @@ impl QuillApp {
 
     pub(super) fn craft_select_box(&mut self, cx: &mut Context<Self>) -> BoxView {
         let roots = self.media_display_roots();
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return BoxView::new(tr(keys::GIFT_CRAFT_SELECT_TITLE), div());
         };
         let Some(craft) = session.payments.gift_market.craft.as_ref() else {

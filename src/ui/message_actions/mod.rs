@@ -37,7 +37,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_CHAT_STOPPING_A_LIVE_LOCATION_NEEDS,
             )));
@@ -61,7 +61,7 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         if !session.chat_has_protected_content(chat_id) {

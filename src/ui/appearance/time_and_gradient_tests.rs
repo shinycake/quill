@@ -6,6 +6,7 @@ use super::message_tests::{open, part, send, set};
 use super::tests::{Named, bounds, follow, frames};
 use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Background, Bounds, Entity, Pixels, TestAppContext, VisualTestContext, px, size};
 use quill::clock_style::ClockStyle;
@@ -39,7 +40,7 @@ const EDITED: &str = r#","edit_date":1790700100"#;
 
 pub(super) fn to_the_end(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     frames(vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.history
             .scroller
             .update(cx, |state, cx| state.scroll_to_end(cx));
@@ -51,7 +52,7 @@ pub(super) fn to_the_end(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 fn beside_time(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: u64) -> f32 {
     let time = part(vcx, id, "time-place");
     let bubble = shape(vcx, id);
-    let font = app.update(vcx, |app, cx| app.bubble_look(cx).font);
+    let font = app.act(vcx, |app, cx| app.bubble_look(cx).font);
     // The tests' text system draws each letter 0.6 of the text's size wide.
     // So it does the wide spaces that keep the room, one size each in a font.
     let words = f32::from(font) * 0.6 * WORDS.len() as f32;
@@ -164,7 +165,7 @@ fn the_gradient_has_the_bubble_s_corners_on_either_side(cx: &mut TestAppContext)
     let file = Named::new("gradient");
     let (app, mut vcx) = open(cx, 900.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |appearance| {
             appearance.theme = quill::settings::ThemeChoice::Light;
             appearance.day_theme =
@@ -180,14 +181,14 @@ fn the_gradient_has_the_bubble_s_corners_on_either_side(cx: &mut TestAppContext)
         follow(&app, vcx, &file);
         for wide in [false, true] {
             vcx.simulate_resize(size(px(if wide { 2000. } else { 1100. }), px(900.)));
-            app.update(vcx, |app, cx| {
+            app.act(vcx, |app, cx| {
                 app.appearance.adaptive_for_wide = wide;
                 cx.notify();
             });
             to_the_end(&app, vcx);
             // Floating's column of messages is never wide enough for it.
             let left = wide && base == "classic";
-            assert_eq!(app.read_with(vcx, |app, _| app.chat_wide()), left);
+            assert_eq!(app.peek(vcx, |app, _| app.chat_wide()), left);
             let corners: Vec<_> = shapes(vcx, super::message_tests::OURS[1])
                 .iter()
                 .map(|quad| {

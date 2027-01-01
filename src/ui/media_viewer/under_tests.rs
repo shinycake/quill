@@ -7,6 +7,7 @@ use crate::ui::frame_clock::frames_over;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
@@ -60,11 +61,11 @@ fn open(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     });
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let path = crate::ui::demo::demo_media_allowlist().join("demo-sticker.tgs");
         let file = crate::ui::demo::demo_file_json(ICON_FILE, &path.to_string_lossy(), true);
         let file = format!(r#"{{"@type":"updateFile","file":{file}}}"#);
-        let session = app.demo_session.as_mut().expect("demo session");
+        let session = app.clients.main_demo_mut().expect("demo session");
         let sink: Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
         app.demo_ui
             .seq
@@ -118,8 +119,8 @@ fn open(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
             window.render_frame(cx);
         });
         vcx.run_until_parked();
-        app.read_with(&vcx, |app, _| app.players.stickers.settle());
-        app.update(&mut vcx, |_, cx| cx.notify());
+        app.peek(&vcx, |app, _| app.players.stickers.settle());
+        app.act(&mut vcx, |_, cx| cx.notify());
     }
     vcx.run_until_parked();
     (app, vcx)
@@ -127,8 +128,8 @@ fn open(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 
 /// A photo in chat 11; `timed` gives it a countdown ring.
 fn add_photo(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, timed: bool) {
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let history = session.histories.get_mut(&11).expect("history");
         let mut message = history
             .ordered()
@@ -166,8 +167,8 @@ fn add_photo(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, timed: bool) {
 /// Open the viewer in `window`'s state and let the fade and the one-off
 /// redraws after it pass.
 fn open_viewer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, window: Option<ChatId>) {
-    app.update(vcx, |app, cx| {
-        app.in_window_scope(window, cx, |app, cx| {
+    app.act(vcx, |app, cx| {
+        app.in_window_scope(app.window_at(window), cx, |app, cx| {
             app.open_media_viewer(ChatId(11), MessageId(PHOTO), cx);
         });
     });
@@ -176,8 +177,10 @@ fn open_viewer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, window: Opti
 }
 
 fn close_viewer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, window: Option<ChatId>) {
-    app.update(vcx, |app, cx| {
-        app.in_window_scope(window, cx, |app, cx| app.close_media_viewer(cx));
+    app.act(vcx, |app, cx| {
+        app.in_window_scope(app.window_at(window), cx, |app, cx| {
+            app.close_media_viewer(cx)
+        });
     });
     vcx.run_until_parked();
 }
@@ -185,7 +188,7 @@ fn close_viewer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, window: Opt
 /// A chat window of the forum over the whole main window.
 fn open_forum_window(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     let bounds = Bounds::new(point(px(0.), px(0.)), size(px(1100.), px(800.)));
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_chat_window_at(FORUM, Some(bounds), window, cx);
     });
     vcx.run_until_parked();

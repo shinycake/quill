@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
@@ -37,7 +38,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     });
     vcx.run_until_parked();
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.composer.update(cx, |input, cx| input.focus(window, cx));
         });
     });
@@ -46,10 +47,10 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 
 /// TDLib answering `searchEmojis` for `query`.
 fn answer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, query: &str, hits: &[(&str, &str)]) {
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         let lookups = &mut app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .expect("demo session")
             .stickers
             .emoji
@@ -74,7 +75,7 @@ fn shown(
     app: &Entity<QuillApp>,
     vcx: &mut VisualTestContext,
 ) -> Option<(SuggestKind, Vec<String>, Option<usize>)> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let ui = &app.composer_ui.suggest;
         ui.active().map(|a| {
             (
@@ -87,7 +88,7 @@ fn shown(
 }
 
 fn text(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> String {
-    app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string())
+    app.peek(vcx, |app, cx| app.composer.read(cx).value().to_string())
 }
 
 #[gpui_kit::test]
@@ -265,7 +266,7 @@ fn a_field_changed_in_code_closes_the_strip(cx: &mut TestAppContext) {
     vcx.simulate_input("hot :fire");
     assert!(shown(&app, vcx).is_some());
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.composer
                 .update(cx, |input, cx| input.set_value("another draft", window, cx));
         });

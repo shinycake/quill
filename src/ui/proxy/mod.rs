@@ -121,7 +121,7 @@ impl QuillApp {
 
     pub(crate) fn fetch_proxy_list(&mut self) {
         self.settings.proxy.notice = ProxyNotice::Hidden;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let _ = live.driver.fetch_proxies();
         }
     }
@@ -131,7 +131,7 @@ impl QuillApp {
         &mut self,
         f: impl FnOnce(&mut quill::connect::ConnectDriver<quill::connect::LiveSender>) -> R,
     ) -> Option<R> {
-        match self.live.as_mut() {
+        match self.main_client_mut() {
             Some(live) => Some(f(&mut live.driver)),
             None => {
                 self.set_note(StatusNote::silent(tr(
@@ -150,7 +150,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let existing = id.and_then(|id| {
-            self.session()
+            self.main_session()
                 .and_then(|s| s.settings.proxy.find(id).cloned())
         });
         let (kind, draft, comment) = match &existing {
@@ -231,7 +231,7 @@ impl QuillApp {
         else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             live.driver.session.users_state.saves.forget(request);
         }
     }
@@ -253,7 +253,7 @@ impl QuillApp {
         else {
             return;
         };
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.main_client_mut() else {
             return;
         };
         let session = &mut live.driver.session;
@@ -324,7 +324,7 @@ impl QuillApp {
                 return;
             }
         };
-        let duplicate = self.session().is_some_and(|s| {
+        let duplicate = self.main_session().is_some_and(|s| {
             s.settings
                 .proxy
                 .entries()
@@ -340,7 +340,7 @@ impl QuillApp {
             return;
         }
         let was_enabled = id.is_some_and(|id| {
-            self.session()
+            self.main_session()
                 .and_then(|s| s.settings.proxy.find(id))
                 .is_some_and(|p| p.is_enabled)
         });
@@ -358,7 +358,7 @@ impl QuillApp {
         });
         match sent {
             Some(Ok(request)) => {
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.main_client_mut() {
                     live.driver.session.users_state.saves.watch(request);
                 }
                 if let Some(editor) = self.settings.proxy.editor.as_mut() {
@@ -374,7 +374,7 @@ impl QuillApp {
 
     fn enable_proxy_entry(&mut self, id: i32, cx: &mut Context<Self>) {
         // Only a build without a carrier host refuses a web proxy.
-        let unhostable = self.session().is_some_and(|s| {
+        let unhostable = self.main_session().is_some_and(|s| {
             s.settings
                 .proxy
                 .find(id)
@@ -424,7 +424,7 @@ impl QuillApp {
 
     fn copy_proxy_link(&mut self, id: i32, cx: &mut Context<Self>) {
         let link = self
-            .session()
+            .main_session()
             .and_then(|s| s.settings.proxy.find(id))
             .and_then(|p| p.proxy.share_link(false));
         match link {
@@ -442,7 +442,7 @@ impl QuillApp {
     /// tdesktop "Share Proxy List": every shareable link, one per line.
     fn share_proxy_list(&mut self, cx: &mut Context<Self>) {
         let links: Vec<String> = self
-            .session()
+            .main_session()
             .map(|s| {
                 s.settings
                     .proxy
@@ -470,7 +470,7 @@ impl QuillApp {
             None => tr(keys::PROXY_ADD_FROM_CLIPBOARD_FAILED_TOAST).to_string(),
             Some(Err(issue)) => issue.message().to_string(),
             Some(Ok(draft)) => {
-                let exists = self.session().is_some_and(|s| {
+                let exists = self.main_session().is_some_and(|s| {
                     s.settings
                         .proxy
                         .entries()
@@ -494,7 +494,7 @@ impl QuillApp {
     /// Radio "Use custom proxy": enable the most recently used proxy, or
     /// open the add box when the list is empty.
     fn use_custom_proxy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let preferred = self.session().and_then(|s| {
+        let preferred = self.main_session().and_then(|s| {
             s.settings
                 .proxy
                 .entries()
@@ -536,7 +536,7 @@ impl QuillApp {
                     proxy.open_link(draft);
                 }
                 self.open_box(crate::ui::shell::DialogKind::ProxyLink);
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.main_client_mut() {
                     let _ = live.driver.maybe_fetch_proxies();
                 }
             }
@@ -551,7 +551,7 @@ impl QuillApp {
     /// The proxy state that holds the link box: the live session's, or the
     /// demo's.
     fn link_box_state_mut(&mut self) -> Option<&mut quill::proxy::ProxyState> {
-        self.session_mut().map(|s| &mut s.settings.proxy)
+        self.main_session_mut().map(|s| &mut s.settings.proxy)
     }
 
     pub(in crate::ui) fn close_proxy_link(&mut self, cx: &mut Context<Self>) {
@@ -566,7 +566,7 @@ impl QuillApp {
         let Some(draft) = self.link_box_state_mut().and_then(|p| p.take_link()) else {
             return;
         };
-        let existing = self.session().and_then(|s| {
+        let existing = self.main_session().and_then(|s| {
             s.settings
                 .proxy
                 .entries()
@@ -575,7 +575,7 @@ impl QuillApp {
                 .map(|p| p.id)
         });
         let switchable = self
-            .session()
+            .main_session()
             .is_none_or(|s| s.settings.proxy.can_enable(draft.kind));
         if existing.is_some() && !switchable {
             // Nothing to add and nothing to switch to: say so.
@@ -611,7 +611,7 @@ impl QuillApp {
     /// enabled (tdesktop's `proxyButton`); a checked shield once
     /// connected, a plain one while connecting.
     pub(super) fn proxy_shield_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.main_session()?;
         if !session.settings.proxy.shield() {
             return None;
         }
@@ -644,7 +644,7 @@ impl QuillApp {
     /// `window_connecting_widget.cpp`) in front while a proxy is enabled.
     pub(super) fn proxy_strip_link(&self, cx: &mut Context<Self>) -> AnyElement {
         let shield = self
-            .session()
+            .main_session()
             .is_some_and(|s| s.settings.proxy.shield())
             .then(|| {
                 Icon::new(gpui_kit::assets::IconName::Shield)
@@ -709,11 +709,11 @@ impl QuillApp {
     pub(crate) fn proxy_settings_body(&mut self, cx: &mut Context<Self>) -> Div {
         let this = self;
         let state = this
-            .session()
+            .main_session()
             .map(|s| s.settings.proxy.clone())
             .unwrap_or_default();
         let use_for_calls = this
-            .session()
+            .main_session()
             .is_some_and(|s| s.calls.prefs.use_proxy_for_calls);
         let enabled = state.enabled().is_some();
         let mode = match state.mode() {
@@ -849,7 +849,7 @@ impl QuillApp {
                 );
         } else {
             let mut rows = div().flex().flex_col().gap_1();
-            let connected = this.session().is_some_and(|s| {
+            let connected = this.main_session().is_some_and(|s| {
                 matches!(
                     s.connection,
                     ConnectionState::Ready | ConnectionState::Updating
@@ -956,7 +956,7 @@ crate::ui::shell::register_dialogs! {
 
     ProxyLink => DialogSpec::new(
         3100,
-        |app| app.session().is_some_and(|s| s.settings.proxy.link.is_open()),
+        |app| app.main_session().is_some_and(|s| s.settings.proxy.link.is_open()),
         QuillApp::build_proxy_link_dialog,
     )
     .close(|app, _, cx| app.close_proxy_link(cx)),

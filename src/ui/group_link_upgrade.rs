@@ -29,7 +29,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> (String, AnyElement, AnyElement) {
         let title = |chat: ChatId| {
-            self.session()
+            self.window_session()
                 .and_then(|session| session.chats.get(&chat.0))
                 .map_or_else(
                     || tr(keys::Q_PEOPLE_THIS_CHAT).to_string(),

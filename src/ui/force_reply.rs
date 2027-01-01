@@ -40,13 +40,13 @@ impl QuillApp {
             return;
         };
         let Some(target) = self
-            .session()
+            .window_session()
             .and_then(|session| session.bots.pending_force_replies.get(&chat_id))
             .copied()
         else {
             return;
         };
-        let present = self.session().is_some_and(|session| {
+        let present = self.window_session().is_some_and(|session| {
             session
                 .reply_target(target.chat_id, target.message_id)
                 .is_some()
@@ -57,11 +57,11 @@ impl QuillApp {
         if !self.apply_force_reply(target, window, cx) {
             return;
         }
-        if let Some(session) = self.session_mut() {
+        if let Some(session) = self.window_session_mut() {
             session.bots.pending_force_replies.remove(&chat_id);
         }
         let standalone = self
-            .session()
+            .window_session()
             .and_then(|session| session.loaded_message(target.chat_id, target.message_id))
             .and_then(|message| message.reply_markup.as_ref())
             .is_some_and(|markup| matches!(markup, ReplyMarkup::ForceReply { .. }));
@@ -75,7 +75,7 @@ impl QuillApp {
 
     /// The active custom keyboard for one chat (live or demo session).
     fn chat_custom_keyboard(&self, chat_id: ChatId) -> Option<(ChatId, MessageId, ReplyKeyboard)> {
-        self.session()?
+        self.window_session()?
             .custom_keyboard_for_chat(chat_id, &self.message_ui.dismissed_keyboards)
     }
 
@@ -91,7 +91,7 @@ impl QuillApp {
     /// is not replying to (and the bar would vanish). Falling back to the
     /// selector covers a draft armed before this slice's logic existed.
     pub(in crate::ui) fn open_chat_force_reply(&self) -> Option<(ChatId, MessageId, String)> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat_id = session.open_chat_id()?;
         let history = session.histories.get(&chat_id.0)?;
         let pending = self.chat_ui.reply()?;

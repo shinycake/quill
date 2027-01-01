@@ -47,8 +47,7 @@ impl QuillApp {
     /// The camera and microphone picked in the call menu, read from the
     /// driver that owns the pick (demo mode has no device names: defaults).
     pub(crate) fn capture_choice(&self) -> quill::capture_choice::CaptureChoice {
-        self.live
-            .as_ref()
+        self.main_client()
             .map(|live| live.driver.capture_choice())
             .unwrap_or_default()
     }
@@ -78,14 +77,14 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let mut prefs = self
-            .session()
+            .main_session()
             .map(|session| session.calls.prefs.clone())
             .unwrap_or_default();
         update(&mut prefs);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             live.driver.session.calls.prefs = prefs;
             live.driver.save_call_prefs();
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.main_demo_mut() {
             demo.calls.prefs = prefs;
             self.set_note(StatusNote::silent(tr(
                 keys::Q_OPS_DEMO_CALL_SETTINGS_ARE_NOT,
@@ -96,7 +95,7 @@ impl QuillApp {
     }
 
     pub(super) fn toggle_call_mute(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.main_mut() {
             let muted = live
                 .driver
                 .session
@@ -121,8 +120,7 @@ impl QuillApp {
                 },
             );
         } else if let Some(call) = self
-            .demo_session
-            .as_mut()
+            .main_demo_mut()
             .and_then(|session| session.calls.active_call.as_mut())
         {
             call.muted.toggle();
@@ -137,7 +135,7 @@ impl QuillApp {
     pub(super) fn toggle_call_camera(&mut self, cx: &mut Context<Self>) {
         // Turning the camera on asks macOS (or checks Windows privacy)
         // first, so a refusal is named instead of sending a black camera.
-        let turning_on = self.live.as_ref().is_some_and(|live| {
+        let turning_on = self.main_client().is_some_and(|live| {
             live.driver
                 .session
                 .calls
@@ -153,7 +151,7 @@ impl QuillApp {
     }
 
     fn flip_call_camera(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let Some(call) = live.driver.session.calls.active_call.as_ref() else {
                 return;
             };
@@ -168,8 +166,7 @@ impl QuillApp {
                 .is_some_and(|call| call.camera_on());
             self.set_note(camera_toggle_note(result, camera_on));
         } else if let Some(call) = self
-            .demo_session
-            .as_mut()
+            .main_demo_mut()
             .and_then(|session| session.calls.active_call.as_mut())
         {
             call.set_camera_on(!call.camera_on());
@@ -192,7 +189,7 @@ impl QuillApp {
     /// [`Self::share_call_screen`].
     pub(super) fn toggle_call_screen_share(&mut self, cx: &mut Context<Self>) {
         let Some((call_id, sharing)) = self
-            .session()
+            .main_session()
             .and_then(|session| session.calls.active_call.as_ref())
             .map(|call| (call.id, call.screen_sharing()))
         else {
@@ -206,7 +203,7 @@ impl QuillApp {
 
     /// Start (`sharing`) or stop sharing the screen in the 1:1 call.
     pub(super) fn share_call_screen(&mut self, sharing: bool, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.main_mut() {
             let Some(call) = live.driver.session.calls.active_call.as_ref() else {
                 return;
             };
@@ -228,8 +225,7 @@ impl QuillApp {
                 },
             );
         } else if let Some(call) = self
-            .demo_session
-            .as_mut()
+            .main_demo_mut()
             .and_then(|session| session.calls.active_call.as_mut())
         {
             call.set_screen_sharing(sharing);
@@ -246,7 +242,7 @@ impl QuillApp {
         device_id: &str,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.main_mut() {
             // Phase C2e: camera selection goes to the driver, which
             // stores it and re-applies the camera on the active call.
             if kind == quill::calls::engine::MediaDeviceKind::Camera {
@@ -304,7 +300,7 @@ impl QuillApp {
     pub(super) fn accept_incoming_call(&mut self, cx: &mut Context<Self>) {
         // As for dialing: the microphone, and the camera for a video call
         // that will send it, are allowed before answering.
-        let camera = self.live.as_ref().and_then(|live| {
+        let camera = self.main_client().and_then(|live| {
             live.driver
                 .session
                 .calls
@@ -322,13 +318,13 @@ impl QuillApp {
         // An answered call's rating, or a failed answer, is the main
         // window's: the call came to no chat window.
         self.call_boxes.card_window = None;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let result = live.driver.accept_call();
             self.set_note(match result {
                 Ok(_) => StatusNote::silent(tr(keys::Q_OPS_ANSWERING)),
                 Err(_) => StatusNote::error(tr(keys::Q_OPS_COULD_NOT_ANSWER_THE_CALL)),
             });
-        } else if self.demo_session.is_some() {
+        } else if self.main_demo().is_some() {
             self.set_note(StatusNote::silent(tr(keys::Q_OPS_DEMO_CALL_ACCEPT_NO_LIVE)));
         }
         cx.notify();
@@ -337,13 +333,13 @@ impl QuillApp {
     /// Phase C1: `discardCall` for the tracked call (decline an
     /// incoming call, or hang up an active one).
     pub(super) fn hang_up_call(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let result = live.driver.discard_call();
             self.set_note(match result {
                 Ok(_) => StatusNote::silent(tr(keys::Q_OPS_HANGING_UP_2)),
                 Err(_) => StatusNote::error(tr(keys::Q_OPS_COULD_NOT_HANG_UP_THE)),
             });
-        } else if self.demo_session.is_some() {
+        } else if self.main_demo().is_some() {
             self.set_note(StatusNote::silent(tr(keys::Q_OPS_DEMO_CALL_HANG_UP_NO)));
         }
         cx.notify();
@@ -359,7 +355,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let Some(summary) = self
-            .session_mut()
+            .main_session_mut()
             .and_then(|session| session.calls.summary.as_mut())
             .filter(|summary| summary.rating.is_open())
         else {
@@ -374,7 +370,7 @@ impl QuillApp {
 
     /// The draft of the summary shown, for the editor's edits.
     fn shown_rating_draft_mut(&mut self) -> Option<&mut quill::state::RatingDraft> {
-        self.session_mut()
+        self.main_session_mut()
             .and_then(|session| session.calls.summary.as_mut())
             .and_then(|summary| summary.rating.draft_mut())
     }
@@ -402,7 +398,7 @@ impl QuillApp {
         // The draft is the shown summary's own (its rating stage), so it
         // never submits for another call.
         let Some(detail) = self
-            .session()
+            .main_session()
             .and_then(|session| session.calls.summary.as_ref())
             .and_then(|summary| summary.rating.draft().cloned())
         else {
@@ -421,7 +417,7 @@ impl QuillApp {
             .filter(|(index, _)| detail.problems.get(*index).copied().unwrap_or(false))
             .map(|(_, (constructor, _))| *constructor)
             .collect();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             // The card says thanks once TDLib answers ok; a failure
             // brings the card back with its error and the draft. Not sent:
             // the draft stays in its stage to submit again.
@@ -432,9 +428,9 @@ impl QuillApp {
             {
                 self.set_note(StatusNote::error(tr(keys::Q_OPS_COULD_NOT_SEND_THE_RATING)));
             }
-        } else if self.demo_session.is_some() {
+        } else if self.main_demo().is_some() {
             self.set_note(StatusNote::silent(tr(keys::Q_OPS_DEMO_CALL_RATING_NO_LIVE)));
-            if let Some(session) = self.demo_session.as_mut()
+            if let Some(session) = self.main_demo_mut()
                 && let Some(summary) = session.calls.summary.as_mut()
             {
                 summary.rating = quill::state::CallRating::Rated;
@@ -444,7 +440,7 @@ impl QuillApp {
     }
 
     pub(super) fn upload_call_diagnostics(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.main_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.send_call_debug_information() {
@@ -453,8 +449,7 @@ impl QuillApp {
                 },
             );
         } else if let Some(summary) = self
-            .demo_session
-            .as_mut()
+            .main_demo_mut()
             .and_then(|session| session.calls.summary.as_mut())
         {
             summary.debug_information = quill::state::CallUpload::Uploaded;
@@ -468,7 +463,7 @@ impl QuillApp {
     /// Phase C2i: `sendCallLog` from the call-end card — uploads the
     /// ended call's log file (schema 1.8.67 :14240).
     pub(super) fn upload_call_log(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.main_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.send_call_log() {
@@ -477,8 +472,7 @@ impl QuillApp {
                 },
             );
         } else if let Some(summary) = self
-            .demo_session
-            .as_mut()
+            .main_demo_mut()
             .and_then(|session| session.calls.summary.as_mut())
         {
             summary.log = quill::state::CallUpload::Uploaded;
@@ -498,13 +492,7 @@ impl QuillApp {
 
     /// The summary goes, and its rating draft with it.
     pub(super) fn drop_call_summary(&mut self) {
-        for session in self
-            .live
-            .as_mut()
-            .map(|live| &mut live.driver.session)
-            .into_iter()
-            .chain(self.demo_session.as_deref_mut())
-        {
+        if let Some(session) = self.main_session_mut() {
             session.calls.summary = None;
         }
     }
@@ -512,13 +500,7 @@ impl QuillApp {
     /// Phase C1: dismiss a shown call-request error.
     pub(super) fn dismiss_call_error(&mut self, cx: &mut Context<Self>) {
         self.call_boxes.card_window = None;
-        for session in self
-            .live
-            .as_mut()
-            .map(|live| &mut live.driver.session)
-            .into_iter()
-            .chain(self.demo_session.as_deref_mut())
-        {
+        if let Some(session) = self.main_session_mut() {
             session.calls.error = None;
         }
         cx.notify();
@@ -536,7 +518,7 @@ impl QuillApp {
     }
 
     fn call_on_screen(&self) -> bool {
-        self.session()
+        self.main_session()
             .is_some_and(|s| s.calls.active_call.is_some())
     }
 
@@ -548,7 +530,7 @@ impl QuillApp {
         self.call_on_screen()
             || self.background_ring_audible()
             || self
-                .session()
+                .main_session()
                 .is_some_and(|s| s.calls.conference_invite.is_some())
     }
 
@@ -594,10 +576,9 @@ impl QuillApp {
     /// fixtures carry the frames).
     pub(super) fn call_camera_effective(&self, call: &ActiveCall) -> bool {
         call.camera_on()
-            && (self.live.is_none()
+            && (self.main_client().is_none()
                 || self
-                    .live
-                    .as_ref()
+                    .main_client()
                     .is_some_and(|live| live.driver.call_video_ready()))
     }
 
@@ -621,7 +602,7 @@ impl QuillApp {
                     .on_close(on_close.clone());
             };
             let name = this
-                .session()
+                .main_session()
                 .and_then(|session| session.user(user_id))
                 .map(|user| user.display_name())
                 .unwrap_or_else(|| tr_with(keys::Q_OPS_USER, &[("user_id", &user_id.to_string())]));
@@ -682,13 +663,13 @@ impl QuillApp {
     /// ends the current call first (TDLib allows a single active call)
     /// and accepts the incoming one once the discard lands.
     pub(super) fn answer_swap_call(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let result = live.driver.accept_swap_call();
             self.set_note(match result {
                 Ok(_) => StatusNote::silent(tr(keys::Q_OPS_ENDING_CURRENT_CALL_ANSWERING)),
                 Err(_) => StatusNote::error(tr(keys::Q_OPS_COULD_NOT_ANSWER_THE_CALL)),
             });
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             if let Some((call_id, user_id, is_video)) = session.calls.second_call.take_prompt() {
                 session.calls.active_call = None;
                 session.calls.summary = None;
@@ -729,13 +710,13 @@ impl QuillApp {
 
     /// Swap prompt: decline the pending incoming call as busy.
     pub(super) fn decline_swap_call(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let result = live.driver.decline_swap_call();
             self.set_note(match result {
                 Ok(_) => StatusNote::silent(tr(keys::Q_OPS_INCOMING_CALL_DECLINED)),
                 Err(_) => StatusNote::error(tr(keys::Q_OPS_COULD_NOT_DECLINE_THE_CALL)),
             });
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             session.calls.second_call.take_prompt();
             self.set_note(StatusNote::silent(tr(
                 keys::Q_OPS_DEMO_SWAP_DECLINED_NO_LIVE,
@@ -749,9 +730,9 @@ impl QuillApp {
     /// call"), and who calls ("Name is calling you…", tdesktop's
     /// `lng_call_status_incoming` under the name).
     pub(super) fn swap_call_text(&self) -> Option<(String, String)> {
-        let (_call_id, user_id, is_video) = self.session()?.calls.second_call.prompt()?;
+        let (_call_id, user_id, is_video) = self.main_session()?.calls.second_call.prompt()?;
         let name = self
-            .session()
+            .main_session()
             .and_then(|session| session.user(user_id))
             .map(|user| user.display_name())
             .unwrap_or_else(|| tr_with(keys::Q_OPS_USER, &[("user_id", &user_id.to_string())]));
@@ -837,13 +818,13 @@ impl QuillApp {
     /// when the call message is in a 1:1 chat. Group calls have no
     /// single peer — `None` hides "Call again".
     pub(super) fn recent_call_peer(&self, chat_id: ChatId) -> Option<(i64, String)> {
-        call_message_peer(self.session(), chat_id)
+        call_message_peer(self.main_session(), chat_id)
     }
 
     /// Phase C2i: busy-decline banner for `call_busy_declined` — the
     /// incoming calls declined while another call was active.
     pub(super) fn call_busy_banner(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let declined = self.session()?.calls.busy_declined.clone();
+        let declined = self.main_session()?.calls.busy_declined.clone();
         if declined.is_empty() {
             return None;
         }
@@ -851,7 +832,7 @@ impl QuillApp {
             .iter()
             .map(|(user_id, is_video)| {
                 let name = self
-                    .session()
+                    .main_session()
                     .and_then(|session| session.user(*user_id))
                     .map(|user| user.display_name())
                     .unwrap_or_else(|| {
@@ -880,9 +861,9 @@ impl QuillApp {
                         .label(tr(keys::Q_OPS_DISMISS))
                         .ghost()
                         .on_click(cx.listener(|this, _, _, cx| {
-                            if let Some(live) = this.live.as_mut() {
+                            if let Some(live) = this.main_client_mut() {
                                 live.driver.session.calls.busy_declined.clear();
-                            } else if let Some(session) = this.demo_session.as_mut() {
+                            } else if let Some(session) = this.main_demo_mut() {
                                 session.calls.busy_declined.clear();
                             }
                             cx.notify();
@@ -905,7 +886,7 @@ crate::ui::shell::register_dialogs! {
     CallSwap => DialogSpec::new(
         // Swap prompt is call-urgent: same priority band as CallConfirm.
         1200,
-        |app| app.session().is_some_and(|s| s.calls.second_call.prompt().is_some()),
+        |app| app.main_session().is_some_and(|s| s.calls.second_call.prompt().is_some()),
         QuillApp::build_call_swap_dialog,
     ),
 }

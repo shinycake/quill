@@ -126,7 +126,7 @@ impl QuillApp {
     /// while Quill follows it (not in screenshot demos): the watcher starts
     /// when a found theme is followed and stops when it no longer is.
     pub(crate) fn sync_omarchy_watch(&mut self, cx: &mut Context<Self>) {
-        if self.demo_session.is_some() {
+        if self.main_demo().is_some() {
             return;
         }
         if !self.appearance.follow_omarchy {

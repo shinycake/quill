@@ -9,7 +9,7 @@ impl QuillApp {
     pub(super) fn spawn_mini_app_window(
         &mut self,
         launch: WebAppLaunch,
-        window: Option<quill::ids::ChatId>,
+        window: WindowKey,
         cx: &mut Context<Self>,
     ) {
         // An app whose URL lands while Quill is locked (asked for just
@@ -99,7 +99,7 @@ impl QuillApp {
             quill::wake::MINI_APPS.poke();
         })
         .ok();
-        let in_attachment_menu = self.session().is_some_and(|session| {
+        let in_attachment_menu = self.window_session().is_some_and(|session| {
             session
                 .bots
                 .web_apps
@@ -108,7 +108,7 @@ impl QuillApp {
                 .any(|bot| bot.bot_user_id == launch.bot_user_id && bot.is_added)
         });
         let privacy_policy_url = self
-            .session()
+            .window_session()
             .and_then(|session| session.bots.bot_info.get(&launch.bot_user_id))
             .and_then(|info| info.as_ref())
             .map(|info| info.privacy_policy_url.clone())
@@ -143,7 +143,7 @@ impl QuillApp {
     /// not start): TDLib hears `closeWebApp`, so the bot keeps no live
     /// session on the server.
     fn close_refused_launch(&mut self, launch_id: i64) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.close_web_app(launch_id);
         }
     }
@@ -156,7 +156,7 @@ impl QuillApp {
         let launch_id = window.launch.launch_id;
         let phone = window.phone.waiting_on();
         drop(window);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.close_web_app(launch_id);
             // The phone flow went with the window: nobody takes its answer.
             if let Some(request) = phone {
@@ -185,7 +185,7 @@ impl QuillApp {
         let launch_id = window.launch.launch_id;
         let phone = window.phone.waiting_on();
         let gone = window.close_with_notice();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.close_web_app(launch_id);
             if let Some(request) = phone {
                 live.driver.session.acks.forget(request);
@@ -204,7 +204,7 @@ impl QuillApp {
         self.poll_emoji_status(cx);
         self.poll_phone(cx);
         self.poll_invoice(cx);
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         let apps = &mut live.driver.session.bots.web_apps;
@@ -227,11 +227,12 @@ impl QuillApp {
                     url,
                 } => {
                     let bot_name = self
-                        .session()
+                        .window_session()
                         .and_then(|session| session.users.get(&bot_user_id))
                         .map(|user| user.display_name())
                         .unwrap_or_else(|| tr(keys::Q_MEDIA_MINI_APP).into());
                     self.connection.clear_note();
+                    let window = self.window_named(window);
                     self.spawn_mini_app_window(
                         WebAppLaunch {
                             bot_user_id,
@@ -330,7 +331,7 @@ impl QuillApp {
         // A wait whose request left flight with no answer was dropped: the
         // launch cannot happen, and the poll would wait for it for good.
         let out = self.mini_apps.flow.awaited_request().map(|request| {
-            self.session()
+            self.window_session()
                 .is_some_and(|session| session.requests.get(request).is_some())
         });
         if out == Some(false)
@@ -364,7 +365,7 @@ impl QuillApp {
     /// pass, with or without a live account.
     pub(super) fn end_lost_data_sends(&mut self, cx: &mut Context<Self>) {
         let lost = {
-            let session = self.session();
+            let session = self.window_session();
             let out = |request: &quill::ids::RequestId| {
                 session.is_some_and(|session| session.requests.get(*request).is_some())
             };
@@ -399,7 +400,7 @@ impl QuillApp {
             Ok(app) => {
                 let bot_id = then.bot_id();
                 let verified = self
-                    .session()
+                    .window_session()
                     .and_then(|session| session.users.get(&bot_id))
                     .is_some_and(|user| user.verification.is_verified);
                 if app.skip_confirmation
@@ -562,7 +563,7 @@ impl QuillApp {
         if is_telegram_link(url) {
             // Mini apps open over the main window, and so do their links:
             // the main window comes forward to run the resolved step.
-            self.as_asked_by(None, |this| this.queue_deep_link(url.to_string()));
+            self.as_asked_by_main(|this| this.queue_deep_link(url.to_string()));
             self.raise_main_window_later(cx);
             cx.notify();
             return;
@@ -628,8 +629,7 @@ impl QuillApp {
                     _ => String::new(),
                 };
                 let sent = self
-                    .live
-                    .as_mut()
+                    .window_client_mut()
                     .map(|live| live.driver.send_web_app_data(bot_id, &button_text, &data));
                 if let Some(Ok(request)) = sent {
                     self.mini_apps.data_sends.push(request);
@@ -645,7 +645,7 @@ impl QuillApp {
             WebAppEvent::SwitchInlineQuery { query, chat_types } => {
                 if chat_types.is_empty() {
                     let username = self
-                        .session()
+                        .window_session()
                         .and_then(|session| session.users.get(&bot_id))
                         .map(|user| user.username.clone())
                         .unwrap_or_default();
@@ -688,7 +688,7 @@ impl QuillApp {
             }),
             WebAppEvent::OpenLink { url, .. } => self.open_from_mini_app(&url, cx),
             WebAppEvent::OpenTgLink { url } => {
-                self.as_asked_by(None, |this| this.queue_deep_link(url));
+                self.as_asked_by_main(|this| this.queue_deep_link(url));
                 cx.activate(true);
                 cx.notify();
             }
@@ -718,8 +718,7 @@ impl QuillApp {
                     return;
                 }
                 let sent = self
-                    .live
-                    .as_mut()
+                    .window_client_mut()
                     .map(|live| live.driver.can_bot_send_messages(bot_id));
                 self.with_window(|window| match sent {
                     Some(Ok(request)) => {
@@ -773,7 +772,7 @@ impl QuillApp {
                     .window
                     .as_ref()
                     .map_or(0, |window| window.launch.launch_id);
-                let sent = self.live.as_mut().map(|live| {
+                let sent = self.window_client_mut().map(|live| {
                     live.driver.send_web_app_custom_request(
                         bot_id,
                         launch_id,
@@ -906,8 +905,7 @@ impl QuillApp {
             PopupOwner::WriteAccess => {
                 let sent = (button == "allow")
                     .then(|| {
-                        self.live
-                            .as_mut()
+                        self.window_client_mut()
                             .map(|live| live.driver.allow_bot_to_send_messages(bot_id))
                     })
                     .flatten();

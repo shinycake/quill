@@ -89,11 +89,13 @@ impl QuillApp {
     /// The facts the action label depends on for one chat.
     pub(super) fn chat_swipe_facts(&self, chat: &ChatSummary) -> ChatSwipeFacts {
         ChatSwipeFacts {
-            muted: self.session().is_some_and(|s| s.effective_muted(chat)),
+            muted: self.main_session().is_some_and(|s| s.effective_muted(chat)),
             pinned: chat.is_pinned_in(self.chat_pin_list(chat)),
             unread: chat.is_unread(),
             archived: chat.in_archive(),
-            is_saved: self.session().is_some_and(|s| s.is_saved_messages(chat.id)),
+            is_saved: self
+                .main_session()
+                .is_some_and(|s| s.is_saved_messages(chat.id)),
             can_archive: true,
             // The same gate as the context menu's "Delete chat".
             can_delete: chat.can_be_deleted_only_for_self || chat.can_be_deleted_for_all_users,
@@ -285,7 +287,7 @@ impl QuillApp {
                 .await;
             // The chat list is the main window's: so is what a swipe opens.
             let _ = this.update(cx, |this, cx| {
-                this.as_asked_by(None, |this| {
+                this.as_asked_by_main(|this| {
                     if this.poll_swipe(cx) {
                         this.arm_swipe_beat(cx);
                     } else {
@@ -319,7 +321,7 @@ impl QuillApp {
     /// the Delete confirmation are unchanged.
     pub(super) fn perform_swipe_action(&mut self, id: ChatId, cx: &mut Context<Self>) {
         let Some(label) = self
-            .session()
+            .main_session()
             .and_then(|s| s.chats.get(&id.0))
             .map(|chat| self.chat_swipe_label(chat))
         else {
@@ -330,7 +332,10 @@ impl QuillApp {
 
     /// Run `label` on a chat that still exists.
     fn run_swipe_action(&mut self, id: ChatId, label: SwipeLabel, cx: &mut Context<Self>) {
-        if !self.session().is_some_and(|s| s.chats.contains_key(&id.0)) {
+        if !self
+            .main_session()
+            .is_some_and(|s| s.chats.contains_key(&id.0))
+        {
             return;
         }
         match label {

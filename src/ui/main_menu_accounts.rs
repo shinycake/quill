@@ -70,7 +70,7 @@ impl QuillApp {
         let active = on_screen == Some(&record.key);
         let mut badge = RowBadge::Nothing;
         let user = if active {
-            self.session()
+            self.main_session()
                 .and_then(|session| me(session, &self.media_display_roots(), &wake::UPDATES))
         } else {
             badge = self.menu_account_badge(&record.key);

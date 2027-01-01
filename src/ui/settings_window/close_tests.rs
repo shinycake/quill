@@ -10,6 +10,7 @@ use crate::ui::navigation::NavigationAction;
 use crate::ui::privacy::PrivacyExceptionKind;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AnyWindowHandle, AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -51,9 +52,9 @@ fn frames(vcx: &mut VisualTestContext) {
 }
 
 fn other_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> ChatId {
-    app.read_with(vcx, |app, _| {
-        let open = app.session().and_then(|s| s.open_chat_id());
-        app.session()
+    app.peek(vcx, |app, _| {
+        let open = app.main_session().and_then(|s| s.open_chat_id());
+        app.main_session()
             .and_then(|s| {
                 s.chats
                     .keys()
@@ -70,7 +71,7 @@ fn open_chat_window(
     cx: &mut TestAppContext,
 ) -> AnyWindowHandle {
     cx.update_window(main, |_, window, cx| {
-        app.update(cx, |app, cx| app.open_chat_in_new_window(OTHER, window, cx));
+        app.act(cx, |app, cx| app.open_chat_in_new_window(OTHER, window, cx));
     })
     .expect("the main window");
     cx.run_until_parked();
@@ -87,23 +88,23 @@ fn closing_settings_drops_log_out(cx: &mut TestAppContext) {
     let (app, main) = new_app(cx);
     let mut vcx = VisualTestContext::from_window(main, cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.demo_settings(Page::Account, cx);
         cx.notify();
     });
     frames(vcx);
     vcx.update(|window, cx| window.click("settings-row-log-out", cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| {
+    assert!(app.peek(vcx, |app, _| {
         app.settings
             .box_open(crate::ui::settings_state::SettingsBox::LogOut)
     }));
     let chat = other_chat(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(chat, window, cx)
     });
     frames(vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_settings(None, cx);
         cx.notify();
     });
@@ -112,7 +113,7 @@ fn closing_settings_drops_log_out(cx: &mut TestAppContext) {
         vcx.update(|window, _| window.try_find("log-out-confirm").is_none()),
         "no Log out?"
     );
-    assert!(!app.read_with(vcx, |app, _| {
+    assert!(!app.peek(vcx, |app, _| {
         app.settings
             .box_open(crate::ui::settings_state::SettingsBox::LogOut)
     }));
@@ -125,7 +126,7 @@ fn closing_settings_closes_the_privacy_editor(cx: &mut TestAppContext) {
     let (app, main) = new_app(cx);
     let mut vcx = VisualTestContext::from_window(main, cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.demo_settings(Page::Account, cx);
         app.show_settings_page(Page::Privacy, cx);
     });
@@ -133,7 +134,7 @@ fn closing_settings_closes_the_privacy_editor(cx: &mut TestAppContext) {
     vcx.update(|window, cx| window.click("privacy-rule-userPrivacySettingShowStatus", cx));
     frames(vcx);
     assert!(vcx.update(|window, _| !window.find_all("privacy-close-editor").is_empty()));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let rule = app.privacy.layer.editor().expect("the rule editor is open");
         app.privacy
             .layer
@@ -142,11 +143,11 @@ fn closing_settings_closes_the_privacy_editor(cx: &mut TestAppContext) {
     });
     frames(vcx);
     let chat = other_chat(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(chat, window, cx)
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.settings.open());
         assert!(app.privacy.layer.editor().is_none(), "the editor closed");
         assert!(
@@ -164,21 +165,21 @@ fn closing_settings_closes_the_privacy_editor(cx: &mut TestAppContext) {
 fn a_chat_window_menu_action_leaves_the_main_windows_settings_open(cx: &mut TestAppContext) {
     let (app, main) = new_app(cx);
     let chat_window = open_chat_window(&app, main, cx);
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         app.open_settings(Some(Page::Language), cx);
         cx.notify();
     });
     cx.run_until_parked();
     cx.update_window(chat_window, |_, window, cx| {
-        app.update(cx, |app, cx| {
-            app.in_window_scope(Some(OTHER), cx, |app, cx| {
+        app.act(cx, |app, cx| {
+            app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
                 app.navigate(NavigationAction::ChatMute, window, cx);
             });
         });
     })
     .expect("the chat window");
     cx.run_until_parked();
-    app.read_with(cx, |app, _| {
+    app.peek(cx, |app, _| {
         assert!(app.settings.open(), "Settings stays open");
         assert_eq!(app.settings.page(), Some(Page::Language));
     });
@@ -193,15 +194,15 @@ fn agent_access_from_a_chat_window_opens_in_the_main_window(cx: &mut TestAppCont
     cx.update_window(chat_window, |_, window, _| window.activate_window())
         .expect("the chat window");
     cx.run_until_parked();
-    let ran_in = app.update(cx, |app, cx| {
-        app.in_window_scope(Some(OTHER), cx, |app, cx| {
+    let ran_in = app.act(cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
             app.open_agent_access_for_chat(OTHER.0, cx);
             app.settings.open()
         })
     });
     assert_eq!(ran_in, Some(false), "nothing opens in the chat window");
     cx.run_until_parked();
-    app.read_with(cx, |app, _| {
+    app.peek(cx, |app, _| {
         assert!(app.settings.open());
         assert_eq!(app.settings.page(), Some(Page::AgentAccess));
         assert_eq!(app.agent_ui.page.focus_chat, Some(OTHER.0));
@@ -222,15 +223,15 @@ fn a_settings_link_in_a_chat_windows_box_opens_in_the_main_window(cx: &mut TestA
     cx.update_window(chat_window, |_, window, _| window.activate_window())
         .expect("the chat window");
     cx.run_until_parked();
-    let ran_in = app.update(cx, |app, cx| {
-        app.in_window_scope(Some(OTHER), cx, |app, cx| {
+    let ran_in = app.act(cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
             app.open_notification_settings(cx);
             app.settings.open()
         })
     });
     assert_eq!(ran_in, Some(false), "nothing opens in the chat window");
     cx.run_until_parked();
-    app.read_with(cx, |app, _| {
+    app.peek(cx, |app, _| {
         assert!(app.settings.open());
         assert_eq!(app.settings.page(), Some(Page::Notifications));
     });
@@ -250,11 +251,11 @@ fn the_password_check_on_the_page_and_in_the_2fa_box_has_a_field_each(cx: &mut T
     let (app, main) = new_app(cx);
     let mut vcx = VisualTestContext::from_window(main, cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.demo_settings(Page::Account, cx);
         app.show_settings_page(Page::Privacy, cx);
         app.open_twofa(cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .chat_list
                 .suggestions
@@ -274,14 +275,14 @@ fn the_password_check_on_the_page_and_in_the_2fa_box_has_a_field_each(cx: &mut T
     frames(vcx);
     let cards = vcx.update(|window, _| window.find_all("password-check-submit").len());
     assert_eq!(cards, 2, "the page and the box each draw the card");
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let field = app.twofa.status_check_password.clone();
         field.update(cx, |input, cx| input.focus(window, cx));
     });
     frames(vcx);
     vcx.simulate_input("secret");
     frames(vcx);
-    let (page, the_box) = app.read_with(vcx, |app, cx| {
+    let (page, the_box) = app.peek(vcx, |app, cx| {
         (
             app.twofa.check_password.read(cx).value().to_string(),
             app.twofa.status_check_password.read(cx).value().to_string(),
@@ -301,11 +302,11 @@ fn aborting_the_recovery_email_asks_inside_the_2fa_box(cx: &mut TestAppContext) 
     let (app, main) = new_app(cx);
     let mut vcx = VisualTestContext::from_window(main, cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.demo_settings(Page::Account, cx);
         app.show_settings_page(Page::Privacy, cx);
         app.open_twofa(cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.auth_state.password_state = quill::state::PasswordCache::Fresh(PasswordState {
                 has_password: true,
                 password_hint: String::new(),
@@ -328,7 +329,7 @@ fn aborting_the_recovery_email_asks_inside_the_2fa_box(cx: &mut TestAppContext) 
     );
     vcx.update(|window, cx| window.click(gpui_kit::SharedString::from(trigger), cx));
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(
             app.twofa.confirm(),
             Some(crate::ui::dialogs::TwofaConfirm::AbortRecoveryEmail)
@@ -348,20 +349,19 @@ fn replacing_the_screen_forgets_a_half_finished_recovery_step(cx: &mut TestAppCo
     let (app, main) = new_app(cx);
     let mut vcx = VisualTestContext::from_window(main, cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.demo_settings(Page::Account, cx);
         app.open_twofa(cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.auth_state.twofa_flow =
                 quill::state::TwofaFlow::RecoveryCode("a***@example.com".into());
         }
         app.replace_screen(window, cx);
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.twofa.is_open());
         let waiting = app
-            .demo_session
-            .as_ref()
+            .main_demo()
             .and_then(|session| session.auth_state.twofa_flow.recovery());
         assert_eq!(waiting, None);
     });
@@ -374,10 +374,10 @@ fn a_typed_password_check_is_emptied_when_the_page_is_left(cx: &mut TestAppConte
     let (app, main) = new_app(cx);
     let mut vcx = VisualTestContext::from_window(main, cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.demo_settings(Page::Account, cx);
         app.show_settings_page(Page::Privacy, cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .chat_list
                 .suggestions
@@ -386,18 +386,18 @@ fn a_typed_password_check_is_emptied_when_the_page_is_left(cx: &mut TestAppConte
         cx.notify();
     });
     frames(vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let field = app.twofa.check_password.clone();
         field.update(cx, |input, cx| input.set_value("secret", window, cx));
     });
     frames(vcx);
     let typed = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, cx| {
+        app.peek(vcx, |app, cx| {
             app.twofa.check_password.read(cx).value().to_string()
         })
     };
     assert_eq!(typed(&app, vcx), "secret", "kept while the page shows");
-    app.update(vcx, |app, cx| app.show_settings_page(Page::Calls, cx));
+    app.act(vcx, |app, cx| app.show_settings_page(Page::Calls, cx));
     frames(vcx);
     assert_eq!(typed(&app, vcx), "", "emptied when the page was left");
 }
@@ -411,13 +411,13 @@ fn text_typed_in_one_2fa_view_is_gone_in_the_next(cx: &mut TestAppContext) {
     let (app, main) = new_app(cx);
     let mut vcx = VisualTestContext::from_window(main, cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.demo_settings(Page::Account, cx);
         app.show_settings_page(Page::Privacy, cx);
         app.open_twofa(cx);
     });
     let fill = |vcx: &mut VisualTestContext| {
-        app.update_in(vcx, |app, window, cx| {
+        app.act_in(vcx, |app, window, cx| {
             app.twofa
                 .new_password
                 .update(cx, |input, cx| input.set_value("typed", window, cx));
@@ -430,7 +430,7 @@ fn text_typed_in_one_2fa_view_is_gone_in_the_next(cx: &mut TestAppContext) {
         });
     };
     let values = |vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, cx| {
+        app.peek(vcx, |app, cx| {
             [
                 app.twofa.new_password.read(cx).value().to_string(),
                 app.twofa.email.read(cx).value().to_string(),
@@ -442,11 +442,11 @@ fn text_typed_in_one_2fa_view_is_gone_in_the_next(cx: &mut TestAppContext) {
         (TwofaView::Recover, TwofaView::Status),
         (TwofaView::LoginEmail, TwofaView::Status),
     ] {
-        app.update_in(vcx, |app, window, cx| {
+        app.act_in(vcx, |app, window, cx| {
             app.goto_twofa_view(into, window, cx);
         });
         fill(vcx);
-        app.update_in(vcx, |app, window, cx| {
+        app.act_in(vcx, |app, window, cx| {
             app.goto_twofa_view(back, window, cx);
             app.goto_twofa_view(TwofaView::Change, window, cx);
         });

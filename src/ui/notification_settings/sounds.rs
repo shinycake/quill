@@ -17,7 +17,7 @@ impl QuillApp {
         if settings.sound_id == 0 {
             return tr(keys::SETTINGS_NO_BLOCKED_USERS).to_string();
         }
-        self.session()
+        self.window_session()
             .and_then(|s| {
                 s.settings
                     .saved_notification_sounds()
@@ -38,7 +38,7 @@ impl QuillApp {
         if settings.story_sound_id == 0 {
             return tr(keys::SETTINGS_NO_BLOCKED_USERS).to_string();
         }
-        self.session()
+        self.window_session()
             .and_then(|s| {
                 s.settings
                     .saved_notification_sounds()
@@ -58,7 +58,7 @@ impl QuillApp {
         sound_id: i64,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = live
                 .driver
                 .set_chat_sound(chat_id, use_default_sound, sound_id);
@@ -74,7 +74,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.demo_session.is_some() {
+        if self.main_demo().is_some() {
             self.notify.collapse_mute_section(MuteSection::SoundPicker);
             self.apply_demo_notification_settings(
                 chat_id,
@@ -98,7 +98,7 @@ impl QuillApp {
         sound_id: i64,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = live.driver.set_forum_topic_sound(
                 chat_id,
                 forum_topic_id,
@@ -115,7 +115,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.demo_session.is_some() {
+        if self.main_demo().is_some() {
             self.notify.collapse_mute_section(MuteSection::SoundPicker);
             self.apply_demo_forum_topic_notification_settings(
                 chat_id,
@@ -140,7 +140,7 @@ impl QuillApp {
         show_preview: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result =
                 live.driver
                     .set_forum_topic_show_preview(chat_id, forum_topic_id, show_preview);
@@ -151,7 +151,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.demo_session.is_some() {
+        if self.main_demo().is_some() {
             self.apply_demo_forum_topic_notification_settings(
                 chat_id,
                 forum_topic_id,
@@ -175,7 +175,7 @@ impl QuillApp {
         forum_topic_id: i32,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = live
                 .driver
                 .reset_forum_topic_notification_settings(chat_id, forum_topic_id);
@@ -191,7 +191,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.demo_session.is_some() {
+        if self.main_demo().is_some() {
             self.notify.set_mute_section(MuteSection::Collapsed);
             self.apply_demo_forum_topic_notification_settings(
                 chat_id,
@@ -216,7 +216,7 @@ impl QuillApp {
         show_preview: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = live.driver.set_chat_show_preview(chat_id, show_preview);
             self.set_note(match result {
                 Ok(_) => StatusNote::silent(tr(keys::Q_PREFS_PREVIEW_SETTING_UPDATED)),
@@ -225,7 +225,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.demo_session.is_some() {
+        if self.main_demo().is_some() {
             self.apply_demo_notification_settings(
                 chat_id,
                 |settings| {
@@ -249,7 +249,7 @@ impl QuillApp {
         mute_stories: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = live.driver.set_chat_story_mute(chat_id, mute_stories);
             self.set_note(match result {
                 Ok(_) => StatusNote::silent(tr(keys::Q_PREFS_STORY_MUTE_UPDATED)),
@@ -258,7 +258,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.demo_session.is_some() {
+        if self.main_demo().is_some() {
             self.apply_demo_notification_settings(
                 chat_id,
                 |settings| {
@@ -280,7 +280,7 @@ impl QuillApp {
         show_story_poster: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = live
                 .driver
                 .set_chat_story_poster(chat_id, show_story_poster);
@@ -291,7 +291,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.demo_session.is_some() {
+        if self.main_demo().is_some() {
             self.apply_demo_notification_settings(
                 chat_id,
                 |settings| {
@@ -316,7 +316,7 @@ impl QuillApp {
         story_sound_id: i64,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result =
                 live.driver
                     .set_chat_story_sound(chat_id, use_default_story_sound, story_sound_id);
@@ -331,7 +331,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.demo_session.is_some() {
+        if self.main_demo().is_some() {
             self.notify
                 .collapse_mute_section(MuteSection::StorySoundPicker);
             self.apply_demo_notification_settings(
@@ -351,7 +351,7 @@ impl QuillApp {
     /// the MP3 when local, otherwise download it and play on completion
     /// (via `Session::pending_sound_plays`).
     pub(in crate::ui) fn preview_saved_sound(&mut self, sound_id: i64) {
-        let sound = match self.live.as_mut() {
+        let sound = match self.window_client_mut() {
             Some(live) => crate::ui::audio::notification_sound(
                 live.driver
                     .resolve_notification_sound(NotificationSoundKind::Custom(sound_id)),

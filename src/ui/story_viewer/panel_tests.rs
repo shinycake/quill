@@ -2,6 +2,7 @@
 //! `ready-story-viewer` demo. Nothing reaches Telegram.
 use super::open_tests::{frames, open_app};
 use crate::ui::stories_state::{PanelKind, ViewerPanel};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::TestAppContext;
 use quill::state::{StoryReportFlow, StoryReportStage};
 
@@ -9,11 +10,11 @@ use quill::state::{StoryReportFlow, StoryReportStage};
 fn moving_to_another_story_closes_its_report_and_viewers_panels(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         if let Some(open) = app.stories.viewer_ui_mut() {
             open.show(ViewerPanel::Report);
         }
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.begin_story_report(105, 3, quill::ids::RequestId(1));
             session
                 .stories
@@ -21,21 +22,19 @@ fn moving_to_another_story_closes_its_report_and_viewers_panels(cx: &mut TestApp
                 .fail_locally(1, 2, "Pick at least one user".into());
         }
     });
-    let paused = app.read_with(vcx, |app, _| app.story_playback_paused());
+    let paused = app.peek(vcx, |app, _| app.story_playback_paused());
     assert!(paused, "an open Report panel holds the story");
-    app.update(vcx, |app, cx| app.step_story_viewer(1, cx));
+    app.act(vcx, |app, cx| app.step_story_viewer(1, cx));
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.stories.viewer_ui().is_open(PanelKind::Report));
         assert!(!app.stories.viewer_ui().is_open(PanelKind::Viewers));
         let flow = app
-            .demo_session
-            .as_ref()
+            .main_demo()
             .and_then(|session| session.stories.report.as_ref());
         assert!(flow.is_none(), "the old story's flow is gone");
         let error = app
-            .demo_session
-            .as_ref()
+            .main_demo()
             .and_then(|session| session.stories.manage.error().map(str::to_string));
         assert_eq!(error, None, "an edit's failure stays with its story");
     });
@@ -62,7 +61,7 @@ fn opening_one_panel_closes_the_others(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     let open_panels = |app: &gpui_kit::Entity<crate::ui::app::QuillApp>,
                        vcx: &mut gpui_kit::VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             let ui = app.stories.viewer_ui();
             (
                 ui.is_open(PanelKind::Stats),
@@ -72,15 +71,15 @@ fn opening_one_panel_closes_the_others(cx: &mut TestAppContext) {
             )
         })
     };
-    app.update(vcx, |app, cx| app.toggle_story_stats(cx));
+    app.act(vcx, |app, cx| app.toggle_story_stats(cx));
     assert_eq!(open_panels(&app, vcx), (true, false, false, false));
-    app.update_in(vcx, |app, window, cx| app.toggle_story_share(window, cx));
+    app.act_in(vcx, |app, window, cx| app.toggle_story_share(window, cx));
     assert_eq!(
         open_panels(&app, vcx),
         (false, true, false, false),
         "Share replaced the statistics"
     );
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.toggle_story_privacy_edit(window, cx)
     });
     assert_eq!(
@@ -88,13 +87,13 @@ fn opening_one_panel_closes_the_others(cx: &mut TestAppContext) {
         (false, false, true, false),
         "the privacy editor replaced Share"
     );
-    app.update(vcx, |app, cx| app.toggle_story_stats(cx));
+    app.act(vcx, |app, cx| app.toggle_story_stats(cx));
     assert_eq!(
         open_panels(&app, vcx),
         (true, false, false, false),
         "Statistics replaced the privacy editor"
     );
-    app.update(vcx, |app, cx| app.toggle_story_viewers(cx));
+    app.act(vcx, |app, cx| app.toggle_story_viewers(cx));
     assert_eq!(open_panels(&app, vcx), (false, false, false, true));
 }
 
@@ -109,7 +108,7 @@ fn the_close_friends_save_leaves_saving_with_its_answer(cx: &mut TestAppContext)
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
     let set_op = |app: &mut crate::ui::app::QuillApp, state| {
-        if let Some(session) = app.demo_session.as_deref_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stories.close_friends = quill::state::CloseFriendsList::NotLoaded;
             session.stories.page_ops.begin(StoryPageOp {
                 kind: quill::story_page::StoryPageOpKind::SaveCloseFriends,
@@ -118,7 +117,7 @@ fn the_close_friends_save_leaves_saving_with_its_answer(cx: &mut TestAppContext)
             });
         }
     };
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let mut edit = CloseFriendsEdit::new(&[]);
         edit.toggle(7);
         app.stories.with_viewer_ui(|open| {
@@ -176,11 +175,11 @@ fn an_awaiting_close_friends_editor_follows_the_sessions_list(cx: &mut TestAppCo
     use quill::story_extras::CloseFriendsStage;
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.stories.with_viewer_ui(|open| {
             open.show(ViewerPanel::CloseFriends(CloseFriendsStage::Awaiting))
         });
-        if let Some(session) = app.demo_session.as_deref_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stories.close_friends = CloseFriendsList::Failed { stale: None };
         }
         app.tick_close_friends(cx);
@@ -189,7 +188,7 @@ fn an_awaiting_close_friends_editor_follows_the_sessions_list(cx: &mut TestAppCo
             CloseFriendsStage::Awaiting,
             "a failed load with no list leaves the editor waiting for a retry"
         );
-        if let Some(session) = app.demo_session.as_deref_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stories.close_friends = CloseFriendsList::Ready(vec![4]);
         }
         app.tick_close_friends(cx);
@@ -206,7 +205,7 @@ fn a_story_media_save_belongs_to_its_story(cx: &mut TestAppContext) {
     use crate::ui::stories_state::MediaSave;
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
-    let key = app.update(vcx, |app, cx| {
+    let key = app.act(vcx, |app, cx| {
         let key = app.stories.viewer.current().map(|item| item.key());
         let key = key.expect("the demo viewer shows a story");
         app.stories
@@ -224,7 +223,7 @@ fn a_story_media_save_belongs_to_its_story(cx: &mut TestAppContext) {
         key
     });
     frames(vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         assert_eq!(app.stories.viewer_ui().notice, None);
         assert!(
             app.stories
@@ -254,7 +253,7 @@ fn a_manage_call_sent_stays_tracked_across_a_step(cx: &mut TestAppContext) {
     use quill::ids::RequestId;
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let calls = vec![
             ManageCall {
                 kind: ManageKind::Cover,

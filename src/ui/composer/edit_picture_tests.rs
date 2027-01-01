@@ -4,6 +4,7 @@
 //! live driver whose `tdjson` only records.
 
 use super::edit_format_tests::{ALICE, Chat, formatted};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{ClipboardItem, Image, ImageFormat};
 use quill::composer::ReplacementProbe;
 use quill::ids::{AccountKey, ChatId};
@@ -58,7 +59,7 @@ fn paste_png(chat: &mut Chat, width: u32) {
 
 /// The staged replacement's file the send would take.
 fn staged(chat: &mut Chat) -> Option<PathBuf> {
-    chat.0.app.read_with(&chat.0.vcx, |app, _| {
+    chat.0.app.peek(&chat.0.vcx, |app, _| {
         let replacement = app
             .chat_ui
             .pending_edit()?
@@ -80,11 +81,11 @@ fn staged_width(chat: &mut Chat) -> Option<u32> {
 fn editing(chat: &mut Chat) -> bool {
     chat.0
         .app
-        .read_with(&chat.0.vcx, |app, _| app.chat_ui.is_editing())
+        .peek(&chat.0.vcx, |app, _| app.chat_ui.is_editing())
 }
 
 fn note(chat: &mut Chat) -> String {
-    chat.0.app.read_with(&chat.0.vcx, |app, _| {
+    chat.0.app.peek(&chat.0.vcx, |app, _| {
         app.connection.note().text().to_string()
     })
 }
@@ -577,10 +578,10 @@ fn a_chat_window_saves_a_pasted_picture(cx: &mut gpui_kit::TestAppContext) {
     vcx.run_until_parked();
     vcx.update(|window, cx| {
         window.activate_window();
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_of(window, cx, |app, window, cx| {
                 let edit = app
-                    .session()
+                    .main_session()
                     .and_then(|s| s.last_editable_message(ChatId(ALICE)))
                     .expect("an own message to edit");
                 app.begin_edit(edit, window, cx);
@@ -604,7 +605,7 @@ fn a_chat_window_saves_a_pasted_picture(cx: &mut gpui_kit::TestAppContext) {
     answer_ok(&mut chat, &sent[0]);
     vcx.run_until_parked();
     let still_editing = vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_of(window, cx, |app, _, _| app.chat_ui.is_editing())
         })
     });
@@ -615,7 +616,7 @@ fn staged_replacement<R>(
     chat: &mut Chat,
     read: impl FnOnce(&quill::composer::EditMediaReplacement) -> R,
 ) -> Option<R> {
-    chat.0.app.read_with(&chat.0.vcx, |app, _| {
+    chat.0.app.peek(&chat.0.vcx, |app, _| {
         app.chat_ui
             .pending_edit()?
             .media_edit
@@ -656,10 +657,10 @@ fn window_editing(chat: &mut Chat) -> gpui_kit::VisualTestContext {
     vcx.run_until_parked();
     vcx.update(|window, cx| {
         window.activate_window();
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_of(window, cx, |app, window, cx| {
                 let edit = app
-                    .session()
+                    .main_session()
                     .and_then(|s| s.last_editable_message(ChatId(ALICE)))
                     .expect("an own message to edit");
                 app.begin_edit(edit, window, cx);
@@ -710,7 +711,7 @@ fn a_second_window_cannot_start_a_second_upload(cx: &mut gpui_kit::TestAppContex
     let picked = png("window.png");
     vcx.update(|window, cx| {
         window.activate_window();
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_of(window, cx, |app, _, cx| {
                 app.set_edit_replacement(&picked, cx)
             });
@@ -718,7 +719,7 @@ fn a_second_window_cannot_start_a_second_upload(cx: &mut gpui_kit::TestAppContex
     });
     vcx.run_until_parked();
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_of(window, cx, |app, window, cx| app.submit_edit(window, cx));
         });
     });
@@ -773,7 +774,7 @@ fn a_waiting_save_finishes_after_its_window_closes(cx: &mut gpui_kit::TestAppCon
     let app = chat.0.app.clone();
     let picked = png("window.png");
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_of(window, cx, |app, window, cx| {
                 app.set_edit_replacement(&picked, cx);
                 app.submit_edit(window, cx);
@@ -809,8 +810,8 @@ fn a_failure_is_said_once(cx: &mut gpui_kit::TestAppContext) {
     paste_png(&mut chat, 40);
     chat.keys("enter");
     let sent = edits.read(&mut chat).to_vec();
-    chat.0.app.update(&mut chat.0.vcx, |app, _| {
-        let live = app.live.as_mut().expect("live");
+    chat.0.app.act(&mut chat.0.vcx, |app, _| {
+        let live = app.clients.main_mut().expect("live");
         assert!(
             live.driver
                 .session
@@ -822,8 +823,8 @@ fn a_failure_is_said_once(cx: &mut gpui_kit::TestAppContext) {
     });
     answer_error(&mut chat, &sent[0], "MEDIA_PREV_INVALID");
     assert!(said_failed(&mut chat));
-    chat.0.app.read_with(&chat.0.vcx, |app, _| {
-        let live = app.live.as_ref().expect("live");
+    chat.0.app.peek(&chat.0.vcx, |app, _| {
+        let live = app.main_client().expect("live");
         assert!(live.driver.session.messages.save_failed_note.is_empty());
     });
 }
@@ -1025,13 +1026,12 @@ fn second_account(chat: &mut Chat) -> AccountKey {
 /// The media edits `account`'s client has sent, on screen or behind.
 fn edits_of(chat: &mut Chat, account: &AccountKey) -> Vec<Value> {
     let account = account.clone();
-    chat.0.app.update(&mut chat.0.vcx, |app, _| {
+    chat.0.app.act(&mut chat.0.vcx, |app, _| {
         let live = if app
-            .live
-            .as_ref()
+            .main_client()
             .is_some_and(|live| live.driver.session.account == account)
         {
-            app.live.as_ref()
+            app.main_client()
         } else {
             app.background.live_of(&account).map(|live| &*live)
         };
@@ -1045,9 +1045,8 @@ fn edits_of(chat: &mut Chat, account: &AccountKey) -> Vec<Value> {
 }
 
 fn screen_account(chat: &mut Chat) -> Option<AccountKey> {
-    chat.0.app.read_with(&chat.0.vcx, |app, _| {
-        app.live
-            .as_ref()
+    chat.0.app.peek(&chat.0.vcx, |app, _| {
+        app.main_client()
             .map(|live| live.driver.session.account.clone())
     })
 }
@@ -1088,7 +1087,7 @@ fn save_then_switch(cx: &mut gpui_kit::TestAppContext, reading: bool) {
     assert!(edits_of(&mut chat, &b).is_empty());
     // A refusal is A's: nothing of it shows on B's screen.
     let extra = sent[0]["@extra"].clone();
-    chat.0.app.update(&mut chat.0.vcx, |app, cx| {
+    chat.0.app.act(&mut chat.0.vcx, |app, cx| {
         let live = app.background.live_of(&a).expect("A in the background");
         let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> =
             std::sync::Arc::new(quill::diagnostics::MemorySink::new());
@@ -1151,7 +1150,7 @@ fn a_parked_save_never_starts_a_second_upload(cx: &mut gpui_kit::TestAppContext)
     let app = chat.0.app.clone();
     let (first, second) = (png("one.png"), png("two.png"));
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_of(window, cx, |app, window, cx| {
                 app.set_edit_replacement(&first, cx);
                 app.submit_edit(window, cx);

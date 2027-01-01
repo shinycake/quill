@@ -5,6 +5,7 @@ use super::{AgeLine, TermsPrompt, TermsStage};
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::state::ServiceNotice;
@@ -40,8 +41,8 @@ fn terms(id: &str) -> TermsOfService {
 #[gpui_kit::test]
 fn a_force_logout_notice_cannot_be_dismissed(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.settings.notices.service.extend([
                 ServiceNotice {
                     kind: "AUTH_KEY_DROP_DUPLICATE".into(),
@@ -55,19 +56,19 @@ fn a_force_logout_notice_cannot_be_dismissed(cx: &mut TestAppContext) {
         }
         app.dismiss_account_notice(cx);
     });
-    let left = app.read_with(&vcx, |app, _| {
-        app.session().map(|s| s.settings.notices.service.len())
+    let left = app.peek(&vcx, |app, _| {
+        app.main_session().map(|s| s.settings.notices.service.len())
     });
     assert_eq!(left, Some(2), "the force-logout notice stays");
     // An ordinary notice is popped.
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.settings.notices.service.pop_front();
         }
         app.dismiss_account_notice(cx);
     });
-    let left = app.read_with(&vcx, |app, _| {
-        app.session().map(|s| s.settings.notices.service.len())
+    let left = app.peek(&vcx, |app, _| {
+        app.main_session().map(|s| s.settings.notices.service.len())
     });
     assert_eq!(left, Some(0));
 }
@@ -77,7 +78,7 @@ fn a_force_logout_notice_cannot_be_dismissed(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_terms_prompt_starts_over_for_another_version(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         app.set_terms_stage("tos-1", TermsStage::Terms(AgeLine::Ticked));
         assert_eq!(app.terms_stage("tos-1"), TermsStage::Terms(AgeLine::Ticked));
         app.set_terms_stage("tos-1", TermsStage::DeleteWarning);
@@ -85,8 +86,8 @@ fn the_terms_prompt_starts_over_for_another_version(cx: &mut TestAppContext) {
         assert_eq!(app.terms_stage("tos-1"), TermsStage::DeleteWarning);
     });
     // The terms cleared (accepted elsewhere): the prompt is gone with them.
-    app.update(&mut vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.settings.notices.terms = quill::state::TermsState::Offered(terms("tos-1"));
         }
         app.drain_account_notices();
@@ -94,7 +95,7 @@ fn the_terms_prompt_starts_over_for_another_version(cx: &mut TestAppContext) {
             app.auth_ui.terms_prompt.is_some(),
             "kept while the terms stand"
         );
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.settings.notices.terms = quill::state::TermsState::None;
         }
         app.drain_account_notices();
@@ -115,20 +116,20 @@ fn a_freeze_notice_closed_by_the_lifted_freeze_does_not_reopen(cx: &mut TestAppC
         deletion_date: 2,
         appeal_link: String::new(),
     };
-    app.update(&mut vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.sync.set_freeze(freeze(true));
         }
         app.account_boxes.notice = OpenNotice::Frozen;
         assert_eq!(app.account_notice(), Some(super::AccountNotice::Frozen));
         // The server lifts the freeze while the box is open.
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.sync.set_freeze(freeze(false));
         }
         assert_eq!(app.account_notice(), None);
         app.drain_account_notices();
         // Frozen again, later: the user has not asked for the box.
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.sync.set_freeze(freeze(true));
         }
         assert_eq!(app.account_boxes.notice, OpenNotice::None);
@@ -143,7 +144,7 @@ fn a_freeze_notice_closed_by_the_lifted_freeze_does_not_reopen(cx: &mut TestAppC
 fn a_prevented_login_takes_the_one_notice_slot(cx: &mut TestAppContext) {
     use crate::ui::account_state::OpenNotice;
     let (app, mut vcx) = open(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.account_boxes.notice = OpenNotice::Frozen;
         app.account_boxes.notice = OpenNotice::LoginPrevented(vec!["Berlin".into()]);
         assert_eq!(

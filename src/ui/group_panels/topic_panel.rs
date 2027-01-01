@@ -15,7 +15,7 @@ impl QuillApp {
         if self.profile_modal_active() {
             return None;
         }
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat_id = session.panel_chat()?;
         let own = session.chat_info_target(chat_id) == Some(target)
             || session.info_panel_target_for_chat(chat_id) == Some(target);
@@ -24,7 +24,7 @@ impl QuillApp {
     }
 
     fn panel_topic_name(&self, chat_id: ChatId, topic: TopicId) -> String {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return String::new();
         };
         match topic {
@@ -59,9 +59,9 @@ impl QuillApp {
     }
 
     fn set_panel_scope_ui(&mut self, scope: PanelScope, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.set_panel_scope(scope);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.set_panel_scope(scope);
         }
         cx.notify();
@@ -75,7 +75,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let (chat_id, topic) = self.panel_topic_chat(target)?;
-        let session = self.session()?;
+        let session = self.window_session()?;
         if session.media_scope(chat_id) == TopicId::None {
             return None;
         }

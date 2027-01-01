@@ -8,6 +8,7 @@ use crate::ui::frame_clock::{frames_over, take_slice_renders};
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -33,7 +34,7 @@ fn open(
     });
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.set_appearance(cx, |a| a.layout = layout);
     });
     vcx.run_until_parked();
@@ -107,7 +108,7 @@ fn typing_dots_tick_in_the_header_alone(cx: &mut TestAppContext) {
 /// the column's, and every row stays between the pills' edges.
 fn assert_rows_in_column(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, column: f32) {
     let composer = vcx.debug_bounds("conversation-composer").expect("composer");
-    let (width, rows) = app.read_with(vcx, |app, _| {
+    let (width, rows) = app.peek(vcx, |app, _| {
         (
             app.history.measure.get().width(),
             app.history.hit_rows.borrow().clone(),

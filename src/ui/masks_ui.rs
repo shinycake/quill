@@ -21,13 +21,8 @@ const STRIP_LIMIT: usize = 24;
 
 impl QuillApp {
     pub(super) fn masks_panel_mut(&mut self) -> Option<&mut quill::state::MasksPanel> {
-        if let Some(live) = self.live.as_mut() {
-            Some(&mut live.driver.session.stickers.masks)
-        } else {
-            self.demo_session
-                .as_mut()
-                .map(|session| &mut session.stickers.masks)
-        }
+        self.window_session_mut()
+            .map(|session| &mut session.stickers.masks)
     }
 
     pub(super) fn open_mask_sets(&mut self, cx: &mut Context<Self>) {
@@ -35,7 +30,7 @@ impl QuillApp {
             .sticker_manager
             .scroll
             .set_offset(point(px(0.), px(0.)));
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // The manager counts as open only once the box can open: a
             // refused open leaves nothing behind for the upkeep to serve.
             if live.driver.open_mask_sets().is_err() {
@@ -44,7 +39,7 @@ impl QuillApp {
                 return;
             }
             live.driver.set_sticker_manager_open(true);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.stickers.masks.set_dialog_open(true);
             session.stickers.manager.covers.show();
         }
@@ -62,7 +57,7 @@ impl QuillApp {
         if let Some(masks) = self.masks_panel_mut() {
             masks.confirm_remove = None;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.change_mask_set(set_id, installed, archived) {
@@ -79,7 +74,7 @@ impl QuillApp {
     /// your installed mask sets, and a button for the manage dialog.
     pub(super) fn photo_editor_mask_strip(&self, cx: &mut Context<Self>) -> AnyElement {
         let roots = self.media_display_roots();
-        let session = self.session();
+        let session = self.window_session();
         let panel = session
             .map(|s| s.stickers.masks.clone())
             .unwrap_or_default();

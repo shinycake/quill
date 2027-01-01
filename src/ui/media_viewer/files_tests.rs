@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::ids::{ChatId, FileId, MessageId};
@@ -34,7 +35,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn card_shown(app: &QuillApp) -> bool {
-    let session = app.session().expect("demo session");
+    let session = app.main_session().expect("demo session");
     let item = app.viewer.state.current().expect("an item").clone();
     app.viewer_file_card(&item, &session.media.files, &session.media.downloads)
         .is_some()
@@ -45,17 +46,17 @@ fn a_heic_file_opens_in_the_viewer_and_pages_over_files(cx: &mut TestAppContext)
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     // Still on the server: the click downloads instead of opening.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_document(ChatId(11), MessageId(902), FileId(913), cx);
     });
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| assert!(!app.viewer.state.is_open()));
+    app.peek(vcx, |app, _| assert!(!app.viewer.state.is_open()));
     // Downloaded: the picture opens in the viewer, among the chat's files.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_document(ChatId(11), MessageId(901), FileId(911), cx);
     });
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.viewer.state.is_open());
         assert_eq!(app.viewer.state.position(), Some((1, 3)));
         let item = app.viewer.state.current().expect("an item");
@@ -64,13 +65,13 @@ fn a_heic_file_opens_in_the_viewer_and_pages_over_files(cx: &mut TestAppContext)
         assert!(!card_shown(app));
     });
     // The text file further on is a card.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.viewer.state.next();
         app.viewer.state.next();
         cx.notify();
     });
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let item = app.viewer.state.current().expect("an item");
         assert_eq!(item.kind, MediaViewerKind::File);
         assert!(card_shown(app));

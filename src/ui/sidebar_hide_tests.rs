@@ -10,6 +10,7 @@ use crate::ui::keybindings::{SIDEBAR_CHORD, bind_keys};
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use crate::ui::sidebar_reveal::{LEAVE_GRACE, Peek, SLIDE_DURATION};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -33,7 +34,7 @@ fn slide(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 
 /// Move the column's clock, which the test holds still.
 fn advance(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, by: Duration) {
-    app.update(vcx, |app, _| app.frame.sidebar.advance(by));
+    app.act(vcx, |app, _| app.frame.sidebar.advance(by));
 }
 
 fn open(cx: &mut TestAppContext, width: f32) -> (Entity<QuillApp>, VisualTestContext) {
@@ -50,14 +51,14 @@ fn open(cx: &mut TestAppContext, width: f32) -> (Entity<QuillApp>, VisualTestCon
     });
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update(&mut vcx, |app, _| app.frame.sidebar.pin());
+    app.act(&mut vcx, |app, _| app.frame.sidebar.pin());
     frames(&mut vcx);
     (app, vcx)
 }
 
 /// The shortcut, pressed while typing in the composer.
 fn toggle(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer.update(cx, |input, cx| input.focus(window, cx));
     });
     vcx.simulate_keystrokes(SIDEBAR_CHORD);
@@ -79,7 +80,7 @@ fn move_to(vcx: &mut VisualTestContext, x: f32) {
 }
 
 fn hidden_saved(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.update_in(vcx, |app, window, _| {
+    app.act_in(vcx, |app, window, _| {
         app.window_state(window).sidebar_hidden
     })
 }
@@ -111,7 +112,7 @@ fn the_left_edge_peeks_the_column_over_the_chat(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     let column = chat(vcx).origin.x;
     toggle(&app, vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.frame.sidebar.pointer(), Peek::Off);
     });
     assert!(vcx.debug_bounds("sidebar-peek").is_none());
@@ -128,7 +129,7 @@ fn the_left_edge_peeks_the_column_over_the_chat(cx: &mut TestAppContext) {
     move_to(vcx, f32::from(column) / 2.);
     move_to(vcx, f32::from(column) + 300.);
     assert!(vcx.debug_bounds("sidebar-peek").is_some(), "grace");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(matches!(app.frame.sidebar.pointer(), Peek::Leaving { .. }));
     });
     // The grace is measured on the column's clock, and the redraw after it
@@ -146,7 +147,7 @@ fn the_left_edge_peeks_the_column_over_the_chat(cx: &mut TestAppContext) {
     vcx.simulate_keystrokes("escape");
     slide(&app, vcx);
     assert!(vcx.debug_bounds("sidebar-peek").is_none());
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.frame.sidebar.pointer(), Peek::Off);
     });
 }
@@ -167,15 +168,15 @@ fn a_click_in_the_margin_around_the_drawers_card_closes_it(cx: &mut TestAppConte
     let _prefs = crate::ui::appearance::own_appearance_prefs("quill-drawer-margin");
     let (app, mut vcx) = open(cx, 800.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |a| {
             a.layout = quill::layout_style::LayoutStyle::Floating
         });
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.shell_layout().drawer()));
+    assert!(app.peek(vcx, |app, _| app.shell_layout().drawer()));
     let held = |vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| app.frame.sidebar.pointer() == Peek::Held)
+        app.peek(vcx, |app, _| app.frame.sidebar.pointer() == Peek::Held)
     };
     let corners: [fn(Bounds<Pixels>) -> gpui_kit::Point<Pixels>; 3] = [
         |drawer| point(drawer.left() + px(2.), drawer.center().y),

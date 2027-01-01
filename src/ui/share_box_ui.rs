@@ -31,7 +31,7 @@ impl QuillApp {
     /// request its chat list from TDLib if not yet exhausted.
     pub(super) fn select_forward_folder(&mut self, folder: Option<i32>, cx: &mut Context<Self>) {
         self.share.forward.set_folder(folder);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match folder {
                 Some(id) => {
                     let _ = live.driver.maybe_load_folder_chats(id);
@@ -49,7 +49,7 @@ impl QuillApp {
     pub(super) fn active_forward_folder(&self) -> Option<i32> {
         let folder = self.share.forward.folder()?;
         let exists = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.chat_list.chat_folders.iter().any(|f| f.id == folder));
         exists.then_some(folder)
     }
@@ -63,7 +63,7 @@ impl QuillApp {
         }
         // The topic list filters locally; only the chat list asks the server.
         if self.forward_topic_step().is_none()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             let _ = live.driver.search_share_chats(text);
         }
@@ -88,7 +88,7 @@ impl QuillApp {
         let query = self.share.search_input.read(cx).value().to_string();
         let folder = self.active_forward_folder();
         let first = self
-            .session()
+            .window_session()
             .and_then(|session| {
                 session
                     .share_destinations_in_folder(&query, folder)
@@ -118,7 +118,7 @@ impl QuillApp {
         // Phase S1: messages cannot be forwarded to secret chats (TGX
         // `SecretChatForwardError`, verbatim).
         let dest_is_secret = self
-            .session()
+            .window_session()
             .and_then(|s| s.chats.get(&dest.0))
             .is_some_and(|chat| matches!(chat.kind, ChatKind::Secret { .. }));
         if dest_is_secret {
@@ -169,7 +169,7 @@ impl QuillApp {
         let titles: Vec<String> = dests
             .iter()
             .map(|dest| {
-                self.session()
+                self.window_session()
                     .and_then(|s| {
                         if s.is_saved_messages(*dest) {
                             return Some(tr(keys::SAVED_MESSAGES).to_string());
@@ -182,7 +182,7 @@ impl QuillApp {
         // The destinations the send did not finish, each at the stage it
         // reached: a retry from the box owes only what is missing.
         let mut unfinished: Vec<(ChatId, ChatSend)> = Vec::new();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let view_generation = live.driver.session.view_generation;
             for tick in &entries {
                 let dest = tick.chat;
@@ -221,7 +221,7 @@ impl QuillApp {
                     &[("failed", &failed.to_string())],
                 ))
             });
-        } else if self.demo_session.is_none() {
+        } else if self.main_demo().is_none() {
             // No client to send through (the connection closed, a remote
             // log-out, between accounts): nothing was queued, so the box and
             // the ticked chats stay for a retry.
@@ -237,8 +237,7 @@ impl QuillApp {
                 self.apply_demo_forward(tick.chat, &forwarded);
             }
             if let Some(result) = self
-                .demo_session
-                .as_mut()
+                .window_demo_mut()
                 .and_then(|session| session.messages.forwards.take_result())
             {
                 self.present_forward_result(result, cx);
@@ -277,7 +276,10 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.session().is_some_and(|s| s.is_saved_messages(dest)) {
+        if self
+            .window_session()
+            .is_some_and(|s| s.is_saved_messages(dest))
+        {
             return;
         }
         // Leaving a chat that is recording asks first; "Discard" comes back
@@ -357,7 +359,7 @@ impl QuillApp {
         };
         !self.chat_ui.is_editing()
             && self.forward_draft().is_some()
-            && self.session().and_then(|s| s.open_chat_id()) == Some(dest)
+            && self.window_session().and_then(|s| s.open_chat_id()) == Some(dest)
     }
 
     /// Composer Send with the forward bar up: the typed text goes first as a
@@ -397,7 +399,7 @@ impl QuillApp {
                 return;
             }
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = live
                 .driver
                 .forward_messages_with_options(dest, &draft, &options);
@@ -413,12 +415,11 @@ impl QuillApp {
                     keys::Q_OPS_COULD_NOT_FORWARD_MESSAGES,
                 ))),
             }
-        } else if self.demo_session.is_some() {
+        } else if self.main_demo().is_some() {
             self.apply_demo_forward(dest, &draft);
             self.share.forward = ForwardStage::None;
             if let Some(result) = self
-                .demo_session
-                .as_mut()
+                .window_demo_mut()
                 .and_then(|session| session.messages.forwards.take_result())
             {
                 self.present_forward_result(result, cx);

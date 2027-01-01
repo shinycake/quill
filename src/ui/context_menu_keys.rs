@@ -509,9 +509,9 @@ impl QuillApp {
         if self.message_reactions_read(ChatMessage::new(chat_id, message_id)) {
             return;
         }
-        let session = match self.live.as_mut() {
+        let session = match self.window_client_mut() {
             Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
+            None => self.window_demo_mut(),
         };
         if let Some(session) = session {
             session.reset_message_reactions(chat_id, message_id);

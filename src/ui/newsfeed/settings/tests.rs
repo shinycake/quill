@@ -1,5 +1,6 @@
 use super::{SEARCH_DELAY, SaveStage};
 use crate::ui::task_rig_tests::*;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt;
 use quill::telegram::envelope::NewsfeedTranslationRules;
@@ -39,7 +40,7 @@ fn newsfeed(cx: &mut TestAppContext, settings: Value) -> Live {
         "chat_folders": [folder(3, "Work"), folder(5, "Tech"), folder(7, "Fun")]}),
     );
     rig.take(settings);
-    rig.app.update(&mut rig.vcx, |app, cx| {
+    rig.app.act(&mut rig.vcx, |app, cx| {
         app.chat_prefs.show_newsfeed = true;
         app.open_newsfeed(cx);
     });
@@ -53,7 +54,7 @@ fn newsfeed(cx: &mut TestAppContext, settings: Value) -> Live {
 }
 
 fn open(rig: &mut Live) {
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.open_newsfeed_settings(window, cx)
     });
     frames(&mut rig.vcx);
@@ -67,7 +68,7 @@ fn click(rig: &mut Live, id: impl Into<gpui_kit::ElementId>) {
 
 /// Types `name` in the box's search, then picks the row `id`.
 fn pick_language(rig: &mut Live, name: &str, id: &'static str) {
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         let open = app.newsfeed.settings.as_ref().expect("the box is open");
         let search = open.search.clone();
         search.update(cx, |input, cx| input.set_value(name, window, cx));
@@ -82,11 +83,11 @@ fn shown(rig: &mut Live, selector: &'static str) -> bool {
 
 fn is_open(rig: &Live) -> bool {
     rig.app
-        .read_with(&rig.vcx, |app, _| app.newsfeed.settings.is_some())
+        .peek(&rig.vcx, |app, _| app.newsfeed.settings.is_some())
 }
 
 fn stage(rig: &Live) -> Option<SaveStage> {
-    rig.app.read_with(&rig.vcx, |app, _| {
+    rig.app.peek(&rig.vcx, |app, _| {
         app.newsfeed.settings.as_ref().map(|open| open.save.clone())
     })
 }
@@ -123,7 +124,7 @@ fn several_folders_and_the_archive_are_saved_in_one_request(cx: &mut TestAppCont
     rig.take(settings(true, &[3, 5, 7], "", &[]));
     rig.answer("setNewsfeedSources", json!({"@type": "ok"}));
     assert!(!is_open(&rig));
-    rig.app.read_with(&rig.vcx, |app, _| {
+    rig.app.peek(&rig.vcx, |app, _| {
         assert!([3, 5, 7].iter().all(|id| app.newsfeed_folder_picked(*id)));
     });
 }
@@ -197,13 +198,13 @@ fn cancel_sends_nothing_and_an_edit_from_another_device_stays(cx: &mut TestAppCo
     );
     // Closed while saving: the refusal comes as a note.
     rig.app
-        .update(&mut rig.vcx, |app, cx| app.close_newsfeed_settings(cx));
+        .act(&mut rig.vcx, |app, cx| app.close_newsfeed_settings(cx));
     rig.answer(
         "setRecommendedNewsfeedTranslationSettings",
         json!({"@type": "error", "code": 400, "message": "LANG_INVALID"}),
     );
-    rig.app.read_with(&rig.vcx, |app, _| {
-        let session = app.session().expect("signed in");
+    rig.app.peek(&rig.vcx, |app, _| {
+        let session = app.main_session().expect("signed in");
         assert!(!session.newsfeed.translation_rules().is_on(), "rolled back");
     });
 }
@@ -240,8 +241,10 @@ fn posts_translate_to_the_language_picked_and_show_the_original_on_ask(cx: &mut 
     assert_eq!(asked[0]["to_language_code"], "de");
     assert_eq!(asked[0]["message_full_ids"][0]["message_id"], 501);
     let body = |rig: &Live| {
-        rig.app.read_with(&rig.vcx, |app, _| {
-            let lists = app.session().and_then(|s| s.newsfeed.recommended.data());
+        rig.app.peek(&rig.vcx, |app, _| {
+            let lists = app
+                .main_session()
+                .and_then(|s| s.newsfeed.recommended.data());
             let item = &lists.expect("a list")[0].items[0];
             let rec = quill::telegram::envelope::NewsfeedRecommendation {
                 recommendation_id: 1,
@@ -359,10 +362,10 @@ fn the_box_goes_with_the_newsfeed(cx: &mut TestAppContext) {
         Some(SaveStage::Saving { requests, .. }) => requests[0].0,
         other => panic!("expected Saving, got {other:?}"),
     };
-    rig.app.update(&mut rig.vcx, |app, cx| {
+    rig.app.act(&mut rig.vcx, |app, cx| {
         app.close_newsfeed_view(cx);
         assert!(app.newsfeed.settings.is_none());
-        let session = app.session().expect("signed in");
+        let session = app.main_session().expect("signed in");
         assert!(!session.acks.is_waited(request), "nobody waits for it");
     });
 }
@@ -413,7 +416,7 @@ fn a_page_s_search_has_room_for_its_ring(cx: &mut TestAppContext) {
         ),
         (super::SettingsPage::Hidden, "newsfeed-settings-hidden-page"),
     ] {
-        rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+        rig.app.act_in(&mut rig.vcx, |app, window, cx| {
             app.show_newsfeed_settings_page(page, window, cx);
         });
         frames(&mut rig.vcx);

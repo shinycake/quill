@@ -19,11 +19,11 @@ use quill::ton_wallet::WalletSurface;
 
 impl QuillApp {
     pub(super) fn chat_navigation_menu(&self, cx: &mut Context<Self>) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let chat = session.and_then(|s| s.open_chat_id().and_then(|id| s.chats.get(&id.0)));
         let muted = session.is_some_and(|s| chat.is_some_and(|c| s.effective_muted(c)));
         let archived = chat.is_some_and(|c| c.in_archive());
-        let live = self.live.is_some();
+        let live = self.window_client().is_some();
         let owner = cx.entity().downgrade();
         let chat_id = chat.map(|c| c.id);
         // What the entries were built for: a click acts on that chat on
@@ -194,7 +194,7 @@ impl QuillApp {
                         // a link) or the account switched while the
                         // popup was up: its entries are not for this one.
                         if this.screen_epoch() != epoch
-                            || this.session().and_then(|s| s.open_chat_id()) != Some(chat_id)
+                            || this.window_session().and_then(|s| s.open_chat_id()) != Some(chat_id)
                         {
                             return;
                         }
@@ -221,7 +221,10 @@ impl QuillApp {
     ) {
         match entry {
             HeaderEntry::ViewProfile(_) => {
-                if let Some(target) = self.session().and_then(|s| s.chat_info_target(chat_id)) {
+                if let Some(target) = self
+                    .window_session()
+                    .and_then(|s| s.chat_info_target(chat_id))
+                {
                     self.open_info_panel_target(target, window, cx);
                 }
             }
@@ -247,7 +250,10 @@ impl QuillApp {
             }
             // Asked again at the click: the link may be gone by now.
             HeaderEntry::OpenChannel => {
-                if let Some(channel) = self.session().and_then(|s| s.linked_channel_id(chat_id)) {
+                if let Some(channel) = self
+                    .window_session()
+                    .and_then(|s| s.linked_channel_id(chat_id))
+                {
                     self.select_listed_chat(ChatId(channel), window, cx);
                 }
             }

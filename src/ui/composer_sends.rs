@@ -782,7 +782,7 @@ impl QuillApp {
     /// the open chat (the window's own while a chat window is in scope)
     /// and its topic.
     pub(super) fn send_slot(&self) -> Option<SendSlot> {
-        let account = self.session()?.account.clone();
+        let account = self.window_session()?.account.clone();
         let chat_id = self.open_chat_id()?;
         Some(SendSlot {
             account,
@@ -894,7 +894,7 @@ impl QuillApp {
     /// Whether `slot` can still be sent from: its account is on screen
     /// with the chat in its list, or is signed in in the background.
     pub(super) fn send_slot_exists(&self, slot: &SendSlot) -> bool {
-        match self.session() {
+        match self.window_session() {
             Some(session) if session.account == slot.account => {
                 session.chats.contains_key(&slot.draft.chat_id)
             }
@@ -910,12 +910,12 @@ impl QuillApp {
         prev: &AuthorizationState,
         saw_logging_out: bool,
     ) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.main_session() else {
             return;
         };
         if saw_logging_out || session_ended(prev, &session.auth) {
             let account = session.account.clone();
-            if let Some(session) = self.session_mut() {
+            if let Some(session) = self.main_session_mut() {
                 session.sync.forget_silent_choices(&account);
             }
             self.forget_account_sends(&account);
@@ -966,7 +966,7 @@ impl QuillApp {
     /// Whether a send to `chat_id` of the account on screen goes without
     /// sound (`UpdatesSync::sends_silent`, which the driver also applies).
     pub(in crate::ui) fn chat_sends_silent(&self, chat_id: ChatId) -> bool {
-        self.session()
+        self.window_session()
             .is_some_and(|session| session.sync.sends_silent(&session.account, chat_id.0))
     }
 
@@ -976,7 +976,7 @@ impl QuillApp {
             return;
         };
         let next = !self.composer_effective_silent();
-        if let Some(session) = self.session_mut() {
+        if let Some(session) = self.window_session_mut() {
             session
                 .sync
                 .choose_silent(&slot.account, slot.draft.chat_id, next);

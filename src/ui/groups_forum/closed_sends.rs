@@ -16,7 +16,7 @@ impl QuillApp {
     /// The manage dialog closed with `editor` in it: a send still out is
     /// kept until its answer.
     pub(super) fn keep_closed_topic_send(&mut self, editor: TopicEditor) {
-        let requests = self.session().map(|session| &session.requests);
+        let requests = self.window_session().map(|session| &session.requests);
         if editor.submit.is_sending(requests) {
             self.admin.closed_topic_sends.push(ClosedTopicSend {
                 target: editor.target,
@@ -32,7 +32,7 @@ impl QuillApp {
             return;
         }
         let sends = std::mem::take(&mut self.admin.closed_topic_sends);
-        let requests = self.session().map(|session| &session.requests);
+        let requests = self.window_session().map(|session| &session.requests);
         let mut notes = Vec::new();
         let mut waiting = Vec::new();
         for send in sends {

@@ -54,7 +54,7 @@ impl QuillApp {
     ) -> AnyElement {
         let id = draft.id;
         let poster_name = draft.poster.and_then(|chat| {
-            self.session()
+            self.window_session()
                 .and_then(|s| s.chats.get(&chat))
                 .map(|chat| chat.title.clone())
         });

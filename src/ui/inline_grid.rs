@@ -62,7 +62,7 @@ impl QuillApp {
         if file_id.0 == 0 {
             return None;
         }
-        self.session()?
+        self.window_session()?
             .media
             .files
             .get(&file_id.0)
@@ -112,7 +112,7 @@ impl QuillApp {
         {
             return None;
         }
-        let prefs = &self.session()?.settings.media_prefs;
+        let prefs = &self.window_session()?.settings.media_prefs;
         if !prefs.autoplay_gifs {
             return None;
         }
@@ -121,7 +121,7 @@ impl QuillApp {
             return None;
         }
         let frame = self.players.inline_videos.frame(
-            self.windows.scope,
+            self.windows.here().os(),
             (panel.chat(), i64::from(clip.0)),
             tile,
             None,
@@ -142,7 +142,7 @@ impl QuillApp {
         // Clips whose cells do not render in this pass stop.
         self.players
             .inline_videos
-            .begin_panel_render(self.windows.scope, Panel::InlineResults);
+            .begin_panel_render(self.windows.here().os(), Panel::InlineResults);
         let mut panel = div()
             .id("inline-results")
             .flex()
@@ -531,7 +531,7 @@ impl QuillApp {
         let Some(chat_id) = self.open_chat_id() else {
             return;
         };
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let Some(slot) = session
@@ -576,7 +576,7 @@ impl QuillApp {
             return;
         }
         let query = query.to_string();
-        let refused = self.live.as_mut().is_some_and(|live| {
+        let refused = self.window_client_mut().is_some_and(|live| {
             live.driver
                 .inline_query(bot_user_id, chat_id, &query, &offset)
                 .is_err()
@@ -588,7 +588,7 @@ impl QuillApp {
                 fetch: InlineQueryFetch::Loaded { more, .. },
                 ..
             }) = self
-                .session_mut()
+                .window_session_mut()
                 .and_then(|session| session.bots.inline_query.as_mut())
                 .filter(|slot| slot.chat_id == chat_id && slot.query == query)
         {

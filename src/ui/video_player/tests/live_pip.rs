@@ -13,6 +13,7 @@ use crate::ui::calls::demo_feed::DemoFeed;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::video_player::VideoPlayer;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
@@ -30,7 +31,7 @@ pub(super) const CALL: i32 = 4601;
 
 /// A joined RTMP stream on chat 11 whose feed has one picture.
 pub(super) fn seed_stream(app: &mut QuillApp) {
-    if let Some(session) = app.demo_session.as_mut() {
+    if let Some(session) = app.clients.main_demo_mut() {
         if let Some(chat) = session.chats.get_mut(&11) {
             chat.video_chat = Some(VideoChatInfo {
                 group_call_id: CALL,
@@ -70,13 +71,13 @@ pub(super) fn open_stream(
     main: &mut VisualTestContext,
     cx: &mut TestAppContext,
 ) -> VisualTestContext {
-    app.update_in(main, |app, _, cx| {
+    app.act_in(main, |app, _, cx| {
         seed_stream(app);
         cx.notify();
     });
     settle(main);
     let window = app
-        .read_with(main, |app, _| app.group_call.window.handle())
+        .peek(main, |app, _| app.group_call.window.handle())
         .expect("the stream window opens");
     let mut stream = VisualTestContext::from_window(window, cx);
     settle(&mut stream);
@@ -88,7 +89,7 @@ pub(super) fn stream_player(
     app: &Entity<QuillApp>,
     vcx: &mut VisualTestContext,
 ) -> Option<VideoPlayer> {
-    app.read_with(vcx, |app, _| app.group_call.stream.player.clone())
+    app.peek(vcx, |app, _| app.group_call.stream.player.clone())
 }
 
 /// The live PiP's window, drawn.
@@ -98,7 +99,7 @@ pub(super) fn live_pip_window(
     cx: &mut TestAppContext,
 ) -> VisualTestContext {
     let handle = app
-        .read_with(main, |app, _| {
+        .peek(main, |app, _| {
             app.group_call
                 .live_pip
                 .as_ref()
@@ -118,14 +119,14 @@ pub(super) fn open_stream_pip(
     main: &mut VisualTestContext,
     cx: &mut TestAppContext,
 ) -> VisualTestContext {
-    app.update_in(stream, |app, window, cx| app.open_stream_pip(window, cx));
+    app.act_in(stream, |app, window, cx| app.open_stream_pip(window, cx));
     stream.run_until_parked();
     settle(main);
     live_pip_window(app, main, cx)
 }
 
 pub(super) fn live_pip_open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| app.group_call.live_pip.is_some())
+    app.peek(vcx, |app, _| app.group_call.live_pip.is_some())
 }
 
 #[gpui_kit::test]
@@ -146,7 +147,7 @@ fn a_stream_pip_shows_the_live_badge_and_no_scrubber(cx: &mut TestAppContext) {
     assert!(pip.debug_bounds("live-pip-mute").is_some(), "mute");
     assert!(pip.debug_bounds("pip-playback").is_none(), "no scrubber");
     assert!(pip.debug_bounds("pip-times").is_none(), "no times");
-    app.read_with(main, |app, cx| {
+    app.peek(main, |app, cx| {
         let link = app.group_call.live_pip.as_ref().expect("the link");
         let view = link
             .window
@@ -161,7 +162,7 @@ fn a_stream_pip_shows_the_live_badge_and_no_scrubber(cx: &mut TestAppContext) {
             "the stream window closed"
         );
         let call = app
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .expect("the call");
         assert!(call.is_joined, "the call stays");
@@ -180,7 +181,7 @@ fn mute_goes_through_the_call_and_the_button_follows(cx: &mut TestAppContext) {
     let mut stream = open_stream(&app, main, cx);
     let mut pip = open_stream_pip(&app, &mut stream, main, cx);
     let pip = &mut pip;
-    assert!(!app.read_with(main, |app, _| app.stream_muted()));
+    assert!(!app.peek(main, |app, _| app.stream_muted()));
     pip.update(|window, cx| {
         window.hover("pip-volume", cx);
         window.click("pip-volume", cx);
@@ -188,7 +189,7 @@ fn mute_goes_through_the_call_and_the_button_follows(cx: &mut TestAppContext) {
     settle(pip);
     settle(main);
     assert!(
-        app.read_with(main, |app, _| app.stream_muted()),
+        app.peek(main, |app, _| app.stream_muted()),
         "the stream's sound is muted for you"
     );
     assert!(live_pip_open(&app, main), "the window stays");
@@ -208,7 +209,7 @@ fn enlarge_goes_back_to_the_stream_window_with_the_same_player(cx: &mut TestAppC
     pip.run_until_parked();
     settle(main);
     let window = app
-        .read_with(main, |app, _| app.group_call.window.handle())
+        .peek(main, |app, _| app.group_call.window.handle())
         .expect("the stream window is back");
     let mut stream = VisualTestContext::from_window(window, cx);
     settle(&mut stream);
@@ -234,9 +235,9 @@ fn closing_keeps_the_call_and_lets_the_stream_go(cx: &mut TestAppContext) {
     pip.run_until_parked();
     settle(main);
     assert!(!live_pip_open(&app, main));
-    app.read_with(main, |app, _| {
+    app.peek(main, |app, _| {
         let call = app
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .expect("the call");
         assert!(call.is_joined, "closing PiP does not leave the call");
@@ -254,8 +255,8 @@ fn the_live_pip_closes_when_the_call_ends(cx: &mut TestAppContext) {
     let main = &mut main;
     let mut stream = open_stream(&app, main, cx);
     let _pip = open_stream_pip(&app, &mut stream, main, cx);
-    app.update_in(main, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(main, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.calls.active_group_call = None;
         }
         cx.notify();
@@ -271,13 +272,13 @@ fn locking_quill_closes_the_live_pip(cx: &mut TestAppContext) {
     let main = &mut main;
     let mut stream = open_stream(&app, main, cx);
     let _pip = open_stream_pip(&app, &mut stream, main, cx);
-    app.update_in(main, |app, _, cx| {
+    app.act_in(main, |app, _, cx| {
         app.account.passcode.force_locked(true);
         app.check_video_pip(cx);
     });
     settle(main);
     assert!(!live_pip_open(&app, main));
-    app.read_with(main, |app, _| {
+    app.peek(main, |app, _| {
         assert_eq!(
             app.group_call_screen.window_closed_by_user, None,
             "the lock closed the PiP, not the user"
@@ -295,8 +296,8 @@ fn enlarge_on_another_account_closes_the_live_pip(cx: &mut TestAppContext) {
     let main = &mut main;
     let mut stream = open_stream(&app, main, cx);
     let mut pip = open_stream_pip(&app, &mut stream, main, cx);
-    app.update_in(main, |app, _, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(main, |app, _, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.account = quill::ids::AccountKey("another".into());
         }
     });
@@ -310,7 +311,7 @@ fn enlarge_on_another_account_closes_the_live_pip(cx: &mut TestAppContext) {
         !live_pip_open(&app, main),
         "nothing can take it back: closed"
     );
-    assert!(app.read_with(main, |app, _| app.group_call.window.handle().is_none()));
+    assert!(app.peek(main, |app, _| app.group_call.window.handle().is_none()));
 }
 
 #[gpui_kit::test]
@@ -324,14 +325,14 @@ fn one_sound_at_a_time_with_a_file_pip(cx: &mut TestAppContext) {
     // Only the PiP holds the file's player.
     drop(viewer_player);
     let main = &mut main;
-    assert!(app.read_with(main, |app, _| app.viewer.pip.is_some()));
+    assert!(app.peek(main, |app, _| app.viewer.pip.is_some()));
     // A live PiP closes the file's.
     let mut stream = open_stream(&app, main, cx);
     let _pip = open_stream_pip(&app, &mut stream, main, cx);
     settle(main);
     assert!(live_pip_open(&app, main));
     assert!(
-        app.read_with(main, |app, _| app.viewer.pip.is_none()),
+        app.peek(main, |app, _| app.viewer.pip.is_none()),
         "the file PiP closed"
     );
     assert!(script.borrow().dropped, "its sound stopped");
@@ -342,22 +343,22 @@ fn one_sound_at_a_time_with_a_file_pip(cx: &mut TestAppContext) {
         ..Script::default()
     }));
     queue_backend(&script);
-    app.update_in(main, |app, _, cx| {
+    app.act_in(main, |app, _, cx| {
         app.open_media_viewer_at(ChatId(11), MessageId(204), 0, cx);
     });
     settle(main);
-    app.update_in(main, |app, _, cx| app.open_video_pip(cx));
+    app.act_in(main, |app, _, cx| app.open_video_pip(cx));
     settle(main);
-    assert!(app.read_with(main, |app, _| app.viewer.pip.is_some()));
+    assert!(app.peek(main, |app, _| app.viewer.pip.is_some()));
     assert!(!live_pip_open(&app, main), "the live PiP closed");
     // Another sound (a story, a voice message) closes a live PiP too.
     let mut stream_window = app
-        .read_with(main, |app, _| app.group_call.window.handle())
+        .peek(main, |app, _| app.group_call.window.handle())
         .map(|window| VisualTestContext::from_window(window, cx));
     if let Some(stream) = stream_window.as_mut() {
         settle(stream);
         let _pip = open_stream_pip(&app, stream, main, cx);
-        app.update_in(main, |app, _, cx| app.sound_starts(cx));
+        app.act_in(main, |app, _, cx| app.sound_starts(cx));
         settle(main);
         assert!(!live_pip_open(&app, main), "another sound closed it");
     }
@@ -393,13 +394,13 @@ fn open_live_story_demo(
 fn a_live_story_pip_keeps_the_story_until_it_closes(cx: &mut TestAppContext) {
     let (app, mut main) = open_live_story(cx);
     let main = &mut main;
-    let watching = app.read_with(main, |app, _| app.stories.live.watching());
+    let watching = app.peek(main, |app, _| app.stories.live.watching());
     assert!(watching.is_some(), "the demo watches its live story");
     assert!(main.debug_bounds("live-story-frame").is_some());
-    app.update_in(main, |app, window, cx| app.open_story_pip(window, cx));
+    app.act_in(main, |app, window, cx| app.open_story_pip(window, cx));
     settle(main);
     let mut pip = live_pip_window(&app, main, cx);
-    app.read_with(main, |app, _| {
+    app.peek(main, |app, _| {
         assert!(!app.stories.viewer.is_open(), "the viewer closed");
         assert_eq!(
             app.stories.live.watching(),
@@ -415,14 +416,14 @@ fn a_live_story_pip_keeps_the_story_until_it_closes(cx: &mut TestAppContext) {
     });
     pip.run_until_parked();
     settle(main);
-    app.read_with(main, |app, _| {
+    app.peek(main, |app, _| {
         assert!(app.stories.viewer.is_open(), "the viewer is back");
         assert_eq!(app.stories.live.watching(), watching);
         assert!(app.group_call.live_pip.is_none(), "the PiP let go");
     });
     assert!(main.debug_bounds("live-story-frame").is_some());
     // Again, then close: the story is left.
-    app.update_in(main, |app, window, cx| app.open_story_pip(window, cx));
+    app.act_in(main, |app, window, cx| app.open_story_pip(window, cx));
     settle(main);
     let mut pip = live_pip_window(&app, main, cx);
     pip.update(|window, cx| {
@@ -431,7 +432,7 @@ fn a_live_story_pip_keeps_the_story_until_it_closes(cx: &mut TestAppContext) {
     });
     pip.run_until_parked();
     settle(main);
-    app.read_with(main, |app, _| {
+    app.peek(main, |app, _| {
         assert!(app.group_call.live_pip.is_none());
         assert_eq!(app.stories.live.watching(), None, "closing left the story");
     });
@@ -441,14 +442,14 @@ fn a_live_story_pip_keeps_the_story_until_it_closes(cx: &mut TestAppContext) {
 fn a_live_story_pip_plays_beside_a_one_to_one_call(cx: &mut TestAppContext) {
     let (app, mut main) = open_live_story_demo(cx, "ready-live-story-in-call");
     let main = &mut main;
-    let watching = app.read_with(main, |app, _| app.stories.live.watching());
+    let watching = app.peek(main, |app, _| app.stories.live.watching());
     assert!(watching.is_some());
-    app.update_in(main, |app, window, cx| app.open_story_pip(window, cx));
+    app.act_in(main, |app, window, cx| app.open_story_pip(window, cx));
     settle(main);
     let mut pip = live_pip_window(&app, main, cx);
     settle(main);
-    app.read_with(main, |app, _| {
-        let calls = &app.demo_session.as_ref().expect("the demo session").calls;
+    app.peek(main, |app, _| {
+        let calls = &app.main_demo().expect("the demo session").calls;
         assert!(calls.active_call.is_some(), "the call stays");
         assert!(calls.story_stream.is_some(), "the story stays joined");
         assert!(app.group_call.live_pip.is_some(), "the PiP stays open");
@@ -461,12 +462,13 @@ fn a_live_story_pip_plays_beside_a_one_to_one_call(cx: &mut TestAppContext) {
 fn enlarging_a_story_that_is_gone_closes_the_live_pip(cx: &mut TestAppContext) {
     let (app, mut main) = open_live_story(cx);
     let main = &mut main;
-    let watching = app.read_with(main, |app, _| app.stories.live.watching());
-    app.update_in(main, |app, window, cx| app.open_story_pip(window, cx));
+    let watching = app.peek(main, |app, _| app.stories.live.watching());
+    app.act_in(main, |app, window, cx| app.open_story_pip(window, cx));
     settle(main);
     let mut pip = live_pip_window(&app, main, cx);
-    app.update_in(main, |app, _, _| {
-        if let (Some(session), Some((chat_id, story_id))) = (app.demo_session.as_mut(), watching) {
+    app.act_in(main, |app, _, _| {
+        if let (Some(session), Some((chat_id, story_id))) = (app.clients.main_demo_mut(), watching)
+        {
             session.stories.stories.remove(&(chat_id.0, story_id));
         }
     });
@@ -476,7 +478,7 @@ fn enlarging_a_story_that_is_gone_closes_the_live_pip(cx: &mut TestAppContext) {
     });
     pip.run_until_parked();
     settle(main);
-    app.read_with(main, |app, _| {
+    app.peek(main, |app, _| {
         assert!(app.group_call.live_pip.is_none(), "closed");
         assert!(!app.stories.viewer.is_open());
         assert_eq!(app.stories.live.watching(), None, "the story was left");

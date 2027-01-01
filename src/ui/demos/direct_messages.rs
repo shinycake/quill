@@ -37,7 +37,7 @@ impl QuillApp {
     fn demo_direct_messages(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mode = std::env::var("QUILL_DEMO_DIRECT").unwrap_or_default();
         let stars = if mode == "free" { 0 } else { 50 };
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);

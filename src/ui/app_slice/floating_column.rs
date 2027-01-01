@@ -26,7 +26,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let slices = &self.slices.window;
-        super::super::image_budget::slice_shown(header.slice.entity_id(), self.windows.scope);
+        super::super::image_budget::slice_shown(header.slice.entity_id(), self.windows.here().os());
         let gutter = pills.gutter;
         // A left tab column card takes the pane's left; the pills centre
         // in the rest.

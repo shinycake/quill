@@ -9,6 +9,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::media_panel::{PanelCell, PanelRow};
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{AppContext, Entity, Modifiers, TestAppContext, VisualTestContext, point, px, size};
@@ -29,8 +30,8 @@ fn new_app(cx: &mut TestAppContext, premium: bool) -> (Entity<QuillApp>, VisualT
     let app: Entity<QuillApp> = slot.borrow().clone().expect("the app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     frames(&mut vcx);
-    app.update(&mut vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(&mut vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.payments.premium_option = Some(premium);
         session.revision += 1;
     });
@@ -45,15 +46,15 @@ fn frames(cx: &mut VisualTestContext) {
 }
 
 fn open_selector(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_emoji_status_picker(window, cx)
     });
     frames(vcx);
 }
 
 fn my_status(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> i64 {
-    app.read_with(vcx, |app, _| {
-        let session = app.demo_session.as_ref().expect("demo session");
+    app.peek(vcx, |app, _| {
+        let session = app.main_demo().expect("demo session");
         session
             .my_user_id
             .and_then(|me| session.users.get(&me))
@@ -103,7 +104,7 @@ fn the_reaction_selector_replaces_the_status_selector(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, true);
     let vcx = &mut vcx;
     open_selector(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let chat = app.open_chat_id().unwrap_or(quill::ids::ChatId(11));
         app.open_reaction_selector(
             chat,
@@ -114,7 +115,7 @@ fn the_reaction_selector_replaces_the_status_selector(cx: &mut TestAppContext) {
         );
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let panel = &app.pickers.media_panel;
         assert!(panel.is_open());
         assert!(panel.reaction().is_some());
@@ -134,13 +135,13 @@ fn a_selector_over_the_gifs_tab_closes_the_gif_gate(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, true);
     let vcx = &mut vcx;
     let gate = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
-            app.session().is_some_and(|s| s.stickers.gifs.open)
+        app.peek(vcx, |app, _| {
+            app.main_session().is_some_and(|s| s.stickers.gifs.open)
         })
     };
-    app.update(vcx, |app, cx| app.open_media_panel(PanelTab::Gifs, cx));
+    app.act(vcx, |app, cx| app.open_media_panel(PanelTab::Gifs, cx));
     assert!(gate(&app, vcx), "the GIFs tab opens the gate");
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_reaction_selector(
             quill::ids::ChatId(11),
             quill::ids::MessageId(1),
@@ -153,7 +154,7 @@ fn a_selector_over_the_gifs_tab_closes_the_gif_gate(cx: &mut TestAppContext) {
         !gate(&app, vcx),
         "the reaction selector is on the emoji tab"
     );
-    app.update(vcx, |app, cx| app.open_media_panel(PanelTab::Gifs, cx));
+    app.act(vcx, |app, cx| app.open_media_panel(PanelTab::Gifs, cx));
     assert!(gate(&app, vcx));
     open_selector(&app, vcx);
     assert!(!gate(&app, vcx), "so is the status selector");
@@ -164,11 +165,11 @@ fn the_menu_entry_opens_the_selector_with_the_remove_cell_first(cx: &mut TestApp
     let (app, mut vcx) = new_app(cx, true);
     let vcx = &mut vcx;
     open_selector(&app, vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.pickers.media_panel.is_open());
         assert!(app.pickers.media_panel.status().is_some());
         assert!(
-            app.session().is_some_and(|s| !s.stickers.emoji.open),
+            app.main_session().is_some_and(|s| !s.stickers.emoji.open),
             "the pack settings dialog stays closed"
         );
         let cells = first_cells(app);
@@ -192,8 +193,8 @@ fn a_click_sets_the_status_forever_and_closes_the_selector(cx: &mut TestAppConte
     open_selector(&app, vcx);
     assert_eq!(my_status(&app, vcx), 0);
     // The first cell after the star, as its click does.
-    let item = app.read_with(vcx, |app, _| {
-        let session = app.session().expect("session");
+    let item = app.peek(vcx, |app, _| {
+        let session = app.main_session().expect("session");
         session
             .stickers
             .emoji
@@ -202,12 +203,12 @@ fn a_click_sets_the_status_forever_and_closes_the_selector(cx: &mut TestAppConte
             .cloned()
             .expect("a resolved status")
     });
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.insert_panel_custom_emoji(&item, Default::default(), window, cx)
     });
     frames(vcx);
     assert_eq!(my_status(&app, vcx), 5001, "the first themed status");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.pickers.media_panel.is_open());
         assert!(app.pickers.media_panel.status().is_none());
     });
@@ -217,18 +218,18 @@ fn a_click_sets_the_status_forever_and_closes_the_selector(cx: &mut TestAppConte
 fn the_star_removes_the_status(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, true);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.change_emoji_status_for(Some(5003), 0, cx);
     });
     assert_eq!(my_status(&app, vcx), 5003);
     open_selector(&app, vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         // The current status is listed even when it is not recent.
         assert!(first_cells(app).len() > 1);
     });
-    app.update(vcx, |app, cx| app.choose_panel_status(None, 0, cx));
+    app.act(vcx, |app, cx| app.choose_panel_status(None, 0, cx));
     assert_eq!(my_status(&app, vcx), 0);
-    app.read_with(vcx, |app, _| assert!(!app.pickers.media_panel.is_open()));
+    app.peek(vcx, |app, _| assert!(!app.pickers.media_panel.is_open()));
 }
 
 #[gpui_kit::test]
@@ -237,21 +238,21 @@ fn without_premium_a_status_opens_premium_and_removing_still_works(cx: &mut Test
     let vcx = &mut vcx;
     // The menu entry itself shows the Premium preview.
     open_selector(&app, vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.pickers.media_panel.status().is_none())
     });
 
     // Past the menu, a chosen status is not set; the star still removes one.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_status_selector(point(px(8.), px(52.)), window, cx)
     });
     frames(vcx);
-    app.update(vcx, |app, cx| app.choose_panel_status(Some(5003), 0, cx));
+    app.act(vcx, |app, cx| app.choose_panel_status(Some(5003), 0, cx));
     assert_eq!(my_status(&app, vcx), 0, "no Premium, no status");
-    app.read_with(vcx, |app, _| assert!(!app.pickers.media_panel.is_open()));
+    app.peek(vcx, |app, _| assert!(!app.pickers.media_panel.is_open()));
 
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         if let Some(user) = session.my_user_id.and_then(|me| session.users.get_mut(&me)) {
             user.emoji_status_id = 5003;
         }
@@ -265,14 +266,14 @@ fn the_search_narrows_to_matching_statuses(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, true);
     let vcx = &mut vcx;
     open_selector(&app, vcx);
-    let all = app.read_with(vcx, |app, _| app.pickers.media_panel.rows.len());
-    app.update_in(vcx, |app, window, cx| {
+    let all = app.peek(vcx, |app, _| app.pickers.media_panel.rows.len());
+    app.act_in(vcx, |app, window, cx| {
         app.pickers
             .status_search_input
             .update(cx, |input, cx| input.set_value("fire", window, cx));
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let cells: Vec<_> = app
             .pickers
             .media_panel
@@ -304,12 +305,12 @@ fn the_menu_sets_a_status_for_a_while_and_custom_opens_the_box(cx: &mut TestAppC
     let vcx = &mut vcx;
     open_selector(&app, vcx);
     // Custom: the selector hides first, then the box opens.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.close_media_panel(cx);
         app.open_status_time_box(5001, window, cx);
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
             !app.pickers.media_panel.is_open(),
             "the selector hides first"
@@ -322,33 +323,33 @@ fn the_menu_sets_a_status_for_a_while_and_custom_opens_the_box(cx: &mut TestAppC
 fn the_box_picks_a_duration_with_keys_and_sets_the_status(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, true);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_status_time_box(5003, window, cx)
     });
     frames(vcx);
     let values = time_picker_values();
     assert!(values.len() > 3);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.step_status_drum(2, cx);
         app.step_status_drum(-1, cx);
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(
             app.pickers.media_panel.until.as_ref().map(|u| u.index),
             Some(1)
         );
     });
-    app.update(vcx, |app, cx| app.step_status_drum(isize::MAX / 2, cx));
-    app.read_with(vcx, |app, _| {
+    app.act(vcx, |app, cx| app.step_status_drum(isize::MAX / 2, cx));
+    app.peek(vcx, |app, _| {
         assert_eq!(
             app.pickers.media_panel.until.as_ref().map(|u| u.index),
             Some(values.len() - 1),
             "the drum stops at the last value"
         );
     });
-    app.update(vcx, |app, cx| app.confirm_status_time(cx));
+    app.act(vcx, |app, cx| app.confirm_status_time(cx));
     assert_eq!(my_status(&app, vcx), 5003);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.pickers.media_panel.until.is_none())
     });
 }
@@ -357,13 +358,13 @@ fn the_box_picks_a_duration_with_keys_and_sets_the_status(cx: &mut TestAppContex
 fn cancel_closes_the_box_without_a_change(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, true);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_status_time_box(5003, window, cx)
     });
     frames(vcx);
     assert!(labelled(vcx, "Cancel"));
     click_label(vcx, "Cancel");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.pickers.media_panel.until.is_none())
     });
     assert_eq!(my_status(&app, vcx), 0);
@@ -371,21 +372,21 @@ fn cancel_closes_the_box_without_a_change(cx: &mut TestAppContext) {
 
 /// The note the toast shows now.
 fn note(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> String {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.connection.toasts.note().text().to_string()
     })
 }
 
 /// The custom emoji `id`'s menu item, chosen as its click does.
 fn menu_pick(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: i64, item: &str) {
-    let action = app.read_with(vcx, |app, _| app.menu_status_action(Some(id)));
+    let action = app.peek(vcx, |app, _| app.menu_status_action(Some(id)));
     let action = action.expect("a status item");
     let label = match action {
         MenuStatusAction::Set(_) => "Set Status",
         MenuStatusAction::Remove => "Remove Status",
     };
     assert_eq!(label, item);
-    app.update(vcx, |app, cx| app.apply_menu_status_action(action, cx));
+    app.act(vcx, |app, cx| app.apply_menu_status_action(action, cx));
     frames(vcx);
 }
 
@@ -406,7 +407,7 @@ fn a_custom_emoji_menu_sets_and_removes_the_status_with_undo(cx: &mut TestAppCon
     frames(vcx);
     assert_eq!(my_status(&app, vcx), 0);
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.change_emoji_status_for(Some(first), 0, cx);
     });
     menu_pick(&app, vcx, first, "Remove Status");
@@ -425,6 +426,6 @@ fn a_custom_emoji_menu_sets_and_removes_the_status_with_undo(cx: &mut TestAppCon
 fn without_premium_a_custom_emoji_has_no_status_item(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, false);
     let vcx = &mut vcx;
-    let action = app.read_with(vcx, |app, _| app.menu_status_action(Some(5001)));
+    let action = app.peek(vcx, |app, _| app.menu_status_action(Some(5001)));
     assert_eq!(action, None);
 }

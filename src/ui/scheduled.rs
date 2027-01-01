@@ -222,14 +222,14 @@ impl QuillApp {
     /// schedule wording everywhere else (`SendMenu::Type::Reminder`).
     pub(super) fn schedule_kind(&self) -> ScheduleKind {
         let saved = self
-            .session()
+            .window_session()
             .and_then(|s| s.open_chat_id().map(|id| s.is_saved_messages(id)))
             .unwrap_or(false);
         ScheduleKind::for_saved_messages(saved)
     }
 
     pub(in crate::ui) fn open_chat_takes_scheduled(&self) -> bool {
-        self.session().is_some_and(|session| {
+        self.window_session().is_some_and(|session| {
             session
                 .open_chat_id()
                 .and_then(|id| session.chats.get(&id.0))
@@ -249,7 +249,7 @@ impl QuillApp {
         {
             return false;
         }
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         session
@@ -297,7 +297,7 @@ impl QuillApp {
             ScheduleTarget::Share | ScheduleTarget::Poll | ScheduleTarget::RescheduleSelected => {
                 None
             }
-            ScheduleTarget::Reschedule(id) => self.session().and_then(|s| {
+            ScheduleTarget::Reschedule(id) => self.window_session().and_then(|s| {
                 s.scheduled_in(s.open_chat_id()?)
                     .find(|m| m.id == id)
                     .and_then(|m| match m.scheduling_state {
@@ -481,7 +481,7 @@ impl QuillApp {
         scheduling: ComposerScheduling,
         cx: &mut Context<Self>,
     ) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         let Some(chat_id) = live.driver.session.open_chat_id() else {
@@ -593,7 +593,7 @@ impl QuillApp {
     /// (`updateChatHasScheduledMessages`), shown only while the open chat
     /// has scheduled messages.
     pub(super) fn scheduled_messages_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat_id = session.open_chat_id()?;
         if !session.chat_has_scheduled_messages(chat_id) {
             return None;
@@ -656,7 +656,7 @@ impl QuillApp {
     fn selected_scheduled(&self) -> Vec<MessageId> {
         let mut selected = self.chat_ui.scheduled_box.selected().to_vec();
         let existing: Vec<MessageId> = self
-            .session()
+            .window_session()
             .and_then(|s| Some(s.scheduled_in(s.open_chat_id()?).map(|m| m.id).collect()))
             .unwrap_or_default();
         quill::selection_pin::prune_selected(&mut selected, &existing);
@@ -827,7 +827,7 @@ impl QuillApp {
             Some(ScheduledLoad::Ready) | None => {}
         }
         let messages: Vec<ParsedMessage> = self
-            .session()
+            .window_session()
             .and_then(|session| {
                 Some(
                     session
@@ -863,7 +863,7 @@ impl QuillApp {
             let uploading = (message.send_state == MessageSendState::Pending)
                 .then(|| upload_file_id(&message.content))
                 .flatten()
-                .zip(self.session())
+                .zip(self.window_session())
                 .and_then(|(file, session)| file_upload_view(file, &session.media.files))
                 .map(upload_status);
             // M1: scheduled sends are the user's own — editing routes

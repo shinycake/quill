@@ -79,7 +79,7 @@ impl QuillApp {
             .map(|id| id.0)
             .collect();
         let files: quill::state::FileMap = self
-            .session()
+            .window_session()
             .map(|s| {
                 for id in &item_files {
                     let _ = s.media.files.get(id);
@@ -88,24 +88,26 @@ impl QuillApp {
             })
             .unwrap_or_default();
         let downloading: quill::state::DownloadIntents = self
-            .session()
+            .window_session()
             .map(|s| s.media.downloads.only(&item_files))
             .unwrap_or_default();
         let roots = self.media_display_roots();
         let thumb_path = {
-            let saves = self.session().map(|s| &s.media.folder_saves);
+            let saves = self.window_session().map(|s| &s.media.folder_saves);
             viewer_display_path_or_saved(&item, &files, saves, &roots)
         };
         // Timed media can't be saved, copied or forwarded (tdesktop hides
         // Save and Share for `ttlSeconds`); its countdown shows in the
         // header and as a ring.
         let ttl = self.viewer_ttl();
-        let protected =
-            ttl.is_some()
-                || self.viewer_is_timed()
-                || self.viewer.state.current().zip(self.session()).is_some_and(
-                    |(item, session)| session.chat_has_protected_content(item.chat_id),
-                );
+        let protected = ttl.is_some()
+            || self.viewer_is_timed()
+            || self
+                .viewer
+                .state
+                .current()
+                .zip(self.window_session())
+                .is_some_and(|(item, session)| session.chat_has_protected_content(item.chat_id));
         let can_forward = !protected
             && self
                 .viewer
@@ -173,7 +175,7 @@ impl QuillApp {
                 })
                 .flatten();
             let fallback_card = (item.kind == MediaViewerKind::ImageFile).then(|| {
-                let saves = self.session().map(|s| &s.media.folder_saves);
+                let saves = self.window_session().map(|s| &s.media.folder_saves);
                 files::FileCard::new(&item, &files, &downloading, saves)
             });
             // An upright HDR picture file draws its HDR rendition (macOS).
@@ -357,7 +359,7 @@ impl QuillApp {
                 // `photo.has_stickers` / `video.has_stickers`: stickers were
                 // added to the media (tdesktop "Attached Stickers").
                 let menu_attached = self
-                    .session()
+                    .window_session()
                     .and_then(|s| s.loaded_message(item.chat_id, item.message_id))
                     .is_some_and(|m| match &m.content {
                         quill::telegram::envelope::MessageContent::Photo(p) => p.has_stickers,
@@ -428,6 +430,7 @@ impl QuillApp {
                     // The media itself never closes the viewer.
                     .occlude()
                     // Right-click menu (tdesktop's viewer context menu).
+                    // window-client: only the items' clicks act, each in a press of its own.
                     .context_menu(move |menu, _, _| {
                         let item = |label: &'static str,
                                     run: fn(&mut QuillApp, &mut Window, &mut Context<QuillApp>)| {

@@ -174,7 +174,9 @@ impl QuillApp {
         {
             return;
         }
-        let chat_id = self.session().and_then(|session| session.open_chat_id());
+        let chat_id = self
+            .window_session()
+            .and_then(|session| session.open_chat_id());
         let Some(chat_id) = chat_id else {
             return;
         };
@@ -186,7 +188,7 @@ impl QuillApp {
             return;
         }
         let reply = self.send_reply_for(chat_id, cx);
-        let sent = if let Some(live) = self.live.as_mut() {
+        let sent = if let Some(live) = self.window_client_mut() {
             let result = live.driver.send_animation(
                 chat_id,
                 quill::telegram::requests::AnimationSend {
@@ -207,7 +209,7 @@ impl QuillApp {
                 StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_SEND_GIF))
             });
             ok
-        } else if self.demo_session.is_some() {
+        } else if self.main_demo().is_some() {
             self.apply_demo_gif(chat_id, file_id, duration, width, height, reply);
             self.set_note(StatusNote::silent(tr(
                 keys::Q_CHAT_DEMO_GIF_APPLIED_LOCALLY_NO,
@@ -229,7 +231,7 @@ impl QuillApp {
     pub(super) fn sticker_panel_open(&self) -> bool {
         !self.windows.in_window()
             && self
-                .session()
+                .window_session()
                 .is_some_and(|session| session.stickers.stickers.open)
     }
 
@@ -241,9 +243,9 @@ impl QuillApp {
             self.close_stickers_manager(cx);
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.close_sticker_panel();
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.stickers.stickers.close();
         }
         self.set_note(StatusNote::silent(tr(keys::Q_CHAT_STICKERS_CLOSED)));
@@ -251,7 +253,7 @@ impl QuillApp {
     }
 
     pub(super) fn select_sticker_set(&mut self, set_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.select_sticker_set(set_id) {
@@ -259,7 +261,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_OPEN_STICKER_SET)),
                 },
             );
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.select_sticker_set(set_id);
             self.set_note(StatusNote::silent(tr(keys::Q_CHAT_STICKER_SET)));
         }
@@ -388,7 +390,7 @@ impl QuillApp {
         let checklists_allowed = self.checklist_creation_allowed();
         // The dice the server offers (`updateDiceEmojis`).
         let dice = self
-            .session()
+            .window_session()
             .map(|s| s.sync.dice_menu())
             .unwrap_or_default();
         // Mini apps: the attachment menu bots that open in this chat
@@ -565,7 +567,7 @@ impl QuillApp {
             });
         for (index, (user_id, name, username)) in items.into_iter().enumerate() {
             let photo = self
-                .session()
+                .window_session()
                 .and_then(|s| s.user_photo_path(user_id))
                 .and_then(|path| {
                     quill::local_path::sandboxed_display_path(path, &self.media_display_roots())

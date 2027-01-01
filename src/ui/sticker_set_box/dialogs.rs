@@ -15,7 +15,7 @@ const EMOJI_GRID: usize = 48;
 
 impl QuillApp {
     fn viewed_title(&self) -> String {
-        self.session()
+        self.window_session()
             .and_then(|s| s.stickers.sticker_set_view.as_ref())
             .and_then(|view| match &view.stage {
                 StickerSetViewStage::Ready { title, .. } => Some(title.clone()),

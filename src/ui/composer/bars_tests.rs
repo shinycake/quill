@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
@@ -50,8 +51,8 @@ fn frames(cx: &mut VisualTestContext) {
 }
 
 fn open_chat(app: &Entity<QuillApp>, cx: &mut VisualTestContext, chat: ChatId) {
-    app.update(cx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(cx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open_chat(chat);
         }
         cx.notify();
@@ -60,7 +61,7 @@ fn open_chat(app: &Entity<QuillApp>, cx: &mut VisualTestContext, chat: ChatId) {
 }
 
 fn placeholder(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> String {
-    app.read_with(cx, |app, cx| {
+    app.peek(cx, |app, cx| {
         app.composer
             .read(cx)
             .presentation()
@@ -71,9 +72,9 @@ fn placeholder(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> String {
 
 fn begin_edit(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             let edit = app
-                .session()
+                .main_session()
                 .and_then(|session| session.last_editable_message(GROUP));
             assert!(edit.is_some(), "the group has an own message to edit");
             if let Some(edit) = edit {
@@ -85,16 +86,16 @@ fn begin_edit(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
 }
 
 fn editing(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> bool {
-    app.read_with(cx, |app, _| app.chat_ui.is_editing())
+    app.peek(cx, |app, _| app.chat_ui.is_editing())
 }
 
 fn confirm_open(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> bool {
-    app.read_with(cx, |app, _| app.chat_ui.cancel_edit_confirm_open())
+    app.peek(cx, |app, _| app.chat_ui.cancel_edit_confirm_open())
 }
 
 fn set_field(app: &Entity<QuillApp>, cx: &mut VisualTestContext, text: &str) {
     cx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.composer.update(cx, |input, cx| {
                 input.set_value(text.to_string(), window, cx)
             });
@@ -122,7 +123,7 @@ fn placeholder_follows_the_chat(cx: &mut TestAppContext) {
     assert_eq!(placeholder(&app, vcx), "Message for 25 Stars");
     open_chat(&app, vcx, CHANNEL);
     assert_eq!(placeholder(&app, vcx), "Broadcast a message…");
-    app.update(vcx, |app, _| app.toggle_composer_silent());
+    app.act(vcx, |app, _| app.toggle_composer_silent());
     frames(vcx);
     assert_eq!(placeholder(&app, vcx), "Silent broadcast…");
     open_chat(&app, vcx, GROUP);
@@ -155,7 +156,7 @@ fn whitespace_only_is_not_a_change(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     begin_edit(&app, vcx);
-    let text = app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string());
+    let text = app.peek(vcx, |app, cx| app.composer.read(cx).value().to_string());
     set_field(&app, vcx, &format!("{text}  \n"));
     escape(&app, vcx);
     assert!(!editing(&app, vcx));
@@ -183,7 +184,7 @@ fn answering_no_keeps_the_edit_and_the_text(cx: &mut TestAppContext) {
     click(vcx, "cancel-edit-no");
     assert!(!confirm_open(&app, vcx));
     assert!(editing(&app, vcx));
-    let text = app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string());
+    let text = app.peek(vcx, |app, cx| app.composer.read(cx).value().to_string());
     assert_eq!(text, "something else entirely");
 }
 
@@ -208,7 +209,7 @@ fn leaving_the_chat_with_the_box_open_leaves_no_box_and_no_edit(cx: &mut TestApp
     escape(&app, vcx);
     assert!(confirm_open(&app, vcx));
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| app.leave_open_chat(window, cx));
+        app.act(cx, |app, cx| app.leave_open_chat(window, cx));
     });
     frames(vcx);
     assert!(!editing(&app, vcx));
@@ -251,7 +252,7 @@ fn the_x_button_cancels_without_asking(cx: &mut TestAppContext) {
 }
 
 fn reply_to_ada(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         app.chat_ui
             .set_reply(Some(ComposerReplyTo::new(GROUP, MessageId(10))));
         cx.notify();
@@ -260,8 +261,8 @@ fn reply_to_ada(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
 }
 
 fn jump_ready(app: &Entity<QuillApp>, cx: &mut VisualTestContext, id: MessageId) -> bool {
-    app.read_with(cx, |app, _| {
-        app.session().is_some_and(|session| {
+    app.peek(cx, |app, _| {
+        app.main_session().is_some_and(|session| {
             matches!(
                 session.search.chat_search.jump,
                 quill::state::ChatSearchJump::Ready { message_id } if message_id == id
@@ -271,8 +272,8 @@ fn jump_ready(app: &Entity<QuillApp>, cx: &mut VisualTestContext, id: MessageId)
 }
 
 fn clear_jump(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
-    app.update(cx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(cx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.search.chat_search.jump = quill::state::ChatSearchJump::None;
         }
     });
@@ -288,26 +289,26 @@ fn the_quote_picker_and_the_reply_chooser_are_never_open_together(cx: &mut TestA
     let vcx = &mut vcx;
     reply_to_ada(&app, vcx);
     let panel = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| app.chat_ui.reply_panel())
+        app.peek(vcx, |app, _| app.chat_ui.reply_panel())
     };
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.apply_reply_option(ReplyOption::UpdateQuote, window, cx);
     });
     assert_eq!(panel(&app, vcx), ReplyPanel::QuotePicker);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.apply_reply_option(ReplyOption::ReplyInAnotherChat, window, cx);
     });
     assert!(
         matches!(panel(&app, vcx), ReplyPanel::Chooser(_)),
         "the chooser is open"
     );
-    assert!(app.read_with(vcx, |app, _| !app.reply_quote_open()));
-    app.update_in(vcx, |app, window, cx| {
+    assert!(app.peek(vcx, |app, _| !app.reply_quote_open()));
+    app.act_in(vcx, |app, window, cx| {
         app.apply_reply_option(ReplyOption::UpdateQuote, window, cx);
     });
     assert_eq!(panel(&app, vcx), ReplyPanel::QuotePicker);
-    assert!(app.read_with(vcx, |app, _| !app.reply_chooser_open()));
-    app.update_in(vcx, |app, window, cx| app.close_reply_panels(window, cx));
+    assert!(app.peek(vcx, |app, _| !app.reply_chooser_open()));
+    app.act_in(vcx, |app, window, cx| app.close_reply_panels(window, cx));
     assert_eq!(panel(&app, vcx), ReplyPanel::None);
 }
 
@@ -322,7 +323,7 @@ fn the_forward_box_and_the_reply_chooser_are_never_open_together(cx: &mut TestAp
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     reply_to_ada(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let draft = ForwardDraft::from_message(GROUP, TopicId::None, MessageId(10), false)
             .expect("a sent message");
         app.share.forward = ForwardStage::Selecting(draft);
@@ -345,7 +346,7 @@ fn clicking_the_reply_bar_opens_the_quote_picker(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     reply_to_ada(&app, vcx);
-    let kind = app.read_with(vcx, |app, _| {
+    let kind = app.peek(vcx, |app, _| {
         app.chat_ui.reply().map(|reply| app.reply_bar_kind(reply))
     });
     assert!(matches!(
@@ -358,7 +359,7 @@ fn clicking_the_reply_bar_opens_the_quote_picker(cx: &mut TestAppContext) {
     ));
     vcx.update(|window, cx| window.click(("composer-reply-quote", 1usize), cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.reply_quote_open()));
+    assert!(app.peek(vcx, |app, _| app.reply_quote_open()));
 }
 
 #[gpui_kit::test]
@@ -371,7 +372,7 @@ fn right_clicking_the_reply_bar_jumps_to_the_replied_message(cx: &mut TestAppCon
     frames(vcx);
     assert!(jump_ready(&app, vcx, MessageId(10)));
     assert!(
-        !app.read_with(vcx, |app, _| app.reply_quote_open()),
+        !app.peek(vcx, |app, _| app.reply_quote_open()),
         "a right click does not open the picker"
     );
 }
@@ -381,7 +382,7 @@ fn clicking_the_edit_bar_jumps_to_the_edited_message(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     begin_edit(&app, vcx);
-    let edited = app.read_with(vcx, |app, _| {
+    let edited = app.peek(vcx, |app, _| {
         app.chat_ui.pending_edit().map(|edit| edit.message_id)
     });
     assert_eq!(edited, Some(MessageId(11)));
@@ -397,16 +398,16 @@ fn the_bar_handler_for_a_media_reply_offers_another_chat(cx: &mut TestAppContext
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     reply_to_ada(&app, vcx);
-    let clicks = app.update(vcx, |app, cx| app.bar_clicks(BarKind::Edit, None, cx));
+    let clicks = app.act(vcx, |app, cx| app.bar_clicks(BarKind::Edit, None, cx));
     vcx.update(|window, cx| (clicks.run)(BarAction::ReplyElsewhere, window, cx));
-    assert!(app.read_with(vcx, |app, _| app.reply_chooser_open()));
+    assert!(app.peek(vcx, |app, _| app.reply_chooser_open()));
 }
 
 fn supergroup_status(app: &Entity<QuillApp>, cx: &mut VisualTestContext, status: &str) {
-    app.update(cx, |app, _| {
+    app.act(cx, |app, _| {
         use std::sync::atomic::Ordering;
         let (sink, seq) = (app.demo_ui.sink.clone(), &app.demo_ui.seq);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             seq.store(session.last_seq, Ordering::SeqCst);
             let json = format!(
                 r#"{{"@type":"updateSupergroup","supergroup":{{"@type":"supergroup","id":2000000002,"status":{status}}}}}"#
@@ -456,11 +457,11 @@ fn an_inline_bots_hint_follows_the_typed_name(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     open_chat(&app, vcx, PAID_USER);
     let hint = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, cx| app.inline_bot_hint_text(cx))
+        app.peek(vcx, |app, cx| app.inline_bot_hint_text(cx))
     };
     assert_eq!(hint(&app, vcx), None);
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .bots
                 .set_inline_bot(quill::state::InlineBotResolve::Resolved {
@@ -485,8 +486,8 @@ const KEYBOARD_BOT: ChatId = ChatId(71);
 const TOPIC_BOT: ChatId = ChatId(72);
 
 fn select_topic(app: &Entity<QuillApp>, cx: &mut VisualTestContext, chat: ChatId, topic: i32) {
-    app.update(cx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(cx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.select_topic(chat, topic);
         }
         cx.notify();
@@ -495,7 +496,7 @@ fn select_topic(app: &Entity<QuillApp>, cx: &mut VisualTestContext, chat: ChatId
 }
 
 fn reply_to(app: &Entity<QuillApp>, cx: &mut VisualTestContext, chat: ChatId, message: i64) {
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         app.chat_ui
             .set_reply(Some(ComposerReplyTo::new(chat, MessageId(message))));
         cx.notify();
@@ -515,7 +516,7 @@ fn a_forum_field_names_the_topic_it_sends_to(cx: &mut TestAppContext) {
     reply_to(&app, vcx, FORUM, 20);
     assert_eq!(placeholder(&app, vcx), "Reply in Releases");
     // Cancelling the reply brings General back.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.chat_ui.set_reply(None);
         cx.notify();
     });
@@ -523,8 +524,8 @@ fn a_forum_field_names_the_topic_it_sends_to(cx: &mut TestAppContext) {
     assert_eq!(placeholder(&app, vcx), "Message in General");
     // A topic that was renamed is read again.
     reply_to(&app, vcx, FORUM, 20);
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .threads
                 .forum_topics
@@ -579,8 +580,8 @@ fn a_keyboard_button_while_editing_sends_a_new_message(cx: &mut TestAppContext) 
     begin_edit(&app, cx);
     assert!(editing(&app, cx));
     let state = |app: &Entity<QuillApp>, cx: &mut VisualTestContext, target: Option<MessageId>| {
-        app.read_with(cx, |app, _| {
-            let history = app.session().and_then(|s| s.histories.get(&GROUP.0));
+        app.peek(cx, |app, _| {
+            let history = app.main_session().and_then(|s| s.histories.get(&GROUP.0));
             let count = history.map_or(0, |h| h.ordered().len());
             let content = history
                 .zip(target)
@@ -589,12 +590,12 @@ fn a_keyboard_button_while_editing_sends_a_new_message(cx: &mut TestAppContext) 
             (count, content)
         })
     };
-    let target = app.read_with(cx, |app, _| {
+    let target = app.peek(cx, |app, _| {
         app.chat_ui.pending_edit().map(|edit| edit.message_id)
     });
     assert!(target.is_some());
     let (count, content) = state(&app, cx, target);
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         app.press_custom_keyboard_text(GROUP, MessageId(1), "Yes please", false, cx)
     });
     frames(cx);
@@ -618,26 +619,26 @@ fn the_quote_picker_does_not_outlive_its_reply(cx: &mut TestAppContext) {
     reply_to_ada(&app, vcx);
     vcx.update(|window, cx| window.click(("composer-reply-quote", 1usize), cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.reply_quote_open()));
-    app.update(vcx, |app, cx| {
+    assert!(app.peek(vcx, |app, _| app.reply_quote_open()));
+    app.act(vcx, |app, cx| {
         app.chat_ui
             .set_reply(Some(ComposerReplyTo::new(GROUP, MessageId(11))));
         cx.notify();
     });
     frames(vcx);
     assert!(
-        !app.read_with(vcx, |app, _| app.reply_quote_open()),
+        !app.peek(vcx, |app, _| app.reply_quote_open()),
         "another message's reply has no picker"
     );
     reply_to_ada(&app, vcx);
     vcx.update(|window, cx| window.click(("composer-reply-quote", 1usize), cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.reply_quote_open()));
-    app.update(vcx, |app, cx| app.consume_sent_reply(GROUP, cx));
+    assert!(app.peek(vcx, |app, _| app.reply_quote_open()));
+    app.act(vcx, |app, cx| app.consume_sent_reply(GROUP, cx));
     frames(vcx);
     reply_to_ada(&app, vcx);
     assert!(
-        !app.read_with(vcx, |app, _| app.reply_quote_open()),
+        !app.peek(vcx, |app, _| app.reply_quote_open()),
         "the next reply to the same message opens no picker"
     );
 }
@@ -652,21 +653,21 @@ fn a_text_send_closes_the_quote_picker(cx: &mut TestAppContext) {
     reply_to_ada(&app, vcx);
     vcx.update(|window, cx| window.click(("composer-reply-quote", 1usize), cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.reply_quote_open()));
+    assert!(app.peek(vcx, |app, _| app.reply_quote_open()));
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.set_composer_markup("thanks", window, cx);
             app.submit_from_send_button(Default::default(), window, cx);
         });
     });
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.chat_ui.reply().is_none()),
+        app.peek(vcx, |app, _| app.chat_ui.reply().is_none()),
         "the send took the reply"
     );
     reply_to_ada(&app, vcx);
     assert!(
-        !app.read_with(vcx, |app, _| app.reply_quote_open()),
+        !app.peek(vcx, |app, _| app.reply_quote_open()),
         "the next reply to the same message opens no picker"
     );
 }
@@ -684,20 +685,20 @@ fn a_second_edit_keeps_the_real_draft(cx: &mut TestAppContext) {
     assert!(editing(&app, vcx));
     cx_update_clear_edit(&app, vcx);
     assert!(!editing(&app, vcx));
-    let text = app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string());
+    let text = app.peek(vcx, |app, cx| app.composer.read(cx).value().to_string());
     assert_eq!(text, "my draft");
 }
 
 fn cx_update_clear_edit(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
-        app.update(cx, |app, cx| app.clear_edit(window, cx));
+        app.act(cx, |app, cx| app.clear_edit(window, cx));
     });
     frames(cx);
 }
 
 fn photo_in_tray(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
     use quill::composer::{AttachmentKind, ComposerAttachment};
-    app.update(cx, |app, _| {
+    app.act(cx, |app, _| {
         app.update_pending_attachments(|tray| {
             tray.push(ComposerAttachment {
                 id: Default::default(),
@@ -712,7 +713,7 @@ fn photo_in_tray(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
 }
 
 fn field(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> String {
-    app.read_with(cx, |app, cx| app.composer.read(cx).value().to_string())
+    app.peek(cx, |app, cx| app.composer.read(cx).value().to_string())
 }
 
 /// Sweep 08-128: Edit does not throw away the tray the user built.
@@ -724,7 +725,7 @@ fn an_edit_is_refused_while_a_tray_waits(cx: &mut TestAppContext) {
     photo_in_tray(&app, vcx);
     begin_edit(&app, vcx);
     assert!(!editing(&app, vcx), "the edit did not start");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.pending_attachments().len(), 1, "the tray stays");
     });
 }
@@ -736,12 +737,12 @@ fn a_cancelled_edit_and_a_new_one_are_two_edits(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     begin_edit(&app, vcx);
-    let first = app.read_with(vcx, |app, _| app.chat_ui.edit_id());
+    let first = app.peek(vcx, |app, _| app.chat_ui.edit_id());
     assert!(first.is_some());
-    vcx.update(|window, cx| app.update(cx, |app, cx| app.clear_edit(window, cx)));
-    assert_eq!(app.read_with(vcx, |app, _| app.chat_ui.edit_id()), None);
+    vcx.update(|window, cx| app.act(cx, |app, cx| app.clear_edit(window, cx)));
+    assert_eq!(app.peek(vcx, |app, _| app.chat_ui.edit_id()), None);
     begin_edit(&app, vcx);
-    let second = app.read_with(vcx, |app, _| app.chat_ui.edit_id());
+    let second = app.peek(vcx, |app, _| app.chat_ui.edit_id());
     assert!(second.is_some());
     assert_ne!(first, second);
 }
@@ -757,16 +758,16 @@ fn an_edit_leaves_edit_mode_only_on_its_answer(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     begin_edit(&app, vcx);
     set_field(&app, vcx, "the edited text");
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.chat_ui
             .mark_edit_sending(RequestId(5), "the edited text".into())
     });
     assert_eq!(
-        app.read_with(vcx, |app, _| app.chat_ui.edit_sending()),
+        app.peek(vcx, |app, _| app.chat_ui.edit_sending()),
         Some(RequestId(5))
     );
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.apply_edit_answer(
                 &Answer::Failed("MESSAGE_EDIT_TIME_EXPIRED".into()),
                 window,
@@ -776,16 +777,13 @@ fn an_edit_leaves_edit_mode_only_on_its_answer(cx: &mut TestAppContext) {
     });
     assert!(editing(&app, vcx), "an error keeps the edit open");
     assert_eq!(field(&app, vcx), "the edited text", "the text is not lost");
-    assert_eq!(
-        app.read_with(vcx, |app, _| app.chat_ui.edit_sending()),
-        None
-    );
-    app.update(vcx, |app, _| {
+    assert_eq!(app.peek(vcx, |app, _| app.chat_ui.edit_sending()), None);
+    app.act(vcx, |app, _| {
         app.chat_ui
             .mark_edit_sending(RequestId(6), "the edited text".into())
     });
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.apply_edit_answer(&Answer::Done, window, cx)
         })
     });
@@ -804,7 +802,7 @@ fn a_sent_edit_cannot_be_cancelled(cx: &mut TestAppContext) {
     set_field(&app, vcx, "something else entirely");
     escape(&app, vcx);
     assert!(confirm_open(&app, vcx));
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.chat_ui
             .mark_edit_sending(RequestId(7), "something else entirely".into())
     });
@@ -812,7 +810,7 @@ fn a_sent_edit_cannot_be_cancelled(cx: &mut TestAppContext) {
     escape(&app, vcx);
     assert!(!confirm_open(&app, vcx), "no box over a sent edit");
     assert!(editing(&app, vcx), "the answer decides, not Esc");
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.chat_ui.set_cancel_edit_confirm(true);
         assert!(!app.chat_ui.cancel_edit_confirm_open());
         assert_eq!(app.chat_ui.edit_sending(), Some(RequestId(7)));
@@ -828,7 +826,7 @@ fn a_refused_rich_send_gives_the_text_back(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let sent = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.update(vcx, |app, _| {
+        app.act(vcx, |app, _| {
             app.chat_ui.sent_text = SentText::Sent {
                 request: RequestId(9),
                 markup: "# Title\nbody".into(),
@@ -838,14 +836,14 @@ fn a_refused_rich_send_gives_the_text_back(cx: &mut TestAppContext) {
     };
     sent(&app, vcx);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.apply_sent_text_answer(&Answer::Failed("FLOOD".into()), window, cx)
         })
     });
     assert_eq!(field(&app, vcx), "# Title\nbody");
-    assert!(app.read_with(vcx, |app, _| app.chat_ui.rich.editor_open()));
+    assert!(app.peek(vcx, |app, _| app.chat_ui.rich.editor_open()));
     assert_eq!(
-        app.read_with(vcx, |app, _| app.chat_ui.sent_text.clone()),
+        app.peek(vcx, |app, _| app.chat_ui.sent_text.clone()),
         SentText::None
     );
     // An accepted send lets the text go; a refused one is put in front of
@@ -853,7 +851,7 @@ fn a_refused_rich_send_gives_the_text_back(cx: &mut TestAppContext) {
     set_field(&app, vcx, "");
     sent(&app, vcx);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.apply_sent_text_answer(&Answer::Done, window, cx)
         })
     });
@@ -861,7 +859,7 @@ fn a_refused_rich_send_gives_the_text_back(cx: &mut TestAppContext) {
     set_field(&app, vcx, "typed meanwhile");
     sent(&app, vcx);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.apply_sent_text_answer(&Answer::Failed("FLOOD".into()), window, cx)
         })
     });
@@ -880,7 +878,7 @@ fn a_refused_send_during_an_edit_returns_with_the_stashed_draft(cx: &mut TestApp
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     open_chat(&app, vcx, GROUP);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let edit = ComposerEdit {
             chat_id: GROUP,
             message_id: MessageId(20),
@@ -900,14 +898,14 @@ fn a_refused_send_during_an_edit_returns_with_the_stashed_draft(cx: &mut TestApp
         cx.notify();
     });
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.apply_sent_text_answer(&Answer::Failed("FLOOD".into()), window, cx)
         })
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.chat_ui.stashed_draft(), Some("A"));
     });
-    vcx.update(|window, cx| app.update(cx, |app, cx| app.clear_edit(window, cx)));
+    vcx.update(|window, cx| app.act(cx, |app, cx| app.clear_edit(window, cx)));
     assert_eq!(field(&app, vcx), "A", "cancelling the edit restores it");
 }
 
@@ -924,12 +922,12 @@ fn a_refused_send_drops_its_draft_clear_and_gives_back_the_text(cx: &mut TestApp
     let vcx = &mut vcx;
     open_chat(&app, vcx, GROUP);
     let clear_waits = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.send_slot()
                 .is_some_and(|slot| app.composer_sends.has_draft_clear(&slot))
         })
     };
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.expect_draft_clear(DraftClear::whole_composer(GROUP), RequestId(9));
         app.chat_ui.sent_text = SentText::Sent {
             request: RequestId(9),
@@ -939,14 +937,14 @@ fn a_refused_send_drops_its_draft_clear_and_gives_back_the_text(cx: &mut TestApp
     });
     assert!(clear_waits(&app, vcx));
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.apply_sent_text_answer(&Answer::Failed("FLOOD".into()), window, cx)
         })
     });
     assert!(!clear_waits(&app, vcx), "the refused send's clear is gone");
     // The inline pick: the query returns on an error answer, not on Done.
     set_field(&app, vcx, "");
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.chat_ui.sent_text = SentText::InlinePick {
             request: RequestId(10),
             markup: "@bot cats".into(),
@@ -954,12 +952,12 @@ fn a_refused_send_drops_its_draft_clear_and_gives_back_the_text(cx: &mut TestApp
         };
     });
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.apply_sent_text_answer(&Answer::Failed("QUERY_ID_INVALID".into()), window, cx)
         })
     });
     assert_eq!(field(&app, vcx), "@bot cats");
-    assert!(!app.read_with(vcx, |app, _| app.chat_ui.rich.editor_open()));
+    assert!(!app.peek(vcx, |app, _| app.chat_ui.rich.editor_open()));
 }
 
 /// Sweep 08-134: an AI answer replaces the draft it was asked about, not
@@ -973,8 +971,8 @@ fn an_ai_answer_applies_only_to_the_draft_it_was_asked_about(cx: &mut TestAppCon
     let vcx = &mut vcx;
     open_chat(&app, vcx, GROUP);
     let reply = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, request: u64, result| {
-        app.update(vcx, |app, _| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act(vcx, |app, _| {
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.messages.ai_answers.push(AiAnswer {
                     request: RequestId(request),
                     window: None,
@@ -983,13 +981,13 @@ fn an_ai_answer_applies_only_to_the_draft_it_was_asked_about(cx: &mut TestAppCon
                 });
             }
         });
-        vcx.update(|window, cx| app.update(cx, |app, cx| app.apply_ai_composer_answer(window, cx)));
+        vcx.update(|window, cx| app.act(cx, |app, cx| app.apply_ai_composer_answer(window, cx)));
     };
     let answer = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, text: &str| {
         reply(app, vcx, 1, AiResult::Text(text.to_string()));
     };
     let ask = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, request: u64, markup: &str| {
-        app.update(vcx, |app, _| {
+        app.act(vcx, |app, _| {
             app.chat_ui.ai_ask = AiAsk::Asked {
                 request: RequestId(request),
                 markup: markup.into(),
@@ -1021,7 +1019,7 @@ fn an_ai_answer_applies_only_to_the_draft_it_was_asked_about(cx: &mut TestAppCon
     ask(&app, vcx, 3, "the draft");
     reply(&app, vcx, 3, AiResult::Failed);
     assert_eq!(
-        app.read_with(vcx, |app, _| app.chat_ui.ai_ask.clone()),
+        app.peek(vcx, |app, _| app.chat_ui.ai_ask.clone()),
         AiAsk::Idle
     );
     reply(&app, vcx, 3, AiResult::Text("late".into()));
@@ -1035,8 +1033,8 @@ fn each_username_keeps_its_own_inline_bot(cx: &mut TestAppContext) {
     use quill::state::InlineBotResolve;
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.bots.set_inline_bot(InlineBotResolve::Resolving {
                 username: "bota".into(),
                 request: quill::ids::RequestId(1),
@@ -1048,7 +1046,7 @@ fn each_username_keeps_its_own_inline_bot(cx: &mut TestAppContext) {
             });
         }
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(matches!(
             app.inline_bot_for("bota"),
             Some(InlineBotResolve::Resolving { .. })
@@ -1065,17 +1063,14 @@ fn each_username_keeps_its_own_inline_bot(cx: &mut TestAppContext) {
 }
 
 fn apply_json(app: &mut QuillApp, json: &str) {
-    let last = app
-        .demo_session
-        .as_ref()
-        .map_or(0, |session| session.last_seq);
+    let last = app.main_demo().map_or(0, |session| session.last_seq);
     app.demo_ui
         .seq
         .fetch_max(last, std::sync::atomic::Ordering::Relaxed);
     let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
     let owned = quill::telegram::client::copy_and_parse(json, &app.demo_ui.seq, &sink)
         .expect("a valid update");
-    if let Some(session) = app.demo_session.as_mut() {
+    if let Some(session) = app.clients.main_demo_mut() {
         session.apply(owned);
     }
 }
@@ -1110,7 +1105,7 @@ fn a_one_time_keyboard_goes_only_when_its_text_went(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     open_chat(&app, vcx, GROUP);
     let dismissed = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: ChatId| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.message_ui
                 .dismissed_keyboards
                 .contains(&quill::ids::ChatMessage::new(
@@ -1120,15 +1115,15 @@ fn a_one_time_keyboard_goes_only_when_its_text_went(cx: &mut TestAppContext) {
         })
     };
     // Held back by slow mode: the keyboard stays for another press.
-    let slow = app.update(vcx, |app, _| waiting_group(app));
+    let slow = app.act(vcx, |app, _| waiting_group(app));
     open_chat(&app, vcx, slow);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.press_custom_keyboard_text(slow, MessageId(1), "Yes", true, cx)
     });
     assert!(!dismissed(&app, vcx, slow), "the text was held back");
     // Sent: the keyboard goes.
     open_chat(&app, vcx, GROUP);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.press_custom_keyboard_text(GROUP, MessageId(1), "Yes", true, cx)
     });
     assert!(
@@ -1144,12 +1139,12 @@ fn a_menu_command_says_whether_it_went(cx: &mut TestAppContext) {
     use crate::ui::composer::send_bot_command::MenuSendOutcome;
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    let slow = app.update(vcx, |app, _| waiting_group(app));
+    let slow = app.act(vcx, |app, _| waiting_group(app));
     open_chat(&app, vcx, slow);
-    let refused = app.update(vcx, |app, cx| app.send_menu_command("/start", cx));
+    let refused = app.act(vcx, |app, cx| app.send_menu_command("/start", cx));
     assert_eq!(refused, MenuSendOutcome::Refused, "slow mode holds it back");
     open_chat(&app, vcx, GROUP);
-    let sent = app.update(vcx, |app, cx| app.send_menu_command("/start", cx));
+    let sent = app.act(vcx, |app, cx| app.send_menu_command("/start", cx));
     assert_eq!(sent, MenuSendOutcome::Sent);
 }
 
@@ -1159,23 +1154,23 @@ fn a_forced_reply_waits_for_its_chat(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     open_chat(&app, vcx, GROUP);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         apply_json(
             app,
             r#"{"@type":"updateNewMessage","message":{"id":88,"chat_id":71,"sender_id":{"@type":"messageSenderUser","user_id":71},"is_outgoing":false,"date":1700000088,"reply_markup":{"@type":"replyMarkupForceReply","input_field_placeholder":"Name?"},"content":{"@type":"messageText","text":{"@type":"formattedText","text":"What is your name?","entities":[]}}}}"#,
         );
     });
     let waiting = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
-            app.session()
+        app.peek(vcx, |app, _| {
+            app.main_session()
                 .is_some_and(|s| s.bots.pending_force_replies.contains_key(&KEYBOARD_BOT))
         })
     };
     assert!(waiting(&app, vcx), "armed for chat 71");
     // Another chat is open: nothing is armed there, the target waits.
-    vcx.update(|window, cx| app.update(cx, |app, cx| app.arm_force_reply_here(window, cx)));
+    vcx.update(|window, cx| app.act(cx, |app, cx| app.arm_force_reply_here(window, cx)));
     assert!(
-        app.read_with(vcx, |app, _| app
+        app.peek(vcx, |app, _| app
             .chat_ui
             .reply()
             .is_none_or(|r| r.chat_id != KEYBOARD_BOT)),
@@ -1184,9 +1179,9 @@ fn a_forced_reply_waits_for_its_chat(cx: &mut TestAppContext) {
     assert!(waiting(&app, vcx), "still waiting for its own chat");
     // Its chat opens: the composer replies to the message.
     open_chat(&app, vcx, KEYBOARD_BOT);
-    vcx.update(|window, cx| app.update(cx, |app, cx| app.arm_force_reply_here(window, cx)));
+    vcx.update(|window, cx| app.act(cx, |app, cx| app.arm_force_reply_here(window, cx)));
     assert!(!waiting(&app, vcx), "taken once armed");
-    let reply = app.read_with(vcx, |app, _| {
+    let reply = app.peek(vcx, |app, _| {
         app.chat_ui.reply().map(|r| (r.chat_id, r.message_id))
     });
     assert_eq!(reply, Some((KEYBOARD_BOT, MessageId(88))));
@@ -1199,7 +1194,7 @@ fn a_forced_reply_waits_while_the_composer_replies(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     open_chat(&app, vcx, KEYBOARD_BOT);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.chat_ui
             .set_reply(Some(ComposerReplyTo::new(KEYBOARD_BOT, MessageId(5))));
         apply_json(
@@ -1208,17 +1203,17 @@ fn a_forced_reply_waits_while_the_composer_replies(cx: &mut TestAppContext) {
         );
     });
     let waiting = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
-            app.session()
+        app.peek(vcx, |app, _| {
+            app.main_session()
                 .is_some_and(|s| s.bots.pending_force_replies.contains_key(&KEYBOARD_BOT))
         })
     };
-    vcx.update(|window, cx| app.update(cx, |app, cx| app.arm_force_reply_here(window, cx)));
+    vcx.update(|window, cx| app.act(cx, |app, cx| app.arm_force_reply_here(window, cx)));
     assert!(waiting(&app, vcx), "refused while a reply exists: kept");
-    app.update(vcx, |app, _| app.chat_ui.set_reply(None));
-    vcx.update(|window, cx| app.update(cx, |app, cx| app.arm_force_reply_here(window, cx)));
+    app.act(vcx, |app, _| app.chat_ui.set_reply(None));
+    vcx.update(|window, cx| app.act(cx, |app, cx| app.arm_force_reply_here(window, cx)));
     assert!(!waiting(&app, vcx), "armed once the reply is gone");
-    let reply = app.read_with(vcx, |app, _| {
+    let reply = app.peek(vcx, |app, _| {
         app.chat_ui.reply().map(|r| (r.chat_id, r.message_id))
     });
     assert_eq!(reply, Some((KEYBOARD_BOT, MessageId(88))));
@@ -1233,11 +1228,11 @@ fn inline_mode_keeps_the_query_without_a_connection(cx: &mut TestAppContext) {
     open_chat(&app, vcx, GROUP);
     set_field(&app, vcx, "@somebot hi");
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.send_inline_pick(1, "r".into(), window, cx)
         })
     });
-    let text = app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string());
+    let text = app.peek(vcx, |app, cx| app.composer.read(cx).value().to_string());
     assert_eq!(text, "@somebot hi", "the pick had no connection to go over");
 }
 
@@ -1251,9 +1246,9 @@ fn a_stale_render_does_not_land_in_a_new_edit_of_the_same_message(cx: &mut TestA
     let vcx = &mut vcx;
     open_chat(&app, vcx, GROUP);
     begin_edit(&app, vcx);
-    let edit = app.read_with(vcx, |app, _| app.chat_ui.edit_id().expect("editing"));
+    let edit = app.peek(vcx, |app, _| app.chat_ui.edit_id().expect("editing"));
     let as_photo = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.update(vcx, |app, _| {
+        app.act(vcx, |app, _| {
             if let Some(edit) = app.chat_ui.pending_edit_mut() {
                 edit.media_edit.media = Some(quill::composer::EditableMedia::Photo);
             }
@@ -1261,7 +1256,7 @@ fn a_stale_render_does_not_land_in_a_new_edit_of_the_same_message(cx: &mut TestA
     };
     as_photo(&app, vcx);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             let pixels = image::RgbaImage::from_pixel(47, 13, image::Rgba([1, 2, 3, 255]));
             app.viewer.photo_editor.open(PhotoEditor::new(
                 EditorPurpose::MessageEdit { edit },
@@ -1274,7 +1269,7 @@ fn a_stale_render_does_not_land_in_a_new_edit_of_the_same_message(cx: &mut TestA
     begin_edit(&app, vcx);
     as_photo(&app, vcx);
     vcx.run_until_parked();
-    let staged = app.read_with(vcx, |app, _| {
+    let staged = app.peek(vcx, |app, _| {
         app.chat_ui
             .pending_edit()
             .and_then(|edit| edit.media_edit.replacement.as_ref())
@@ -1292,16 +1287,16 @@ fn the_editors_done_is_not_taken_by_a_later_edit_of_the_same_message(cx: &mut Te
     let vcx = &mut vcx;
     open_chat(&app, vcx, GROUP);
     begin_edit(&app, vcx);
-    let first = app.read_with(vcx, |app, _| app.chat_ui.edit_id().expect("editing"));
-    vcx.update(|window, cx| app.update(cx, |app, cx| app.clear_edit(window, cx)));
+    let first = app.peek(vcx, |app, _| app.chat_ui.edit_id().expect("editing"));
+    vcx.update(|window, cx| app.act(cx, |app, cx| app.clear_edit(window, cx)));
     begin_edit(&app, vcx);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         if let Some(edit) = app.chat_ui.pending_edit_mut() {
             edit.media_edit.media = Some(quill::composer::EditableMedia::Photo);
         }
     });
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             let pixels = image::RgbaImage::from_pixel(47, 13, image::Rgba([1, 2, 3, 255]));
             app.viewer.photo_editor.open(PhotoEditor::new(
                 EditorPurpose::MessageEdit { edit: first },
@@ -1310,7 +1305,7 @@ fn the_editors_done_is_not_taken_by_a_later_edit_of_the_same_message(cx: &mut Te
             app.save_photo_editor(window, cx);
         });
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let edit = app.chat_ui.pending_edit().expect("editing");
         assert!(
             matches!(edit.media_edit.render, quill::composer::EditRender::Idle),
@@ -1337,9 +1332,9 @@ fn a_released_menu_command_clears_its_reply_and_token(cx: &mut TestAppContext) {
     };
     set_field(&app, vcx, "/st");
     let reply = ComposerReplyTo::new(GROUP, MessageId(10));
-    app.update(vcx, |app, _| app.chat_ui.set_reply(Some(reply.clone())));
+    app.act(vcx, |app, _| app.chat_ui.set_reply(Some(reply.clone())));
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.chat_ui.command_menu = crate::ui::composer::CommandMenu::Typed {
                 selected: 0,
                 filter: Default::default(),
@@ -1347,7 +1342,7 @@ fn a_released_menu_command_clears_its_reply_and_token(cx: &mut TestAppContext) {
             app.apply_menu_release(release(reply.clone()), window, cx)
         })
     });
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         assert!(app.chat_ui.reply().is_none(), "the reply bar goes");
         assert!(app.composer.read(cx).value().is_empty(), "the token goes");
         assert!(!app.chat_ui.command_menu.is_open(), "the menu closes");
@@ -1355,13 +1350,13 @@ fn a_released_menu_command_clears_its_reply_and_token(cx: &mut TestAppContext) {
     // The reply is another message by the time Pay goes through: it stays.
     set_field(&app, vcx, "/st");
     let other = ComposerReplyTo::new(GROUP, MessageId(11));
-    app.update(vcx, |app, _| app.chat_ui.set_reply(Some(other.clone())));
+    app.act(vcx, |app, _| app.chat_ui.set_reply(Some(other.clone())));
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.apply_menu_release(release(reply.clone()), window, cx)
         })
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.chat_ui.reply(), Some(&other));
     });
 }

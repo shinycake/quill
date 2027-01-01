@@ -4,6 +4,7 @@
 use super::wheel_ui_tests::{new_app, open};
 use crate::ui::app::QuillApp;
 use crate::ui::demo::demo_media_allowlist;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Entity, VisualTestContext};
 use quill::ids::{FileId, MessageId};
 use quill::telegram::envelope::{
@@ -29,8 +30,8 @@ fn open_on_a_half_loaded_photo(
     let (app, mut context) = new_app(cx);
     let vcx = &mut context;
     let small_path = demo_media_allowlist().join("demo-gif-still-photo.jpg");
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.media.files.insert(ParsedFile {
             id: FileId(SMALL),
             size: 100,
@@ -67,8 +68,8 @@ fn open_on_a_half_loaded_photo(
 fn save_does_not_write_the_thumbnail_as_the_photo(cx: &mut gpui_kit::TestAppContext) {
     let (app, mut vcx) = open_on_a_half_loaded_photo(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| app.save_viewer_media(cx));
-    let saved = app.read_with(vcx, |app, _| {
+    app.act(vcx, |app, cx| app.save_viewer_media(cx));
+    let saved = app.peek(vcx, |app, _| {
         app.viewer.extra.saved_toast.toast().map(|toast| {
             format!(
                 "{}{}{}",
@@ -87,10 +88,10 @@ fn save_does_not_write_the_thumbnail_as_the_photo(cx: &mut gpui_kit::TestAppCont
 fn copy_does_not_take_the_thumbnail_for_the_photo(cx: &mut gpui_kit::TestAppContext) {
     let (app, mut vcx) = open_on_a_half_loaded_photo(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| app.copy_viewer_photo(cx));
+    app.act(vcx, |app, cx| app.copy_viewer_photo(cx));
     vcx.run_until_parked();
     assert!(vcx.read_from_clipboard().is_none());
-    let menu = app.read_with(vcx, |app, _| {
+    let menu = app.peek(vcx, |app, _| {
         app.menu_media_local(quill::ids::ChatId(11), MessageId(9200))
     });
     assert_eq!(menu, None);
@@ -103,16 +104,16 @@ fn show_in_chat_from_the_viewer_asks(cx: &mut gpui_kit::TestAppContext) {
     let (app, mut vcx) = open_on_a_half_loaded_photo(cx);
     let vcx = &mut vcx;
     // Another chat under the viewer, with the recording.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(quill::ids::ChatId(12), window, cx)
     });
     crate::ui::task_rig_tests::frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.viewer.state.is_open()));
+    assert!(app.peek(vcx, |app, _| app.viewer.state.is_open()));
     let other = quill::ids::ChatId(12);
     crate::ui::task_rig_tests::record(&app, vcx);
-    app.update_in(vcx, |app, window, cx| app.show_viewer_in_chat(window, cx));
+    app.act_in(vcx, |app, window, cx| app.show_viewer_in_chat(window, cx));
     crate::ui::task_rig_tests::frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.recording.question().is_some());
         assert_eq!(app.open_chat_id(), Some(other));
         assert!(app.viewer.state.is_open(), "the viewer stays");

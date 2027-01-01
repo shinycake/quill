@@ -396,7 +396,7 @@ impl QuillApp {
     ) -> Stateful<Div> {
         use gpui_kit::component::theme::ActiveTheme;
         let paint = self
-            .session()
+            .window_session()
             .and_then(|s| thumbnail_wallpaper(s, background));
         let muted = cx.theme().muted_foreground;
         let tile = div()
@@ -439,7 +439,7 @@ impl QuillApp {
     /// The account's Telegram wallpaper for the current theme, with the
     /// local Tile choice applied to photos.
     pub(super) fn account_telegram_wallpaper(&self, dark: bool) -> Option<Wallpaper> {
-        let wallpaper = self.session().and_then(|s| {
+        let wallpaper = self.window_session().and_then(|s| {
             let background = s.chats_state.default_backgrounds.get(&dark)?;
             session_wallpaper(s, background)
         })?;
@@ -478,7 +478,7 @@ impl QuillApp {
             None
         } else {
             chat_id.and_then(|id| {
-                let session = self.session()?;
+                let session = self.window_session()?;
                 let (background, dimming) = session.chat_wallpaper(id, dark)?;
                 let wallpaper = session_wallpaper(session, background)?;
                 Some((wallpaper, dimming.clamp(0, 100) as u8))
@@ -487,7 +487,7 @@ impl QuillApp {
         let outgoing = chat_id
             .and_then(|id| {
                 Some(OutgoingFill::from_theme(
-                    self.session()?.chat_theme_settings(id, dark)?,
+                    self.window_session()?.chat_theme_settings(id, dark)?,
                     dark,
                 ))
             })

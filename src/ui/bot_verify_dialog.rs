@@ -99,7 +99,7 @@ impl QuillApp {
         bot_id: i64,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let params = self.session()?.bot_verification_parameters(bot_id)?;
+        let params = self.window_session()?.bot_verification_parameters(bot_id)?;
         if !quill::bot_verification::offers_verify_accounts(Some(params)) {
             return None;
         }
@@ -120,7 +120,7 @@ impl QuillApp {
 
     /// The bot's default description, what each pick's field starts with.
     fn bot_verify_default_description(&self, bot_id: i64) -> String {
-        self.session()
+        self.window_session()
             .and_then(|s| s.bot_verification_parameters(bot_id))
             .map(|p| p.default_description.clone())
             .unwrap_or_default()
@@ -161,7 +161,7 @@ impl QuillApp {
             return;
         };
         let request = *request;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.acks.forget(request);
         }
     }
@@ -179,8 +179,7 @@ impl QuillApp {
         };
         let (request, chat, act) = (*request, *chat, *act);
         let answer = self
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.session.acks.take(request));
         let next = match answer {
             // The client went away: nothing can answer.
@@ -216,7 +215,7 @@ impl QuillApp {
 
     /// Loaded users and channels to pick from, in chat-list order.
     fn bot_verify_candidates(&self, bot_id: i64) -> Vec<(i64, String, bool)> {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return Vec::new();
         };
         let params = session.bot_verification_parameters(bot_id);
@@ -267,7 +266,7 @@ impl QuillApp {
         };
         let bot_id = dialog.bot_id;
         let typed = dialog.input.read(cx).value().to_string();
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return true;
         };
         let Some((sender, target)) = session.chats.get(&chat_id).and_then(sender_for) else {
@@ -290,7 +289,7 @@ impl QuillApp {
                 Err(_) => return false,
             }
         };
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_MEDIA_DEMO_MODE_VERIFYING_NEEDS_A,
             )));
@@ -424,13 +423,13 @@ impl QuillApp {
                         Step::Refused { reason, .. } => Some(reason.clone()),
                         _ => None,
                     };
-                    let chat = this.session().and_then(|s| s.chats.get(&chat_id));
+                    let chat = this.window_session().and_then(|s| s.chats.get(&chat_id));
                     let name = chat.map(|c| c.title.clone()).unwrap_or_default();
                     let target = chat
                         .and_then(sender_for)
                         .map_or(VerifyTarget::User, |(_, target)| target);
                     let params = this
-                        .session()
+                        .window_session()
                         .and_then(|s| s.bot_verification_parameters(bot_id))
                         .cloned();
                     let org = params

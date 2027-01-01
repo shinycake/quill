@@ -57,7 +57,7 @@ impl QuillApp {
     /// Delete a message the way TDLib reports it. The update counter first
     /// catches up with the session, or the reducer drops it as stale.
     pub(in crate::ui) fn demo_delete_message(&mut self, chat_id: ChatId, message_id: MessageId) {
-        if let Some(session) = self.demo_session.as_ref() {
+        if let Some(session) = self.main_demo() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
         }
         self.apply_demo_delete(chat_id, message_id);
@@ -68,7 +68,7 @@ impl QuillApp {
             input.set_value("sounds good", window, cx);
             input.focus(window, cx);
         });
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_reply(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }
@@ -114,7 +114,7 @@ impl QuillApp {
     }
 
     fn demo_chats_checked(&mut self) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_chat_list_3(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }

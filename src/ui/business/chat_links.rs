@@ -24,13 +24,13 @@ fn copied() -> &'static str {
 
 impl QuillApp {
     fn business_chat_links(&self) -> Option<Vec<ChatLink>> {
-        self.session()
+        self.window_session()
             .and_then(|s| s.settings.business_extra.chat_links.data().cloned())
     }
 
     /// Why the links did not load, while their request is failed.
     pub(super) fn business_chat_links_error(&self) -> Option<String> {
-        self.session().and_then(|s| {
+        self.window_session().and_then(|s| {
             s.settings
                 .business_extra
                 .chat_links
@@ -70,7 +70,7 @@ impl QuillApp {
             return;
         };
         let answer = self
-            .session()
+            .window_session()
             .map(|s| s.settings.business_extra.chat_link_answer);
         match answer {
             Some(ChatLinkAnswer::Refused(id)) if id == asked => {
@@ -88,7 +88,7 @@ impl QuillApp {
     }
 
     fn business_links_max(&self) -> usize {
-        self.session()
+        self.window_session()
             .map_or(quill::business_chat_links::LINKS_MAX, |s| {
                 s.settings.business_extra.chat_links_max()
             })
@@ -162,7 +162,7 @@ impl QuillApp {
         else {
             return;
         };
-        let sent = match (self.live.as_mut(), &link) {
+        let sent = match (self.window_client_mut(), &link) {
             (None, _) => {
                 self.business_error(Self::DEMO_LINE, cx);
                 return;
@@ -184,7 +184,7 @@ impl QuillApp {
     }
 
     fn delete_business_link(&mut self, link: &str, cx: &mut Context<Self>) {
-        let sent = match self.live.as_mut() {
+        let sent = match self.window_client_mut() {
             None => {
                 self.business_error(Self::DEMO_LINE, cx);
                 return;
@@ -385,7 +385,7 @@ impl QuillApp {
                             .label(tr(keys::Q_CHAT_RETRY))
                             .small()
                             .on_click(cx.listener(|this, _, _, cx| {
-                                if let Some(live) = this.live.as_mut() {
+                                if let Some(live) = this.window_client_mut() {
                                     let _ = live.driver.retry_chat_links();
                                 }
                                 cx.notify();
@@ -412,7 +412,7 @@ impl QuillApp {
             }
         }
         let (username, phone) = self
-            .session()
+            .window_session()
             .and_then(|s| s.my_user_id.and_then(|me| s.users.get(&me)))
             .map(|u| (u.username.clone(), u.phone_number.clone()))
             .unwrap_or_default();

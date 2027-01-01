@@ -324,7 +324,7 @@ impl QuillApp {
         self.cancel_recording_here(cx);
         self.set_media_panel_mode(PanelMode::Compose);
         self.set_media_panel_tab(tab, true, cx);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.open_media_panel();
         }
         self.sync_gif_downloads();
@@ -365,7 +365,7 @@ impl QuillApp {
 
     /// The item a sticker / custom-emoji cell refers to.
     pub(super) fn panel_item(&self, source: StickerSource, ix: usize) -> Option<&StickerItem> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         match source {
             StickerSource::Set(id) => session.media.media_library.get(&id)?.get(ix),
             StickerSource::Recent => session.stickers.stickers.recent.get(ix),
@@ -425,11 +425,11 @@ impl QuillApp {
             tab: self.pickers.media_panel.tab,
             usage: self.pickers.media_panel.usage(),
             query: query.clone(),
-            session_revision: self.session().map_or(0, |s| s.revision),
+            session_revision: self.window_session().map_or(0, |s| s.revision),
             recent_emoji: self
-                .session()
+                .window_session()
                 .map_or(0, |s| s.settings.media_prefs.recent_emoji.len()),
-            premium: self.session().is_some_and(|s| s.my_is_premium()),
+            premium: self.window_session().is_some_and(|s| s.my_is_premium()),
             category: self.pickers.media_panel.category.clone(),
             unicode_only: self.group_title_emoji_active(),
             emoji_cells: self.emoji_cells(),
@@ -484,7 +484,7 @@ impl QuillApp {
         if !self.windows.pressed_here() {
             return;
         }
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let tab = self.pickers.media_panel.tab;
@@ -497,7 +497,7 @@ impl QuillApp {
             .then(|| self.wanted_sticker_search(query))
             .flatten()
             .filter(|wanted| session.stickers.stickers.search.query != *wanted);
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         if keywords {
@@ -528,7 +528,7 @@ impl QuillApp {
                 .filter(|entry| !has_skin_tone(entry.emoji))
                 .map(|entry| PanelCell::Emoji(SharedString::new_static(entry.emoji)))
                 .collect();
-            if let Some(session) = self.session() {
+            if let Some(session) = self.window_session() {
                 let mut seen: std::collections::HashSet<String> =
                     quill::emoji_catalog::search(None, query)
                         .map(|entry| entry.emoji.replace('\u{fe0f}', ""))
@@ -544,7 +544,7 @@ impl QuillApp {
         }
         // A chat title takes standard emoji only (tdesktop `PeerTitle`).
         let unicode_only = self.group_title_emoji_active();
-        let session = self.session();
+        let session = self.window_session();
         // Recent: plain emoji, then recently used custom emoji.
         let recent: Vec<PanelCell> = session
             .map(|s| {
@@ -619,7 +619,7 @@ impl QuillApp {
     fn build_sticker_rows(&self, query: &str) -> (Vec<PanelRow>, Vec<PanelSection>) {
         let mut rows = Vec::new();
         let mut sections = Vec::new();
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return (rows, sections);
         };
         let category = self.chosen_category_name();
@@ -728,7 +728,7 @@ impl QuillApp {
     /// The static image for a sticker / custom emoji cell, when local.
     pub(super) fn panel_still(&self, item: &StickerItem) -> Option<std::path::PathBuf> {
         let roots = self.media_display_roots();
-        let session = self.session()?;
+        let session = self.window_session()?;
         [item.display_file_id(), item.thumb_file_id]
             .into_iter()
             .flatten()
@@ -804,7 +804,7 @@ impl QuillApp {
         };
         if !need_sets.is_empty() || !need_files.is_empty() {
             self.defer_screen(cx, move |this, _| {
-                if let Some(live) = this.live.as_mut() {
+                if let Some(live) = this.window_client_mut() {
                     let _ = live.driver.ensure_library_sets(&need_sets);
                     let _ = live.driver.ensure_media_files(&need_files);
                 }
@@ -817,7 +817,7 @@ impl QuillApp {
         // A recently used emoji offers "Reset recent emoji" (the list is
         // local; tdesktop clears it from the same section).
         let in_recent = !self.pickers.media_panel.picks_reaction()
-            && self.session().is_some_and(|s| {
+            && self.window_session().is_some_and(|s| {
                 s.settings
                     .media_prefs
                     .recent_emoji

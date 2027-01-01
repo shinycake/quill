@@ -96,7 +96,7 @@ impl QuillApp {
     /// own to answer in that the chooser can list.
     fn reply_author_chat(&self) -> Option<ChatId> {
         let reply = self.chat_ui.reply()?;
-        let session = self.session()?;
+        let session = self.window_session()?;
         let message = session.loaded_message(reply.chat_id, reply.message_id)?;
         let MessageSender::User { user_id } = message.sender? else {
             return None;
@@ -210,10 +210,10 @@ impl QuillApp {
     fn reply_elsewhere_body(&self, viewport: Pixels, cx: &mut Context<Self>) -> AnyElement {
         let query = self.share.search_input.read(cx).value().to_string();
         let searching = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.messages.share_search.is_searching());
         let secret = |id: ChatId| {
-            self.session().is_some_and(|s| {
+            self.window_session().is_some_and(|s| {
                 s.chats
                     .get(&id.0)
                     .is_some_and(|chat| matches!(chat.kind, ChatKind::Secret { .. }))

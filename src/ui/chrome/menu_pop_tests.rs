@@ -8,6 +8,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::menu_states::ChatMenuState;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
@@ -69,7 +70,7 @@ fn new_app(cx: &mut TestAppContext, layout: LayoutStyle) -> (Entity<QuillApp>, V
     });
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.set_appearance(cx, |appearance| appearance.layout = layout);
     });
     frames(&mut vcx);
@@ -84,8 +85,8 @@ fn frames(vcx: &mut VisualTestContext) {
 }
 
 fn open_menu(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    let chat = app.read_with(vcx, |app, _| {
-        let session = app.session().expect("demo session");
+    let chat = app.peek(vcx, |app, _| {
+        let session = app.main_session().expect("demo session");
         session
             .chats
             .keys()
@@ -93,14 +94,14 @@ fn open_menu(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
             .map(|id| ChatId(*id))
             .expect("a chat")
     });
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.message_ui
             .menu
             .open_row(ChatMenuState::at(chat, point(px(100.), px(200.))));
         cx.notify();
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.message_ui.menu.row().is_some()));
+    assert!(app.peek(vcx, |app, _| app.message_ui.menu.row().is_some()));
 }
 
 fn snapshots(vcx: &mut VisualTestContext) -> usize {
@@ -120,17 +121,17 @@ fn a_floating_menu_holds_a_snapshot_only_while_it_pops(cx: &mut TestAppContext) 
     frames(vcx);
     frames(vcx);
     assert_eq!(snapshots(vcx), before, "settled: drawn live");
-    assert!(app.read_with(vcx, |app, _| app.message_ui.menu.row().is_some()));
+    assert!(app.peek(vcx, |app, _| app.message_ui.menu.row().is_some()));
 
     // Closed mid-run: the snapshot goes with the menu.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.message_ui.menu.close_menu();
         cx.notify();
     });
     frames(vcx);
     open_menu(&app, vcx);
     assert_eq!(snapshots(vcx), before + 1, "a new run");
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.message_ui.menu.close_menu();
         cx.notify();
     });

@@ -68,7 +68,7 @@ impl QuillApp {
         self.privacy.layer.open_editor(PrivacyEditorTarget::NewChat);
         self.privacy.layer.close_exception_picker();
         self.paid_messages.charge = None;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // The free-messages list behind "Remove fee".
             let _ = live
                 .driver
@@ -78,13 +78,13 @@ impl QuillApp {
     }
 
     fn new_chat_settings(&self) -> Option<NewChatPrivacyState> {
-        self.session()
+        self.window_session()
             .and_then(|s| s.settings.privacy_data.new_chat.as_ref())
             .map(NewChatPrivacyState::shown)
     }
 
     fn can_restrict_new_chats(&self) -> bool {
-        self.session().is_some_and(|s| {
+        self.window_session().is_some_and(|s| {
             s.payments
                 .paid_messages
                 .can_set_privacy
@@ -94,7 +94,7 @@ impl QuillApp {
 
     /// Messages privacy editor.
     pub(super) fn new_chat_editor(&self, cx: &mut Context<Self>) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let can_restrict = self.can_restrict_new_chats();
         let error = session.and_then(|s| {
             s.settings
@@ -177,7 +177,7 @@ impl QuillApp {
     ) -> Div {
         let policy = MessagesPolicy::from_settings(&settings);
         let charging = self.paid_messages.charge.is_some();
-        let paid = self.session().map(|s| &s.payments.paid_messages);
+        let paid = self.window_session().map(|s| &s.payments.paid_messages);
         let charge_offered = paid.is_some_and(|p| p.charging_available());
         body = body
             .child(self.choice_row(
@@ -344,7 +344,7 @@ impl QuillApp {
     fn remove_fee_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let key = PrivacySettingKey::AllowUnpaidMessages;
         let count = self
-            .session()
+            .window_session()
             .and_then(|s| s.settings.privacy.get(&key))
             .map(|state| {
                 state
@@ -464,7 +464,7 @@ impl QuillApp {
             _ => return,
         };
         let max = self
-            .session()
+            .window_session()
             .map_or(quill::paid_messages::FALLBACK_MAX_STARS, |s| {
                 s.payments.paid_messages.max()
             });
@@ -504,7 +504,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> bool {
         let mut applied = false;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if let Err(err) = live.driver.set_new_chat_settings(settings) {
                 self.set_note(StatusNote::error(user_error_for(
                     keys::Q_NOTES_FAILED_PRIVACY_UPDATE,
@@ -513,7 +513,7 @@ impl QuillApp {
             } else {
                 applied = true;
             }
-        } else if let Some(demo) = self.demo_session.as_mut()
+        } else if let Some(demo) = self.window_demo_mut()
             && demo
                 .settings
                 .privacy_data

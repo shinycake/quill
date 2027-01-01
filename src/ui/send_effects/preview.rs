@@ -78,7 +78,7 @@ impl QuillApp {
             }
             return None;
         }
-        let session = self.session()?;
+        let session = self.window_session()?;
         let effect = session.stickers.effects.get(preview.effect_id)?;
         let parent = if open.expanded() {
             open.areas.panel.get()

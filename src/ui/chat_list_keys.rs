@@ -763,7 +763,9 @@ impl QuillApp {
     /// history for a read-only Newsfeed channel so Escape returns cleanly.
     /// Other chats without a composer leave focus where it is.
     pub(super) fn focus_opened_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let open = self.session().is_some_and(|s| s.open_chat_id().is_some());
+        let open = self
+            .main_session()
+            .is_some_and(|s| s.open_chat_id().is_some());
         if open && self.composer_available(self.pane_mode()) {
             self.composer
                 .update(cx, |input, cx| input.focus(window, cx));
@@ -792,7 +794,7 @@ impl QuillApp {
         if self.hold_move(MoveTo::Elsewhere, cx, Self::back_to_chat_list) {
             return;
         }
-        if let Some(chat) = self.session().and_then(|s| s.open_chat_id()) {
+        if let Some(chat) = self.main_session().and_then(|s| s.open_chat_id()) {
             // The closed chat's row becomes the selection (tdesktop
             // keeps `_selected` on it), the one state the list paints
             // and the next key steps from.
@@ -804,10 +806,10 @@ impl QuillApp {
 
     /// Escape with no layer open.
     pub(super) fn escape_to_chat_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.shortcut_blocked(window, cx) || self.windows.scope.is_some() {
+        if self.shortcut_blocked(window, cx) || self.windows.in_window() {
             return;
         }
-        let open = self.session().and_then(|s| s.open_chat_id());
+        let open = self.main_session().and_then(|s| s.open_chat_id());
         // Without the tabs, Escape is the way out of Contacts and Calls; an
         // open chat closes first when it has the keyboard.
         if self.sidebar_tabs_hidden()
@@ -915,39 +917,61 @@ impl QuillApp {
         list: Stateful<Div>,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        list.on_action(cx.listener(|this, _: &ChatListUp, window, cx| {
-            this.chat_list_nav(NavKey::Up, window, cx);
-        }))
-        .on_action(cx.listener(|this, _: &ChatListDown, window, cx| {
-            this.chat_list_nav(NavKey::Down, window, cx);
-        }))
-        .on_action(cx.listener(|this, _: &ChatListPageUp, window, cx| {
-            this.chat_list_nav(NavKey::PageUp, window, cx);
-        }))
-        .on_action(cx.listener(|this, _: &ChatListPageDown, window, cx| {
-            this.chat_list_nav(NavKey::PageDown, window, cx);
-        }))
-        .on_action(cx.listener(|this, _: &ChatListHome, window, cx| {
-            this.chat_list_nav(NavKey::Home, window, cx);
-        }))
-        .on_action(cx.listener(|this, _: &ChatListEnd, window, cx| {
-            this.chat_list_nav(NavKey::End, window, cx);
-        }))
-        .on_action(cx.listener(|this, _: &ChatListOpen, window, cx| {
-            this.chat_list_open(window, cx);
-        }))
-        .on_action(cx.listener(|this, _: &ChatListToggleSelect, window, cx| {
-            this.chat_list_toggle_select(window, cx);
-        }))
-        .on_action(cx.listener(|this, _: &ChatListOpenNewWindow, window, cx| {
-            this.chat_list_open_new_window(window, cx);
-        }))
-        .on_action(cx.listener(|this, _: &ChatListLeft, window, cx| {
-            this.chat_list_sideways(StripKey::Left, window, cx);
-        }))
-        .on_action(cx.listener(|this, _: &ChatListRight, window, cx| {
-            this.chat_list_sideways(StripKey::Right, window, cx);
-        }))
+        list.on_action(
+            self.window_listener(cx, |this, _: &ChatListUp, window, cx| {
+                this.chat_list_nav(NavKey::Up, window, cx);
+            }),
+        )
+        .on_action(
+            self.window_listener(cx, |this, _: &ChatListDown, window, cx| {
+                this.chat_list_nav(NavKey::Down, window, cx);
+            }),
+        )
+        .on_action(
+            self.window_listener(cx, |this, _: &ChatListPageUp, window, cx| {
+                this.chat_list_nav(NavKey::PageUp, window, cx);
+            }),
+        )
+        .on_action(
+            self.window_listener(cx, |this, _: &ChatListPageDown, window, cx| {
+                this.chat_list_nav(NavKey::PageDown, window, cx);
+            }),
+        )
+        .on_action(
+            self.window_listener(cx, |this, _: &ChatListHome, window, cx| {
+                this.chat_list_nav(NavKey::Home, window, cx);
+            }),
+        )
+        .on_action(
+            self.window_listener(cx, |this, _: &ChatListEnd, window, cx| {
+                this.chat_list_nav(NavKey::End, window, cx);
+            }),
+        )
+        .on_action(
+            self.window_listener(cx, |this, _: &ChatListOpen, window, cx| {
+                this.chat_list_open(window, cx);
+            }),
+        )
+        .on_action(
+            self.window_listener(cx, |this, _: &ChatListToggleSelect, window, cx| {
+                this.chat_list_toggle_select(window, cx);
+            }),
+        )
+        .on_action(
+            self.window_listener(cx, |this, _: &ChatListOpenNewWindow, window, cx| {
+                this.chat_list_open_new_window(window, cx);
+            }),
+        )
+        .on_action(
+            self.window_listener(cx, |this, _: &ChatListLeft, window, cx| {
+                this.chat_list_sideways(StripKey::Left, window, cx);
+            }),
+        )
+        .on_action(
+            self.window_listener(cx, |this, _: &ChatListRight, window, cx| {
+                this.chat_list_sideways(StripKey::Right, window, cx);
+            }),
+        )
     }
 
     /// Whether `#chat-rows` has keyboard focus and the last input came from

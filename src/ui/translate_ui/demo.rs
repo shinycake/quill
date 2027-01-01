@@ -94,7 +94,7 @@ impl QuillApp {
         let mode = std::env::var("QUILL_DEMO_TRANSLATE").unwrap_or_default();
         let hidden = mode == "hidden";
         let dyn_sink: Arc<dyn DiagnosticSink> = self.demo_ui.sink.clone();
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         session.payments.premium_option = Some(true);

@@ -130,7 +130,7 @@ impl QuillApp {
             // opens: until it answers the box says so and cannot confirm,
             // and a failed ask ends in a line with a Retry.
             let to_leave = if confirm.shared {
-                this.session()
+                this.window_session()
                     .and_then(|s| s.chat_list.folder_chats_to_leave.get(&folder_id))
                     .cloned()
             } else {
@@ -218,7 +218,10 @@ impl QuillApp {
                     list = list.child(
                         Checkbox::new(("folder-delete-chat", chat_id as u64))
                             .checked(ticked)
-                            .label(super::folder_share::chat_title(this.session(), chat_id))
+                            .label(super::folder_share::chat_title(
+                                this.window_session(),
+                                chat_id,
+                            ))
                             .on_click(cx.listener(move |this, &on, _, cx| {
                                 if let Some(confirm) = this.folders.delete_confirm.as_mut() {
                                     if on {
@@ -333,7 +336,7 @@ impl QuillApp {
     pub(crate) fn folders_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let this = self;
         {
-            let session = this.session();
+            let session = this.window_session();
             let tags_enabled = session
                 .as_ref()
                 .is_some_and(|s| s.chat_list.are_folder_tags_enabled);
@@ -845,7 +848,7 @@ impl QuillApp {
 
     /// Making one more folder would pass the account's limit.
     fn folders_full(&self) -> bool {
-        self.session().is_some_and(|s| {
+        self.window_session().is_some_and(|s| {
             s.chat_list
                 .folder_limits
                 .folders_full(s.chat_list.chat_folders.len(), s.my_is_premium())
@@ -853,7 +856,7 @@ impl QuillApp {
     }
 
     pub(super) fn open_folder_manage(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && let Err(err) = live.driver.fetch_recommended_chat_folders()
         {
             self.set_note(StatusNote::error(user_error_for(

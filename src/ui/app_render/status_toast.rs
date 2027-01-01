@@ -4,13 +4,13 @@
 //! state (`ui/toast_queue.rs`); this file only wires them to the frame.
 
 use super::*;
+use crate::ui::chat_window::WindowKey;
 use crate::ui::glass::{GlassRole, GlassSurface as _};
 use crate::ui::status_note::{NoteClick, NoteKind, StatusNote};
 use crate::ui::surface_reveal;
 use gpui_kit::TestSupportExt;
 use gpui_kit::component::link::Link;
 use gpui_kit::component::live_region::LiveRegion;
-use quill::ids::ChatId;
 
 /// The pill's widest line, so a long failure wraps instead of stretching.
 const TOAST_MAX_WIDTH: f32 = 440.;
@@ -61,7 +61,7 @@ impl QuillApp {
         // Before a session exists the footer status line shows the note and
         // keeps showing it (a blocker stays until it is resolved), so it is
         // not toasted a second time.
-        if self.live.is_none() && !self.demo_pins_toast() {
+        if self.window_client().is_none() && !self.demo_pins_toast() {
             self.connection.drop_toasts();
             return None;
         }
@@ -84,12 +84,11 @@ impl QuillApp {
         self.connection.toasts.visible().cloned()
     }
 
-    /// The toast `host`'s window shows this frame (`None`: the main
-    /// window). A note toasts in the window the input that set it happened
+    /// The toast the window `host` shows this frame. A note toasts in the window the input that set it happened
     /// in, so it answers the window that asked and stays there.
     pub(in crate::ui) fn status_toast_in(
         &mut self,
-        host: Option<ChatId>,
+        host: WindowKey,
         cx: &mut Context<Self>,
     ) -> Option<StatusNote> {
         let note = self
@@ -104,7 +103,7 @@ impl QuillApp {
             let Ok(mut toasts) = self.frame.surfaces.toasts.try_borrow_mut() else {
                 return None;
             };
-            let toast = toasts.entry(host.map(|chat| chat.0)).or_insert_with(|| {
+            let toast = toasts.entry(host.os()).or_insert_with(|| {
                 surface_reveal::Presence::new(
                     crate::ui::motion::TOAST_ENTER_DURATION,
                     surface_reveal::EXIT,
@@ -159,7 +158,10 @@ impl QuillApp {
     /// height (a taller composer, with a reply or attachments, lifts it). A toast only shows with a session, when the footer
     /// line is absent (demos that pin the toast hide it).
     pub(super) fn toast_bottom(&self) -> Pixels {
-        let composer = if self.session().is_some_and(|s| s.open_chat_id().is_some()) {
+        let composer = if self
+            .window_session()
+            .is_some_and(|s| s.open_chat_id().is_some())
+        {
             self.slices.composer_height()
         } else {
             px(0.)
@@ -236,7 +238,7 @@ impl QuillApp {
                     })
                     .text_color(cx.theme().popover_foreground)
                     .text_sm()
-                    .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                    .on_hover(self.window_listener(cx, |this, hovered: &bool, _, cx| {
                         this.hover_status_toast(*hovered, cx);
                     }))
                     .on_click(cx.listener(|this, _, _, cx| this.dismiss_status_toast(cx)))
@@ -313,8 +315,8 @@ impl QuillApp {
     /// not run), for the captures that prove how a toast looks.
     #[cfg(feature = "demo-capture")]
     pub(super) fn demo_pins_toast(&self) -> bool {
-        self.live.is_none()
-            && self.demo_session.is_some()
+        self.window_client().is_none()
+            && self.main_demo().is_some()
             && (std::env::var_os("QUILL_DEMO_SHOW_TOAST").is_some() || pinned_for_tests())
     }
 

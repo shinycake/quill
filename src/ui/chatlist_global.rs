@@ -243,7 +243,10 @@ impl QuillApp {
 
     /// The ordered, filtered and sectioned contacts.
     fn contact_items(&self, query: &str) -> Vec<ListItem> {
-        let rows = self.session().map(|s| s.contact_rows()).unwrap_or_default();
+        let rows = self
+            .main_session()
+            .map(|s| s.contact_rows())
+            .unwrap_or_default();
         index::arrange(&rows, self.chat_list.global.contacts_sort, query)
     }
 

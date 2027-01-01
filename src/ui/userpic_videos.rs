@@ -33,11 +33,12 @@
 //! no player call (each reaches the backend) is made while it is held.
 #![deny(clippy::indexing_slicing)]
 
+use super::chat_window::OsWindow;
 use super::inline_players::{OffScreenStep, RELEASE_AFTER, off_screen_step};
 use super::video_player::{PlayState, Purpose, VideoPlayer, video_frame};
 use gpui_kit::*;
 use quill::clock::Instant;
-use quill::ids::{ChatId, FileId};
+use quill::ids::FileId;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -46,19 +47,18 @@ use std::rc::Rc;
 /// Where a userpic plays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Surface {
-    /// Beside messages in a window's history: `None` the main window's,
-    /// else that of the window showing this chat.
-    History(Option<ChatId>),
+    /// Beside messages in a window's history: of that window.
+    History(OsWindow),
     /// Chat list rows.
     ChatList,
 }
 
 impl Surface {
-    /// The window the surface is in (`None`: the main window).
-    fn window(self) -> Option<ChatId> {
+    /// The window the surface is in.
+    fn window(self) -> OsWindow {
         match self {
             Surface::History(window) => window,
-            Surface::ChatList => None,
+            Surface::ChatList => OsWindow::Main,
         }
     }
 }
@@ -190,7 +190,7 @@ struct State {
     /// No Quill window is in front.
     inactive: bool,
     /// The windows (`None`: the main window) whose chat something covers.
-    covered: HashSet<Option<ChatId>>,
+    covered: HashSet<OsWindow>,
     /// The window's display scale; 0 until the first frame.
     scale: f32,
     /// Clips that failed to open or decode, with the file they failed on:
@@ -259,7 +259,7 @@ pub(super) struct UserpicVideos {
 }
 
 /// Mark `window` covered or not.
-fn cover(covered: &mut HashSet<Option<ChatId>>, window: Option<ChatId>, on: bool) {
+fn cover(covered: &mut HashSet<OsWindow>, window: OsWindow, on: bool) {
     if on {
         covered.insert(window);
     } else {
@@ -348,7 +348,7 @@ impl UserpicVideos {
                 None => state.views.remove(&surface),
             };
             state.passed.insert(surface);
-            state.history_listed |= surface == Surface::History(None);
+            state.history_listed |= surface == Surface::History(OsWindow::Main);
             let (keep, drop): (HashMap<Key, Slot>, HashMap<Key, Slot>) =
                 std::mem::take(&mut state.slots)
                     .into_iter()
@@ -388,7 +388,7 @@ impl UserpicVideos {
                 let (history, rest): (HashMap<Key, Slot>, HashMap<Key, Slot>) =
                     std::mem::take(&mut state.slots)
                         .into_iter()
-                        .partition(|((on, _), _)| *on == Surface::History(None));
+                        .partition(|((on, _), _)| *on == Surface::History(OsWindow::Main));
                 state.slots = rest;
                 dropped = history;
             }
@@ -399,7 +399,7 @@ impl UserpicVideos {
             state.scale = scale;
             let commands = state.rehold(|state| {
                 state.inactive = inactive;
-                cover(&mut state.covered, None, covered);
+                cover(&mut state.covered, OsWindow::Main, covered);
             });
             (commands, dropped)
         }) else {
@@ -413,31 +413,31 @@ impl UserpicVideos {
     /// still. Its next frame sets the hold again (`frame_start`).
     pub(super) fn hold_main_window(&self) {
         if let Some(commands) =
-            self.with(|state| state.rehold(|state| cover(&mut state.covered, None, true)))
+            self.with(|state| state.rehold(|state| cover(&mut state.covered, OsWindow::Main, true)))
         {
             settle(commands);
         }
     }
 
-    /// At each render of the chat window showing `window`: whether
+    /// At each render of the chat window `window`: whether
     /// something covers its chat, like `frame_start`'s `covered`.
-    pub(super) fn cover_window(&self, window: ChatId, covered: bool) {
-        let Some(commands) = self
-            .with(|state| state.rehold(|state| cover(&mut state.covered, Some(window), covered)))
+    pub(super) fn cover_window(&self, window: OsWindow, covered: bool) {
+        let Some(commands) =
+            self.with(|state| state.rehold(|state| cover(&mut state.covered, window, covered)))
         else {
             return;
         };
         settle(commands);
     }
 
-    /// The chat window showing `window` closed: its history's players go.
-    pub(super) fn forget_window(&self, window: ChatId) {
-        let surface = Surface::History(Some(window));
+    /// The chat window `window` closed: its history's players go.
+    pub(super) fn forget_window(&self, window: OsWindow) {
+        let surface = Surface::History(window);
         let dropped = self.with(|state| {
             state.passes.remove(&surface);
             state.views.remove(&surface);
             state.passed.remove(&surface);
-            state.covered.remove(&Some(window));
+            state.covered.remove(&window);
             let (gone, keep): (HashMap<Key, Slot>, HashMap<Key, Slot>) =
                 std::mem::take(&mut state.slots)
                     .into_iter()

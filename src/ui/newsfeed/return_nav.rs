@@ -26,7 +26,7 @@ impl QuillApp {
         let (anchor, scroll_offset_y) = self.capture_newsfeed_top_anchor();
         let expanded_posts = self.newsfeed.expanded_posts.clone();
         let input_text = self.newsfeed.search_input.read(cx).value().to_string();
-        let search = match self.session().map(|s| &s.newsfeed.search) {
+        let search = match self.main_session().map(|s| &s.newsfeed.search) {
             Some(RecommendedSearch::Ready { query, results }) => NewsfeedSavedSearch::Active {
                 query: query.clone(),
                 cached: Some(results.clone()),
@@ -62,7 +62,7 @@ impl QuillApp {
     /// to Newsfeed and is not inside a deeper sub-navigation view (thread,
     /// saved sublist, or channel direct messages).
     pub(in crate::ui) fn has_newsfeed_return(&self) -> bool {
-        self.windows.scope.is_none()
+        !self.windows.in_window()
             && !self.newsfeed.is_open()
             && self.newsfeed_tab_visible()
             && self.chat_ui.newsfeed_return.is_some()
@@ -101,10 +101,10 @@ impl QuillApp {
                     .search_input
                     .update(cx, |input, cx| input.set_value(&query, window, cx));
                 if let Some(results) = cached {
-                    if let Some(live) = self.live.as_mut() {
+                    if let Some(live) = self.main_client_mut() {
                         live.driver.session.newsfeed.search =
                             RecommendedSearch::Ready { query, results };
-                    } else if let Some(session) = self.demo_session.as_mut() {
+                    } else if let Some(session) = self.main_demo_mut() {
                         session.newsfeed.search = RecommendedSearch::Ready { query, results };
                     }
                 } else {
@@ -117,9 +117,9 @@ impl QuillApp {
                         .search_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                 }
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.main_client_mut() {
                     live.driver.session.newsfeed.search = RecommendedSearch::Inactive;
-                } else if let Some(session) = self.demo_session.as_mut() {
+                } else if let Some(session) = self.main_demo_mut() {
                     session.newsfeed.search = RecommendedSearch::Inactive;
                 }
             }

@@ -41,7 +41,7 @@ impl QuillApp {
         }
         // Both screens are the main window's; a chat window's keys are its
         // own (the observer sees every window's).
-        if self.window_scope_of(window).is_some() {
+        if !self.windows.key_of(window).is_main() {
             return;
         }
         let Some(text) = keystroke.key_char.as_deref() else {
@@ -62,7 +62,7 @@ impl QuillApp {
             return;
         }
         if let Some(code) = self.preferences.advanced.codes.feed(text) {
-            self.in_window_scope(None, cx, |this, cx| {
+            self.in_window_scope(self.windows.main(), cx, |this, cx| {
                 this.run_secret_code(code, screen, window, cx)
             });
         }
@@ -72,7 +72,7 @@ impl QuillApp {
         let signed_in = matches!(self.current_auth(), AuthorizationState::Ready);
         // A screenshot demo's sign-in screen (`demo_inputs`) takes them too,
         // with no connection behind it.
-        if !signed_in && (self.live.is_some() || self.auth_demo.demo_inputs) {
+        if !signed_in && (self.window_client().is_some() || self.auth_demo.demo_inputs) {
             return Some(CodeScreen::SignIn);
         }
         (signed_in && self.settings.open() && self.settings.sub().is_none())
@@ -133,7 +133,8 @@ impl QuillApp {
     /// `testmode`: with one signed-out account, add one in the other
     /// environment and switch to it (tdesktop `Domain::addActivated`).
     fn switch_test_environment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.live.is_none() {
+        // A demo's sign-in screen holds no session to know it by.
+        if self.main_client().is_none() {
             self.demo_switch_test_environment(cx);
             return;
         }

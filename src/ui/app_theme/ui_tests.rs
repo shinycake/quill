@@ -8,6 +8,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::component::theme::ActiveTheme;
 use gpui_kit::{AppContext, Entity, Hsla, TestAppContext, VisualTestContext, px, rgb, size};
@@ -44,7 +45,7 @@ fn reapply(app: &mut QuillApp, cx: &mut gpui_kit::Context<QuillApp>) {
 fn built_in_themes_drive_the_kit_tokens_and_chats(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.appearance.night_theme = ThemeId::Builtin(BuiltinTheme::Night);
         app.appearance.theme = quill::settings::ThemeChoice::Dark;
         app.appearance.auto_night = quill::settings::AutoNight::Off;
@@ -107,7 +108,7 @@ fn built_in_themes_drive_the_kit_tokens_and_chats(cx: &mut TestAppContext) {
 fn quill_themes_are_the_defaults_and_look_as_before(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         for (choice, theme, accent_strong) in [
             (
                 quill::settings::ThemeChoice::Light,
@@ -146,7 +147,7 @@ fn quill_themes_are_the_defaults_and_look_as_before(cx: &mut TestAppContext) {
 fn the_editor_previews_live_and_cancel_reverts(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.appearance.day_theme = ThemeId::Builtin(BuiltinTheme::Day);
         app.appearance.theme = quill::settings::ThemeChoice::Light;
         app.appearance.auto_night = quill::settings::AutoNight::Off;
@@ -178,22 +179,22 @@ fn omarchy_theme_is_followed_until_another_is_chosen(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let root = quill::scratch::process_dir("quill-omarchy-ui");
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.demo_omarchy(&root);
         app.appearance.follow_omarchy = true;
         reapply(app, cx);
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let (id, palette) = app.preferences.app_theme.applied.clone().expect("applied");
         assert_eq!(id, ThemeId::Omarchy);
         assert_eq!(palette.rgb(PaletteKey::WindowBg), 0x1a1b26);
         assert_eq!(installed(PaletteKey::WindowBgActive), Some(0x7aa2f7ff));
     });
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.choose_app_theme(ThemeId::Builtin(BuiltinTheme::Day), false, cx);
         reapply(app, cx);
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.appearance.follow_omarchy);
         assert_eq!(
             app.preferences
@@ -204,11 +205,11 @@ fn omarchy_theme_is_followed_until_another_is_chosen(cx: &mut TestAppContext) {
             Some(ThemeId::Builtin(BuiltinTheme::Day))
         );
     });
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.follow_omarchy(cx);
         reapply(app, cx);
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(
             app.preferences
                 .app_theme
@@ -229,7 +230,7 @@ fn a_custom_theme_is_read_off_the_ui_thread(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let missing = ThemeId::Custom("quill-test-no-such-theme-b9".into());
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.appearance.theme = quill::settings::ThemeChoice::Light;
         app.appearance.auto_night = quill::settings::AutoNight::Off;
         app.appearance.day_theme = ThemeId::Builtin(BuiltinTheme::Night);
@@ -244,7 +245,7 @@ fn a_custom_theme_is_read_off_the_ui_thread(cx: &mut TestAppContext) {
         );
     });
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert!(!cx.theme().is_dark(), "the light default once it is read");
         assert_eq!(applied_id(app), Some(&ThemeId::default_day()));
     });
@@ -258,14 +259,14 @@ fn a_late_custom_read_leaves_a_newer_editor_alone(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let missing = "quill-test-no-such-theme-b9-editor".to_string();
-    let note = app.read_with(vcx, |app, _| app.connection.status_note().to_string());
-    app.update_in(vcx, |app, window, cx| {
+    let note = app.peek(vcx, |app, _| app.connection.status_note().to_string());
+    app.act_in(vcx, |app, window, cx| {
         app.open_theme_editor(EditorSource::Custom(missing), window, cx);
         assert!(app.preferences.app_theme.editor.is_none(), "still reading");
         app.open_theme_editor(EditorSource::Current, window, cx);
     });
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let editor = app.preferences.app_theme.editor.as_ref();
         assert!(editor.is_some_and(|editor| editor.editing.is_none()));
         assert_eq!(app.connection.status_note(), note);
@@ -279,13 +280,13 @@ fn closing_settings_drops_the_editor_read(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let missing = "quill-test-no-such-theme-b9-closed".to_string();
-    let note = app.read_with(vcx, |app, _| app.connection.status_note().to_string());
-    app.update_in(vcx, |app, window, cx| {
+    let note = app.peek(vcx, |app, _| app.connection.status_note().to_string());
+    app.act_in(vcx, |app, window, cx| {
         app.open_theme_editor(EditorSource::Custom(missing), window, cx);
         app.close_settings();
     });
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.preferences.app_theme.editor.is_none());
         assert_eq!(app.connection.status_note(), note, "no load error either");
     });
@@ -306,7 +307,7 @@ fn switching_between_two_custom_themes_never_shows_the_other(cx: &mut TestAppCon
         store::save(&dir, name, &ThemeFile::from_palette(&theme.palette())).expect("saved");
     }
     let show = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, dark: bool| {
-        app.update_in(vcx, |app, _, cx| {
+        app.act_in(vcx, |app, _, cx| {
             app.appearance.theme = if dark {
                 quill::settings::ThemeChoice::Dark
             } else {
@@ -316,7 +317,7 @@ fn switching_between_two_custom_themes_never_shows_the_other(cx: &mut TestAppCon
             applied_id(app).cloned()
         })
     };
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         app.appearance.auto_night = quill::settings::AutoNight::Off;
         app.appearance.day_theme = ThemeId::Custom(day.clone());
         app.appearance.night_theme = ThemeId::Custom(night.clone());
@@ -365,7 +366,7 @@ fn scheduled_auto_night_holds_one_timer_and_off_drops_it(cx: &mut TestAppContext
     use crate::ui::appearance::NightClock;
     use quill::settings::AutoNight;
     let (app, mut vcx) = new_app(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.appearance.auto_night = AutoNight::Scheduled;
         app.appearance.night_start_minutes = 0;
         app.appearance.night_end_minutes = 720;
@@ -402,7 +403,7 @@ fn reloading_a_custom_theme_updates_palette_live(cx: &mut TestAppContext) {
     first.set_background(0x102030);
     store::save(&dir, &name, &first).expect("saved first");
 
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.appearance.auto_night = quill::settings::AutoNight::Off;
         app.appearance.theme = quill::settings::ThemeChoice::Dark;
         app.appearance.night_theme = ThemeId::Custom(name.clone());
@@ -410,7 +411,7 @@ fn reloading_a_custom_theme_updates_palette_live(cx: &mut TestAppContext) {
     });
     vcx.run_until_parked();
 
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         assert_eq!(applied_id(app), Some(&ThemeId::Custom(name.clone())));
         assert_eq!(installed(PaletteKey::WindowBg), Some(0x1020_30ff));
         assert_eq!(cx.theme().background, Hsla::from(rgb(0x102030)));
@@ -426,11 +427,11 @@ fn reloading_a_custom_theme_updates_palette_live(cx: &mut TestAppContext) {
     updated.set_background(0xf0e0d0);
     let reloaded = super::file_palette(&updated);
 
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.apply_reloaded_custom_theme(&name, reloaded, cx);
     });
 
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         assert_eq!(applied_id(app), Some(&ThemeId::Custom(name.clone())));
         assert_eq!(installed(PaletteKey::WindowBg), Some(0xf0e0_d0ff));
         assert_eq!(cx.theme().background, Hsla::from(rgb(0xf0e0d0)));
@@ -458,7 +459,7 @@ fn live_reload_drops_an_in_flight_read_of_the_same_theme(cx: &mut TestAppContext
     old.set_color(PaletteKey::WindowBg, 0x1020_30ff);
     store::save(&dir, &name, &old).expect("saved old");
 
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.appearance.auto_night = quill::settings::AutoNight::Off;
         app.appearance.theme = quill::settings::ThemeChoice::Dark;
         app.appearance.night_theme = ThemeId::Builtin(BuiltinTheme::Night);
@@ -469,7 +470,7 @@ fn live_reload_drops_an_in_flight_read_of_the_same_theme(cx: &mut TestAppContext
     let mut fresh = ThemeFile::from_palette(&BuiltinTheme::Night.palette());
     fresh.set_color(PaletteKey::WindowBg, 0x4050_60ff);
     let reloaded = super::file_palette(&fresh);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.appearance.night_theme = ThemeId::Custom(name.clone());
         reapply(app, cx);
         assert!(
@@ -484,7 +485,7 @@ fn live_reload_drops_an_in_flight_read_of_the_same_theme(cx: &mut TestAppContext
     });
     vcx.run_until_parked();
 
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(applied_id(app), Some(&ThemeId::Custom(name.clone())));
         assert_eq!(installed(PaletteKey::WindowBg), Some(0x4050_60ff));
     });
@@ -500,7 +501,7 @@ fn an_invalidated_theme_watch_goes_back_to_idle(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let path = PathBuf::from("/tmp/wal.tdesktop-theme");
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.preferences.app_theme.file_watch = ThemeFileWatch::Watching {
             name: "wal".into(),
             path: path.clone(),

@@ -7,6 +7,7 @@ use super::message_media::waveform_row;
 use super::recording_leave::Question;
 use super::recording_state::CaptureFor;
 use super::*;
+use crate::ui::chat_window::{InPlace, WindowKey};
 use crate::ui::status_note::StatusNote;
 use gpui_kit::component::button::*;
 use gpui_kit::component::*;
@@ -52,7 +53,7 @@ impl QuillApp {
     /// honest mouse equivalent.
     pub(super) fn record_mode(&self) -> RecordMode {
         if self
-            .session()
+            .window_session()
             .is_some_and(|session| session.settings.media_prefs.prefer_video_mode)
         {
             RecordMode::Video
@@ -381,13 +382,17 @@ impl QuillApp {
 
     /// Self-destructing messages exist only in private chats.
     fn once_allowed(&self) -> bool {
-        let recording_chat = self.recording.origin().flatten().or(self.viewed_chat());
+        let recording_chat = self
+            .recording
+            .origin()
+            .and_then(WindowKey::chat)
+            .or(self.viewed_chat());
         self.once_allowed_in(recording_chat)
     }
 
     /// Whether `chat` takes a play-once voice message.
     pub(super) fn once_allowed_in(&self, chat: Option<ChatId>) -> bool {
-        self.session().is_some_and(|session| {
+        self.window_session().is_some_and(|session| {
             chat.and_then(|chat| session.chats.get(&chat.0))
                 .is_some_and(|chat| session.chat_takes_once_media(chat))
         })
@@ -395,12 +400,13 @@ impl QuillApp {
 
     pub(super) fn cancel_recording(&mut self, cx: &mut Context<Self>) {
         self.stop_record_preview();
+        let by = self.recording_by();
         let was_video = self.recording.video().is_some() || self.recording.opening_video();
         match self.recording.take() {
             Some(media) => cx.background_spawn(async move { media.discard() }).detach(),
             None => self.recording.cancel_start(),
         }
-        self.sync_voice_action();
+        self.tell_recording(by);
         self.set_note(if was_video {
             StatusNote::silent(tr(keys::Q_MISC_VIDEO_RECORDING_CANCELLED))
         } else {
@@ -420,7 +426,7 @@ impl QuillApp {
     ) {
         // A note that has its transcript: the press closes or reopens it.
         let transcribed = self
-            .session()
+            .window_session()
             .and_then(|session| session.loaded_message(chat_id, message_id))
             .is_some_and(|message| {
                 matches!(
@@ -435,7 +441,7 @@ impl QuillApp {
                 )
             });
         if transcribed {
-            if let Some(session) = self.session_mut() {
+            if let Some(session) = self.window_session_mut() {
                 session
                     .messages
                     .ai_compose
@@ -444,7 +450,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        let locked = self.session().is_some_and(|s| {
+        let locked = self.window_session().is_some_and(|s| {
             quill::state::speech_trial_locked(
                 s.sync.speech_trial,
                 s.my_is_premium(),
@@ -456,7 +462,7 @@ impl QuillApp {
             self.open_premium_at(quill::premium_hub::PremiumFeature::VoiceRecognition, cx);
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match live.driver.recognize_speech(chat_id, message_id) {
                 Ok(_) => {
                     self.set_note(StatusNote::silent(tr(keys::Q_MISC_TRANSCRIPTION_REQUESTED)))
@@ -491,7 +497,7 @@ impl QuillApp {
         caption: &str,
         reply: Option<&ComposerReplyTo>,
     ) {
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.window_demo_mut(self.screen.windows.in_place) else {
             return;
         };
         let Some(chat_id) = session.open_chat_id() else {
@@ -553,6 +559,18 @@ impl QuillApp {
     /// / `chatActionRecordingVideoNote` to the open chat (Unigram record
     /// actions). Cancels when recording stops.
     pub(super) fn sync_voice_action(&mut self) {
+        self.tell_recording(self.recording_by());
+    }
+
+    /// The window that records, or the one in place when nothing does.
+    fn recording_by(&self) -> InPlace {
+        let origin = self.recording.origin();
+        origin.map_or(self.windows.in_place, InPlace::from)
+    }
+
+    /// [`Self::sync_voice_action`] to the account of the window `by`, which
+    /// may have closed: its chat still hears that the recording ended.
+    fn tell_recording(&mut self, by: InPlace) {
         let voice = self
             .recording
             .voice()
@@ -564,8 +582,8 @@ impl QuillApp {
             .unwrap_or(0);
         // The recording's own window decides the chat, not the main
         // window's open chat.
-        let origin = self.recording.origin().flatten();
-        if let Some(live) = self.live.as_mut() {
+        let origin = self.recording.origin().and_then(WindowKey::chat);
+        if let Some(live) = self.clients.of_window_mut(by) {
             if video {
                 let _ = live.driver.sync_video_note_recording(origin, true, now_ms);
             } else {

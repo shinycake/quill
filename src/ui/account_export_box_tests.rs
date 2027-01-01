@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::export::account::{AccountSettings, Section, Sections};
@@ -37,14 +38,14 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, Entity<QuillShell>, Vi
 fn the_box_opens_with_tdesktops_defaults_and_edits_its_draft(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_account_export(cx);
     });
     vcx.run_until_parked();
     shell.read_with(vcx, |shell, _| {
         assert_eq!(shell.open_dialog, Some(DialogKind::AccountExport));
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let draft = app.dialogs.account_export.draft().expect("box open");
         assert_eq!(draft.settings.format, ExportFormat::Html);
         assert!(draft.settings.is_on(Section::PersonalInfo));
@@ -52,7 +53,7 @@ fn the_box_opens_with_tdesktops_defaults_and_edits_its_draft(cx: &mut TestAppCon
     });
     // Every chat type on (so every "Only my messages" row renders), media
     // off, then nothing at all: each view must render.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         let draft = app.dialogs.account_export.draft_mut().unwrap();
         for section in Section::CHATS {
             draft.settings.set(section, true);
@@ -63,26 +64,26 @@ fn the_box_opens_with_tdesktops_defaults_and_edits_its_draft(cx: &mut TestAppCon
         cx.notify();
     });
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         let draft = app.dialogs.account_export.draft_mut().unwrap();
         draft.settings.sections = Sections::none();
         cx.notify();
     });
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let settings = &app.dialogs.account_export.draft().unwrap().settings;
         assert!(!settings.can_start());
         assert!(!settings.shows_media());
         assert!(!settings.only_my(Section::PrivateGroups));
     });
     // Starting without a connection keeps the box and says why.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         let draft = app.dialogs.account_export.draft_mut().unwrap();
         draft.settings.set(Section::Sessions, true);
         app.run_account_export(cx);
     });
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.dialogs.account_export.is_options());
     });
 }
@@ -97,22 +98,22 @@ fn a_running_export_shows_its_progress_and_hides(cx: &mut TestAppContext) {
     settings.sections = Sections::of(&[Section::Sessions]);
     // A worker nobody answers: it stays at its first step.
     let export = quill::export::AccountExport::start(settings, dir.clone(), None).unwrap();
-    app.update_in(vcx, |app, _, cx| {
-        app.demo_session.as_mut().unwrap().settings.account_export = Some(export);
+    app.act_in(vcx, |app, _, cx| {
+        app.clients.main_demo_mut().unwrap().settings.account_export = Some(export);
         app.open_account_export(cx);
     });
     vcx.run_until_parked();
     shell.read_with(vcx, |shell, _| {
         assert_eq!(shell.open_dialog, Some(DialogKind::AccountExport));
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
             !app.dialogs.account_export.is_options(),
             "progress, not options"
         );
         assert!(app.dialogs.account_export.is_progress());
         let export = app
-            .session()
+            .main_session()
             .unwrap()
             .settings
             .account_export
@@ -120,7 +121,7 @@ fn a_running_export_shows_its_progress_and_hides(cx: &mut TestAppContext) {
             .unwrap();
         assert!(!export.progress().is_settled());
     });
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.dialogs.account_export.close();
         cx.notify();
     });
@@ -128,8 +129,8 @@ fn a_running_export_shows_its_progress_and_hides(cx: &mut TestAppContext) {
     shell.read_with(vcx, |shell, _| {
         assert_ne!(shell.open_dialog, Some(DialogKind::AccountExport));
     });
-    app.update_in(vcx, |app, _, _| {
-        app.demo_session.as_mut().unwrap().settings.account_export = None;
+    app.act_in(vcx, |app, _, _| {
+        app.clients.main_demo_mut().unwrap().settings.account_export = None;
     });
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -138,30 +139,30 @@ fn a_running_export_shows_its_progress_and_hides(cx: &mut TestAppContext) {
 fn a_folder_pick_goes_to_the_draft_that_asked(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| app.open_account_export(cx));
-    let first = app.read_with(vcx, |app, _| {
+    app.act_in(vcx, |app, _, cx| app.open_account_export(cx));
+    let first = app.peek(vcx, |app, _| {
         app.dialogs.account_export.draft().map(|d| d.key())
     });
     // The box is cancelled and opened again while the first dialog is up.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.dialogs.account_export.close();
         app.open_account_export(cx);
     });
     let picked = std::path::PathBuf::from("/picked-by-the-first-dialog");
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         app.apply_account_export_folder(first, picked.clone());
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let draft = app.dialogs.account_export.draft().expect("box open");
         assert_ne!(draft.settings.dir, picked);
     });
-    let current = app.read_with(vcx, |app, _| {
+    let current = app.peek(vcx, |app, _| {
         app.dialogs.account_export.draft().map(|d| d.key())
     });
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         app.apply_account_export_folder(current, picked.clone());
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let draft = app.dialogs.account_export.draft().expect("box open");
         assert_eq!(draft.settings.dir, picked);
     });

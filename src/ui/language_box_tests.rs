@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::navigation::NavigationAction;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::lang::{keys, tr};
@@ -45,22 +46,22 @@ fn settings_row_opens_the_box_and_a_pick_translates(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     assert_eq!(tr(keys::MENU_SETTINGS), "Settings");
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.navigate(NavigationAction::Language, window, cx);
     });
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| assert!(app.language.open.is_some()));
+    app.peek(vcx, |app, _| assert!(app.language.open.is_some()));
 
-    app.update_in(vcx, |app, _, cx| app.choose_language(pack("pt-br"), cx));
+    app.act_in(vcx, |app, _, cx| app.choose_language(pack("pt-br"), cx));
     vcx.run_until_parked();
     assert_eq!(tr(keys::MENU_SETTINGS), "Configurações");
     assert_eq!(quill::lang::current_pack_id(), "pt-br");
     // A key the pack lacks falls back to English.
     assert_eq!(tr(keys::SETTINGS_INFORMATION), "Edit profile");
     // The box stays open over the switch, like tdesktop's.
-    app.read_with(vcx, |app, _| assert!(app.language.open.is_some()));
+    app.peek(vcx, |app, _| assert!(app.language.open.is_some()));
 
-    app.update_in(vcx, |app, _, cx| app.choose_language(pack("en"), cx));
+    app.act_in(vcx, |app, _, cx| app.choose_language(pack("en"), cx));
     vcx.run_until_parked();
     assert_eq!(tr(keys::MENU_SETTINGS), "Settings");
     assert_eq!(quill::lang::current_pack_id(), "en");
@@ -73,23 +74,23 @@ fn settings_row_opens_the_box_and_a_pick_translates(cx: &mut TestAppContext) {
 fn arriving_on_the_page_again_makes_a_fresh_box(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.navigate(NavigationAction::Language, window, cx);
     });
     vcx.run_until_parked();
-    let first = app.update_in(vcx, |app, window, cx| {
+    let first = app.act_in(vcx, |app, window, cx| {
         let open = app.language.open.as_ref().expect("the box");
         open.search
             .update(cx, |input, cx| input.set_value("port", window, cx));
         open.search.entity_id()
     });
     // A fresh Settings state for the next account: no page.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.settings.nav = crate::ui::settings_window::SettingsNav::List;
         app.open_language_box(window, cx);
     });
     vcx.run_until_parked();
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         let open = app.language.open.as_ref().expect("a box");
         assert_ne!(open.search.entity_id(), first, "a fresh box");
         assert_eq!(open.search.read(cx).value(), "");
@@ -114,15 +115,15 @@ fn recent_pack(id: &str) -> quill::lang::prefs::LanguageChoice {
 fn a_removed_recent_pack_stays_out_of_every_save(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.language.recent = vec![recent_pack("xa"), recent_pack("xb")];
         app.navigate(NavigationAction::Language, window, cx);
     });
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.remove_recent_language("xa", false, cx)
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let ids: Vec<&str> = app
             .language
             .recent
@@ -132,9 +133,9 @@ fn a_removed_recent_pack_stays_out_of_every_save(cx: &mut TestAppContext) {
         assert_eq!(ids, ["xb"], "the list a save writes has lost it");
     });
     // Another pick rewrites the recent list: the removed pack stays out.
-    app.update_in(vcx, |app, _, cx| app.choose_language(pack("pt-br"), cx));
+    app.act_in(vcx, |app, _, cx| app.choose_language(pack("pt-br"), cx));
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.language.recent.iter().all(|c| c.pack_id != "xa"));
         let shown = app.shown_recent_languages();
         assert!(
@@ -142,8 +143,8 @@ fn a_removed_recent_pack_stays_out_of_every_save(cx: &mut TestAppContext) {
             "still listed, dimmed, for Restore"
         );
     });
-    app.update_in(vcx, |app, _, cx| app.remove_recent_language("xa", true, cx));
-    app.read_with(vcx, |app, _| {
+    app.act_in(vcx, |app, _, cx| app.remove_recent_language("xa", true, cx));
+    app.peek(vcx, |app, _| {
         assert!(app.language.recent.iter().any(|c| c.pack_id == "xa"));
     });
 }
@@ -154,12 +155,12 @@ fn a_removed_recent_pack_stays_out_of_every_save(cx: &mut TestAppContext) {
 fn a_repicked_removed_pack_is_not_restored_twice(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.language.recent = vec![recent_pack("xa"), recent_pack("xb")];
         app.navigate(NavigationAction::Language, window, cx);
     });
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.remove_recent_language("xa", false, cx);
         let mut info = pack("pt-br");
         info.id = "xa".into();
@@ -175,7 +176,7 @@ fn a_repicked_removed_pack_is_not_restored_twice(cx: &mut TestAppContext) {
         // Restore asked for the same pack must find nothing to restore.
         app.remove_recent_language("xa", true, cx);
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let xa = app
             .language
             .recent
@@ -200,7 +201,7 @@ fn quitting_flushes_the_writes_still_out(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let written = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let pending = app.update(vcx, |app, cx| {
+    let pending = app.act(vcx, |app, cx| {
         for name in ["A", "B"] {
             let written = written.clone();
             app.language
@@ -212,7 +213,7 @@ fn quitting_flushes_the_writes_still_out(cx: &mut TestAppContext) {
         app.language.writes.take_pending()
     });
     assert_eq!(pending.len(), 1, "one chain per file");
-    let done = app.update(vcx, |_, cx| {
+    let done = app.act(vcx, |_, cx| {
         cx.spawn(async move |_, _| {
             for task in pending {
                 task.await;
@@ -284,7 +285,7 @@ fn installing_a_pack_rebuilds_the_app_menus(cx: &mut TestAppContext) {
     };
     let pack = crate::ui::language_demo::demo_ru_pack();
     let snapshot = quill::lang::prefs::build_snapshot(&choice, &[], &pack);
-    app.update(vcx, |_, cx| {
+    app.act(vcx, |_, cx| {
         crate::ui::language_ui::install_pack(Some(snapshot), cx);
     });
     vcx.run_until_parked();

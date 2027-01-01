@@ -32,8 +32,7 @@ impl QuillApp {
     /// Offline: a call cannot start, and the status line says so.
     fn refuse_offline_call(&mut self, cx: &mut Context<Self>) -> bool {
         let offline = self
-            .live
-            .as_ref()
+            .main_client()
             .is_some_and(|live| live.driver.session.is_offline());
         if offline {
             self.set_note(StatusNote::error(tr(
@@ -56,7 +55,7 @@ impl QuillApp {
             return;
         }
         let confirm = self
-            .session()
+            .main_session()
             .is_some_and(|session| session.calls.prefs.confirm_before_calling);
         if confirm {
             self.call_boxes.confirm = Some((user_id, is_video));
@@ -71,10 +70,10 @@ impl QuillApp {
     /// its end or the loaded calls do not fill it.
     pub(in crate::ui) fn calls_history_more(&mut self, cx: &mut Context<Self>, scrolled: bool) {
         // Paging needs a live connection; a demo session has nothing to ask.
-        if self.live.is_none() {
+        if self.main_client().is_none() {
             return;
         }
-        let Some(session) = self.session() else {
+        let Some(session) = self.main_session() else {
             return;
         };
         let calls = &session.calls;
@@ -88,7 +87,7 @@ impl QuillApp {
         {
             return;
         }
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.main_client_mut()
             && let Err(err) = live.driver.fetch_more_call_history()
         {
             self.set_note(StatusNote::error(user_error_for(
@@ -103,14 +102,14 @@ impl QuillApp {
     pub(in crate::ui) fn calls_list(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let mut list = div().id("calls-list").flex().flex_col().gap_1().px_1();
         let live = self
-            .session()
+            .main_session()
             .map(|session| session.live_group_calls())
             .unwrap_or_default();
         if !live.is_empty() {
             list = list.child(self.active_calls_section(&live, cx));
         }
         let (entries, loading, failed, has_more, clearing) = self
-            .session()
+            .main_session()
             .map(|session| {
                 (
                     session.calls.recent_calls.rows().to_vec(),
@@ -159,7 +158,7 @@ impl QuillApp {
                         .label(tr(keys::Q_OPS_RETRY))
                         .ghost()
                         .on_click(cx.listener(|this, _, _, cx| {
-                            if let Some(live) = this.live.as_mut()
+                            if let Some(live) = this.main_client_mut()
                                 && let Err(err) = live.driver.fetch_call_history()
                             {
                                 this.set_note(StatusNote::error(user_error_for(
@@ -213,7 +212,7 @@ impl QuillApp {
                             .label(tr(keys::Q_OPS_RETRY))
                             .ghost()
                             .on_click(cx.listener(|this, _, _, cx| {
-                                if let Some(live) = this.live.as_mut()
+                                if let Some(live) = this.main_client_mut()
                                     && let Err(err) = live.driver.fetch_more_call_history()
                                 {
                                     this.set_note(StatusNote::error(user_error_for(
@@ -283,7 +282,7 @@ impl QuillApp {
             (IconName::ArrowDownLeft, cx.theme().success)
         };
         let photo = self
-            .session()
+            .main_session()
             .and_then(|s| s.chat_photo_path(entry.chat_id))
             .and_then(|path| {
                 quill::local_path::sandboxed_display_path(path, &self.media_display_roots())

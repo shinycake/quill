@@ -5,6 +5,7 @@ use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -66,7 +67,7 @@ fn wait_password_recovery_shows_verify_then_complete_across_matrix(cx: &mut Test
         let vcx = &mut vcx;
         render(vcx);
 
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.appearance.layout = layout;
             app.appearance.density = density;
             app.appearance.glassiness = glass;
@@ -83,8 +84,8 @@ fn wait_password_recovery_shows_verify_then_complete_across_matrix(cx: &mut Test
         });
 
         // Stepping back to CodeSent shows Verify code + Resend + Back.
-        app.update(vcx, |app, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act(vcx, |app, cx| {
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.auth_state.password_recovery = PasswordRecovery::CodeSent;
             }
             cx.notify();

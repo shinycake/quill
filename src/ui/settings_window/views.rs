@@ -80,7 +80,7 @@ impl QuillApp {
         else {
             return open;
         };
-        let session = self.session();
+        let session = self.main_session();
         match page {
             Page::DataStorage => {
                 match &self.settings.auto_download_editor {

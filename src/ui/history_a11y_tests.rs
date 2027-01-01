@@ -30,6 +30,7 @@ use crate::ui::history_state::ScrollAim;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::accesskit::{NodeId, Role};
 use gpui_kit::component::Root;
 use gpui_kit::component::menu::ShowContextMenu;
@@ -103,7 +104,7 @@ fn new_app_with_layout(
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app entity");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     vcx.update(|window, _| window.activate_window());
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.frame.sidebar.pin();
         app.message_ui.a11y.force_screen_reader = force_sr;
         app.set_appearance(cx, |a| a.layout = layout);
@@ -181,7 +182,7 @@ fn last_two_keys(session: &quill::state::Session, chat: ChatId) -> (i64, i64) {
 /// The message id of every accessibility child (`None` for day separators and
 /// the unread bar).
 fn children(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Vec<Option<MessageId>> {
-    app.read_with(cx, |app, _| {
+    app.peek(cx, |app, _| {
         a11y_items(&app.history.rows)
             .into_iter()
             .map(|item| match item {
@@ -193,7 +194,7 @@ fn children(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Vec<Option<Me
 }
 
 fn focused(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Option<Option<MessageId>> {
-    app.read_with(cx, |app, _| {
+    app.peek(cx, |app, _| {
         let items = a11y_items(&app.history.rows);
         let at = app.history_a11y_current(&items)?;
         Some(match items.get(at)? {
@@ -213,7 +214,7 @@ fn focus_entering_the_history_picks_a_message_and_arrows_move_it(cx: &mut TestAp
 
     focus_history(&app, vcx);
     // After the unread bar, else the newest message.
-    let at = app.read_with(vcx, |app, _| {
+    let at = app.peek(vcx, |app, _| {
         default_focus(&a11y_items(&app.history.rows)).expect("children")
     });
     assert_eq!(focused(&app, vcx), kids.get(at).copied());
@@ -223,9 +224,11 @@ fn focus_entering_the_history_picks_a_message_and_arrows_move_it(cx: &mut TestAp
     vcx.run_until_parked();
     assert_eq!(focused(&app, vcx), kids.get(at - 1).copied());
     let chat = app
-        .read_with(vcx, |app, _| app.session().and_then(|s| s.open_chat_id()))
+        .peek(vcx, |app, _| {
+            app.main_session().and_then(|s| s.open_chat_id())
+        })
         .expect("the demo opens a chat");
-    assert!(!app.read_with(vcx, |app, _| app.selecting_in(chat)));
+    assert!(!app.peek(vcx, |app, _| app.selecting_in(chat)));
     vcx.dispatch_action(SelectionFocusNewer);
     vcx.run_until_parked();
     assert_eq!(focused(&app, vcx), kids.get(at).copied());
@@ -234,14 +237,14 @@ fn focus_entering_the_history_picks_a_message_and_arrows_move_it(cx: &mut TestAp
     vcx.dispatch_action(HistoryToTop);
     vcx.run_until_parked();
     assert_eq!(focused(&app, vcx), kids.first().copied());
-    if app.read_with(vcx, |app, _| app.chat_ui.focus.row().is_none()) {
+    if app.peek(vcx, |app, _| app.chat_ui.focus.row().is_none()) {
         // Step onto the first message row below the top day separator.
         vcx.dispatch_action(SelectionFocusNewer);
         vcx.run_until_parked();
     }
 
     // The focused message has a spoken name ending in its delivery state.
-    let name = app.read_with(vcx, |app, _| {
+    let name = app.peek(vcx, |app, _| {
         let focus = app.chat_ui.focus.row().expect("a focused message");
         let row = app
             .history
@@ -275,7 +278,7 @@ fn mouse_focus_leaves_ring_hidden_and_arrows_start_from_visible_row(cx: &mut Tes
     // PageUp / PageDown with current == None keep ordinary viewport scrolling
     // without anchoring a message item.
     let handled_pgup = vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.history_a11y_key(A11yKey::PageUp(5), false, window, cx)
         })
     });
@@ -287,13 +290,13 @@ fn mouse_focus_leaves_ring_hidden_and_arrows_start_from_visible_row(cx: &mut Tes
 
     // Up starts from the visible range reported by `scroll_view_probe` rather
     // than jumping to the end of the loaded list.
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.history.scroll_view_probe.set(Some((0, 1)));
     });
     vcx.dispatch_action(SelectionFocusOlder);
     frames(vcx);
-    let picked = app.read_with(vcx, |app, _| app.chat_ui.focus.row());
-    let expected = app.read_with(vcx, |app, _| {
+    let picked = app.peek(vcx, |app, _| app.chat_ui.focus.row());
+    let expected = app.peek(vcx, |app, _| {
         app.history.rows.get(1).and_then(HistoryRow::first_id)
     });
     assert_eq!(
@@ -308,24 +311,24 @@ fn the_first_messages_of_a_focused_empty_chat_take_focus(cx: &mut TestAppContext
     let vcx = &mut vcx;
     // Focus enters a history list that shows no messages yet (a thread,
     // topic or Saved view whose first page is still loading).
-    let rows = app.update(vcx, |app, _| std::mem::take(&mut app.history.rows));
+    let rows = app.act(vcx, |app, _| std::mem::take(&mut app.history.rows));
     focus_history(&app, vcx);
-    let armed = app.read_with(vcx, |app, _| app.message_ui.a11y.focus.armed());
+    let armed = app.peek(vcx, |app, _| app.message_ui.a11y.focus.armed());
     assert!(armed.is_some());
     assert_eq!(focused(&app, vcx), None);
     // The first slice arrives: the newest message (or the one after the
     // unread bar) is focused and read out.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.history.rows = rows;
         app.history_a11y_rows_changed(cx);
     });
-    let expected = app.read_with(vcx, |app, _| default_focus(&a11y_items(&app.history.rows)));
+    let expected = app.peek(vcx, |app, _| default_focus(&a11y_items(&app.history.rows)));
     let kids = children(&app, vcx);
     assert_eq!(
         focused(&app, vcx),
         expected.and_then(|at| kids.get(at).copied())
     );
-    assert!(app.read_with(vcx, |app, _| app.message_ui.a11y.focus.armed().is_none()));
+    assert!(app.peek(vcx, |app, _| app.message_ui.a11y.focus.armed().is_none()));
 }
 
 /// The deferred focus-in runs a frame after the event: focus that left in
@@ -334,11 +337,11 @@ fn the_first_messages_of_a_focused_empty_chat_take_focus(cx: &mut TestAppContext
 fn a_focus_in_that_ran_after_focus_left_arms_nothing(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| app.history.rows.clear());
+    app.act(vcx, |app, _| app.history.rows.clear());
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| app.history_a11y_focus_in(window, cx));
+        app.act(cx, |app, cx| app.history_a11y_focus_in(window, cx));
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.message_ui.a11y.focus, HistoryFocus::Away);
     });
 }
@@ -353,7 +356,7 @@ fn new_messages_in_a_chat_that_shows_some_move_nothing(cx: &mut TestAppContext) 
     let before = focused(&app, vcx);
     assert!(before.is_some());
     // A rebuild (a new message arriving) leaves the focus where it was.
-    app.update(vcx, |app, cx| app.history_a11y_rows_changed(cx));
+    app.act(vcx, |app, cx| app.history_a11y_rows_changed(cx));
     assert_eq!(focused(&app, vcx), before);
 }
 
@@ -364,16 +367,16 @@ fn new_messages_in_a_chat_that_shows_some_move_nothing(cx: &mut TestAppContext) 
 fn the_bar_focus_does_not_follow_into_another_chat(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.chat_ui.focus.set_focus(A11yFocus::Bar);
-        let current = app.session().and_then(|s| s.open_chat_id());
-        let other = app.session().and_then(|s| {
+        let current = app.main_session().and_then(|s| s.open_chat_id());
+        let other = app.main_session().and_then(|s| {
             s.chats
                 .keys()
                 .copied()
                 .find(|id| Some(ChatId(*id)) != current)
         });
-        if let (Some(other), Some(session)) = (other, app.demo_session.as_mut()) {
+        if let (Some(other), Some(session)) = (other, app.clients.main_demo_mut()) {
             session.open = OpenView::of(Some(ChatId(other)));
         }
         app.sync_chat_ui(cx);
@@ -472,12 +475,12 @@ fn skip_tab_stops_nesting_replay_and_clicked_control_inside_suppressed_subtree(
     // seed two rows with inline buttons; after a cached replay frame, Tab from
     // `history_focus` visits ONLY the focused row's button and never the other row's.
     let (app, mut app_vcx) = new_app_with_layout(cx, LayoutStyle::Floating, false);
-    let (msg_a, msg_b) = app.update(&mut app_vcx, |app, cx| {
+    let (msg_a, msg_b) = app.act(&mut app_vcx, |app, cx| {
         let chat = app
-            .session()
+            .main_session()
             .and_then(|s| s.open_chat_id())
             .expect("open chat");
-        let session = app.demo_session.as_mut().expect("demo session");
+        let session = app.clients.main_demo_mut().expect("demo session");
         let (key_a, key_b) = last_two_keys(session, chat);
         let hist = session.histories.get_mut(&chat.0).expect("chat history");
         let a = hist.messages.get_mut(&key_a).expect("msg A");
@@ -496,13 +499,13 @@ fn skip_tab_stops_nesting_replay_and_clicked_control_inside_suppressed_subtree(
     // cached TabStopMap operations (`SkipStart`/`SkipEnd`) without rebuilding.
     focus_history_keyboard(&app, &mut app_vcx);
     assert_eq!(
-        app.read_with(&app_vcx, |app, _| app.chat_ui.focus.row()),
+        app.peek(&app_vcx, |app, _| app.chat_ui.focus.row()),
         Some(msg_b)
     );
     let _ = draw_a11y_tree(&mut app_vcx);
     frames(&mut app_vcx);
     let _ = crate::ui::frame_clock::take_slice_renders();
-    app.update(&mut app_vcx, |app, cx| app.notify_composer(cx));
+    app.act(&mut app_vcx, |app, cx| app.notify_composer(cx));
     app_vcx.update(|window, cx| window.draw(cx).clear(cx));
     let renders = crate::ui::frame_clock::take_slice_renders();
     assert!(
@@ -553,12 +556,12 @@ fn tab_order_floating_and_classic_walk_header_history_active_row_composer_info_p
 ) {
     for layout in [LayoutStyle::Floating, LayoutStyle::Classic] {
         let (app, mut vcx) = new_app_with_layout(cx, layout, false);
-        let (chat, msg_a, msg_b) = app.update(&mut vcx, |app, cx| {
+        let (chat, msg_a, msg_b) = app.act(&mut vcx, |app, cx| {
             let chat = app
-                .session()
+                .main_session()
                 .and_then(|s| s.open_chat_id())
                 .expect("open chat");
-            let session = app.demo_session.as_mut().expect("demo session");
+            let session = app.clients.main_demo_mut().expect("demo session");
             let (key_a, key_b) = last_two_keys(session, chat);
             let hist = session.histories.get_mut(&chat.0).expect("chat history");
             let a = hist.messages.get_mut(&key_a).expect("msg A");
@@ -575,9 +578,9 @@ fn tab_order_floating_and_classic_walk_header_history_active_row_composer_info_p
         // Open InfoPanel so Floating's `Header -> History -> Composer -> InfoPanel`
         // order is verified end-to-end.
         vcx.update(|window, cx| {
-            app.update(cx, |app, cx| {
+            app.act(cx, |app, cx| {
                 let target = app
-                    .session()
+                    .main_session()
                     .and_then(|s| s.chats.get(&chat.0))
                     .and_then(|c| match c.kind {
                         quill::telegram::envelope::ChatKind::Private { user_id } => {
@@ -602,7 +605,7 @@ fn tab_order_floating_and_classic_walk_header_history_active_row_composer_info_p
 
         focus_history_keyboard(&app, &mut vcx);
         assert_eq!(
-            app.read_with(&vcx, |app, _| app.chat_ui.focus.row()),
+            app.peek(&vcx, |app, _| app.chat_ui.focus.row()),
             Some(msg_b)
         );
 
@@ -624,14 +627,14 @@ fn tab_order_floating_and_classic_walk_header_history_active_row_composer_info_p
 
         // 2. Tab forward from Header -> History -> Active Row Button -> Composer -> InfoPanel.
         vcx.update(|window, cx| window.focus_next(cx));
-        let history_handle = app.read_with(&vcx, |app, _| app.message_ui.history_focus.clone());
+        let history_handle = app.peek(&vcx, |app, _| app.message_ui.history_focus.clone());
         assert!(
             vcx.update(|window, _| history_handle.is_focused(window)),
             "{layout:?}: Tab from last header control must land directly on history_focus"
         );
         frames(&mut vcx);
 
-        let composer_handle = app.read_with(&vcx, |app, cx| app.composer.focus_handle(cx));
+        let composer_handle = app.peek(&vcx, |app, cx| app.composer.focus_handle(cx));
         let mut saw_active_btn = false;
         let mut saw_older_btn = false;
         let mut saw_corner_summary = false;
@@ -750,12 +753,12 @@ fn left_click_anchors_row_quietly_while_right_click_leaves_focus_unchanged(
     cx: &mut TestAppContext,
 ) {
     let (app, mut vcx) = new_app_with_layout(cx, LayoutStyle::Floating, false);
-    let (msg_a, msg_b) = app.update(&mut vcx, |app, cx| {
+    let (msg_a, msg_b) = app.act(&mut vcx, |app, cx| {
         let chat = app
-            .session()
+            .main_session()
             .and_then(|s| s.open_chat_id())
             .expect("open chat");
-        let session = app.demo_session.as_mut().expect("demo session");
+        let session = app.clients.main_demo_mut().expect("demo session");
         let (key_a, key_b) = last_two_keys(session, chat);
         let hist = session.histories.get_mut(&chat.0).expect("chat history");
         let a = hist.messages.get_mut(&key_a).expect("msg A");
@@ -772,12 +775,12 @@ fn left_click_anchors_row_quietly_while_right_click_leaves_focus_unchanged(
     // Keyboard focus starts on msg_b.
     focus_history_keyboard(&app, &mut vcx);
     assert_eq!(
-        app.read_with(&vcx, |app, _| app.chat_ui.focus.row()),
+        app.peek(&vcx, |app, _| app.chat_ui.focus.row()),
         Some(msg_b)
     );
 
     // Find painted bounds of row A from `hit_rows`.
-    let row_a_point = app.read_with(&vcx, |app, _| {
+    let row_a_point = app.peek(&vcx, |app, _| {
         let ix = app
             .history
             .rows
@@ -796,7 +799,7 @@ fn left_click_anchors_row_quietly_while_right_click_leaves_focus_unchanged(
     vcx.simulate_mouse_down(row_a_point, MouseButton::Right, Modifiers::default());
     frames(&mut vcx);
     assert_eq!(
-        app.read_with(&vcx, |app, _| app.chat_ui.focus.row()),
+        app.peek(&vcx, |app, _| app.chat_ui.focus.row()),
         Some(msg_b),
         "right-click must not anchor focus onto row A"
     );
@@ -808,7 +811,7 @@ fn left_click_anchors_row_quietly_while_right_click_leaves_focus_unchanged(
     vcx.simulate_mouse_down(row_a_point, MouseButton::Left, Modifiers::default());
     frames(&mut vcx);
     assert_eq!(
-        app.read_with(&vcx, |app, _| app.chat_ui.focus.row()),
+        app.peek(&vcx, |app, _| app.chat_ui.focus.row()),
         Some(msg_a),
         "left-click must quietly anchor focus onto row A"
     );
@@ -819,7 +822,7 @@ fn left_click_anchors_row_quietly_while_right_click_leaves_focus_unchanged(
     );
 
     // Subsequent Tab from history_focus walks row A's control (not row B's).
-    let history_handle = app.read_with(&vcx, |app, _| app.message_ui.history_focus.clone());
+    let history_handle = app.peek(&vcx, |app, _| app.message_ui.history_focus.clone());
     vcx.update(|window, cx| window.focus(&history_handle, cx));
     frames(&mut vcx);
     vcx.update(|window, cx| window.focus_next(cx));
@@ -838,7 +841,7 @@ fn left_click_anchors_row_quietly_while_right_click_leaves_focus_unchanged(
     vcx.dispatch_action(SelectionFocusNewer);
     frames(&mut vcx);
     assert_eq!(
-        app.read_with(&vcx, |app, _| app.chat_ui.focus.row()),
+        app.peek(&vcx, |app, _| app.chat_ui.focus.row()),
         Some(msg_b)
     );
     assert!(vcx.update(|window, _| history_handle.is_focused(window)));
@@ -849,12 +852,12 @@ fn arrows_walk_messages_days_unread_bar_inner_return_day_jump_and_inner_space(
     cx: &mut TestAppContext,
 ) {
     let (app, mut vcx) = new_app_with_layout(cx, LayoutStyle::Floating, false);
-    let chat = app.update(&mut vcx, |app, cx| {
+    let chat = app.act(&mut vcx, |app, cx| {
         let chat = app
-            .session()
+            .main_session()
             .and_then(|s| s.open_chat_id())
             .expect("open chat");
-        let session = app.demo_session.as_mut().expect("demo session");
+        let session = app.clients.main_demo_mut().expect("demo session");
         let keys: Vec<i64> = session
             .histories
             .get(&chat.0)
@@ -893,14 +896,14 @@ fn arrows_walk_messages_days_unread_bar_inner_return_day_jump_and_inner_space(
     frames(&mut vcx);
 
     focus_history_keyboard(&app, &mut vcx);
-    let items = app.read_with(&vcx, |app, _| a11y_items(&app.history.rows));
+    let items = app.peek(&vcx, |app, _| a11y_items(&app.history.rows));
     assert!(
         items.iter().any(|i| matches!(i, A11yItem::Day(_)))
             && items.iter().any(|i| matches!(i, A11yItem::Bar(_))),
         "test setup must include both day separator and unread bar: {items:?}"
     );
 
-    let history_handle = app.read_with(&vcx, |app, _| app.message_ui.history_focus.clone());
+    let history_handle = app.peek(&vcx, |app, _| app.message_ui.history_focus.clone());
 
     // Tab into the newest message's inner button.
     vcx.update(|window, cx| window.focus_next(cx));
@@ -915,7 +918,7 @@ fn arrows_walk_messages_days_unread_bar_inner_return_day_jump_and_inner_space(
     // started, focus stays inside the row's button).
     press_key(&mut vcx, "space");
     assert!(
-        !app.read_with(&vcx, |app, _| app.selecting_in(chat)),
+        !app.peek(&vcx, |app, _| app.selecting_in(chat)),
         "Space on inner button must not toggle history selection"
     );
 
@@ -928,7 +931,7 @@ fn arrows_walk_messages_days_unread_bar_inner_return_day_jump_and_inner_space(
         "Up from inner button must return focus to history_focus"
     );
     assert!(
-        app.read_with(&vcx, |app, _| app.chat_ui.focus.is_bar()),
+        app.peek(&vcx, |app, _| app.chat_ui.focus.is_bar()),
         "Up from first unread message must land on the unread bar"
     );
 
@@ -937,7 +940,7 @@ fn arrows_walk_messages_days_unread_bar_inner_return_day_jump_and_inner_space(
     for _ in 0..items.len() {
         vcx.dispatch_action(SelectionFocusOlder);
         frames(&mut vcx);
-        if app.read_with(&vcx, |app, _| app.chat_ui.focus.day().is_some()) {
+        if app.peek(&vcx, |app, _| app.chat_ui.focus.day().is_some()) {
             hit_day = true;
             break;
         }
@@ -947,27 +950,27 @@ fn arrows_walk_messages_days_unread_bar_inner_return_day_jump_and_inner_space(
     // Enter on a focused day separator opens the Jump to date calendar.
     press_key(&mut vcx, "enter");
     assert!(
-        app.read_with(&vcx, |app, _| {
-            app.session()
+        app.peek(&vcx, |app, _| {
+            app.main_session()
                 .is_some_and(|s| s.search.history_calendar.is_some())
         }),
         "Enter on a focused day separator must open the jump-to-date calendar"
     );
     // Close calendar and verify End jumps back to the real last item.
-    app.update(&mut vcx, |app, cx| app.close_jump_date_ui(cx));
+    app.act(&mut vcx, |app, cx| app.close_jump_date_ui(cx));
     frames(&mut vcx);
     focus_history_keyboard(&app, &mut vcx);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             let _ = app.history_a11y_key(A11yKey::End, false, window, cx);
         });
     });
     frames(&mut vcx);
-    let last_msg = app.read_with(&vcx, |app, _| {
+    let last_msg = app.peek(&vcx, |app, _| {
         app.history.rows.last().and_then(HistoryRow::first_id)
     });
     assert_eq!(
-        app.read_with(&vcx, |app, _| app.chat_ui.focus.row()),
+        app.peek(&vcx, |app, _| app.chat_ui.focus.row()),
         last_msg,
         "End must focus the last message row"
     );
@@ -980,12 +983,12 @@ fn a11y_tree_has_strict_list_items_positions_and_clears_active_descendant_on_blu
     let (app, mut vcx) = new_app_with_layout(cx, LayoutStyle::Floating, false);
     // Make `session.history_has_newer(chat)` genuinely true so `jump-to-latest`
     // renders and we can strictly assert it sits outside `Role::List`.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let chat = app
-            .session()
+            .main_session()
             .and_then(|s| s.open_chat_id())
             .expect("open chat");
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.history_pruning = Default::default();
             if let Some(entry) = session.chats.get_mut(&chat.0) {
                 entry.unread_count = 0;
@@ -1010,7 +1013,7 @@ fn a11y_tree_has_strict_list_items_positions_and_clears_active_descendant_on_blu
     focus_history_keyboard(&app, &mut vcx);
     let tree = draw_a11y_tree(&mut vcx);
     let list = find_history_list(&tree);
-    let expected_total = app.read_with(&vcx, |app, _| a11y_items(&app.history.rows).len());
+    let expected_total = app.peek(&vcx, |app, _| a11y_items(&app.history.rows).len());
     assert_eq!(list.size_of_set, Some(expected_total));
 
     let list_descendants = subtree_ids(&tree, list.id);
@@ -1066,7 +1069,7 @@ fn a11y_tree_has_strict_list_items_positions_and_clears_active_descendant_on_blu
     assert!(list_descendants.contains(&active_id));
 
     // Moving focus away (e.g. to composer) clears `active_descendant`.
-    let composer_handle = app.read_with(&vcx, |app, cx| app.composer.focus_handle(cx));
+    let composer_handle = app.peek(&vcx, |app, cx| app.composer.focus_handle(cx));
     vcx.update(|window, cx| window.focus(&composer_handle, cx));
     frames(&mut vcx);
     let blurred_tree = draw_a11y_tree(&mut vcx);
@@ -1083,12 +1086,12 @@ fn shift_f10_opens_message_menu_with_summary_only_when_offered_and_noops_on_divi
     cx: &mut TestAppContext,
 ) {
     let (app, mut vcx) = new_app_with_layout(cx, LayoutStyle::Floating, false);
-    let (chat, plain_id, summary_id) = app.update(&mut vcx, |app, cx| {
+    let (chat, plain_id, summary_id) = app.act(&mut vcx, |app, cx| {
         let chat = app
-            .session()
+            .main_session()
             .and_then(|s| s.open_chat_id())
             .expect("open chat");
-        let session = app.demo_session.as_mut().expect("demo session");
+        let session = app.clients.main_demo_mut().expect("demo session");
         let (key_a, key_b) = last_two_keys(session, chat);
         let hist = session.histories.get_mut(&chat.0).expect("chat history");
         let a = hist.messages.get_mut(&key_a).expect("plain msg");
@@ -1108,12 +1111,12 @@ fn shift_f10_opens_message_menu_with_summary_only_when_offered_and_noops_on_divi
     // 1. Focused message WITH `offers_summary` -> ShowContextMenu opens menu with "Summarize Post".
     focus_history_keyboard(&app, &mut vcx);
     assert_eq!(
-        app.read_with(&vcx, |app, _| app.chat_ui.focus.row()),
+        app.peek(&vcx, |app, _| app.chat_ui.focus.row()),
         Some(summary_id)
     );
     vcx.dispatch_action(ShowContextMenu);
     frames(&mut vcx);
-    assert!(app.read_with(&vcx, |app, _| app.context_menu_open()));
+    assert!(app.peek(&vcx, |app, _| app.context_menu_open()));
     let tree = draw_a11y_tree(&mut vcx);
     assert!(
         tree.nodes
@@ -1123,11 +1126,11 @@ fn shift_f10_opens_message_menu_with_summary_only_when_offered_and_noops_on_divi
     );
     vcx.simulate_keystrokes("escape");
     frames(&mut vcx);
-    assert!(!app.read_with(&vcx, |app, _| app.context_menu_open()));
+    assert!(!app.peek(&vcx, |app, _| app.context_menu_open()));
 
     // 2. When summary is already shown, menu offers "Show Original".
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.messages.summaries.entries.insert(
                 quill::ids::ChatMessage::new(chat, summary_id),
                 MessageSummary::Shown(SummaryText {
@@ -1159,12 +1162,12 @@ fn shift_f10_opens_message_menu_with_summary_only_when_offered_and_noops_on_divi
     vcx.dispatch_action(SelectionFocusOlder);
     frames(&mut vcx);
     assert_eq!(
-        app.read_with(&vcx, |app, _| app.chat_ui.focus.row()),
+        app.peek(&vcx, |app, _| app.chat_ui.focus.row()),
         Some(plain_id)
     );
     vcx.dispatch_action(ShowContextMenu);
     frames(&mut vcx);
-    assert!(app.read_with(&vcx, |app, _| app.context_menu_open()));
+    assert!(app.peek(&vcx, |app, _| app.context_menu_open()));
     let tree_plain = draw_a11y_tree(&mut vcx);
     assert!(
         !tree_plain
@@ -1181,13 +1184,13 @@ fn shift_f10_opens_message_menu_with_summary_only_when_offered_and_noops_on_divi
     vcx.dispatch_action(HistoryToTop);
     frames(&mut vcx);
     assert!(
-        app.read_with(&vcx, |app, _| app.chat_ui.focus.day().is_some()),
+        app.peek(&vcx, |app, _| app.chat_ui.focus.day().is_some()),
         "Home lands on the top day separator"
     );
     vcx.dispatch_action(ShowContextMenu);
     frames(&mut vcx);
     assert!(
-        !app.read_with(&vcx, |app, _| app.context_menu_open()),
+        !app.peek(&vcx, |app, _| app.context_menu_open()),
         "ShowContextMenu on a day separator must be a clean no-op"
     );
 }
@@ -1221,9 +1224,9 @@ fn accesskit_actions_focus_scroll_click_and_respect_overlay_lock_and_menu_blocks
         window.simulate_a11y_action(msg_node, AccessibleAction::Focus, None, cx);
     });
     frames(&mut vcx);
-    let history_handle = app.read_with(&vcx, |app, _| app.message_ui.history_focus.clone());
+    let history_handle = app.peek(&vcx, |app, _| app.message_ui.history_focus.clone());
     assert!(vcx.update(|window, _| history_handle.is_focused(window)));
-    let msg_focus = app.read_with(&vcx, |app, _| app.chat_ui.focus.focus());
+    let msg_focus = app.peek(&vcx, |app, _| app.chat_ui.focus.focus());
     assert!(matches!(msg_focus, A11yFocus::Row(_)));
 
     // 2. Action::ScrollIntoView succeeds cleanly without moving focus away.
@@ -1232,7 +1235,7 @@ fn accesskit_actions_focus_scroll_click_and_respect_overlay_lock_and_menu_blocks
     });
     frames(&mut vcx);
     assert_eq!(
-        app.read_with(&vcx, |app, _| app.chat_ui.focus.focus()),
+        app.peek(&vcx, |app, _| app.chat_ui.focus.focus()),
         msg_focus
     );
 
@@ -1241,8 +1244,8 @@ fn accesskit_actions_focus_scroll_click_and_respect_overlay_lock_and_menu_blocks
         window.simulate_a11y_action(day_node, AccessibleAction::Click, None, cx);
     });
     frames(&mut vcx);
-    assert!(app.read_with(&vcx, |app, _| {
-        app.session()
+    assert!(app.peek(&vcx, |app, _| {
+        app.main_session()
             .is_some_and(|s| s.search.history_calendar.is_some())
     }));
 
@@ -1253,25 +1256,25 @@ fn accesskit_actions_focus_scroll_click_and_respect_overlay_lock_and_menu_blocks
     });
     frames(&mut vcx);
     assert_eq!(
-        app.read_with(&vcx, |app, _| app.chat_ui.focus.focus()),
+        app.peek(&vcx, |app, _| app.chat_ui.focus.focus()),
         msg_focus,
         "blocking overlay must block AccessKit Focus on history items"
     );
-    app.update(&mut vcx, |app, cx| app.close_jump_date_ui(cx));
+    app.act(&mut vcx, |app, cx| app.close_jump_date_ui(cx));
     frames(&mut vcx);
 
     // 5. While context menu is open, Action::Focus is blocked.
     focus_history_keyboard(&app, &mut vcx);
     vcx.dispatch_action(ShowContextMenu);
     frames(&mut vcx);
-    assert!(app.read_with(&vcx, |app, _| app.context_menu_open()));
-    let before_menu = app.read_with(&vcx, |app, _| app.chat_ui.focus.focus());
+    assert!(app.peek(&vcx, |app, _| app.context_menu_open()));
+    let before_menu = app.peek(&vcx, |app, _| app.chat_ui.focus.focus());
     vcx.update(|window, cx| {
         window.simulate_a11y_action(day_node, AccessibleAction::Focus, None, cx);
     });
     frames(&mut vcx);
     assert_eq!(
-        app.read_with(&vcx, |app, _| app.chat_ui.focus.focus()),
+        app.peek(&vcx, |app, _| app.chat_ui.focus.focus()),
         before_menu,
         "open context menu must block AccessKit Focus on history items"
     );
@@ -1279,7 +1282,7 @@ fn accesskit_actions_focus_scroll_click_and_respect_overlay_lock_and_menu_blocks
     frames(&mut vcx);
 
     // 6. While passcode lock screen is active, Action::Focus is blocked.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.account.passcode.force_locked(true);
         cx.notify();
     });
@@ -1289,7 +1292,7 @@ fn accesskit_actions_focus_scroll_click_and_respect_overlay_lock_and_menu_blocks
     });
     frames(&mut vcx);
     assert_eq!(
-        app.read_with(&vcx, |app, _| app.chat_ui.focus.focus()),
+        app.peek(&vcx, |app, _| app.chat_ui.focus.focus()),
         before_menu,
         "passcode lock must block AccessKit Focus on history items"
     );
@@ -1301,11 +1304,13 @@ fn empty_loading_and_failed_chats_arm_without_stale_rows_and_keep_retry_outside_
 ) {
     let (app, mut vcx) = new_app_with_layout(cx, LayoutStyle::Floating, false);
     let current = app
-        .read_with(&vcx, |app, _| app.session().and_then(|s| s.open_chat_id()))
+        .peek(&vcx, |app, _| {
+            app.main_session().and_then(|s| s.open_chat_id())
+        })
         .expect("open chat");
     let other = app
-        .read_with(&vcx, |app, _| {
-            app.session().and_then(|s| {
+        .peek(&vcx, |app, _| {
+            app.main_session().and_then(|s| {
                 s.chats
                     .keys()
                     .copied()
@@ -1317,16 +1322,15 @@ fn empty_loading_and_failed_chats_arm_without_stale_rows_and_keep_retry_outside_
 
     // Switch to `other` whose history is empty and failed to load (leaving old
     // `history.rows` populated in memory until the next render to test stale guard).
-    let sample_msg = app.update(&mut vcx, |app, cx| {
+    let sample_msg = app.act(&mut vcx, |app, cx| {
         let mut msg = app
-            .demo_session
-            .as_ref()
+            .main_demo()
             .and_then(|s| s.histories.get(&current.0))
             .and_then(|h| h.messages.values().next().cloned())
             .expect("sample message from current chat");
         msg.chat_id = other;
         msg.id = MessageId(9001);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             let hist = session.histories.entry(other.0).or_default();
             hist.messages.clear();
             hist.fail_load();
@@ -1340,7 +1344,7 @@ fn empty_loading_and_failed_chats_arm_without_stale_rows_and_keep_retry_outside_
     // Even before rendering the new chat, `current_history_rows()` must NOT
     // leak stale rows from `current`!
     assert!(
-        app.read_with(&vcx, |app, _| app.current_history_rows().is_empty()),
+        app.peek(&vcx, |app, _| app.current_history_rows().is_empty()),
         "current_history_rows must never return stale rows from the previous chat"
     );
 
@@ -1348,7 +1352,7 @@ fn empty_loading_and_failed_chats_arm_without_stale_rows_and_keep_retry_outside_
     frames(&mut vcx);
     focus_history_keyboard(&app, &mut vcx);
     assert_eq!(
-        app.read_with(&vcx, |app, _| app.message_ui.a11y.focus),
+        app.peek(&vcx, |app, _| app.message_ui.a11y.focus),
         HistoryFocus::ArmedForFirst(other)
     );
 
@@ -1380,8 +1384,8 @@ fn empty_loading_and_failed_chats_arm_without_stale_rows_and_keep_retry_outside_
     // `history_message_list` returns): `ArmedForFirst(other)` must disarm and
     // focus `other`'s default message.
     let delivered_id = sample_msg.id;
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let hist = session.histories.entry(other.0).or_default();
             hist.clear_load_failed();
             hist.messages.insert(delivered_id.0, sample_msg);
@@ -1391,12 +1395,12 @@ fn empty_loading_and_failed_chats_arm_without_stale_rows_and_keep_retry_outside_
     });
     frames(&mut vcx);
     assert_eq!(
-        app.read_with(&vcx, |app, _| app.chat_ui.focus.row()),
+        app.peek(&vcx, |app, _| app.chat_ui.focus.row()),
         Some(delivered_id),
         "delivering first messages to an armed new chat must focus its default message"
     );
     assert_eq!(
-        app.read_with(&vcx, |app, _| app.message_ui.a11y.focus),
+        app.peek(&vcx, |app, _| app.message_ui.a11y.focus),
         HistoryFocus::Focused,
         "ArmedForFirst must transition to Focused once messages arrive"
     );
@@ -1433,9 +1437,9 @@ fn secondary_chat_window_supports_history_focus_navigation_and_keyboard_home(
 
     // Open another populated chat in a secondary window (`ChatWindowView`) so
     // main and secondary windows hold distinct chats simultaneously.
-    let chat = app.read_with(cx, |app, _| {
-        let main_open = app.session().and_then(|s| s.open_chat_id());
-        app.session()
+    let chat = app.peek(cx, |app, _| {
+        let main_open = app.main_session().and_then(|s| s.open_chat_id());
+        app.main_session()
             .and_then(|s| {
                 s.histories.iter().find_map(|(&id, hist)| {
                     (Some(ChatId(id)) != main_open && !hist.messages.is_empty())
@@ -1445,7 +1449,7 @@ fn secondary_chat_window_supports_history_focus_navigation_and_keyboard_home(
             .expect("another populated chat in demo")
     });
     cx.update_window(main, |_, window, cx| {
-        app.update(cx, |app, cx| app.open_chat_in_new_window(chat, window, cx));
+        app.act(cx, |app, cx| app.open_chat_in_new_window(chat, window, cx));
     })
     .unwrap();
     cx.run_until_parked();
@@ -1468,15 +1472,15 @@ fn secondary_chat_window_supports_history_focus_navigation_and_keyboard_home(
     // Verify secondary window's own history_focus is distinct from main window's,
     // is a tab stop, and arrow navigation updates its own ChatUi::focus without
     // touching the main window's ChatUi::focus.
-    app.update(cx, |app, _| app.set_window_scope(None));
-    let main_history_focus = app.read_with(cx, |app, _| app.message_ui.history_focus.clone());
+    app.act(cx, |app, _| app.set_window_scope(app.window_at(None)));
+    let main_history_focus = app.peek(cx, |app, _| app.message_ui.history_focus.clone());
     let mut sec_vcx = VisualTestContext::from_window(secondary, cx);
     sec_vcx.simulate_keystrokes("tab");
     frames(&mut sec_vcx);
 
     let (secondary_history_focus, secondary_composer_focus) = app
-        .update(&mut sec_vcx, |app, cx| {
-            app.in_window_scope(Some(chat), cx, |app, cx| {
+        .act(&mut sec_vcx, |app, cx| {
+            app.in_window_scope(app.window_at(Some(chat)), cx, |app, cx| {
                 (
                     app.message_ui.history_focus.clone(),
                     app.composer.focus_handle(cx),
@@ -1498,11 +1502,11 @@ fn secondary_chat_window_supports_history_focus_navigation_and_keyboard_home(
     sec_vcx.dispatch_action(SelectionFocusOlder);
     frames(&mut sec_vcx);
 
-    let (sec_focus, main_focus) = app.update(&mut sec_vcx, |app, cx| {
-        app.set_window_scope(None);
+    let (sec_focus, main_focus) = app.act(&mut sec_vcx, |app, cx| {
+        app.set_window_scope(app.window_at(None));
         let main_focus = app.chat_ui.focus.focus();
         let sec_focus = app
-            .in_window_scope(Some(chat), cx, |app, _| app.chat_ui.focus.focus())
+            .in_window_scope(app.window_at(chat), cx, |app, _| app.chat_ui.focus.focus())
             .expect("secondary window scope");
         (sec_focus, main_focus)
     });
@@ -1540,12 +1544,12 @@ fn multi_select_arrows_stay_on_selectable_rows_and_space_never_opens_jump_date(
     cx: &mut TestAppContext,
 ) {
     let (app, mut vcx) = new_app_with_layout(cx, LayoutStyle::Floating, false);
-    let chat = app.update(&mut vcx, |app, cx| {
+    let chat = app.act(&mut vcx, |app, cx| {
         let chat = app
-            .session()
+            .main_session()
             .and_then(|s| s.open_chat_id())
             .expect("open chat");
-        let session = app.demo_session.as_mut().expect("demo session");
+        let session = app.clients.main_demo_mut().expect("demo session");
         let keys: Vec<i64> = session
             .histories
             .get(&chat.0)
@@ -1578,7 +1582,7 @@ fn multi_select_arrows_stay_on_selectable_rows_and_space_never_opens_jump_date(
     frames(&mut vcx);
 
     focus_history_keyboard(&app, &mut vcx);
-    let items = app.read_with(&vcx, |app, _| a11y_items(&app.history.rows));
+    let items = app.peek(&vcx, |app, _| a11y_items(&app.history.rows));
     assert!(
         items.iter().any(|i| matches!(i, A11yItem::Day(_)))
             && items.iter().any(|i| matches!(i, A11yItem::Bar(_))),
@@ -1588,14 +1592,14 @@ fn multi_select_arrows_stay_on_selectable_rows_and_space_never_opens_jump_date(
     // Enter multi-select mode on the focused message.
     vcx.dispatch_action(ToggleMessageSelection);
     frames(&mut vcx);
-    assert!(app.read_with(&vcx, |app, _| app.selecting_in(chat)));
+    assert!(app.peek(&vcx, |app, _| app.selecting_in(chat)));
 
     // Plain Up across the entire history must skip day separators and the
     // unread bar, staying strictly on selectable message rows.
     for _ in 0..items.len() {
         vcx.dispatch_action(SelectionFocusOlder);
         frames(&mut vcx);
-        let focus = app.read_with(&vcx, |app, _| app.chat_ui.focus.focus());
+        let focus = app.peek(&vcx, |app, _| app.chat_ui.focus.focus());
         assert!(
             matches!(focus, A11yFocus::Row(_)),
             "plain Up during multi-select must stay on selectable rows, got {focus:?}"
@@ -1604,18 +1608,18 @@ fn multi_select_arrows_stay_on_selectable_rows_and_space_never_opens_jump_date(
 
     // Pressing Space toggles selection and never opens Jump to date.
     let target_row = app
-        .read_with(&vcx, |app, _| app.chat_ui.focus.row())
+        .peek(&vcx, |app, _| app.chat_ui.focus.row())
         .expect("focused row");
-    let selected_before = app.read_with(&vcx, |app, _| app.selection_shown(chat, target_row));
+    let selected_before = app.peek(&vcx, |app, _| app.selection_shown(chat, target_row));
     press_key(&mut vcx, "space");
     assert_ne!(
-        app.read_with(&vcx, |app, _| app.selection_shown(chat, target_row)),
+        app.peek(&vcx, |app, _| app.selection_shown(chat, target_row)),
         selected_before,
         "Space during multi-select must toggle the focused row's selection"
     );
     assert!(
-        app.read_with(&vcx, |app, _| {
-            app.session()
+        app.peek(&vcx, |app, _| {
+            app.main_session()
                 .is_none_or(|s| s.search.history_calendar.is_none())
         }),
         "Space during multi-select must never open Jump to date"
@@ -1623,7 +1627,7 @@ fn multi_select_arrows_stay_on_selectable_rows_and_space_never_opens_jump_date(
 
     // Defense in depth: even if focus somehow rests on a Day separator while
     // multi-selecting, Space/Enter must not open Jump to date.
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         let day = app
             .history
             .rows
@@ -1634,8 +1638,8 @@ fn multi_select_arrows_stay_on_selectable_rows_and_space_never_opens_jump_date(
     });
     press_key(&mut vcx, "enter");
     assert!(
-        app.read_with(&vcx, |app, _| {
-            app.session()
+        app.peek(&vcx, |app, _| {
+            app.main_session()
                 .is_none_or(|s| s.search.history_calendar.is_none())
         }),
         "Enter during multi-select must never open Jump to date"
@@ -1669,7 +1673,7 @@ fn floating_unread_landing_and_row_top_keep_focused_row_below_header_pill(cx: &m
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app entity");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     vcx.update(|window, _| window.activate_window());
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.frame.sidebar.pin();
         app.set_appearance(cx, |a| a.layout = LayoutStyle::Floating);
     });
@@ -1677,7 +1681,7 @@ fn floating_unread_landing_and_row_top_keep_focused_row_below_header_pill(cx: &m
     // reopen chat 11 so `LandingGoal::Bar` lands with Floating insets active.
     frames(&mut vcx);
     for chat in [ChatId(12), ChatId(11)] {
-        app.update_in(&mut vcx, |app, window, cx| {
+        app.act_in(&mut vcx, |app, window, cx| {
             app.select_listed_chat(chat, window, cx);
         });
         for _ in 0..6 {
@@ -1687,7 +1691,7 @@ fn floating_unread_landing_and_row_top_keep_focused_row_below_header_pill(cx: &m
         vcx.run_until_parked();
     }
 
-    let (aim_before, readable_before, bar_before) = app.read_with(&vcx, |app, _| {
+    let (aim_before, readable_before, bar_before) = app.peek(&vcx, |app, _| {
         (
             app.history.aim,
             app.history
@@ -1713,7 +1717,7 @@ fn floating_unread_landing_and_row_top_keep_focused_row_below_header_pill(cx: &m
     // the unread bar without triggering a spurious scroll or dragging it behind
     // the floating header pill.
     focus_history_keyboard(&app, &mut vcx);
-    let aim_right_after_focus = app.read_with(&vcx, |app, _| app.history.aim);
+    let aim_right_after_focus = app.peek(&vcx, |app, _| app.history.aim);
     assert_eq!(
         aim_right_after_focus,
         ScrollAim::Free,
@@ -1725,7 +1729,7 @@ fn floating_unread_landing_and_row_top_keep_focused_row_below_header_pill(cx: &m
     }
     vcx.run_until_parked();
 
-    let (readable, focused_ix, focused_bounds, bar_after_focus) = app.read_with(&vcx, |app, _| {
+    let (readable, focused_ix, focused_bounds, bar_after_focus) = app.peek(&vcx, |app, _| {
         let readable = app
             .history
             .viewport
@@ -1768,7 +1772,7 @@ fn floating_unread_landing_and_row_top_keep_focused_row_below_header_pill(cx: &m
     // untouched (using `hit_bar` bounds instead of the whole combined row).
     vcx.dispatch_action(SelectionFocusOlder);
     let (focus_is_bar, aim_after_bar) =
-        app.read_with(&vcx, |app, _| (app.chat_ui.focus.is_bar(), app.history.aim));
+        app.peek(&vcx, |app, _| (app.chat_ui.focus.is_bar(), app.history.aim));
     assert!(
         focus_is_bar,
         "Up from first unread row must focus the unread bar"
@@ -1780,7 +1784,7 @@ fn floating_unread_landing_and_row_top_keep_focused_row_below_header_pill(cx: &m
     );
     frames(&mut vcx);
     let bar_after_up = app
-        .read_with(&vcx, |app, _| app.history.hit_bar.get())
+        .peek(&vcx, |app, _| app.history.hit_bar.get())
         .expect("unread bar still painted after Up");
     assert!(
         (f32::from(bar_after_up.top()) - f32::from(bar_before.top())).abs() <= 1.,
@@ -1791,7 +1795,7 @@ fn floating_unread_landing_and_row_top_keep_focused_row_below_header_pill(cx: &m
     // in Floating mode must also position that row at/below `readable.top()`,
     // backing up across `history_insets().top` so it is never trapped behind the pill.
     let target_ix = focused_ix.saturating_sub(2).max(1);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.scroll_row_to_view_top(target_ix, cx);
     });
     for _ in 0..8 {
@@ -1800,7 +1804,7 @@ fn floating_unread_landing_and_row_top_keep_focused_row_below_header_pill(cx: &m
     }
     vcx.run_until_parked();
 
-    let (readable_after, target_bounds) = app.read_with(&vcx, |app, _| {
+    let (readable_after, target_bounds) = app.peek(&vcx, |app, _| {
         let readable = app
             .history
             .viewport
@@ -1828,12 +1832,12 @@ fn floating_unread_landing_and_row_top_keep_focused_row_below_header_pill(cx: &m
 #[gpui_kit::test]
 fn tab_right_after_entering_the_history_reaches_the_row_s_control(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app_with_layout(cx, LayoutStyle::Floating, false);
-    let last = app.update(&mut vcx, |app, cx| {
+    let last = app.act(&mut vcx, |app, cx| {
         let chat = app
-            .session()
+            .main_session()
             .and_then(|s| s.open_chat_id())
             .expect("open chat");
-        let session = app.demo_session.as_mut().expect("demo session");
+        let session = app.clients.main_demo_mut().expect("demo session");
         let (_, key) = last_two_keys(session, chat);
         let hist = session.histories.get_mut(&chat.0).expect("chat history");
         let message = hist.messages.get_mut(&key).expect("last message");
@@ -1846,7 +1850,7 @@ fn tab_right_after_entering_the_history_reaches_the_row_s_control(cx: &mut TestA
     // The keyboard was the last input, and focus is outside the history.
     vcx.simulate_keystrokes("tab");
     frames(&mut vcx);
-    let history = app.read_with(&vcx, |app, _| app.message_ui.history_focus.clone());
+    let history = app.peek(&vcx, |app, _| app.message_ui.history_focus.clone());
 
     // One update: nothing deferred by the focus handlers can run inside it.
     vcx.update(|window, cx| {
@@ -1859,8 +1863,5 @@ fn tab_right_after_entering_the_history_reaches_the_row_s_control(cx: &mut TestA
             "to a control inside the row, not out of the history"
         );
     });
-    assert_eq!(
-        app.read_with(&vcx, |app, _| app.chat_ui.focus.row()),
-        Some(last)
-    );
+    assert_eq!(app.peek(&vcx, |app, _| app.chat_ui.focus.row()), Some(last));
 }

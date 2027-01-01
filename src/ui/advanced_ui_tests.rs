@@ -8,6 +8,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::settings_window::SubPage;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -61,7 +62,7 @@ fn typed(text: &str) -> Vec<Keystroke> {
 
 fn type_into(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, text: &str) {
     for keystroke in typed(text) {
-        app.update_in(vcx, |app, window, cx| {
+        app.act_in(vcx, |app, window, cx| {
             app.feed_secret_code(&keystroke, window, cx)
         });
     }
@@ -71,13 +72,13 @@ fn type_into(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, text: &str) {
 fn debugmode_typed_in_settings_asks_before_turning_the_logs_on(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.settings.nav = crate::ui::settings_window::SettingsNav::List;
         cx.notify();
     });
     type_into(&app, vcx, "debugmode");
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(
             app.preferences.advanced.debug_confirm,
             DebugConfirm::Open {
@@ -90,7 +91,7 @@ fn debugmode_typed_in_settings_asks_before_turning_the_logs_on(cx: &mut TestAppC
     });
     // Cancel keeps the mode as it was and clears the question.
     let was = quill::advanced::debug_mode::enabled();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.preferences.advanced.debug_confirm.close();
         cx.notify();
     });
@@ -105,26 +106,26 @@ fn debugmode_typed_in_settings_asks_before_turning_the_logs_on(cx: &mut TestAppC
 fn codes_do_nothing_where_no_screen_takes_them(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         app.settings.nav = crate::ui::settings_window::SettingsNav::Closed;
     });
     type_into(&app, vcx, "debugmode");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.preferences.advanced.debug_confirm, DebugConfirm::Closed);
     });
     // A Settings subpage does not read them either (tdesktop reads them on
     // the settings pages, not on boxes and subpages opened from them).
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         app.settings.nav = crate::ui::settings_window::SettingsNav::List;
         app.settings.nav = crate::ui::settings_window::SettingsNav::Page(Page::Advanced);
         app.settings.nav = crate::ui::settings_window::SettingsNav::Sub(SubPage::Experimental);
     });
     type_into(&app, vcx, "debugmode");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.preferences.advanced.debug_confirm, DebugConfirm::Closed);
     });
     // Ctrl-chords are not typed text.
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         app.settings.nav = crate::ui::settings_window::SettingsNav::Page(Page::Advanced)
     });
     let chord = Keystroke {
@@ -136,12 +137,12 @@ fn codes_do_nothing_where_no_screen_takes_them(cx: &mut TestAppContext) {
         key_char: Some("d".into()),
     };
     for _ in 0..1 {
-        app.update_in(vcx, |app, window, cx| {
+        app.act_in(vcx, |app, window, cx| {
             app.feed_secret_code(&chord, window, cx)
         });
     }
     type_into(&app, vcx, "ebugmod");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.preferences.advanced.debug_confirm, DebugConfirm::Closed);
     });
 }
@@ -154,11 +155,11 @@ fn numberbuttons_switches_fast_buttons_mode_and_lists_it_on_the_page(cx: &mut Te
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     experimental::set_fast_buttons_mode(false);
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         app.settings.nav = crate::ui::settings_window::SettingsNav::List
     });
     type_into(&app, vcx, "numberbuttons");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(experimental::fast_buttons_mode());
         assert_eq!(
             app.connection.status_note(),
@@ -170,7 +171,7 @@ fn numberbuttons_switches_fast_buttons_mode_and_lists_it_on_the_page(cx: &mut Te
     quill::fast_buttons::set_enabled(4242, true);
     assert!(quill::fast_buttons::is_enabled(4242));
     type_into(&app, vcx, "numberbuttons");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!experimental::fast_buttons_mode());
         assert_eq!(
             app.connection.status_note(),
@@ -185,7 +186,7 @@ fn numberbuttons_switches_fast_buttons_mode_and_lists_it_on_the_page(cx: &mut Te
 fn the_experimental_row_on_the_advanced_page_opens_the_experimental_page(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app_on(cx, "ready-settings-advanced");
     let vcx = &mut vcx;
-    app.update(vcx, |_, cx| cx.notify());
+    app.act(vcx, |_, cx| cx.notify());
     for _ in 0..3 {
         vcx.run_until_parked();
         vcx.executor()
@@ -194,7 +195,7 @@ fn the_experimental_row_on_the_advanced_page_opens_the_experimental_page(cx: &mu
     }
     vcx.update(|window, cx| window.click("settings-experimental", cx));
     vcx.run_until_parked();
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         assert_eq!(app.settings.page(), Some(Page::Advanced));
         assert_eq!(app.settings.sub(), Some(SubPage::Experimental));
     });
@@ -208,7 +209,7 @@ fn the_experimental_page_changes_restores_exports_and_imports(cx: &mut TestAppCo
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     experimental::set_fast_buttons_mode(false);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.settings.nav = crate::ui::settings_window::SettingsNav::List;
         app.settings.nav = crate::ui::settings_window::SettingsNav::Page(Page::Advanced);
         app.settings.nav = crate::ui::settings_window::SettingsNav::Sub(SubPage::Experimental);
@@ -218,11 +219,11 @@ fn the_experimental_page_changes_restores_exports_and_imports(cx: &mut TestAppCo
         assert!(app.experimental_values().changed());
     });
     vcx.run_until_parked();
-    let code = app.update_in(vcx, |app, _, _| {
+    let code = app.act_in(vcx, |app, _, _| {
         experimental::encode_export(app.experimental_values())
     });
     // Restore default values puts everything back.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.set_experimental_option(experimental::SPLIT_MEDIA_ID, false, cx);
         assert!(!app.chat_prefs.profile_media_tabs_expanded);
     });
@@ -236,7 +237,7 @@ fn the_experimental_page_changes_restores_exports_and_imports(cx: &mut TestAppCo
             ..Values::default()
         }
     );
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.set_experimental_option(experimental::SPLIT_MEDIA_ID, false, cx);
     });
 }
@@ -247,7 +248,7 @@ fn the_hardware_video_switch_on_the_advanced_page_flips_the_setting(cx: &mut Tes
     let (app, _shell, mut vcx) = new_app_on(cx, "ready-settings-advanced");
     let vcx = &mut vcx;
     hardware_video::set_enabled(true);
-    app.update(vcx, |_, cx| cx.notify());
+    app.act(vcx, |_, cx| cx.notify());
     for _ in 0..3 {
         vcx.run_until_parked();
         vcx.executor()
@@ -311,15 +312,15 @@ fn testmode_typed_on_the_sign_in_screen_shows_the_test_mode_label(cx: &mut TestA
         test_mode_label_shown(vcx),
         "the sign-in screen says Test Mode"
     );
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.preferences.advanced.test_environment());
         assert_eq!(app.connection.status_note(), SWITCHED_TO_TEST);
-        assert!(app.live.is_none(), "nothing connected");
+        assert!(app.main_client().is_none(), "nothing connected");
     });
     // Typed again, it switches back to production.
     vcx.simulate_keystrokes("t e s t m o d e");
     assert!(!test_mode_label_shown(vcx));
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.connection.status_note(), SWITCHED_TO_PRODUCTION);
     });
 }
@@ -329,7 +330,7 @@ fn testmode_typed_on_the_sign_in_screen_shows_the_test_mode_label(cx: &mut TestA
 fn a_password_holding_testmode_does_not_switch_environments(cx: &mut TestAppContext) {
     let (app, mut vcx) = sign_in_screen_on(cx, "wait-password");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let focus = app.auth_ui.password_input.focus_handle(cx);
         window.focus(&focus, cx);
     });
@@ -341,7 +342,7 @@ fn a_password_holding_testmode_does_not_switch_environments(cx: &mut TestAppCont
     );
     vcx.simulate_keystrokes("m o d e");
     assert!(!test_mode_label_shown(vcx), "typing a password switched");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.preferences.advanced.test_environment());
     });
 }
@@ -370,7 +371,7 @@ fn a_release_the_check_finds_downloads_on_its_own(cx: &mut TestAppContext) {
     quill::update_install::force_self_update_available(Some(Err(
         quill::update_install::Unavailable::PackageManager,
     )));
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.apply_check_result(UpdateState::Available(release.clone()), cx);
         assert!(
             matches!(app.preferences.update_state, UpdateState::Available(_)),
@@ -379,7 +380,7 @@ fn a_release_the_check_finds_downloads_on_its_own(cx: &mut TestAppContext) {
     });
     // Forced: the download in the background refuses at once, offline.
     quill::update_install::force_self_update_available(Some(Ok(())));
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.preferences.update_state = UpdateState::Idle;
         app.apply_check_result(UpdateState::Available(release.clone()), cx);
         assert!(
@@ -388,7 +389,7 @@ fn a_release_the_check_finds_downloads_on_its_own(cx: &mut TestAppContext) {
         );
     });
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         assert!(
             matches!(
                 app.preferences.update_state,
@@ -421,7 +422,7 @@ fn the_timer_checks_again_after_a_failed_download(cx: &mut TestAppContext) {
     };
     quill::update_install::force_self_update_available(Some(Ok(())));
     quill::updater::force_latest_release(Some(valid.clone()));
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.preferences.update_state = UpdateState::DownloadFailed(valid.clone(), "stopped");
         app.recheck_for_updates(cx);
         assert!(
@@ -432,7 +433,7 @@ fn the_timer_checks_again_after_a_failed_download(cx: &mut TestAppContext) {
     // The check finds the kept release: it downloads again (offline here,
     // so it ends in the same failure, shown again).
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         assert!(matches!(
             app.preferences.update_state,
             UpdateState::DownloadFailed(..)
@@ -461,7 +462,7 @@ fn a_low_disk_holds_the_update_download_until_it_is_healthy(cx: &mut TestAppCont
         }),
     };
     quill::update_install::force_self_update_available(Some(Ok(())));
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.apply_disk_reading(Some(FLOORS.warn - 1), cx);
         app.apply_check_result(UpdateState::Available(release.clone()), cx);
         assert!(
@@ -498,11 +499,11 @@ fn a_staged_update_asks_for_a_restart_from_the_title_bar(cx: &mut TestAppContext
     let (app, _shell, mut vcx) = new_app_on(cx, "ready-update-staged");
     let vcx = &mut vcx;
     // The demo opens Settings over the chat list.
-    app.update(vcx, |app, _| app.close_settings());
+    app.act(vcx, |app, _| app.close_settings());
     vcx.run_until_parked();
     assert!(shown(vcx, "title-bar-update"));
     assert!(!shown(vcx, "dismiss-update-banner"));
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         assert_eq!(app.update_control(), quill::updater::UpdateControl::Restart);
         app.preferences.update_state = quill::updater::UpdateState::UpToDate;
     });
@@ -520,13 +521,13 @@ fn update_quill_in_the_title_bar_downloads_the_release(cx: &mut TestAppContext) 
     let _forced = quill::update_install::force_answers();
     let (app, _shell, mut vcx) = new_app_on(cx, "ready-update-install");
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| app.close_settings());
+    app.act(vcx, |app, _| app.close_settings());
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         assert!(matches!(app.update_control(), UpdateControl::Install(_)));
     });
     click_id(vcx, "title-bar-update");
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         assert!(
             matches!(
                 app.preferences.update_state,
@@ -546,7 +547,7 @@ fn the_import_offer_reads_the_clipboard_once_until_it_may_have_changed(cx: &mut 
     let (app, _shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let reads = std::cell::Cell::new(0);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let advanced = &app.preferences.advanced;
         let read = |offered: bool| {
             reads.set(reads.get() + 1);

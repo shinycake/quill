@@ -19,7 +19,7 @@ impl QuillApp {
             "QUILL_ATTACH_PHOTO"
         };
         let preset = std::env::var_os(env_key).map(PathBuf::from).or_else(|| {
-            (self.live.is_none() && self.demo_session.is_some()).then(|| {
+            (self.window_client().is_none() && self.main_demo().is_some()).then(|| {
                 demo_media_allowlist().join(if as_files {
                     "demo-notes.txt"
                 } else {
@@ -40,13 +40,13 @@ impl QuillApp {
         // The picker answers later (the Linux portal's is not modal):
         // the files belong to the chat and account it was opened in, not
         // to whatever the window shows by then.
-        let window_chat = self.windows.scope;
+        let asked_window = self.windows.here();
         let asked_in = self.send_slot();
         let asked_edit = self.chat_ui.edit_id();
         self.spawn_screen(cx, async move |this, cx| {
             if let (Ok(Ok(Some(paths))), Some(asked_in)) = (picker.await, asked_in) {
                 let _ = this.update(cx, |this, cx| {
-                    this.attach_answer(window_chat, asked_in, asked_edit, paths, as_files, cx)
+                    this.attach_answer(asked_window, asked_in, asked_edit, paths, as_files, cx)
                 });
             }
         })
@@ -57,7 +57,7 @@ impl QuillApp {
     /// video probes would read them): the answer waits for the unlock.
     fn attach_answer(
         &mut self,
-        window_chat: Option<quill::ids::ChatId>,
+        asked_window: crate::ui::chat_window::WindowKey,
         asked_in: SendSlot,
         asked_edit: Option<crate::ui::chat_ui_state::EditId>,
         paths: Vec<PathBuf>,
@@ -66,11 +66,11 @@ impl QuillApp {
     ) {
         if self.refused_while_locked() {
             self.wait_for_unlock(move |this, cx| {
-                this.attach_answer(window_chat, asked_in, asked_edit, paths, as_files, cx)
+                this.attach_answer(asked_window, asked_in, asked_edit, paths, as_files, cx)
             });
             return;
         }
-        self.in_window_scope(window_chat, cx, |this, cx| {
+        self.in_window_scope(asked_window, cx, |this, cx| {
             // Asked in an edit that is over, or answered in one
             // started since: the files are not the tray's.
             let stale = match asked_edit {

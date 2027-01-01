@@ -6,6 +6,7 @@ use crate::ui::frame_clock::frames_over as frames;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::lang::{keys, tr};
@@ -45,8 +46,8 @@ fn labelled(vcx: &mut VisualTestContext, label: &str) -> bool {
 fn muting_the_pip_window_shows_on_a_paused_player_bar(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| app.toggle_active_playback(cx));
-    assert!(app.read_with(vcx, |app, _| !app.is_playing()));
+    app.act(vcx, |app, cx| app.toggle_active_playback(cx));
+    assert!(app.peek(vcx, |app, _| !app.is_playing()));
     vcx.update(|window, _| {
         window.set_a11y_forced(true);
         window.refresh();
@@ -57,7 +58,7 @@ fn muting_the_pip_window_shows_on_a_paused_player_bar(cx: &mut TestAppContext) {
     assert!(!labelled(vcx, unmute));
 
     // Drawn without moving the clock, so no progress tick runs.
-    let hooks = super::pip_hooks(app.downgrade(), None);
+    let hooks = super::pip_hooks(app.downgrade(), app.peek(vcx, |app, _| app.window_at(None)));
     vcx.update(|_, cx| (hooks.volume)(0.0, cx));
     vcx.run_until_parked();
     assert!(labelled(vcx, unmute), "the speaker shows the sound muted");

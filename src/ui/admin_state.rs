@@ -185,7 +185,7 @@ impl crate::ui::on_screen::Farewell for AdminUi {
     ) {
         app.flush_and_close_community_box(cx);
         if app
-            .session()
+            .main_session()
             .is_some_and(|session| session.groups.boost_box.is_some())
         {
             app.close_boost_box_state(cx);

@@ -15,8 +15,10 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         // tdesktop's "edit" badge next to a set the user created.
-        let owned =
-            set_id.is_some_and(|id| self.session().is_some_and(|s| s.is_owned_sticker_set(id)));
+        let owned = set_id.is_some_and(|id| {
+            self.window_session()
+                .is_some_and(|s| s.is_owned_sticker_set(id))
+        });
         let locked = set_id.filter(|_| self.reaction_pack_locked(set_id));
         let tail = self.reaction_header_tail(set_id, &label, cx);
         div()
@@ -52,7 +54,8 @@ impl QuillApp {
         use quill::state::ReactionChoice;
         let mut rows = Vec::new();
         let mut sections = Vec::new();
-        let (Some(session), Some(target)) = (self.session(), self.pickers.media_panel.reaction())
+        let (Some(session), Some(target)) =
+            (self.window_session(), self.pickers.media_panel.reaction())
         else {
             return (rows, sections);
         };
@@ -151,7 +154,7 @@ impl QuillApp {
     ) -> (Vec<PanelRow>, Vec<PanelSection>) {
         let mut rows = Vec::new();
         let mut sections = Vec::new();
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return (rows, sections);
         };
         let matches = matching_emoji(session, query);
@@ -245,7 +248,7 @@ impl QuillApp {
     }
 
     pub(super) fn has_recent_reactions(&self) -> bool {
-        self.session()
+        self.window_session()
             .is_some_and(|s| s.stickers.message_reaction_options.has_recent())
     }
 
@@ -316,7 +319,7 @@ impl QuillApp {
     }
 
     pub(in crate::ui) fn clear_recent_reactions_now(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match live.driver.clear_recent_reactions() {
                 Ok(_) => {
                     self.pickers.media_panel.key = None;
@@ -330,7 +333,7 @@ impl QuillApp {
                     )));
                 }
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.stickers.message_reaction_options.clear_recent();
             self.pickers.media_panel.key = None;
             self.set_note(crate::ui::status_note::StatusNote::info(tr(
@@ -347,7 +350,7 @@ impl QuillApp {
         set_id.is_some()
             && self.pickers.media_panel.reaction().is_some()
             && self
-                .session()
+                .window_session()
                 .is_some_and(|s| !s.my_is_premium() && s.premium_possible())
     }
 

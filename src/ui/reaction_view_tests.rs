@@ -2,6 +2,7 @@
 //! `tdjson` only records, so an ask is a request on the wire.
 
 use crate::ui::task_rig_tests::{GROUP, Live, frames};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Modifiers, TestAppContext, point, px};
 use quill::ids::{MessageId, RequestId};
 use quill::reaction_art::ReactionStickers;
@@ -57,8 +58,8 @@ fn know(session: &mut Session, emoji: &[String]) {
 }
 
 fn session(rig: &mut Live, change: impl FnOnce(&mut Session)) {
-    rig.app.update(&mut rig.vcx, |app, cx| {
-        change(&mut app.live.as_mut().expect("live").driver.session);
+    rig.app.act(&mut rig.vcx, |app, cx| {
+        change(&mut app.clients.main_mut().expect("live").driver.session);
         cx.notify();
     });
     frames(&mut rig.vcx);
@@ -78,7 +79,7 @@ fn asked(rig: &mut Live) -> usize {
 
 /// Clips for the first `count` files, so a cell can move.
 fn fixtures(rig: &mut Live, count: i32) {
-    rig.app.update(&mut rig.vcx, |app, cx| {
+    rig.app.act(&mut rig.vcx, |app, cx| {
         for file in FILES..FILES + count {
             app.players.stickers.set_fixture(
                 file,
@@ -94,8 +95,8 @@ fn fixtures(rig: &mut Live, count: i32) {
     for _ in 0..3 {
         frames(&mut rig.vcx);
         rig.app
-            .read_with(&rig.vcx, |app, _| app.players.stickers.settle());
-        rig.app.update(&mut rig.vcx, |_, cx| cx.notify());
+            .peek(&rig.vcx, |app, _| app.players.stickers.settle());
+        rig.app.act(&mut rig.vcx, |_, cx| cx.notify());
     }
     frames(&mut rig.vcx);
 }
@@ -109,7 +110,7 @@ fn drawn(rig: &mut Live, kind: &str, emoji: &str) -> bool {
 /// below the bottom of the page.
 fn settings_without_the_picker(rig: &mut Live) {
     rig.vcx.simulate_resize(gpui_kit::size(px(1200.), px(300.)));
-    rig.app.update(&mut rig.vcx, |app, cx| {
+    rig.app.act(&mut rig.vcx, |app, cx| {
         app.open_settings(Some(Page::Chats), cx);
         cx.notify();
     });
@@ -143,7 +144,7 @@ fn scroll_picker(rig: &mut Live, past: bool) {
     } else {
         page.top() + px(40.)
     };
-    rig.app.update(&mut rig.vcx, |app, cx| {
+    rig.app.act(&mut rig.vcx, |app, cx| {
         let scroll = app.settings_scroll(Page::Chats);
         let offset = scroll.offset();
         scroll.set_offset(point(offset.x, offset.y + to - picker.top()));
@@ -226,12 +227,12 @@ fn a_failed_or_lost_reaction_lookup_is_tried_again(cx: &mut TestAppContext) {
     assert_eq!(asked(&mut rig), QUICK.len(), "never in a loop");
 
     // Opening the page again is one more try.
-    rig.app.update(&mut rig.vcx, |app, cx| {
+    rig.app.act(&mut rig.vcx, |app, cx| {
         app.close_settings();
         cx.notify();
     });
     frames(&mut rig.vcx);
-    rig.app.update(&mut rig.vcx, |app, cx| {
+    rig.app.act(&mut rig.vcx, |app, cx| {
         app.open_settings(Some(Page::Chats), cx);
         cx.notify();
     });
@@ -259,7 +260,7 @@ fn open_menu(rig: &mut Live, offered: &[String]) {
         "content": {"@type": "messageText",
             "text": {"@type": "formattedText", "text": "hi", "entities": []}}}}));
     rig.open(GROUP);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.open_message_menu(
             crate::ui::menu_states::MessageMenuState {
                 chat_id: GROUP,
@@ -329,7 +330,7 @@ fn a_panel_row_out_of_view_asks_for_nothing(cx: &mut TestAppContext) {
     open_menu(&mut rig, &offered);
     // Only the selector's asks count from here: close the strip's menu first.
     let before = downloads(&mut rig);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.open_reaction_selector(GROUP, MESSAGE, point(px(600.), px(100.)), window, cx);
     });
     frames(&mut rig.vcx);
@@ -430,14 +431,14 @@ fn a_reopened_page_has_nothing_under_the_pointer(cx: &mut TestAppContext) {
     assert!(drawn(&mut rig, "moving", "👍"));
 
     // Closed under the pointer, which leaves while no cell is there to see.
-    rig.app.update(&mut rig.vcx, |app, cx| {
+    rig.app.act(&mut rig.vcx, |app, cx| {
         app.close_settings();
         cx.notify();
     });
     frames(&mut rig.vcx);
     rig.vcx
         .simulate_mouse_move(point(px(1.), px(1.)), None, Modifiers::default());
-    rig.app.update(&mut rig.vcx, |app, cx| {
+    rig.app.act(&mut rig.vcx, |app, cx| {
         app.open_settings(Some(Page::Chats), cx);
         cx.notify();
     });

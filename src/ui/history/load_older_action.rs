@@ -10,12 +10,11 @@ impl QuillApp {
             PaneMode::Ready => {
                 // Phase 5.1: a topic view pages its own history.
                 let topic_open = self
-                    .live
-                    .as_ref()
+                    .window_client()
                     .and_then(|live| live.driver.session.open_forum_topic())
                     .is_some();
                 let thread_active = self.thread_active();
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.window_client_mut() {
                     let result = if thread_active {
                         live.driver.fetch_thread_history()
                     } else if topic_open {

@@ -4,6 +4,7 @@
 #![cfg(feature = "demo-capture")]
 
 use super::FolderSlotKind;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::topic_jump_tests::{FORUM, Forum};
 use gpui_kit::TestAppContext;
 use quill::state::FolderBadge;
@@ -12,7 +13,7 @@ use serde_json::json;
 const FOLDER: i32 = 4;
 
 fn badge(forum: &mut Forum) -> Option<FolderBadge> {
-    forum.app.read_with(&forum.vcx, |app, _| {
+    forum.app.peek(&forum.vcx, |app, _| {
         app.folder_slots()
             .into_iter()
             .find(|slot| slot.kind == FolderSlotKind::Folder(FOLDER))

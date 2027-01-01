@@ -6,6 +6,7 @@
 use super::forum_rig_tests::{act, sent, slow_club};
 use super::task_rig_tests::*;
 use crate::ui::app::QuillApp;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
 use quill::ids::ChatId;
@@ -14,12 +15,12 @@ use serde_json::json;
 const PERSON: ChatId = ChatId(81);
 
 fn poll_box(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| app.chat_ui.poll_dialog.is_some())
+    app.peek(vcx, |app, _| app.chat_ui.poll_dialog.is_some())
 }
 
 fn open_poll(rig: &mut Live, chat: ChatId) -> bool {
     rig.open(chat);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.close_poll_dialog(cx);
         app.open_poll_dialog(window, cx);
     });
@@ -65,7 +66,7 @@ fn a_refused_poll_stays_in_its_box(cx: &mut TestAppContext) {
         "permissions": {"@type": "chatPermissions", "can_send_basic_messages": true,
             "can_send_polls": true}}));
     assert!(open_poll(&mut rig, GROUP));
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         if let Some(dialog) = app.chat_ui.poll_dialog.as_ref() {
             dialog
                 .question_input
@@ -86,14 +87,14 @@ fn a_refused_poll_stays_in_its_box(cx: &mut TestAppContext) {
         "sendMessage",
         json!({"@type": "error", "code": 400, "message": "POLL_OPTION_INVALID"}),
     );
-    let typed = app.read_with(&rig.vcx, |app, cx| {
+    let typed = app.peek(&rig.vcx, |app, cx| {
         app.chat_ui
             .poll_dialog
             .as_ref()
             .map(|dialog| dialog.question_input.read(cx).value().to_string())
     });
     assert_eq!(typed.as_deref(), Some("Lunch?"));
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.submit_poll_dialog(window, cx)
     });
     rig.answer(
@@ -113,10 +114,10 @@ fn an_attach_bot_opens_for_the_open_topic(cx: &mut TestAppContext) {
     let mut rig = Live::new(cx);
     rig.open(FORUM);
     rig.app
-        .update(&mut rig.vcx, |app, cx| app.select_topic_ui(3, cx));
+        .act(&mut rig.vcx, |app, cx| app.select_topic_ui(3, cx));
     frames(&mut rig.vcx);
-    rig.app.update(&mut rig.vcx, |app, _| {
-        if let Some(live) = app.live.as_mut() {
+    rig.app.act(&mut rig.vcx, |app, _| {
+        if let Some(live) = app.clients.main_mut() {
             let theme = quill::web_app::theme::ThemeParams::light_default();
             assert!(
                 live.driver
@@ -145,7 +146,7 @@ fn a_member_without_stickers_rolls_no_dice(cx: &mut TestAppContext) {
         "permissions": {"@type": "chatPermissions", "can_send_basic_messages": true}}));
     rig.open(GROUP);
     rig.app
-        .update(&mut rig.vcx, |app, cx| app.roll_dice("\u{1f3b2}", cx));
+        .act(&mut rig.vcx, |app, cx| app.roll_dice("\u{1f3b2}", cx));
     frames(&mut rig.vcx);
     assert_eq!(rig.sent("sendMessage").len(), 0);
 }
@@ -157,7 +158,7 @@ fn slow_mode_refuses_a_recording_before_it_starts(cx: &mut TestAppContext) {
     act(&mut forum, |app, _, cx| {
         app.start_video_note_recording(false, cx)
     });
-    let note = forum.app.read_with(&forum.vcx, |app, _| {
+    let note = forum.app.peek(&forum.vcx, |app, _| {
         app.connection.status_note().to_string()
     });
     assert!(note.contains("Slow mode"), "{note}");
@@ -170,7 +171,7 @@ fn enter_in_the_poll_box_goes_to_the_next_field(cx: &mut TestAppContext) {
     let mut rig = Live::new(cx);
     assert!(open_poll(&mut rig, BOT_CHAT));
     let app = rig.app.clone();
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         if let Some(dialog) = app.chat_ui.poll_dialog.as_ref() {
             dialog
                 .question_input
@@ -184,7 +185,7 @@ fn enter_in_the_poll_box_goes_to_the_next_field(cx: &mut TestAppContext) {
     frames(&mut rig.vcx);
     rig.vcx.simulate_input("team");
     frames(&mut rig.vcx);
-    let (question, description) = app.read_with(&rig.vcx, |app, cx| {
+    let (question, description) = app.peek(&rig.vcx, |app, cx| {
         app.chat_ui
             .poll_dialog
             .as_ref()
@@ -223,8 +224,8 @@ fn paid_group(rig: &mut Live) {
 }
 
 fn cancel_payment(rig: &mut Live) {
-    rig.app.update(&mut rig.vcx, |app, cx| {
-        if let Some(live) = app.live.as_mut() {
+    rig.app.act(&mut rig.vcx, |app, cx| {
+        if let Some(live) = app.clients.main_mut() {
             live.driver.discard_paid_send();
         }
         cx.notify();
@@ -237,7 +238,7 @@ fn cancel_payment(rig: &mut Live) {
 fn a_cancelled_payment_gives_the_poll_box_back(cx: &mut TestAppContext) {
     let mut rig = Live::new(cx);
     paid_group(&mut rig);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.open_poll_dialog(window, cx);
         if let Some(dialog) = app.chat_ui.poll_dialog.as_ref() {
             dialog
@@ -252,7 +253,7 @@ fn a_cancelled_payment_gives_the_poll_box_back(cx: &mut TestAppContext) {
     });
     frames(&mut rig.vcx);
     let state = |rig: &mut Live| {
-        rig.app.read_with(&rig.vcx, |app, cx| {
+        rig.app.peek(&rig.vcx, |app, cx| {
             app.chat_ui.poll_dialog.as_ref().map(|dialog| {
                 (
                     dialog.send.request().is_some(),
@@ -265,7 +266,7 @@ fn a_cancelled_payment_gives_the_poll_box_back(cx: &mut TestAppContext) {
     assert_eq!(state(&mut rig), Some((true, "Lunch?".into())));
     cancel_payment(&mut rig);
     assert_eq!(state(&mut rig), Some((false, "Lunch?".into())));
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.submit_poll_dialog(window, cx)
     });
     frames(&mut rig.vcx);
@@ -280,7 +281,7 @@ fn a_cancelled_payment_gives_the_poll_box_back(cx: &mut TestAppContext) {
 fn a_cancelled_payment_gives_the_checklist_box_back(cx: &mut TestAppContext) {
     let mut rig = Live::new(cx);
     paid_group(&mut rig);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.open_checklist_dialog(window, cx);
         if let Some(dialog) = app.chat_ui.checklist_dialog.as_ref() {
             dialog
@@ -294,7 +295,7 @@ fn a_cancelled_payment_gives_the_checklist_box_back(cx: &mut TestAppContext) {
     });
     frames(&mut rig.vcx);
     let state = |rig: &mut Live| {
-        rig.app.read_with(&rig.vcx, |app, cx| {
+        rig.app.peek(&rig.vcx, |app, cx| {
             app.chat_ui.checklist_dialog.as_ref().map(|dialog| {
                 (
                     dialog.send.request().is_some(),
@@ -307,7 +308,7 @@ fn a_cancelled_payment_gives_the_checklist_box_back(cx: &mut TestAppContext) {
     cancel_payment(&mut rig);
     assert_eq!(state(&mut rig), Some((false, "Trip".into())));
     rig.app
-        .update(&mut rig.vcx, |app, cx| app.submit_checklist_dialog(cx));
+        .act(&mut rig.vcx, |app, cx| app.submit_checklist_dialog(cx));
     frames(&mut rig.vcx);
     assert_eq!(state(&mut rig), Some((true, "Trip".into())), "Create works");
 }
@@ -329,8 +330,8 @@ fn a_paid_chat_schedules_nothing(cx: &mut TestAppContext) {
         "type": {"@type": "chatTypePrivate", "user_id": 84}}}),
     );
     let takes = |rig: &mut Live, chat: ChatId| {
-        rig.app.read_with(&rig.vcx, |app, _| {
-            let session = app.session().expect("a session");
+        rig.app.peek(&rig.vcx, |app, _| {
+            let session = app.main_session().expect("a session");
             let chat = session.chats.get(&chat.0).expect("the chat");
             (
                 session.chat_takes_scheduled(chat),
@@ -372,8 +373,8 @@ fn a_service_account_takes_no_poll(cx: &mut TestAppContext) {
         "value": {"@type": "optionValueInteger", "value": "708513"}}),
     );
     let takes = |rig: &mut Live, id: i64| {
-        rig.app.read_with(&rig.vcx, |app, _| {
-            let session = app.session().expect("a session");
+        rig.app.peek(&rig.vcx, |app, _| {
+            let session = app.main_session().expect("a session");
             let chat = session.chats.get(&id).expect("the chat");
             session.chat_takes_polls(chat)
         })
@@ -386,7 +387,7 @@ fn a_service_account_takes_no_poll(cx: &mut TestAppContext) {
 
 /// Press the attach menu's bot and hand back what `openWebApp` was asked.
 fn press_attach_bot(rig: &mut Live, chat: ChatId) -> serde_json::Value {
-    rig.app.update(&mut rig.vcx, |app, cx| {
+    rig.app.act(&mut rig.vcx, |app, cx| {
         let launch = app.attach_launch(chat, 71, cx);
         app.request_web_app(launch, false, cx);
     });
@@ -410,7 +411,7 @@ fn an_attach_bot_takes_the_reply_bar_along(cx: &mut TestAppContext) {
         "getChatHistory",
         json!({"@type": "messages", "total_count": 1, "messages": [text_message(1_048_576)]}),
     );
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.begin_reply_from_message(GROUP, quill::ids::MessageId(1_048_576), window, cx)
     });
     frames(&mut rig.vcx);
@@ -422,7 +423,7 @@ fn an_attach_bot_takes_the_reply_bar_along(cx: &mut TestAppContext) {
 fn an_attach_bot_in_comments_stays_in_the_thread(cx: &mut TestAppContext) {
     let mut rig = Live::new(cx);
     rig.open(GROUP);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.open_thread_view(GROUP, quill::ids::MessageId(2_097_152), window, cx)
     });
     frames(&mut rig.vcx);

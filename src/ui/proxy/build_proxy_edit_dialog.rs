@@ -217,7 +217,7 @@ impl QuillApp {
             });
         app.update(cx, |this, cx| {
             let shown = this
-                .session()
+                .main_session()
                 .map(|s| s.settings.proxy.link.clone())
                 .unwrap_or_default();
             let Some(draft) = shown.draft().cloned() else {

@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::gift_manage::ExportError;
@@ -37,8 +38,8 @@ fn new_app_with_shell(
 }
 
 fn grams_open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .is_some_and(|s| s.payments.hub.grams.is_open())
     })
 }
@@ -47,7 +48,7 @@ fn grams_open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
 fn the_screen_shows_balance_withdrawal_and_every_row(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| app.open_grams(cx));
+    app.act_in(vcx, |app, _, cx| app.open_grams(cx));
     vcx.run_until_parked();
     assert!(grams_open(&app, vcx));
     assert!(vcx.debug_bounds("grams-balance").is_some());
@@ -63,27 +64,27 @@ fn the_screen_shows_balance_withdrawal_and_every_row(cx: &mut TestAppContext) {
     }
 
     // A tab switch keeps the dialog and changes the filter.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.set_grams_filter(TxFilter::Outgoing, cx)
     });
     vcx.run_until_parked();
-    let filter = app.read_with(vcx, |app, _| {
-        app.session().map(|s| s.payments.hub.grams.filter)
+    let filter = app.peek(vcx, |app, _| {
+        app.main_session().map(|s| s.payments.hub.grams.filter)
     });
     assert_eq!(filter, Some(TxFilter::Outgoing));
 
     // A row opens its receipt, Back returns to the list.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.select_grams_tx(Some("tx-sale".into()), cx)
     });
     vcx.run_until_parked();
     assert!(vcx.debug_bounds("grams-receipt").is_some());
     assert!(vcx.debug_bounds("grams-balance").is_none());
-    app.update_in(vcx, |app, _, cx| app.select_grams_tx(None, cx));
+    app.act_in(vcx, |app, _, cx| app.select_grams_tx(None, cx));
     vcx.run_until_parked();
     assert!(vcx.debug_bounds("grams-receipt").is_none());
 
-    app.update_in(vcx, |app, _, cx| app.close_grams(cx));
+    app.act_in(vcx, |app, _, cx| app.close_grams(cx));
     vcx.run_until_parked();
     assert!(!grams_open(&app, vcx));
 }
@@ -93,19 +94,19 @@ fn settings_lists_my_grams_only_with_a_balance(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let row = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.update_in(vcx, |app, _, cx| {
+        app.act_in(vcx, |app, _, cx| {
             app.grams_settings_row(|_, _| {}, cx).is_some()
         })
     };
     assert!(row(&app, vcx));
     // The Settings list renders with the row.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.settings.nav = crate::ui::settings_window::SettingsNav::List;
         cx.notify();
     });
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.hub.grams.balance_nano = Some(0);
         }
         cx.notify();
@@ -119,8 +120,8 @@ fn an_unknown_peer_shows_a_placeholder_then_a_name(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let title = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
-            let session = app.session()?;
+        app.peek(vcx, |app, _| {
+            let session = app.main_session()?;
             let tx = session
                 .payments
                 .hub
@@ -133,8 +134,8 @@ fn an_unknown_peer_shows_a_placeholder_then_a_name(cx: &mut TestAppContext) {
     };
     // The demo seeds the buyer's name.
     assert_eq!(title(&app, vcx), Some("Leo Park".to_string()));
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.users.remove(&12);
         }
         app.open_grams(cx);
@@ -145,8 +146,8 @@ fn an_unknown_peer_shows_a_placeholder_then_a_name(cx: &mut TestAppContext) {
     assert_eq!(title(&app, vcx), None);
     assert!(vcx.debug_bounds("grams-receipt").is_some());
     // TDLib could not return it: a deleted account.
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .payments
                 .hub
@@ -161,14 +162,14 @@ fn an_unknown_peer_shows_a_placeholder_then_a_name(cx: &mut TestAppContext) {
 }
 
 fn withdraw(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<GramWithdraw> {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.payments.hub.grams.withdraw().cloned())
     })
 }
 
 fn password_value(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> String {
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         app.payments
             .grams_withdraw_password
             .read(cx)
@@ -181,11 +182,11 @@ fn password_value(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> String
 fn collect_opens_the_password_box_over_the_screen(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app_with_shell(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| app.open_grams(cx));
+    app.act_in(vcx, |app, _, cx| app.open_grams(cx));
     vcx.run_until_parked();
     // The button sits in the withdrawal section.
     assert!(vcx.debug_bounds("grams-withdraw").is_some());
-    app.update_in(vcx, |app, _, cx| app.start_grams_withdraw(cx));
+    app.act_in(vcx, |app, _, cx| app.start_grams_withdraw(cx));
     vcx.run_until_parked();
     shell.read_with(vcx, |shell, _| {
         assert_eq!(shell.open_dialog, Some(DialogKind::GramsWithdraw));
@@ -200,8 +201,12 @@ fn collect_opens_the_password_box_over_the_screen(cx: &mut TestAppContext) {
     assert!(password_value(&app, vcx).is_empty());
 
     // An error stays on screen under the field.
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(grams) = app.demo_session.as_mut().map(|s| &mut s.payments.hub.grams) {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(grams) = app
+            .clients
+            .main_demo_mut()
+            .map(|s| &mut s.payments.hub.grams)
+        {
             grams.put_withdraw(GramWithdraw::idle(Some(ExportError::WrongPassword)));
         }
         cx.notify();
@@ -212,7 +217,7 @@ fn collect_opens_the_password_box_over_the_screen(cx: &mut TestAppContext) {
     });
 
     // Cancel closes the box, empties the field and shows the screen again.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.payments
             .grams_withdraw_password
             .update(cx, |input, cx| input.set_value("CANARY", window, cx));
@@ -226,8 +231,12 @@ fn collect_opens_the_password_box_over_the_screen(cx: &mut TestAppContext) {
     });
 
     // The security check replaces the box when there is no password.
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(grams) = app.demo_session.as_mut().map(|s| &mut s.payments.hub.grams) {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(grams) = app
+            .clients
+            .main_demo_mut()
+            .map(|s| &mut s.payments.hub.grams)
+        {
             grams.put_withdraw(GramWithdraw::SecurityCheck { later: false });
         }
         cx.notify();
@@ -242,12 +251,16 @@ fn collect_opens_the_password_box_over_the_screen(cx: &mut TestAppContext) {
 fn the_withdrawal_url_opens_only_through_the_link_policy(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| app.open_grams(cx));
+    app.act_in(vcx, |app, _, cx| app.open_grams(cx));
     vcx.run_until_parked();
     let hand_over = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, url: &str| {
         let url = url.to_string();
-        app.update_in(vcx, |app, _, cx| {
-            if let Some(grams) = app.demo_session.as_mut().map(|s| &mut s.payments.hub.grams) {
+        app.act_in(vcx, |app, _, cx| {
+            if let Some(grams) = app
+                .clients
+                .main_demo_mut()
+                .map(|s| &mut s.payments.hub.grams)
+            {
                 grams.put_withdraw(GramWithdraw::Finished(WithdrawOutcome::Url(url)));
             }
             cx.notify();
@@ -262,14 +275,14 @@ fn the_withdrawal_url_opens_only_through_the_link_policy(cx: &mut TestAppContext
     let look_alike = "https://fr\u{0430}gment.com/withdraw";
     hand_over(&app, vcx, look_alike);
     assert_eq!(quill::platform::os_opened_last(), None);
-    let asked = app.read_with(vcx, |app, _| {
+    let asked = app.peek(vcx, |app, _| {
         app.message_ui
             .open_link_confirm
             .as_ref()
             .map(|confirm| confirm.url.clone())
     });
     assert_eq!(asked.as_deref(), Some(look_alike));
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.message_ui.open_link_confirm = None;
         cx.notify();
     });
@@ -279,8 +292,8 @@ fn the_withdrawal_url_opens_only_through_the_link_policy(cx: &mut TestAppContext
         quill::platform::os_opened_last().as_deref(),
         Some("https://fragment.com/withdraw?token=1")
     );
-    let left = app.read_with(vcx, |app, _| {
-        app.session()
+    let left = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.payments.hub.grams.withdraw().cloned())
     });
     assert_eq!(left, None);
@@ -292,16 +305,16 @@ fn the_withdrawal_url_opens_only_through_the_link_policy(cx: &mut TestAppContext
 fn a_failed_page_is_drawn_with_a_retry_and_a_shut_box_takes_no_receipt(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.close_grams(cx);
         app.select_grams_tx(Some("tx-sale".into()), cx);
     });
     assert!(!grams_open(&app, vcx), "a receipt does not open the box");
-    app.update_in(vcx, |app, _, cx| app.open_grams(cx));
+    app.act_in(vcx, |app, _, cx| app.open_grams(cx));
     vcx.run_until_parked();
     assert!(vcx.debug_bounds("grams-retry").is_none());
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.hub.grams.load =
                 quill::gift_market::PageLoad::Failed("Couldn't load.".into());
         }

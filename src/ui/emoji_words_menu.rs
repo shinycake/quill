@@ -74,7 +74,7 @@ impl QuillApp {
             let normalized = normalize_query(word);
             // The click put the caret in the word, so it is not lit now:
             // offer this for any word that would light up.
-            let lights = self.session().is_some_and(|s| {
+            let lights = self.window_session().is_some_and(|s| {
                 s.stickers
                     .emoji
                     .keyword_lookups
@@ -104,13 +104,11 @@ impl QuillApp {
             return;
         }
         let normalized = normalize_query(&action.word);
-        let sent = match self.live.as_mut() {
-            Some(live) => live
-                .driver
+        let sent = self.sent_by_window(|live| {
+            live.driver
                 .lookup_emoji_keywords(std::iter::once(normalized.as_str()))
-                .is_ok(),
-            None => true,
-        };
+                .is_ok()
+        });
         if !sent {
             // Not signed in, or the request could not go: say so now.
             self.set_note(StatusNote::info(tr(keys::Q_CHAT_EMOJI_WORD_LOOKUP_FAILED)));
@@ -119,7 +117,9 @@ impl QuillApp {
         }
         let ui = &mut self.screen.composer_ui;
         ui.emoji_words.unhover(&mut ui.suggest);
-        let lookups = self.session().map(|s| &s.stickers.emoji.keyword_lookups);
+        let lookups = self
+            .window_session()
+            .map(|s| &s.stickers.emoji.keyword_lookups);
         let request = lookups.and_then(|l| l.request_for(&normalized));
         let cached = lookups.is_none_or(|l| l.answer(&normalized).is_some());
         let range = action.start..action.end;
@@ -157,7 +157,10 @@ impl QuillApp {
             return;
         };
         let (range, normalized, request) = (range.clone(), normalized.clone(), *request);
-        let settle = match self.session().map(|s| &s.stickers.emoji.keyword_lookups) {
+        let settle = match self
+            .window_session()
+            .map(|s| &s.stickers.emoji.keyword_lookups)
+        {
             None => Settle::Open,
             Some(l) => settle_asked_word(l, &normalized, request),
         };
@@ -165,13 +168,13 @@ impl QuillApp {
             Settle::Wait(next) => next,
             Settle::Open => return self.open_asked_word(range, normalized, cx),
             Settle::Again => {
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.window_client_mut() {
                     let _ = live
                         .driver
                         .lookup_emoji_keywords(std::iter::once(normalized.as_str()));
                 }
                 match self
-                    .session()
+                    .window_session()
                     .and_then(|s| s.stickers.emoji.keyword_lookups.request_for(&normalized))
                 {
                     Some(next) => next,

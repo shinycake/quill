@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::ids::ChatId;
@@ -32,14 +33,14 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn info_panel(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<InfoPanelTarget> {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|session| session.users_state.open_info_panel)
     })
 }
 
 fn open_modal(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_avatar_profile(MessageSender::User { user_id: 11 }, window, cx);
         assert!(app.profile_modal_active(), "the modal shows");
     });
@@ -51,11 +52,11 @@ fn a_chat_change_drops_the_modal_and_opens_no_column(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     assert_eq!(info_panel(&app, vcx), None);
     open_modal(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(ChatId(12), window, cx);
     });
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.dialogs.profile_modal.is_none(), "the modal went");
     });
     assert_eq!(
@@ -69,23 +70,23 @@ fn a_chat_change_drops_the_modal_and_opens_no_column(cx: &mut TestAppContext) {
 fn closing_the_modal_gives_the_column_back(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    let column = app.update_in(vcx, |app, window, cx| {
+    let column = app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(ChatId(12), window, cx);
         let target = app
-            .session()
+            .main_session()
             .and_then(|session| session.chat_info_target(ChatId(12)))
             .expect("chat 12 has info");
         app.open_info_panel_target(target, window, cx);
         target
     });
     open_modal(&app, vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         // In the background the fade snaps: no timer to wait on.
         app.frame.window_active.set(false);
         app.close_profile_modal(cx);
     });
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.dialogs.profile_modal.is_none());
     });
     assert_eq!(
@@ -103,13 +104,13 @@ fn the_message_button_opens_the_chat_without_the_members_column(cx: &mut TestApp
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     open_modal(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         // The Message tile's click.
         app.dismiss_profile_modal();
         app.open_user_chat(11, window, cx);
     });
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.dialogs.profile_modal.is_none());
     });
     assert_eq!(
@@ -127,15 +128,15 @@ fn a_target_opened_over_the_modal_replaces_it(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     open_modal(&app, vcx);
-    let other = app.update_in(vcx, |app, window, cx| {
+    let other = app.act_in(vcx, |app, window, cx| {
         let target = app
-            .session()
+            .main_session()
             .and_then(|session| session.chat_info_target(ChatId(12)))
             .expect("chat 12 has info");
         app.open_info_panel_target(target, window, cx);
         target
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.dialogs.profile_modal.is_none(), "the modal went");
     });
     assert_eq!(info_panel(&app, vcx), Some(other));
@@ -148,7 +149,7 @@ fn leaving_the_account_gives_the_column_back(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     open_modal(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let other = quill::ids::AccountKey("other".into());
         app.switch_account(&other, "", window, cx);
     });
@@ -187,25 +188,25 @@ fn the_photo_viewer_opens_above_the_modal(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     vcx.run_until_parked();
     let top = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.topmost_esc_layer().map(|layer| layer.name)
         })
     };
     assert_eq!(top(&app, vcx), Some("profile-modal"));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.frame.window_active.set(false);
         app.open_peer_photos(PhotoOwner::User(VIDEO_USER), cx);
     });
     vcx.run_until_parked();
     assert_eq!(top(&app, vcx), Some("media-viewer"), "the viewer is on top");
     vcx.simulate_keystrokes("escape");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.viewer.state.is_open(), "Escape closed the viewer");
         assert!(app.profile_modal_active(), "the modal is still there");
     });
     vcx.simulate_keystrokes("escape");
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.dialogs.profile_modal.is_none(), "then the modal closed");
     });
 }

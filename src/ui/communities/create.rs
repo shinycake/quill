@@ -96,13 +96,13 @@ impl QuillApp {
             prompt: Some(tr(keys::COMMUNITY_CREATE_TITLE).into()),
         });
         // A picker answered after an account switch sets nothing.
-        let asked_on = self.session().map(|session| session.account.clone());
+        let asked_on = self.window_session().map(|session| session.account.clone());
         self.spawn_screen(cx, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = picker.await
                 && let Some(path) = paths.into_iter().next()
             {
                 let _ = this.update(cx, |this, cx| {
-                    if this.session().map(|session| &session.account) != asked_on.as_ref() {
+                    if this.window_session().map(|session| &session.account) != asked_on.as_ref() {
                         return;
                     }
                     if !quill::profile_forms::is_profile_photo_file(&path) {
@@ -182,7 +182,7 @@ impl QuillApp {
             .photo
             .as_ref()
             .map(|path| path.to_string_lossy().into_owned());
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_CREATING_COMMUNITIES_NEEDS_A_LIVE,
             )));

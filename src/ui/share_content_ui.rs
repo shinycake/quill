@@ -32,7 +32,7 @@ const CONTACT_LIST_MAX: usize = 8;
 impl QuillApp {
     /// The chat a share can go to: the open chat when the user may post.
     pub(super) fn share_target(&self) -> Option<ChatId> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat_id = session.open_chat_id()?;
         session.chats.get(&chat_id.0)?.can_post().then_some(chat_id)
     }
@@ -59,7 +59,7 @@ impl QuillApp {
     fn share_dialog_target(&self) -> Option<ChatId> {
         self.chat_ui.contact_dialog.as_ref()?;
         let chat_id = self.chat_ui.made_for()?;
-        self.session()?
+        self.window_session()?
             .chats
             .get(&chat_id.0)?
             .can_post()
@@ -76,7 +76,7 @@ impl QuillApp {
             return;
         }
         let Some(contact) = self
-            .session()
+            .window_session()
             .and_then(|s| s.user(user_id))
             .map(|user| ContactShare {
                 phone_number: user.phone_number.clone(),
@@ -89,7 +89,7 @@ impl QuillApp {
         };
         let reply_to = self.send_reply_for(chat_id, cx);
         let options = self.send_options_to(chat_id);
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.chat_ui.contact_dialog = None;
             self.set_note(StatusNote::info(tr(
                 keys::Q_OPS_SHARING_NEEDS_A_LIVE_CONNECTION,
@@ -125,7 +125,7 @@ impl QuillApp {
         }
         let reply_to = self.send_reply_for(chat_id, cx);
         let options = self.send_options_to(chat_id);
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_OPS_SENDING_DICE_NEEDS_A_LIVE)));
             cx.notify();
             return;
@@ -146,7 +146,7 @@ impl QuillApp {
     /// Address-book entries with a phone number matching the search text.
     fn share_contact_rows(&self, query: &str) -> Vec<(i64, String, String)> {
         let query = query.trim().to_lowercase();
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return Vec::new();
         };
         session
@@ -175,7 +175,7 @@ impl QuillApp {
         let mut list = div().id("share-contact-list").flex().flex_col();
         for (user_id, name, phone) in rows.iter().cloned() {
             let photo = self
-                .session()
+                .window_session()
                 .and_then(|s| s.user_photo_path(user_id))
                 .and_then(|path| {
                     quill::local_path::sandboxed_display_path(path, &self.media_display_roots())

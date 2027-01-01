@@ -43,7 +43,7 @@ impl QuillApp {
         facts: &TypeBoxFacts,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let lists = self.session()?.chat_usernames(facts.chat_id)?;
+        let lists = self.window_session()?.chat_usernames(facts.chat_id)?;
         if !lists.is_manageable() {
             return None;
         }
@@ -138,7 +138,7 @@ impl QuillApp {
     fn drop_group_type_username(&mut self, dragged: &str, onto: &str, cx: &mut Context<Self>) {
         let active = self
             .group_edit_box()
-            .and_then(|edit| self.session()?.chat_usernames(edit.chat_id))
+            .and_then(|edit| self.window_session()?.chat_usernames(edit.chat_id))
             .map(|lists| lists.active.clone())
             .unwrap_or_default();
         let Some(type_box) = self.group_edit_box_mut().and_then(|e| e.type_box_mut()) else {
@@ -202,7 +202,7 @@ impl QuillApp {
         {
             return;
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_PEOPLE_DEMO_MODE_THIS_NEEDS_A)));
             cx.notify();
             return;
@@ -221,7 +221,7 @@ impl QuillApp {
     }
 
     fn username_toggle_error(&self, chat_id: ChatId) -> Option<String> {
-        let (chat, error) = self.session()?.groups.group_type.toggle_error?;
+        let (chat, error) = self.window_session()?.groups.group_type.toggle_error?;
         if chat != chat_id {
             return None;
         }

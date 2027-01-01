@@ -6,6 +6,7 @@ use crate::ui::call_panel::CallPhase;
 use crate::ui::call_sounds::CallSound;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::ids::{ChatId, MessageId};
@@ -50,8 +51,8 @@ fn ended_without_rating(call_id: i32) -> CallSummary {
 #[gpui_kit::test]
 fn an_invitation_after_an_ended_call_rings_in_the_call_window(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx);
-    app.update(&mut vcx, |app, cx| {
-        let Some(session) = app.demo_session.as_deref_mut() else {
+    app.act(&mut vcx, |app, cx| {
+        let Some(session) = app.clients.main_demo_mut() else {
             panic!("the demo has a session");
         };
         session.calls.active_call = None;
@@ -77,7 +78,7 @@ fn an_invitation_after_an_ended_call_rings_in_the_call_window(cx: &mut TestAppCo
         );
     });
     vcx.run_until_parked();
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         assert!(
             app.calls.window.handle().is_some(),
             "the call window is open"
@@ -90,8 +91,8 @@ fn an_invitation_after_an_ended_call_rings_in_the_call_window(cx: &mut TestAppCo
 #[gpui_kit::test]
 fn an_invitation_alone_keeps_the_call_tick(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx);
-    app.update(&mut vcx, |app, cx| {
-        let Some(session) = app.demo_session.as_deref_mut() else {
+    app.act(&mut vcx, |app, cx| {
+        let Some(session) = app.clients.main_demo_mut() else {
             panic!("the demo has a session");
         };
         session.calls.active_call = None;
@@ -111,7 +112,7 @@ fn an_invitation_alone_keeps_the_call_tick(cx: &mut TestAppContext) {
     vcx.executor()
         .advance_clock(std::time::Duration::from_secs(3));
     vcx.run_until_parked();
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.calls.tick.is_running(), "and keeps beating");
         assert_eq!(app.calls.sounds.looping(), Some(CallSound::Incoming));
     });
@@ -126,10 +127,10 @@ fn a_second_call_under_the_lock_rings_and_can_be_declined(cx: &mut TestAppContex
     use quill::state::{ActiveCall, SecondCall};
     use quill::telegram::envelope::CallState;
     let (app, mut vcx) = open_app(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.account.passcode.enabled = true;
         app.lock_by_passcode(cx);
-        let Some(session) = app.demo_session.as_deref_mut() else {
+        let Some(session) = app.clients.main_demo_mut() else {
             panic!("the demo has a session");
         };
         session.calls.summary = None;
@@ -157,9 +158,9 @@ fn a_second_call_under_the_lock_rings_and_can_be_declined(cx: &mut TestAppContex
     assert!(drawn(&mut vcx, "lock-swap-call-answer"));
     vcx.update(|window, cx| window.click("lock-swap-call-decline", cx));
     vcx.run_until_parked();
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         let prompt = app
-            .session()
+            .main_session()
             .and_then(|session| session.calls.second_call.prompt());
         assert!(prompt.is_none(), "declined");
         assert!(app.account.passcode.is_locked(), "still locked");

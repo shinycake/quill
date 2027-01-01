@@ -4,6 +4,7 @@ use crate::ui::folder_tabs::FolderSlotKind;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -50,9 +51,9 @@ fn open(
     });
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.appearance.folder_tabs_view = view;
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.premium_option = Some(premium);
             session.chat_list.chat_folders = vec![folder(7, "Work"), folder(8, "Family")];
             session.chat_list.main_list_position = 0;
@@ -64,8 +65,8 @@ fn open(
 }
 
 fn tabs(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<FolderTab> {
-    app.update(vcx, |app, _| {
-        app.session()
+    app.act(vcx, |app, _| {
+        app.main_session()
             .map(|s| s.chat_list.folder_order().tabs())
             .unwrap_or_default()
     })
@@ -110,8 +111,8 @@ fn premium_drags_all_chats_after_a_folder_in_the_strip(cx: &mut TestAppContext) 
         vec![FolderTab::Folder(7), FolderTab::Folder(8), FolderTab::Main]
     );
     assert_eq!(
-        app.read_with(vcx, |app, _| app
-            .session()
+        app.peek(vcx, |app, _| app
+            .main_session()
             .map(|s| s.chat_list.main_list_position)),
         Some(2)
     );
@@ -122,8 +123,8 @@ fn premium_drags_all_chats_after_a_folder_in_the_strip(cx: &mut TestAppContext) 
         vec![FolderTab::Folder(7), FolderTab::Main, FolderTab::Folder(8)]
     );
     assert_eq!(
-        app.read_with(vcx, |app, _| app
-            .session()
+        app.peek(vcx, |app, _| app
+            .main_session()
             .map(|s| s.chat_list.main_list_position)),
         Some(1)
     );
@@ -157,8 +158,8 @@ fn free_account_keeps_all_chats_first(cx: &mut TestAppContext) {
 fn synthetic_tabs_do_not_drag_or_corrupt_folder_reorder(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, true, FolderTabsView::Top);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.newsfeed.availability.available = true;
         }
         app.chat_prefs.show_newsfeed = true;
@@ -188,12 +189,12 @@ fn reorder_preserves_active_selection_and_right_click_menu(cx: &mut TestAppConte
     let (app, mut vcx) = open(cx, false, FolderTabsView::Top);
     let vcx = &mut vcx;
     // Select Work (Folder(7), slot 1).
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.select_folder_slot(FolderSlotKind::Folder(7), cx);
     });
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             let slots = app.folder_slots();
             app.selected_folder_slot(&slots)
         }),
@@ -207,7 +208,7 @@ fn reorder_preserves_active_selection_and_right_click_menu(cx: &mut TestAppConte
         vec![FolderTab::Main, FolderTab::Folder(8), FolderTab::Folder(7)]
     );
     assert_eq!(
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             let slots = app.folder_slots();
             (
                 app.chat_list.view.folder(),
@@ -229,7 +230,7 @@ fn reorder_preserves_active_selection_and_right_click_menu(cx: &mut TestAppConte
     vcx.simulate_mouse_up(work_center, MouseButton::Right, Modifiers::none());
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| app
+        app.peek(vcx, |app, _| app
             .message_ui
             .menu
             .folder_tab()
@@ -254,8 +255,8 @@ fn premium_drags_all_chats_in_the_folder_column(cx: &mut TestAppContext) {
 fn a_move_from_another_device_reorders_the_tabs(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, true, FolderTabsView::Left);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.chat_list.main_list_position = 2;
         }
         cx.notify();

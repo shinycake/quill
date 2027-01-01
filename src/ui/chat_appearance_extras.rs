@@ -21,19 +21,19 @@ impl QuillApp {
     /// Whether the chat look dialog may open for a channel or supergroup the
     /// viewer can edit (a "boosted" chat).
     pub(super) fn boosted_look_allowed(&self, chat_id: i64) -> bool {
-        self.session().is_some_and(|s| {
+        self.window_session().is_some_and(|s| {
             s.chat_supergroup(ChatId(chat_id)).is_some() && s.chat_can_change_info(ChatId(chat_id))
         })
     }
 
     pub(super) fn is_boosted_look(&self, chat_id: i64) -> bool {
-        self.session()
+        self.window_session()
             .is_some_and(|s| s.chat_supergroup(ChatId(chat_id)).is_some())
     }
 
     fn wallpaper_levels(&self, chat_id: i64) -> WallpaperLevels {
         WallpaperLevels::from_features(
-            self.session()
+            self.window_session()
                 .and_then(|s| s.groups.chat_boost_features.get(&chat_id)),
         )
     }
@@ -59,7 +59,9 @@ impl QuillApp {
         if !custom && !theme {
             return None;
         }
-        let level = self.session().and_then(|s| s.groups.boost_level(chat_id));
+        let level = self
+            .window_session()
+            .and_then(|s| s.groups.boost_level(chat_id));
         let levels = self.wallpaper_levels(chat_id);
         let gate = match (custom, levels.gate(true, level), levels.gate(false, level)) {
             (true, gate, _) => gate,
@@ -68,7 +70,7 @@ impl QuillApp {
         let message = match gate {
             WallpaperGate::Allowed => return None,
             WallpaperGate::LevelUnknown => {
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.window_client_mut() {
                     let _ = live.driver.refresh_chat_boost_level(ChatId(chat_id));
                 }
                 tr(keys::Q_MISC_CHECKING_THE_BOOST_LEVEL_PRESS).to_string()
@@ -136,7 +138,7 @@ impl QuillApp {
     ) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         let (sets, loaded): (Vec<(i64, String)>, bool) = self
-            .session()
+            .window_session()
             .map(|s| {
                 let emoji = &s.stickers.emoji;
                 let sets = emoji

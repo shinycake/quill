@@ -59,7 +59,7 @@ impl QuillApp {
             )
         };
         let still = self.panel_still(&item);
-        let premium = self.session().is_some_and(|s| s.my_is_premium());
+        let premium = self.window_session().is_some_and(|s| s.my_is_premium());
         let fallback: SharedString = item.emoji.clone().into();
         let custom_emoji_id = item.custom_emoji_id;
         let status_id = self.pickers.media_panel.status().and(custom_emoji_id);
@@ -155,10 +155,10 @@ impl QuillApp {
         let file_id = item.file_id;
         // A Premium sticker carries the lock (or, with Premium, the star).
         let premium_mark = self
-            .session()
+            .window_session()
             .filter(|s| item.requires_premium() && s.premium_badges_shown())
             .map(|s| crate::ui::premium_mark::premium_mark(s.my_is_premium()));
-        let favorite = self.session().is_some_and(|s| {
+        let favorite = self.window_session().is_some_and(|s| {
             s.stickers
                 .stickers
                 .favorites
@@ -166,7 +166,7 @@ impl QuillApp {
                 .any(|f| f.file_id == file_id)
         });
         let in_recent = recent_section
-            && self.session().is_some_and(|s| {
+            && self.window_session().is_some_and(|s| {
                 s.stickers
                     .stickers
                     .recent
@@ -196,15 +196,17 @@ impl QuillApp {
                 keys::Q_MEDIA_SEND_STICKER,
                 &[("emoji", &item.emoji.to_string())],
             ))
-            .on_hover(cx.listener(move |this, hovering: &bool, _, cx| {
-                let next = hovering.then_some(file_id);
-                if this.pickers.media_panel.hovered != next
-                    && (*hovering || this.pickers.media_panel.hovered == Some(file_id))
-                {
-                    this.pickers.media_panel.hovered = next;
-                    this.notify_panel(cx);
-                }
-            }))
+            .on_hover(
+                self.window_listener(cx, move |this, hovering: &bool, _, cx| {
+                    let next = hovering.then_some(file_id);
+                    if this.pickers.media_panel.hovered != next
+                        && (*hovering || this.pickers.media_panel.hovered == Some(file_id))
+                    {
+                        this.pickers.media_panel.hovered = next;
+                        this.notify_panel(cx);
+                    }
+                }),
+            )
             .on_click(cx.listener(move |this, _, _, cx| {
                 if this.route_story_editor_sticker(&picked, cx) {
                     return;
@@ -225,7 +227,7 @@ impl QuillApp {
                     })
                     .on_click(move |_, _, cx| {
                         let _ = favorite_owner.update(cx, |this, cx| {
-                            let sent = this.live.as_mut().is_some_and(|live| {
+                            let sent = this.window_client_mut().is_some_and(|live| {
                                 live.driver.set_favorite_sticker(file_id, !favorite).is_ok()
                             });
                             if sent && !favorite {
@@ -239,9 +241,9 @@ impl QuillApp {
                     menu.item(PopupMenuItem::new(tr(keys::EMOJI_REMOVE_RECENT)).on_click(
                         move |_, _, cx| {
                             let _ = recent_owner.update(cx, |this, cx| {
-                                if let Some(live) = this.live.as_mut() {
+                                if let Some(live) = this.window_client_mut() {
                                     let _ = live.driver.remove_recent_sticker(file_id);
-                                } else if let Some(session) = this.demo_session.as_mut() {
+                                } else if let Some(session) = this.window_demo_mut() {
                                     session
                                         .stickers
                                         .stickers
@@ -272,7 +274,10 @@ impl QuillApp {
                     .into_any_element(),
             })
             .children(premium_mark)
-            .child(crate::ui::send_fly::cell_probe(self.windows.scope, file_id))
+            .child(crate::ui::send_fly::cell_probe(
+                self.windows.here(),
+                file_id,
+            ))
             .into_any_element()
     }
 
@@ -356,7 +361,7 @@ impl QuillApp {
         if self.group_title_emoji_active() {
             return;
         }
-        if !self.session().is_some_and(|s| s.my_is_premium()) {
+        if !self.window_session().is_some_and(|s| s.my_is_premium()) {
             self.set_note(StatusNote::info(tr(
                 keys::Q_MEDIA_CUSTOM_EMOJI_NEED_TELEGRAM_PREMIUM,
             )));
@@ -476,7 +481,9 @@ impl QuillApp {
         let body: AnyElement = if tab == PanelTab::Gifs {
             self.gif_picker_panel(cx)
         } else {
-            let weak = cx.weak_entity();
+            // The rows are laid out when the panel is painted, which a panel
+            // in a popup does last, after its window let go of its state.
+            let drawn = self.scoped_app(cx);
             let sections = self.pickers.media_panel.sections.clone();
             let active = self.pickers.media_panel.active_section;
             let search = div()
@@ -520,7 +527,7 @@ impl QuillApp {
             if !icon_sets.is_empty() || !icon_files.is_empty() {
                 self.defer_screen(cx, move |this, cx| {
                     this.defer_screen(cx, move |this, _| {
-                        if let Some(live) = this.live.as_mut() {
+                        if let Some(live) = this.window_client_mut() {
                             let _ = live.driver.ensure_library_sets(&icon_sets);
                             let _ = live.driver.ensure_media_files(&icon_files);
                         }
@@ -542,7 +549,8 @@ impl QuillApp {
             let list = list(
                 self.pickers.media_panel.list.clone(),
                 move |ix, _window, cx| {
-                    weak.update(cx, |this, cx| this.render_panel_row(ix, cx))
+                    drawn
+                        .update(cx, |this, cx| this.render_panel_row(ix, cx))
                         .unwrap_or_else(|_| div().into_any_element())
                 },
             )

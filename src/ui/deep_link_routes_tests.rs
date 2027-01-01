@@ -5,6 +5,7 @@ use super::{MediaSeek, SEEK_WAIT};
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::ids::{ChatId, MessageId};
@@ -30,9 +31,9 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 fn a_seek_waits_for_its_message_until_its_deadline(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     vcx.update(|_, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             let shown = app
-                .session()
+                .main_session()
                 .and_then(|session| session.open_chat_id())
                 .unwrap_or(ChatId(1));
             app.begin_media_seek(shown, MessageId(2), 5, cx);
@@ -46,7 +47,7 @@ fn a_seek_waits_for_its_message_until_its_deadline(cx: &mut TestAppContext) {
     vcx.executor().advance_clock(SEEK_WAIT);
     vcx.run_until_parked();
     vcx.update(|_, cx| {
-        app.update(cx, |app, _| {
+        app.act(cx, |app, _| {
             assert!(
                 matches!(app.playback.media_seek, MediaSeek::Idle),
                 "given up, with no poll running"
@@ -59,7 +60,7 @@ fn a_seek_waits_for_its_message_until_its_deadline(cx: &mut TestAppContext) {
 fn a_seek_is_dropped_when_its_chat_is_no_longer_shown(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     vcx.update(|_, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.begin_media_seek(ChatId(424_242), MessageId(2), 5, cx);
             app.tick_media_seek(cx);
             assert!(matches!(app.playback.media_seek, MediaSeek::Idle));
@@ -73,9 +74,9 @@ fn a_seek_is_dropped_when_its_chat_is_no_longer_shown(cx: &mut TestAppContext) {
 fn a_seek_does_not_follow_an_account_switch(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             let shown = app
-                .session()
+                .main_session()
                 .and_then(|session| session.open_chat_id())
                 .unwrap_or(ChatId(1));
             app.begin_media_seek(shown, MessageId(2), 5, cx);

@@ -19,7 +19,7 @@ impl QuillApp {
         let repost = story.repost_info.as_ref()?;
         let origin = match &repost.origin {
             StoryOriginView::PublicStory { chat_id, .. } => self
-                .session()
+                .window_session()
                 .and_then(|s| s.chats.get(chat_id))
                 .map(|chat| chat.title.clone()),
             StoryOriginView::HiddenUser { poster_name } => Some(poster_name.clone()),
@@ -33,7 +33,7 @@ impl QuillApp {
     /// What a press on the label does now.
     fn story_repost_press(&self) -> Option<RepostPress> {
         let origin = self.current_story()?.repost_info?.origin;
-        let session = self.session()?;
+        let session = self.window_session()?;
         Some(quill::story_repost::press(
             &origin,
             |chat, story| session.story_card_state(chat, story),
@@ -101,14 +101,14 @@ impl QuillApp {
         else {
             return;
         };
-        let Some((chat_id, story_id)) = self.session().and_then(|session| {
+        let Some((chat_id, story_id)) = self.window_session().and_then(|session| {
             quill::story_repost::origin_to_fetch(&origin, |chat, story| {
                 session.story_card_state(chat, story)
             })
         }) else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.get_story(ChatId(chat_id), story_id);
         }
     }

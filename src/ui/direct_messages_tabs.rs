@@ -161,7 +161,7 @@ impl QuillApp {
             .iter()
             .find(|t| t.id == id)?
             .sender;
-        Some(sender_userpic(self.session()?, sender, size))
+        Some(sender_userpic(self.window_session()?, sender, size))
     }
 
     /// Scrolling near the end of the tabs loads the next people (tdesktop
@@ -197,7 +197,7 @@ impl QuillApp {
     }
 
     pub(super) fn load_more_direct_topics_ui(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && matches!(live.driver.load_more_direct_topics(chat_id), Ok(Some(_)))
         {
             cx.notify();
@@ -210,7 +210,11 @@ impl QuillApp {
         topic: Option<i64>,
         cx: &mut Context<Self>,
     ) {
-        if self.session().and_then(|s| s.open_direct_topic(chat_id)) == topic {
+        if self
+            .window_session()
+            .and_then(|s| s.open_direct_topic(chat_id))
+            == topic
+        {
             return;
         }
         if self.hold_move(MoveTo::Elsewhere, cx, move |this, _, cx| {
@@ -220,11 +224,11 @@ impl QuillApp {
         }
         self.flush_leaving_draft(cx);
         self.history.scroll_memory.forget((chat_id.0, None, 0));
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if live.driver.select_direct_topic(chat_id, topic).is_err() {
                 self.set_note(StatusNote::error(tr(keys::Q_PEOPLE_COULD_NOT_OPEN_TOPIC)));
             }
-        } else if let Some(session) = self.demo_session.as_mut()
+        } else if let Some(session) = self.window_demo_mut()
             && session.select_direct_topic(chat_id, topic)
         {
             self.demo_refill_direct_history(chat_id);
@@ -240,7 +244,7 @@ impl QuillApp {
         element: Stateful<Div>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return element.into_any_element();
         };
         let Some(topic) = session.direct_topic(chat_id, topic_id) else {
@@ -258,16 +262,19 @@ impl QuillApp {
             None => element,
         };
         element
-            .context_menu(move |menu, _, cx| {
+            .context_menu(move |menu, window, cx| {
+                // The kit builds the menu after the press, with no window
+                // in place: what it offers is asked as the window it is in.
                 let actions = owner
-                    .upgrade()
-                    .and_then(|app| {
-                        Some(direct_menu_actions(
-                            app.read(cx).session()?,
-                            chat_id,
-                            topic_id,
-                        ))
+                    .update(cx, |app, cx| {
+                        app.in_window_of(window, cx, |app, _, _| {
+                            let session = app.window_session()?;
+                            Some(direct_menu_actions(session, chat_id, topic_id))
+                        })
+                        .flatten()
                     })
+                    .ok()
+                    .flatten()
                     .unwrap_or_default();
                 actions.into_iter().fold(menu, |menu, action| {
                     let owner = owner.clone();
@@ -291,7 +298,7 @@ impl QuillApp {
     }
 
     fn ask_direct_member(&mut self, channel: ChatId, user_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && matches!(
                 live.driver.fetch_direct_member(channel, user_id),
                 Ok(Some(_))
@@ -309,7 +316,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let name = self
-            .session()
+            .window_session()
             .and_then(|s| {
                 s.direct_topic(chat_id, topic_id)
                     .map(|t| s.direct_topic_name(t))
@@ -356,7 +363,7 @@ impl QuillApp {
             &mut quill::connect::ConnectDriver<quill::connect::LiveSender>,
         ) -> Result<(), quill::connect::ConnectSendError>,
     ) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_MISC_TOPICS_NEED_A_LIVE_CONNECTION,
             )));

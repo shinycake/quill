@@ -3,6 +3,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
@@ -55,8 +56,8 @@ fn click(vcx: &mut VisualTestContext, selector: &'static str) {
 }
 
 fn apply(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, updates: &[String]) {
-    app.update_in(vcx, |app, _, cx| {
-        let Some(session) = app.demo_session.as_mut() else {
+    app.act_in(vcx, |app, _, cx| {
+        let Some(session) = app.clients.main_demo_mut() else {
             return;
         };
         let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
@@ -81,7 +82,7 @@ fn an_incoming_request_offers_reject_and_accept(cx: &mut TestAppContext) {
     assert!(find(vcx, "sharing-request-accept"));
 
     click(vcx, "sharing-request-accept");
-    let note = app.read_with(vcx, |app, _| app.connection.status_note().to_string());
+    let note = app.peek(vcx, |app, _| app.connection.status_note().to_string());
     assert!(!note.is_empty(), "the press leaves a note");
 }
 
@@ -106,8 +107,8 @@ fn an_answered_request_keeps_its_card_without_buttons(cx: &mut TestAppContext) {
     );
     assert!(!find(vcx, "sharing-request-accept"));
     assert!(!find(vcx, "sharing-request-reject"));
-    let answered = app.read_with(vcx, |app, _| {
-        app.session()
+    let answered = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| {
                 let message = s.histories.get(&CHAT)?.messages.get(&ADA_LIVE_REQUEST)?;
                 s.sharing_request_view(message)
@@ -123,8 +124,8 @@ fn the_request_box_opens_from_state_and_cancel_closes_it(cx: &mut TestAppContext
     let vcx = &mut vcx;
     frames(vcx);
     let ask = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.update_in(vcx, |app, _, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act_in(vcx, |app, _, cx| {
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.groups.private_sharing.enable = EnableSharing::AskToRequest(ChatId(CHAT));
             }
             cx.notify();
@@ -135,8 +136,8 @@ fn the_request_box_opens_from_state_and_cancel_closes_it(cx: &mut TestAppContext
         shell.read_with(vcx, |shell, _| shell.open_dialog.kind())
     };
     let request_box = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
-            app.session()
+        app.peek(vcx, |app, _| {
+            app.main_session()
                 .and_then(|s| s.groups.private_sharing.request_box_chat())
         })
     };

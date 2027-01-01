@@ -18,6 +18,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::media_panel::PanelTab;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::accesskit::{HasPopup, Role};
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
@@ -82,7 +83,7 @@ fn open_demo(
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app entity");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     vcx.update(|window, _| window.activate_window());
-    app.update(&mut vcx, |app, _| app.frame.sidebar.pin());
+    app.act(&mut vcx, |app, _| app.frame.sidebar.pin());
     frames(&mut vcx);
     (app, vcx)
 }
@@ -110,9 +111,9 @@ fn apply_json(session: &mut quill::state::Session, seq: &AtomicU64, json: &str) 
 
 fn seed_folders_and_badges(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, count: usize) {
     let seq = AtomicU64::new(71_000);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.chat_prefs.show_newsfeed = true;
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.newsfeed.availability.available = true;
             session.settings.badge_prefs.include_muted_folders = true;
             let entries: Vec<String> = (1..=count)
@@ -157,8 +158,8 @@ pub(in crate::ui) fn seed_stories(
     posters: &[(i64, i32, i32, bool, bool)],
 ) {
     let seq = AtomicU64::new(72_000);
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             if session.my_user_id.is_none() {
                 session.my_user_id = Some(1);
             }
@@ -270,7 +271,7 @@ fn folder_tabs_a11y_labels_overflow_scroll_and_context_menu(cx: &mut TestAppCont
         FolderTabsMode::IconsOnly,
         FolderTabsMode::TextAndIcons,
     ] {
-        app.update_in(vcx, |app, _, cx| {
+        app.act_in(vcx, |app, _, cx| {
             app.appearance.folder_tabs_view = FolderTabsView::Top;
             app.appearance.folder_tabs_mode = mode;
             app.notify_sidebar(cx);
@@ -351,13 +352,13 @@ fn folder_tabs_a11y_labels_overflow_scroll_and_context_menu(cx: &mut TestAppCont
     // while active folder selection remains on "All" until Enter.
     vcx.simulate_keystrokes("end");
     settle_spring(vcx);
-    let scrolled_x = app.read_with(vcx, |app, _| f32::from(app.folders.tabs_scroll.offset().x));
+    let scrolled_x = app.peek(vcx, |app, _| f32::from(app.folders.tabs_scroll.offset().x));
     assert!(
         scrolled_x < -1.,
         "End must scroll overflowing horizontal folder-tabs (offset.x = {scrolled_x})"
     );
     assert_eq!(
-        app.read_with(vcx, |app, _| app.chat_list.view.filter()),
+        app.peek(vcx, |app, _| app.chat_list.view.filter()),
         ChatListFilter::All,
         "roving arrow/End focus must not activate tab before Enter"
     );
@@ -367,7 +368,7 @@ fn folder_tabs_a11y_labels_overflow_scroll_and_context_menu(cx: &mut TestAppCont
     vcx.simulate_keystrokes("shift-f10");
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| !app.context_menu_open()),
+        app.peek(vcx, |app, _| !app.context_menu_open()),
         "shift-f10 on Archived tab must not open folder menu or chat menu"
     );
 
@@ -376,7 +377,7 @@ fn folder_tabs_a11y_labels_overflow_scroll_and_context_menu(cx: &mut TestAppCont
     // inside the strip viewport and `Escape` restores focus to Work.
     vcx.simulate_keystrokes("home");
     settle_spring(vcx);
-    let back_x = app.read_with(vcx, |app, _| f32::from(app.folders.tabs_scroll.offset().x));
+    let back_x = app.peek(vcx, |app, _| f32::from(app.folders.tabs_scroll.offset().x));
     assert!(
         back_x > scrolled_x,
         "Home must scroll back toward start ({back_x} vs {scrolled_x})"
@@ -387,10 +388,10 @@ fn folder_tabs_a11y_labels_overflow_scroll_and_context_menu(cx: &mut TestAppCont
     vcx.simulate_keystrokes("shift-f10");
     frames(vcx);
     let menu = app
-        .read_with(vcx, |app, _| app.message_ui.menu.folder_tab())
+        .peek(vcx, |app, _| app.message_ui.menu.folder_tab())
         .expect("FolderTabMenu opened via Shift+F10");
     assert_eq!(menu.target, FolderTabTarget::Folder(1));
-    let strip_bounds = app.read_with(vcx, |app, _| app.folders.tabs_scroll.bounds());
+    let strip_bounds = app.peek(vcx, |app, _| app.folders.tabs_scroll.bounds());
     assert!(
         menu.position.x >= strip_bounds.left() && menu.position.x <= strip_bounds.right(),
         "menu anchor {:?} should lie inside strip viewport {:?}",
@@ -401,10 +402,7 @@ fn folder_tabs_a11y_labels_overflow_scroll_and_context_menu(cx: &mut TestAppCont
     frames(vcx);
     // Focus returned to Work tab: pressing Enter now activates Folder(1).
     press_key(vcx, "enter");
-    assert_eq!(
-        app.read_with(vcx, |app, _| app.chat_list.view.folder()),
-        Some(1)
-    );
+    assert_eq!(app.peek(vcx, |app, _| app.chat_list.view.folder()), Some(1));
 
     // Regression: while `story-composer` (hand-drawn overlay) is open with focus
     // on an unselected folder tab (News / Folder(2)), arrows/`End`, `Enter`, and
@@ -412,13 +410,13 @@ fn folder_tabs_a11y_labels_overflow_scroll_and_context_menu(cx: &mut TestAppCont
     vcx.simulate_keystrokes("right");
     frames(vcx);
     let focus_before_overlay = draw_a11y_tree(vcx).focus;
-    let scroll_before_overlay = app.read_with(vcx, |app, _| app.folders.tabs_scroll.offset().x);
-    app.update_in(vcx, |app, window, cx| {
-        let my_id = app.session().and_then(|s| s.my_user_id).unwrap_or(1);
+    let scroll_before_overlay = app.peek(vcx, |app, _| app.folders.tabs_scroll.offset().x);
+    app.act_in(vcx, |app, window, cx| {
+        let my_id = app.main_session().and_then(|s| s.my_user_id).unwrap_or(1);
         app.start_new_story(ChatId(my_id), None, window, cx);
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.stories.composer.is_open()));
+    assert!(app.peek(vcx, |app, _| app.stories.composer.is_open()));
     vcx.simulate_keystrokes("right end");
     frames(vcx);
     press_key(vcx, "enter");
@@ -430,23 +428,23 @@ fn folder_tabs_a11y_labels_overflow_scroll_and_context_menu(cx: &mut TestAppCont
         "arrows/End on folder-tabs must be blocked while story-composer is open"
     );
     assert_eq!(
-        app.read_with(vcx, |app, _| app.folders.tabs_scroll.offset().x),
+        app.peek(vcx, |app, _| app.folders.tabs_scroll.offset().x),
         scroll_before_overlay,
         "blocked folder-tabs keys must not scroll under story-composer"
     );
     assert_eq!(
-        app.read_with(vcx, |app, _| app.chat_list.view.folder()),
+        app.peek(vcx, |app, _| app.chat_list.view.folder()),
         Some(1),
         "Enter on unselected folder tab must not switch folders under story-composer"
     );
     assert!(
-        app.read_with(vcx, |app, _| !app.context_menu_open()),
+        app.peek(vcx, |app, _| !app.context_menu_open()),
         "Shift+F10 on folder-tabs must not open a context menu under story-composer"
     );
     vcx.simulate_keystrokes("escape");
     frames(vcx);
     assert!(
-        !app.read_with(vcx, |app, _| app.stories.composer.is_open()),
+        !app.peek(vcx, |app, _| app.stories.composer.is_open()),
         "Escape must close story-composer even while a folder tab holds focus"
     );
 
@@ -454,8 +452,8 @@ fn folder_tabs_a11y_labels_overflow_scroll_and_context_menu(cx: &mut TestAppCont
     // `gif-panel`) leave the sidebar uncovered and must NOT block folder tabs,
     // while `main_menu_grid` covers the sidebar and MUST block keyboard and
     // `Shift+F10` actions on folder tabs.
-    let pinned_chat = app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    let pinned_chat = app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let open_id = session.open_chat_id().expect("demo opens a chat");
         let msg_id = session
             .histories
@@ -476,36 +474,36 @@ fn folder_tabs_a11y_labels_overflow_scroll_and_context_menu(cx: &mut TestAppCont
     });
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| app.open_pinned_view_chat()),
+        app.peek(vcx, |app, _| app.open_pinned_view_chat()),
         Some(pinned_chat),
         "pinned-messages view should be open"
     );
     press_key(vcx, "enter");
     assert_eq!(
-        app.read_with(vcx, |app, _| app.chat_list.view.folder()),
+        app.peek(vcx, |app, _| app.chat_list.view.folder()),
         Some(2),
         "pinned-messages panel must not block activating a folder tab"
     );
-    app.update_in(vcx, |app, _, cx| app.close_pinned_messages_view(cx));
+    app.act_in(vcx, |app, _, cx| app.close_pinned_messages_view(cx));
     frames(vcx);
 
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_media_panel(PanelTab::Gifs, cx);
     });
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.gif_panel_open()),
+        app.peek(vcx, |app, _| app.gif_panel_open()),
         "gif-panel should be open"
     );
     vcx.simulate_keystrokes("left");
     frames(vcx);
     press_key(vcx, "enter");
     assert_eq!(
-        app.read_with(vcx, |app, _| app.chat_list.view.folder()),
+        app.peek(vcx, |app, _| app.chat_list.view.folder()),
         Some(1),
         "gif-panel must not block keyboard navigation or activation on folder-tabs"
     );
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.close_media_panel(cx);
     });
     frames(vcx);
@@ -515,12 +513,12 @@ fn folder_tabs_a11y_labels_overflow_scroll_and_context_menu(cx: &mut TestAppCont
     let news_tab = draw_a11y_tree(vcx)
         .focus
         .expect("News tab should be focused before opening main_menu_grid");
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.set_main_menu_open(true, window, cx);
     });
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.main_menu_grid_open()),
+        app.peek(vcx, |app, _| app.main_menu_grid_open()),
         "main_menu_grid should be open"
     );
     // `BasePopover` moves focus into the main-menu filter input on open; move
@@ -546,15 +544,15 @@ fn folder_tabs_a11y_labels_overflow_scroll_and_context_menu(cx: &mut TestAppCont
         "arrows on folder-tabs must be blocked while main_menu_grid is open"
     );
     assert_eq!(
-        app.read_with(vcx, |app, _| app.chat_list.view.folder()),
+        app.peek(vcx, |app, _| app.chat_list.view.folder()),
         Some(1),
         "Enter on unselected folder tab must not switch folders under main_menu_grid"
     );
     assert!(
-        app.read_with(vcx, |app, _| !app.context_menu_open()),
+        app.peek(vcx, |app, _| !app.context_menu_open()),
         "Shift+F10 on folder-tabs must not open a context menu under main_menu_grid"
     );
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.set_main_menu_open(false, window, cx);
     });
     frames(vcx);
@@ -563,7 +561,7 @@ fn folder_tabs_a11y_labels_overflow_scroll_and_context_menu(cx: &mut TestAppCont
     // logical `Left` navigation, and `Shift+F10` menu anchor inside the strip
     // viewport, always restoring `LayoutDirection::Ltr` afterward.
     vcx.update(|_, cx| gpui_kit::base::LayoutDirection::Rtl.set_global(cx));
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_folder_tab(None, cx);
         app.folders.tabs_revealed.set(None);
         app.notify_sidebar(cx);
@@ -591,19 +589,19 @@ fn folder_tabs_a11y_labels_overflow_scroll_and_context_menu(cx: &mut TestAppCont
     });
     frames(vcx);
     settle_spring(vcx);
-    let rtl_start_x = app.read_with(vcx, |app, _| f32::from(app.folders.tabs_scroll.offset().x));
+    let rtl_start_x = app.peek(vcx, |app, _| f32::from(app.folders.tabs_scroll.offset().x));
     vcx.simulate_keystrokes("end");
     settle_spring(vcx);
-    let rtl_end_x = app.read_with(vcx, |app, _| f32::from(app.folders.tabs_scroll.offset().x));
+    let rtl_end_x = app.peek(vcx, |app, _| f32::from(app.folders.tabs_scroll.offset().x));
     vcx.simulate_keystrokes("home");
     settle_spring(vcx);
-    let rtl_home_x = app.read_with(vcx, |app, _| f32::from(app.folders.tabs_scroll.offset().x));
+    let rtl_home_x = app.peek(vcx, |app, _| f32::from(app.folders.tabs_scroll.offset().x));
     vcx.simulate_keystrokes("left left");
     settle_spring(vcx);
     vcx.simulate_keystrokes("shift-f10");
     frames(vcx);
-    let rtl_menu = app.read_with(vcx, |app, _| app.message_ui.menu.folder_tab());
-    let rtl_strip_bounds = app.read_with(vcx, |app, _| app.folders.tabs_scroll.bounds());
+    let rtl_menu = app.peek(vcx, |app, _| app.message_ui.menu.folder_tab());
+    let rtl_strip_bounds = app.peek(vcx, |app, _| app.folders.tabs_scroll.bounds());
     vcx.simulate_keystrokes("escape");
     frames(vcx);
     vcx.update(|_, cx| gpui_kit::base::LayoutDirection::Ltr.set_global(cx));
@@ -635,7 +633,7 @@ fn folder_rail_vertical_tabs_scroll_labels_and_context_menu(cx: &mut TestAppCont
     let vcx = &mut vcx;
     seed_folders_and_badges(&app, vcx, 12);
 
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.appearance.folder_tabs_view = FolderTabsView::Left;
         app.appearance.folder_tabs_mode = FolderTabsMode::TextAndIcons;
         app.notify_sidebar(cx);
@@ -707,13 +705,13 @@ fn folder_rail_vertical_tabs_scroll_labels_and_context_menu(cx: &mut TestAppCont
     frames(vcx);
     vcx.simulate_keystrokes("end");
     frames(vcx);
-    let scrolled_y = app.read_with(vcx, |app, _| f32::from(app.folders.rail_scroll.offset().y));
+    let scrolled_y = app.peek(vcx, |app, _| f32::from(app.folders.rail_scroll.offset().y));
     assert!(
         scrolled_y < -1.,
         "End must scroll overflowing vertical folder-rail (offset.y = {scrolled_y})"
     );
     assert_eq!(
-        app.read_with(vcx, |app, _| app.chat_list.view.filter()),
+        app.peek(vcx, |app, _| app.chat_list.view.filter()),
         ChatListFilter::All
     );
 
@@ -721,19 +719,19 @@ fn folder_rail_vertical_tabs_scroll_labels_and_context_menu(cx: &mut TestAppCont
     vcx.simulate_keystrokes("shift-f10");
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| !app.context_menu_open()),
+        app.peek(vcx, |app, _| !app.context_menu_open()),
         "Shift+F10 on Archived rail tab must not open folder or chat menu"
     );
 
     // `Home` scrolls back to top, `Down` -> Newsfeed, `Down` -> Work (Folder(1)).
     vcx.simulate_keystrokes("home");
     frames(vcx);
-    let top_y = app.read_with(vcx, |app, _| f32::from(app.folders.rail_scroll.offset().y));
+    let top_y = app.peek(vcx, |app, _| f32::from(app.folders.rail_scroll.offset().y));
     assert!(top_y > scrolled_y, "Home must scroll vertical rail back up");
 
     // Regression: active message multi-selection in the open chat must NOT
     // steal `Up`/`Down` from vertical `folder-rail`.
-    let selected_msg = app.update_in(vcx, |app, _, cx| {
+    let selected_msg = app.act_in(vcx, |app, _, cx| {
         let chat_id = app.open_chat_id().expect("open chat in ready-chats");
         let ids = app.loaded_selectable_ids(chat_id);
         assert!(
@@ -752,14 +750,14 @@ fn folder_rail_vertical_tabs_scroll_labels_and_context_menu(cx: &mut TestAppCont
     vcx.simulate_keystrokes("down down up down");
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| app.chat_ui.focus.row()),
+        app.peek(vcx, |app, _| app.chat_ui.focus.row()),
         Some(selected_msg),
         "Up/Down in vertical folder-rail must not move chat message selection focus"
     );
     vcx.simulate_keystrokes("shift-f10");
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| app
+        app.peek(vcx, |app, _| app
             .message_ui
             .menu
             .folder_tab()
@@ -771,7 +769,7 @@ fn folder_rail_vertical_tabs_scroll_labels_and_context_menu(cx: &mut TestAppCont
     frames(vcx);
     press_key(vcx, "enter");
     assert_eq!(
-        app.read_with(vcx, |app, _| app.chat_list.view.folder()),
+        app.peek(vcx, |app, _| app.chat_list.view.folder()),
         Some(1),
         "Escape restores focus to Work rail tab so Enter selects Folder(1)"
     );
@@ -779,19 +777,19 @@ fn folder_rail_vertical_tabs_scroll_labels_and_context_menu(cx: &mut TestAppCont
     // Select an off-screen tab (Folder 12), scroll rail back to top, focus
     // `folder-manage`, then `Shift+Tab` into `folder-rail`: entering on the
     // off-screen selected tab must reveal it.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_folder_tab(Some(12), cx);
         app.notify_sidebar(cx);
         cx.notify();
     });
     frames(vcx);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.folders.rail_scroll.set_offset(point(px(0.), px(0.)));
         app.notify_sidebar(cx);
     });
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| app.folders.rail_scroll.offset().y),
+        app.peek(vcx, |app, _| app.folders.rail_scroll.offset().y),
         px(0.),
         "rail must stay at top before Shift+Tab re-entry"
     );
@@ -807,7 +805,7 @@ fn folder_rail_vertical_tabs_scroll_labels_and_context_menu(cx: &mut TestAppCont
     frames(vcx);
     vcx.simulate_keystrokes("shift-tab");
     frames(vcx);
-    let revealed_y = app.read_with(vcx, |app, _| f32::from(app.folders.rail_scroll.offset().y));
+    let revealed_y = app.peek(vcx, |app, _| f32::from(app.folders.rail_scroll.offset().y));
     assert!(
         revealed_y < -1.,
         "Shift+Tab entering folder-rail on off-screen selected Folder 12 must reveal it (offset.y = {revealed_y})"
@@ -819,14 +817,13 @@ fn folder_rail_vertical_tabs_scroll_labels_and_context_menu(cx: &mut TestAppCont
     vcx.simulate_keystrokes("up");
     frames(vcx);
     let rail_focus_before_overlay = draw_a11y_tree(vcx).focus;
-    let rail_scroll_before_overlay =
-        app.read_with(vcx, |app, _| app.folders.rail_scroll.offset().y);
-    app.update_in(vcx, |app, window, cx| {
-        let my_id = app.session().and_then(|s| s.my_user_id).unwrap_or(1);
+    let rail_scroll_before_overlay = app.peek(vcx, |app, _| app.folders.rail_scroll.offset().y);
+    app.act_in(vcx, |app, window, cx| {
+        let my_id = app.main_session().and_then(|s| s.my_user_id).unwrap_or(1);
         app.start_new_story(ChatId(my_id), None, window, cx);
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.stories.composer.is_open()));
+    assert!(app.peek(vcx, |app, _| app.stories.composer.is_open()));
     vcx.simulate_keystrokes("up home");
     frames(vcx);
     press_key(vcx, "enter");
@@ -838,23 +835,23 @@ fn folder_rail_vertical_tabs_scroll_labels_and_context_menu(cx: &mut TestAppCont
         "arrows/Home on folder-rail must be blocked while story-composer is open"
     );
     assert_eq!(
-        app.read_with(vcx, |app, _| app.folders.rail_scroll.offset().y),
+        app.peek(vcx, |app, _| app.folders.rail_scroll.offset().y),
         rail_scroll_before_overlay,
         "blocked folder-rail keys must not scroll under story-composer"
     );
     assert_eq!(
-        app.read_with(vcx, |app, _| app.chat_list.view.folder()),
+        app.peek(vcx, |app, _| app.chat_list.view.folder()),
         Some(12),
         "Enter on unselected folder-rail tab must not switch folders under story-composer"
     );
     assert!(
-        app.read_with(vcx, |app, _| !app.context_menu_open()),
+        app.peek(vcx, |app, _| !app.context_menu_open()),
         "Shift+F10 on folder-rail must not open a context menu under story-composer"
     );
     vcx.simulate_keystrokes("escape");
     frames(vcx);
     assert!(
-        !app.read_with(vcx, |app, _| app.stories.composer.is_open()),
+        !app.peek(vcx, |app, _| app.stories.composer.is_open()),
         "Escape must close story-composer even while a folder-rail tab holds focus"
     );
 }
@@ -886,16 +883,16 @@ fn story_compact_keyboard_expand_escape_round_trip_and_mouse_invariance(cx: &mut
     // `story-compact` keyboard activation (`Enter`) and AccessKit
     // `Action::Click` must both be blocked while a blocking overlay
     // (`story-composer`) is open, and resume once it closes.
-    app.update_in(vcx, |app, window, cx| {
-        let my_id = app.session().and_then(|s| s.my_user_id).unwrap_or(1);
+    app.act_in(vcx, |app, window, cx| {
+        let my_id = app.main_session().and_then(|s| s.my_user_id).unwrap_or(1);
         app.start_new_story(ChatId(my_id), None, window, cx);
         window.focus(&app.stories.strip.story_compact_focus, cx);
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.stories.composer.is_open()));
+    assert!(app.peek(vcx, |app, _| app.stories.composer.is_open()));
     press_key(vcx, "enter");
     assert!(
-        !app.read_with(vcx, |app, _| app.stories.strip.pull.expanded()),
+        !app.peek(vcx, |app, _| app.stories.strip.pull.expanded()),
         "Enter on story-compact must be ignored while story-composer overlay is open"
     );
     let blocked_tree = draw_a11y_tree(vcx);
@@ -908,12 +905,12 @@ fn story_compact_keyboard_expand_escape_round_trip_and_mouse_invariance(cx: &mut
     });
     frames(vcx);
     assert!(
-        !app.read_with(vcx, |app, _| app.stories.strip.pull.expanded()),
+        !app.peek(vcx, |app, _| app.stories.strip.pull.expanded()),
         "AccessKit Action::Click on story-compact must be ignored while story-composer overlay is open"
     );
     vcx.simulate_keystrokes("escape");
     frames(vcx);
-    assert!(!app.read_with(vcx, |app, _| app.stories.composer.is_open()));
+    assert!(!app.peek(vcx, |app, _| app.stories.composer.is_open()));
 
     // Once the overlay closes, AccessKit `Action::Click` on `story-compact`
     // expands `#story-tray` in place and transfers focus to `#story-tray`.
@@ -928,21 +925,21 @@ fn story_compact_keyboard_expand_escape_round_trip_and_mouse_invariance(cx: &mut
     });
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.stories.strip.pull.expanded()),
+        app.peek(vcx, |app, _| app.stories.strip.pull.expanded()),
         "AccessKit Action::Click on story-compact must expand #story-tray once overlay closes"
     );
-    assert!(!app.read_with(vcx, |app, _| app.stories.strip.pull.revealing()));
-    assert_eq!(app.read_with(vcx, |app, _| app.chat_list_scroll_top()), 0.);
+    assert!(!app.peek(vcx, |app, _| app.stories.strip.pull.revealing()));
+    assert_eq!(app.peek(vcx, |app, _| app.chat_list_scroll_top()), 0.);
     assert!(tray_focused(&app, vcx));
 
     // Collapse back to `story-compact` and verify keyboard `Enter` activation.
     vcx.simulate_keystrokes("escape");
     frames(vcx);
-    assert!(!app.read_with(vcx, |app, _| app.stories.strip.pull.expanded()));
+    assert!(!app.peek(vcx, |app, _| app.stories.strip.pull.expanded()));
     press_key(vcx, "enter");
-    assert!(app.read_with(vcx, |app, _| app.stories.strip.pull.expanded()));
-    assert!(!app.read_with(vcx, |app, _| app.stories.strip.pull.revealing()));
-    assert_eq!(app.read_with(vcx, |app, _| app.chat_list_scroll_top()), 0.);
+    assert!(app.peek(vcx, |app, _| app.stories.strip.pull.expanded()));
+    assert!(!app.peek(vcx, |app, _| app.stories.strip.pull.revealing()));
+    assert_eq!(app.peek(vcx, |app, _| app.chat_list_scroll_top()), 0.);
     assert!(tray_focused(&app, vcx));
 
     // Regression (`End` -> `Escape` -> `Enter`): remembered off-screen tile
@@ -951,7 +948,7 @@ fn story_compact_keyboard_expand_escape_round_trip_and_mouse_invariance(cx: &mut
     frames(vcx);
     vcx.simulate_keystrokes("escape");
     frames(vcx);
-    assert!(!app.read_with(vcx, |app, _| app.stories.strip.pull.expanded()));
+    assert!(!app.peek(vcx, |app, _| app.stories.strip.pull.expanded()));
     assert!(vcx.update(|window, cx| {
         app.read(cx)
             .stories
@@ -960,7 +957,7 @@ fn story_compact_keyboard_expand_escape_round_trip_and_mouse_invariance(cx: &mut
             .is_focused(window)
     }));
     // Even if scroll was at 0 before reopening, Frame 0 reveals the active tile.
-    app.update(vcx, |app, _| app.stories.strip.scroll = 0.);
+    app.act(vcx, |app, _| app.stories.strip.scroll = 0.);
     vcx.simulate_keystrokes("enter");
     vcx.simulate_event(gpui_kit::KeyUpEvent {
         keystroke: gpui_kit::Keystroke::parse_with_os("enter", crate::ui::host_os::HOST_OS)
@@ -972,7 +969,7 @@ fn story_compact_keyboard_expand_escape_round_trip_and_mouse_invariance(cx: &mut
         window.a11y_tree_snapshot().expect("frame0 snapshot")
     });
     assert!(
-        app.read_with(vcx, |app, _| app.stories.strip.scroll) > 1.,
+        app.peek(vcx, |app, _| app.stories.strip.scroll) > 1.,
         "re-opening remembered off-screen tile must reveal it on Frame 0"
     );
     let frame0_focus = frame0_tree
@@ -990,7 +987,7 @@ fn story_compact_keyboard_expand_escape_round_trip_and_mouse_invariance(cx: &mut
     vcx.simulate_keystrokes("escape");
     frames(vcx);
     press_key(vcx, "space");
-    assert!(app.read_with(vcx, |app, _| app.stories.strip.pull.expanded()));
+    assert!(app.peek(vcx, |app, _| app.stories.strip.pull.expanded()));
     assert!(tray_focused(&app, vcx));
 
     // Collapse back and verify mouse click with normal motion preserves the
@@ -999,7 +996,7 @@ fn story_compact_keyboard_expand_escape_round_trip_and_mouse_invariance(cx: &mut
     // it into `#story-tray`.
     vcx.simulate_keystrokes("escape");
     frames(vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let composer = app.composer.read(cx).focus_handle(cx);
         window.focus(&composer, cx);
     });
@@ -1012,9 +1009,9 @@ fn story_compact_keyboard_expand_escape_round_trip_and_mouse_invariance(cx: &mut
     .expect("story-compact bounds");
     vcx.simulate_click(compact_bounds.center(), Modifiers::default());
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.stories.strip.pull.expanded()));
+    assert!(app.peek(vcx, |app, _| app.stories.strip.pull.expanded()));
     assert!(
-        app.read_with(vcx, |app, _| app.stories.strip.pull.revealing()),
+        app.peek(vcx, |app, _| app.stories.strip.pull.revealing()),
         "mouse click with normal motion preserves animated slide reveal"
     );
     assert!(
@@ -1028,7 +1025,7 @@ fn story_compact_keyboard_expand_escape_round_trip_and_mouse_invariance(cx: &mut
         "the composer must keep the keyboard while the strip slides in"
     );
     settle_spring(vcx);
-    assert!(!app.read_with(vcx, |app, _| app.stories.strip.pull.revealing()));
+    assert!(!app.peek(vcx, |app, _| app.stories.strip.pull.revealing()));
     assert!(
         !tray_focused(&app, vcx),
         "a mouse click must not move the keyboard into the story tray"
@@ -1046,13 +1043,13 @@ fn story_compact_keyboard_expand_escape_round_trip_and_mouse_invariance(cx: &mut
     vcx.simulate_input("hi");
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string()),
+        app.peek(vcx, |app, cx| app.composer.read(cx).value().to_string()),
         "hi"
     );
 
     // Regression: switching to Archived while `story_compact_focus` is focused
     // unmounts `story-compact` and transfers focus to `focus_chat_list`.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.stories.strip.pull.collapse();
         app.set_chat_list_scroll_top(0.);
         window.focus(&app.stories.strip.story_compact_focus, cx);
@@ -1066,7 +1063,7 @@ fn story_compact_keyboard_expand_escape_round_trip_and_mouse_invariance(cx: &mut
             .story_compact_focus
             .is_focused(window)
     }));
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.chat_list.show_view(ChatListFilter::Archived, None);
         app.notify_sidebar(cx);
         cx.notify();
@@ -1101,7 +1098,7 @@ fn story_tray_nav_prerender_scroll_replay_actions_and_menu(cx: &mut TestAppConte
     seed_stories(&app, vcx, &posters);
 
     // Expand via keyboard from `story-compact`.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         window.focus(&app.stories.strip.story_compact_focus, cx);
     });
     frames(vcx);
@@ -1170,7 +1167,7 @@ fn story_tray_nav_prerender_scroll_replay_actions_and_menu(cx: &mut TestAppConte
     }
     // Only some tiles are drawn, so each says where it sits among all of
     // them ("3 of 13").
-    let total = app.read_with(vcx, |app, _| app.stories.strip.tiles.len());
+    let total = app.peek(vcx, |app, _| app.stories.strip.tiles.len());
     assert!(tray_buttons.len() < total);
     assert_eq!(tray.size_of_set, Some(total));
     let mut positions: Vec<Option<usize>> =
@@ -1201,9 +1198,9 @@ fn story_tray_nav_prerender_scroll_replay_actions_and_menu(cx: &mut TestAppConte
             .any(|n| n.label.as_deref() == Some("Poster 302, unseen, Live story"))
     );
 
-    let my_id = app.read_with(vcx, |app, _| app.stories.strip.tiles[0].chat_id);
-    let upload_id = app.update_in(vcx, |app, _, cx| {
-        let id = app.demo_session.as_mut().map(|session| {
+    let my_id = app.peek(vcx, |app, _| app.stories.strip.tiles[0].chat_id);
+    let upload_id = app.act_in(vcx, |app, _, cx| {
+        let id = app.clients.main_demo_mut().map(|session| {
             let id =
                 session
                     .stories
@@ -1224,8 +1221,8 @@ fn story_tray_nav_prerender_scroll_replay_actions_and_menu(cx: &mut TestAppConte
         }),
         "active upload should surface in own tile label"
     );
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stories.uploads.remove(upload_id);
         }
         app.notify_sidebar(cx);
@@ -1237,7 +1234,7 @@ fn story_tray_nav_prerender_scroll_replay_actions_and_menu(cx: &mut TestAppConte
     // `stories.strip.scroll > 0` so the last tile renders and takes real GPUI focus.
     vcx.simulate_keystrokes("end");
     frames(vcx);
-    let end_scroll = app.read_with(vcx, |app, _| app.stories.strip.scroll);
+    let end_scroll = app.peek(vcx, |app, _| app.stories.strip.scroll);
     assert!(
         end_scroll > 1.,
         "End must pre-render scroll off-screen last tile into view (scroll={end_scroll})"
@@ -1257,7 +1254,7 @@ fn story_tray_nav_prerender_scroll_replay_actions_and_menu(cx: &mut TestAppConte
     vcx.simulate_keystrokes("shift-f10");
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| app.chat_list.global.story_menu.map(|m| m.0)),
+        app.peek(vcx, |app, _| app.chat_list.global.story_menu.map(|m| m.0)),
         Some(312),
         "Shift+F10 opens story_menu for active tile"
     );
@@ -1266,13 +1263,13 @@ fn story_tray_nav_prerender_scroll_replay_actions_and_menu(cx: &mut TestAppConte
     });
     frames(vcx);
     assert!(
-        !app.read_with(vcx, |app, _| app.stories.viewer.is_open()),
+        !app.peek(vcx, |app, _| app.stories.viewer.is_open()),
         "AccessKit Click on story tile must be ignored while story_menu is open"
     );
     vcx.simulate_keystrokes("escape");
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.chat_list.global.story_menu.is_none()));
-    assert!(app.read_with(vcx, |app, _| app.stories.strip.pull.expanded()));
+    assert!(app.peek(vcx, |app, _| app.chat_list.global.story_menu.is_none()));
+    assert!(app.peek(vcx, |app, _| app.stories.strip.pull.expanded()));
     assert!(tray_focused(&app, vcx));
 
     // `Home` scrolls back to tile 0. Horizontal wheel scroll over focused
@@ -1280,17 +1277,17 @@ fn story_tray_nav_prerender_scroll_replay_actions_and_menu(cx: &mut TestAppConte
     // keeps the active tile mounted so arrow keys still dispatch.
     vcx.simulate_keystrokes("home");
     frames(vcx);
-    assert_eq!(app.read_with(vcx, |app, _| app.stories.strip.scroll), 0.);
-    assert_eq!(app.read_with(vcx, |app, _| app.chat_list_scroll_top()), 0.);
-    let tray_center = app.read_with(vcx, |app, _| app.stories.strip.tray_bounds.get().center());
+    assert_eq!(app.peek(vcx, |app, _| app.stories.strip.scroll), 0.);
+    assert_eq!(app.peek(vcx, |app, _| app.chat_list_scroll_top()), 0.);
+    let tray_center = app.peek(vcx, |app, _| app.stories.strip.tray_bounds.get().center());
     swipe(vcx, tray_center, -140., 0.);
-    let wheel_scroll = app.read_with(vcx, |app, _| app.stories.strip.scroll);
+    let wheel_scroll = app.peek(vcx, |app, _| app.stories.strip.scroll);
     assert!(
         wheel_scroll > 1.,
         "horizontal wheel scroll over focused #story-tray must persist across frames (scroll={wheel_scroll})"
     );
     assert_eq!(
-        app.read_with(vcx, |app, _| app.chat_list_scroll_top()),
+        app.peek(vcx, |app, _| app.chat_list_scroll_top()),
         0.,
         "horizontal scroll over #story-tray must NOT scroll chat_list.scroll"
     );
@@ -1310,7 +1307,7 @@ fn story_tray_nav_prerender_scroll_replay_actions_and_menu(cx: &mut TestAppConte
     // on the partially clipped right-edge non-active tile scrolls and stays scrolled.
     vcx.simulate_keystrokes("home");
     frames(vcx);
-    assert_eq!(app.read_with(vcx, |app, _| app.stories.strip.scroll), 0.);
+    assert_eq!(app.peek(vcx, |app, _| app.stories.strip.scroll), 0.);
     let home_tree = draw_a11y_tree(vcx);
     let home_tray = find_node(&home_tree, |n| {
         n.role == Role::Toolbar && n.label.as_deref() == Some("Stories")
@@ -1328,7 +1325,7 @@ fn story_tray_nav_prerender_scroll_replay_actions_and_menu(cx: &mut TestAppConte
         window.simulate_a11y_action(edge_tile, AccessibleAction::ScrollIntoView, None, cx);
     });
     frames(vcx);
-    let siv_scroll = app.read_with(vcx, |app, _| app.stories.strip.scroll);
+    let siv_scroll = app.peek(vcx, |app, _| app.stories.strip.scroll);
     assert!(
         siv_scroll > 1.,
         "AccessKit ScrollIntoView on a non-active tile must stay scrolled while focused (scroll={siv_scroll})"
@@ -1345,12 +1342,12 @@ fn story_tray_nav_prerender_scroll_replay_actions_and_menu(cx: &mut TestAppConte
     let tile_301_before_blur = before_blur
         .gpui_focus
         .expect("focused #story-tray tile must hold gpui_focus before blur");
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer.update(cx, |input, cx| input.focus(window, cx));
     });
     frames(vcx);
     let (conversation_slice, _) = app
-        .read_with(vcx, |app, _| app.slices.conversation_ids())
+        .peek(vcx, |app, _| app.slices.conversation_ids())
         .expect("conversation slice");
     let _ = take_slice_renders();
     vcx.update(|_, cx| cx.notify(conversation_slice));
@@ -1384,7 +1381,7 @@ fn story_tray_nav_prerender_scroll_replay_actions_and_menu(cx: &mut TestAppConte
     frames(vcx);
     assert!(tray_focused(&app, vcx));
     assert_eq!(
-        app.read_with(vcx, |app, _| app.stories.strip.active_tile),
+        app.peek(vcx, |app, _| app.stories.strip.active_tile),
         Some(301)
     );
 
@@ -1394,12 +1391,12 @@ fn story_tray_nav_prerender_scroll_replay_actions_and_menu(cx: &mut TestAppConte
     // leaving `SidebarTab::Chats`.
     press_key(vcx, "space");
     assert!(
-        app.read_with(vcx, |app, _| app.stories.viewer.is_open()),
+        app.peek(vcx, |app, _| app.stories.viewer.is_open()),
         "Space on focused story tile button opens the story viewer"
     );
     vcx.simulate_keystrokes("escape");
     frames(vcx);
-    assert!(!app.read_with(vcx, |app, _| app.stories.viewer.is_open()));
+    assert!(!app.peek(vcx, |app, _| app.stories.viewer.is_open()));
 
     // Regression: opening `story-composer` (hand-drawn overlay in `ESC_LAYERS`)
     // from tile 0 ("Add Story") leaves `focus_story_tray` focused;
@@ -1407,27 +1404,27 @@ fn story_tray_nav_prerender_scroll_replay_actions_and_menu(cx: &mut TestAppConte
     // close `story-composer` without collapsing `#story-tray`.
     vcx.simulate_keystrokes("home");
     frames(vcx);
-    let own_tile = app.read_with(vcx, |app, _| app.stories.strip.active_tile);
+    let own_tile = app.peek(vcx, |app, _| app.stories.strip.active_tile);
     press_key(vcx, "enter");
     assert!(
-        app.read_with(vcx, |app, _| app.stories.composer.is_open()),
+        app.peek(vcx, |app, _| app.stories.composer.is_open()),
         "Enter on My Story placeholder opens story-composer"
     );
     vcx.simulate_keystrokes("right");
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| app.stories.strip.active_tile),
+        app.peek(vcx, |app, _| app.stories.strip.active_tile),
         own_tile,
         "Right must not move #story-tray active_tile while story-composer is open"
     );
     vcx.simulate_keystrokes("escape");
     frames(vcx);
     assert!(
-        !app.read_with(vcx, |app, _| app.stories.composer.is_open()),
+        !app.peek(vcx, |app, _| app.stories.composer.is_open()),
         "Escape must close story-composer before collapsing #story-tray"
     );
     assert!(
-        app.read_with(vcx, |app, _| app.stories.strip.pull.expanded()),
+        app.peek(vcx, |app, _| app.stories.strip.pull.expanded()),
         "closing story-composer with Escape must keep #story-tray expanded"
     );
 
@@ -1442,7 +1439,7 @@ fn story_tray_nav_prerender_scroll_replay_actions_and_menu(cx: &mut TestAppConte
     });
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.stories.viewer.is_open()),
+        app.peek(vcx, |app, _| app.stories.viewer.is_open()),
         "AccessKit Action::Click on a story tile opens the story viewer"
     );
     vcx.simulate_keystrokes("escape");
@@ -1450,7 +1447,7 @@ fn story_tray_nav_prerender_scroll_replay_actions_and_menu(cx: &mut TestAppConte
 
     // Regression: switching sidebar away from `Chats` while `focus_story_tray`
     // holds focus must hand focus off instead of stranding on unmounted handle.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         window.focus(&app.stories.strip.focus_story_tray, cx);
         app.open_contacts_tab(cx);
     });
@@ -1477,7 +1474,7 @@ fn story_tray_mouse_clicks_on_scrolled_unfocused_tray_do_not_snap_scroll(cx: &mu
     // tile 0 / `active_tile` is off-screen to the left, mouse `MouseDown`
     // (right or multi-frame left) on a visible right-side tile must NOT
     // trigger keyboard-style `reveal_story_tile` scroll snap-back.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.expand_story_strip_keyboard(window, cx);
         app.stories.strip.active_tile = app.stories.strip.tiles.first().map(|t| t.chat_id);
         app.composer.update(cx, |input, cx| input.focus(window, cx));
@@ -1486,9 +1483,9 @@ fn story_tray_mouse_clicks_on_scrolled_unfocused_tray_do_not_snap_scroll(cx: &mu
     frames(vcx);
     assert!(!tray_focused(&app, vcx));
 
-    let tray_bounds = app.read_with(vcx, |app, _| app.stories.strip.tray_bounds.get());
+    let tray_bounds = app.peek(vcx, |app, _| app.stories.strip.tray_bounds.get());
     swipe(vcx, tray_bounds.center(), -320., 0.);
-    let scrolled = app.read_with(vcx, |app, _| app.stories.strip.scroll);
+    let scrolled = app.peek(vcx, |app, _| app.stories.strip.scroll);
     assert!(
         scrolled > 1.,
         "horizontal wheel scroll over unfocused #story-tray must advance scroll (scroll={scrolled})"
@@ -1523,11 +1520,11 @@ fn story_tray_mouse_clicks_on_scrolled_unfocused_tray_do_not_snap_scroll(cx: &mu
     vcx.simulate_mouse_up(target_center, MouseButton::Right, Modifiers::default());
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| app.chat_list.global.story_menu.map(|m| m.0)),
+        app.peek(vcx, |app, _| app.chat_list.global.story_menu.map(|m| m.0)),
         Some(target_chat_id),
         "right-clicking scrolled-to story tile must open its story_menu"
     );
-    let scroll_after_right_click = app.read_with(vcx, |app, _| app.stories.strip.scroll);
+    let scroll_after_right_click = app.peek(vcx, |app, _| app.stories.strip.scroll);
     assert!(
         scroll_after_right_click > 1.,
         "right-clicking unfocused scrolled #story-tray must not snap scroll back to tile 0 (scroll={scroll_after_right_click})"
@@ -1539,7 +1536,7 @@ fn story_tray_mouse_clicks_on_scrolled_unfocused_tray_do_not_snap_scroll(cx: &mu
     }));
     vcx.simulate_keystrokes("escape");
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.chat_list.global.story_menu.is_none()));
+    assert!(app.peek(vcx, |app, _| app.chat_list.global.story_menu.is_none()));
     assert!(
         vcx.update(|window, cx| {
             app.read(cx)
@@ -1555,7 +1552,7 @@ fn story_tray_mouse_clicks_on_scrolled_unfocused_tray_do_not_snap_scroll(cx: &mu
     //    from unfocused `#story-tray` with off-screen `active_tile` AND active
     //    screen reader (`force_screen_reader = true`) keeps `scroll > 1.` so
     //    the tile stays mounted and `MouseUp` opens `stories.viewer`.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.message_ui.a11y.force_screen_reader = true;
         app.stories.strip.active_tile = app.stories.strip.tiles.first().map(|t| t.chat_id);
         app.composer.update(cx, |input, cx| input.focus(window, cx));
@@ -1564,12 +1561,12 @@ fn story_tray_mouse_clicks_on_scrolled_unfocused_tray_do_not_snap_scroll(cx: &mu
     frames(vcx);
     assert!(!tray_focused(&app, vcx));
     assert!(
-        app.read_with(vcx, |app, _| app.stories.strip.scroll) > 1.,
+        app.peek(vcx, |app, _| app.stories.strip.scroll) > 1.,
         "strip must still be scrolled before multi-frame left MouseDown"
     );
     vcx.simulate_mouse_down(target_center, MouseButton::Left, Modifiers::default());
     frames(vcx);
-    let scroll_mid_click = app.read_with(vcx, |app, _| app.stories.strip.scroll);
+    let scroll_mid_click = app.peek(vcx, |app, _| app.stories.strip.scroll);
     assert!(
         scroll_mid_click > 1.,
         "multi-frame left MouseDown on scrolled-to story tile must not snap scroll back to tile 0 (scroll={scroll_mid_click})"
@@ -1577,7 +1574,7 @@ fn story_tray_mouse_clicks_on_scrolled_unfocused_tray_do_not_snap_scroll(cx: &mu
     vcx.simulate_mouse_up(target_center, MouseButton::Left, Modifiers::default());
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.stories.viewer.is_open()),
+        app.peek(vcx, |app, _| app.stories.viewer.is_open()),
         "multi-frame left click on scrolled-to story tile must keep tile mounted and open stories.viewer"
     );
 }
@@ -1593,13 +1590,13 @@ fn the_chat_lists_scrollbar_keeps_off_the_stories(cx: &mut TestAppContext) {
         .map(|i| (301 + i as i64, 0, 1, false, false))
         .collect();
     seed_stories(&app, vcx, &posters);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.expand_story_strip_keyboard(window, cx);
         app.composer.update(cx, |input, cx| input.focus(window, cx));
         app.notify_sidebar(cx);
     });
     frames(vcx);
-    let tray = app.read_with(vcx, |app, _| app.stories.strip.tray_bounds.get());
+    let tray = app.peek(vcx, |app, _| app.stories.strip.tray_bounds.get());
     let list = vcx.debug_bounds("chat-list-rows").expect("the rows");
     let bar = thumb(vcx, list).expect("a long list has a bar");
     assert!(
@@ -1632,10 +1629,10 @@ fn the_chat_lists_scrollbar_keeps_off_the_stories(cx: &mut TestAppContext) {
         let to = gpui_kit::point(grab.x, grab.y + px(10. * step as f32));
         vcx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
         frames(vcx);
-        at.push(app.read_with(vcx, |app, _| stands(app)));
+        at.push(app.peek(vcx, |app, _| stands(app)));
     }
     assert!(
-        !app.read_with(vcx, |app, _| app.stories.strip.pull.expanded()),
+        !app.peek(vcx, |app, _| app.stories.strip.pull.expanded()),
         "the drag ran past the stories"
     );
     // The same way for the same pull, through the folding of the strip.
@@ -1651,14 +1648,14 @@ fn the_chat_lists_scrollbar_keeps_off_the_stories(cx: &mut TestAppContext) {
 
     // Back at the top with the stories open again: a press at the tray's
     // right end, where the track lay, is the tray's and moves no list.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.expand_story_strip_keyboard(window, cx);
         app.composer.update(cx, |input, cx| input.focus(window, cx));
         app.notify_sidebar(cx);
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.stories.strip.pull.expanded()));
-    assert_eq!(app.read_with(vcx, |app, _| top(app)), 0.);
+    assert!(app.peek(vcx, |app, _| app.stories.strip.pull.expanded()));
+    assert_eq!(app.peek(vcx, |app, _| top(app)), 0.);
     let at = gpui_kit::point(tray.right() - px(4.), tray.center().y);
     vcx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
     vcx.simulate_mouse_move(
@@ -1670,7 +1667,7 @@ fn the_chat_lists_scrollbar_keeps_off_the_stories(cx: &mut TestAppContext) {
     vcx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| top(app)),
+        app.peek(vcx, |app, _| top(app)),
         0.,
         "the list did not move"
     );
@@ -1707,13 +1704,13 @@ fn an_abandoned_drag_leaves_the_next_bar_off_the_stories(cx: &mut TestAppContext
     vcx.simulate_mouse_up(grab, MouseButton::Left, Modifiers::default());
     vcx.simulate_resize(size(px(1100.), px(800.)));
     frames(vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.expand_story_strip_keyboard(window, cx);
         app.composer.update(cx, |input, cx| input.focus(window, cx));
         app.notify_sidebar(cx);
     });
     frames(vcx);
-    let tray = app.read_with(vcx, |app, _| app.stories.strip.tray_bounds.get());
+    let tray = app.peek(vcx, |app, _| app.stories.strip.tray_bounds.get());
     let list = vcx.debug_bounds("chat-list-rows").expect("the rows");
     let bar = thumb(vcx, list).expect("the bar again");
     assert!(
@@ -1738,14 +1735,14 @@ fn story_tray_scroll_culls_on_frame0_and_hands_focus_to_chat_rows(cx: &mut TestA
     // 1. Pressing `End` in `#chat-rows` resolves `scroll_to_item` during
     //    prepaint so `ScrollFollowTop::paint` suppresses painting `#story-tray`
     //    and schedules the follow-up frame that finishes collapsing it.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.expand_story_strip_keyboard(window, cx);
         app.focus_chat_list(window, cx);
     });
     frames(vcx);
     vcx.simulate_keystrokes("down");
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.stories.strip.pull.expanded()));
+    assert!(app.peek(vcx, |app, _| app.stories.strip.pull.expanded()));
     let before_tree = draw_a11y_tree(vcx);
     assert!(
         find_node(&before_tree, |n| {
@@ -1774,7 +1771,7 @@ fn story_tray_scroll_culls_on_frame0_and_hands_focus_to_chat_rows(cx: &mut TestA
         "ScrollFollowTop::paint must suppress painting #story-tray on Frame 0 after End"
     );
     assert!(
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.chat_list_scroll_top() >= quill::stories_strip::FULL_HEIGHT
         }),
         "End in #chat-rows must scroll past FULL_HEIGHT on Frame 0"
@@ -1788,7 +1785,7 @@ fn story_tray_scroll_culls_on_frame0_and_hands_focus_to_chat_rows(cx: &mut TestA
         window.draw(cx).clear(cx);
     });
     assert!(
-        !app.read_with(vcx, |app, _| app.stories.strip.pull.expanded()),
+        !app.peek(vcx, |app, _| app.stories.strip.pull.expanded()),
         "#story-tray must finish collapsing on the next frame after End"
     );
     let after_tree = vcx.update(|window, _| {
@@ -1809,14 +1806,14 @@ fn story_tray_scroll_culls_on_frame0_and_hands_focus_to_chat_rows(cx: &mut TestA
     //    `focus_chat_list` (never leaking to composer via `on_focus_lost`),
     //    preserve the distant scroll position, and expose `active_descendant`
     //    on the highlighted visible row while removing the Stories `Toolbar`.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         window.focus(&app.stories.strip.story_compact_focus, cx);
     });
     frames(vcx);
     press_key(vcx, "enter");
     assert!(tray_focused(&app, vcx));
 
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.chat_list
             .scroll
             .scroll_to_item(25, gpui_kit::ScrollStrategy::Top);
@@ -1834,7 +1831,7 @@ fn story_tray_scroll_culls_on_frame0_and_hands_focus_to_chat_rows(cx: &mut TestA
         window.draw(cx).clear(cx);
     });
     frames(vcx);
-    assert!(!app.read_with(vcx, |app, _| app.stories.strip.pull.expanded()));
+    assert!(!app.peek(vcx, |app, _| app.stories.strip.pull.expanded()));
     assert!(
         vcx.update(|window, cx| {
             let app = app.read(cx);
@@ -1844,10 +1841,10 @@ fn story_tray_scroll_culls_on_frame0_and_hands_focus_to_chat_rows(cx: &mut TestA
         "deferred scroll past FULL_HEIGHT while #story-tray focused must hand focus to #chat-rows, not composer"
     );
     assert!(
-        app.read_with(vcx, |app, _| app.chat_list_scroll_top()) > 500.,
+        app.peek(vcx, |app, _| app.chat_list_scroll_top()) > 500.,
         "scroll-collapse handoff must preserve the distant scroll position"
     );
-    assert!(app.read_with(vcx, |app, _| app.chat_list.keys.list_keyboard().is_some()));
+    assert!(app.peek(vcx, |app, _| app.chat_list.keys.list_keyboard().is_some()));
     let collapsed_tree = draw_a11y_tree(vcx);
     let active_id = collapsed_tree.active_descendant.expect(
         "scroll-collapse focus handoff must expose active_descendant on the highlighted visible row",
@@ -1855,7 +1852,7 @@ fn story_tray_scroll_culls_on_frame0_and_hands_focus_to_chat_rows(cx: &mut TestA
     let active_bounds = find_node(&collapsed_tree, |n| n.id == active_id)
         .and_then(|n| n.bounds)
         .expect("highlighted active_descendant row bounds");
-    let list_bounds = app.read_with(vcx, |app, _| app.chat_list.scroll.bounds());
+    let list_bounds = app.peek(vcx, |app, _| app.chat_list.scroll.bounds());
     assert!(
         active_bounds.intersects(&list_bounds),
         "active_descendant row bounds {active_bounds:?} must intersect visible chat-list viewport {list_bounds:?}"
@@ -1871,13 +1868,13 @@ fn story_tray_scroll_culls_on_frame0_and_hands_focus_to_chat_rows(cx: &mut TestA
     // 3. Vertical wheel scroll past `FULL_HEIGHT` directly over focused
     //    `#story-tray` falls through to `chat_list.scroll`, preserves focus
     //    through `prepaint`, and transfers cleanly to `focus_chat_list`.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.expand_story_strip_keyboard(window, cx);
     });
     frames(vcx);
-    let tray_center = app.read_with(vcx, |app, _| app.stories.strip.tray_bounds.get().center());
+    let tray_center = app.peek(vcx, |app, _| app.stories.strip.tray_bounds.get().center());
     swipe(vcx, tray_center, 0., -220.);
-    assert!(!app.read_with(vcx, |app, _| app.stories.strip.pull.expanded()));
+    assert!(!app.peek(vcx, |app, _| app.stories.strip.pull.expanded()));
     assert!(
         vcx.update(|window, cx| {
             let app = app.read(cx);
@@ -1887,7 +1884,7 @@ fn story_tray_scroll_culls_on_frame0_and_hands_focus_to_chat_rows(cx: &mut TestA
         "vertical wheel collapse while #story-tray focused must hand focus to #chat-rows, not composer"
     );
     assert!(
-        app.read_with(vcx, |app, _| app.chat_list_scroll_top()) > 100.,
+        app.peek(vcx, |app, _| app.chat_list_scroll_top()) > 100.,
         "vertical wheel collapse must preserve the wheel scroll position"
     );
 }
@@ -1900,14 +1897,14 @@ fn story_tray_blank_click_and_middle_click_do_not_steal_focus(cx: &mut TestAppCo
     // Only 1 peer poster (+ My Story = 2 tiles), leaving blank space on the right
     // side of `#story-tray`.
     seed_stories(&app, vcx, &[(301, 0, 1, false, false)]);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.expand_story_strip_keyboard(window, cx);
         app.composer.update(cx, |input, cx| input.focus(window, cx));
         app.notify_sidebar(cx);
     });
     frames(vcx);
 
-    let tray_bounds = app.read_with(vcx, |app, _| app.stories.strip.tray_bounds.get());
+    let tray_bounds = app.peek(vcx, |app, _| app.stories.strip.tray_bounds.get());
     assert!(tray_bounds.size.width > px(160.));
     let blank_point = point(tray_bounds.right() - px(8.), tray_bounds.center().y);
 

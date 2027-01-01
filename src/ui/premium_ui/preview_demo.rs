@@ -24,7 +24,7 @@ register_demos![
 
 impl QuillApp {
     fn demo_premium_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.main_demo_mut() {
             let hub = &mut session.payments.hub;
             hub.premium
                 .succeed(parse_premium_features(&serde_json::json!({

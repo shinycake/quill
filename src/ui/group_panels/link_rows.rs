@@ -28,7 +28,7 @@ impl QuillApp {
         title: &str,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let mut active = session
             .groups
             .supergroup_username_lists

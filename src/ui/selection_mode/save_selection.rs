@@ -51,10 +51,7 @@ impl QuillApp {
             }
         }
         if !missing.is_empty() {
-            let sent = self
-                .live
-                .as_mut()
-                .is_none_or(|live| live.driver.ensure_media_files(&missing).is_ok());
+            let sent = self.sent_by_window(|live| live.driver.ensure_media_files(&missing).is_ok());
             self.set_note(if sent {
                 StatusNote::silent(tr(keys::Q_CHAT_DOWNLOADING_CHOOSE_SAVE_AGAIN_WHEN))
             } else {

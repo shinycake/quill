@@ -1,8 +1,8 @@
 # The `QuillApp` fields that are the process's, not the account on screen's
 # (docs/decisions/account-scoped-ui-state.md, docs/contributing/structure.md
 # "App state"). Checked by scripts/check-screen-state.py: a `QuillApp` field
-# is either one of the four infrastructure fields (`screen`, `live`,
-# `demo_session`, `credentials`) or listed here with the reason it survives
+# is either one of the three infrastructure fields (`screen`, `clients`,
+# `credentials`) or listed here with the reason it survives
 # an account switch. The account's UI goes in `OnScreen` (ui/on_screen.rs).
 # Every field inside a listed struct is justified on its own in
 # scripts/app-wide-fields.txt, or keyed by its account.
@@ -18,7 +18,7 @@ first_run | the first-run intro, shown once per install
 frame | the frame clock and window bookkeeping
 composer_sends | sends in flight, keyed by account
 language | the interface language
-auth_demo | the synthetic mode's authorization state, next to demo_session
+auth_demo | the synthetic mode's authorization state, next to the demo's session
 start_files | files handed to the app at start, waiting for a chat
 update_pill | the updater's title-bar pill
 agent_bridge | the agent wake task and activity counter; agents drive whichever account is on screen

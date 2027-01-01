@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::composer::ForwardDraft;
@@ -37,10 +38,10 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, Entity<QuillShell>, Vi
 fn enter_toggles_the_first_match_and_does_not_send(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         // A message the history holds: a draft of a missing one is empty.
         let (first, message) = {
-            let session = app.demo_session.as_ref().expect("demo session");
+            let session = app.main_demo().expect("demo session");
             let (chat, history) = session
                 .histories
                 .iter()
@@ -74,9 +75,9 @@ fn enter_toggles_the_first_match_and_does_not_send(cx: &mut TestAppContext) {
 fn the_share_boxs_text_and_ticks_go_with_the_box(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let (chat, message) = {
-            let session = app.demo_session.as_ref().expect("demo session");
+            let session = app.main_demo().expect("demo session");
             let (chat, history) = session
                 .histories
                 .iter()
@@ -103,7 +104,7 @@ fn the_share_boxs_text_and_ticks_go_with_the_box(cx: &mut TestAppContext) {
     vcx.run_until_parked();
     vcx.simulate_resize(size(px(1101.), px(800.)));
     vcx.run_until_parked();
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         assert!(app.share.comment_input.read(cx).value().is_empty());
         assert!(app.share.search_input.read(cx).value().is_empty());
         app.open_forward_picker(window, cx);
@@ -117,9 +118,9 @@ fn the_share_boxs_text_and_ticks_go_with_the_box(cx: &mut TestAppContext) {
 fn a_new_selection_starts_without_the_old_ones_anchor(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let (chat, ids) = {
-            let session = app.demo_session.as_ref().expect("demo session");
+            let session = app.main_demo().expect("demo session");
             let (chat, history) = session
                 .histories
                 .iter()
@@ -145,10 +146,10 @@ fn forward_picker_shows_archived_chats_and_preserves_ticks_across_folders_and_se
 ) {
     let (app, _shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.demo_seed_share_chats();
         let (chat, message) = {
-            let session = app.demo_session.as_ref().expect("demo session");
+            let session = app.main_demo().expect("demo session");
             let (chat, history) = session
                 .histories
                 .iter()
@@ -211,10 +212,10 @@ fn forward_picker_shows_archived_chats_and_preserves_ticks_across_folders_and_se
 fn deleted_active_folder_falls_back_to_all_destinations(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.demo_seed_share_chats();
         let (chat, message) = {
-            let session = app.demo_session.as_ref().expect("demo session");
+            let session = app.main_demo().expect("demo session");
             let (chat, history) = session
                 .histories
                 .iter()
@@ -233,7 +234,7 @@ fn deleted_active_folder_falls_back_to_all_destinations(cx: &mut TestAppContext)
         assert_eq!(app.active_forward_folder(), Some(1));
 
         // Remove folder 1 from session.chat_list.chat_folders while the picker is open.
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.chat_list.chat_folders.retain(|f| f.id != 1);
         }
 

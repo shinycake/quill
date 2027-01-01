@@ -1,6 +1,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::*;
+use crate::ui::chat_window::WindowKey;
 use quill::style::{OwnPost, PostLook, Shown};
 
 pub(in crate::ui) struct ChromeInputs<'a> {
@@ -285,7 +286,7 @@ impl QuillApp {
     /// `(file_paths_revision, download_intents_revision)`: a change remeasures
     /// rows whose files changed (media grew or download state changed in place).
     pub(in crate::ui) fn history_media_signature(&self) -> (u64, u64) {
-        self.session()
+        self.window_session()
             .map(|s| (s.media.files.paths_revision(), s.media.downloads.revision()))
             .unwrap_or_default()
     }
@@ -294,7 +295,9 @@ impl QuillApp {
     /// in a way the chrome may show, or every render when the session's
     /// revision does not cover every change (screenshot demos).
     pub(in crate::ui) fn chrome_mark(&self) -> ChromeMark {
-        let revision = self.session().map(Session::revision_without_file_progress);
+        let revision = self
+            .window_session()
+            .map(Session::revision_without_file_progress);
         let epoch = if self.chrome_follows_revision() && self.history.chrome_seen == revision {
             self.history.chrome_epoch
         } else {
@@ -341,7 +344,7 @@ impl QuillApp {
             let app = cx.weak_entity();
             // The flag lives in this window's history: reset it in the
             // window that set it, not whichever one is in place later.
-            let scope = self.windows.scope;
+            let scope = self.windows.here();
             let screen = self.screen_epoch();
             cx.defer(move |cx| {
                 let _ = app.update(cx, |this, cx| {
@@ -356,11 +359,7 @@ impl QuillApp {
     /// Clear `scope`'s pending-notify flag and notify. When the window
     /// cannot be scoped in (it is live but its session view is gone), the
     /// flag is cleared on its slot directly so chrome notifies cannot stop.
-    pub(in crate::ui) fn finish_chrome_notify(
-        &mut self,
-        scope: Option<ChatId>,
-        cx: &mut Context<Self>,
-    ) {
+    pub(in crate::ui) fn finish_chrome_notify(&mut self, scope: WindowKey, cx: &mut Context<Self>) {
         let scoped = self.in_window_scope(scope, cx, |this, cx| {
             this.history.chrome_notify_done();
             cx.notify();
@@ -368,9 +367,7 @@ impl QuillApp {
         if scoped.is_some() {
             return;
         }
-        if let Some(chat_id) = scope {
-            self.clear_slot_chrome_notify(chat_id);
-        }
+        self.clear_slot_chrome_notify(scope);
     }
 
     /// Apply targeted or full height remeasurement to the history scroller.
@@ -461,7 +458,7 @@ impl QuillApp {
         }
         let media_plan = plan_media_remeasure_for(
             &self.history.rows,
-            self.session(),
+            self.window_session(),
             prev_media,
             media_signature,
         );

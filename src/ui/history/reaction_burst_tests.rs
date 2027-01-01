@@ -3,6 +3,7 @@
 
 use super::reaction_chip_tests::{add_thumb, bounds, open, play_for, settle};
 use crate::ui::app::QuillApp;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Bounds, Entity, Pixels, TestAppContext, VisualTestContext, point, px};
 use quill::ids::{ChatId, ChatMessage, MessageId};
 use quill::state::ReactionChoice;
@@ -35,7 +36,7 @@ fn sprites(vcx: &mut VisualTestContext, side: f32) -> Vec<(Bounds<Pixels>, Bound
 }
 
 fn list(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> Bounds<Pixels> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.history.viewport.get().expect("painted").full
     })
 }
@@ -67,7 +68,7 @@ fn a_burst_passes_its_bubble_and_stops_at_the_list(cx: &mut TestAppContext) {
 
 /// While the picked emoji flies: what the chip itself paints.
 fn pick(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, emoji: &str) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.pick_reaction(
             CHAT,
             COUNTS,

@@ -3,6 +3,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::state::CallSummary;
@@ -44,25 +45,25 @@ fn ended(call_id: i32) -> CallSummary {
 }
 
 fn show(app: &mut QuillApp, call_id: i32) {
-    if let Some(session) = app.demo_session.as_deref_mut() {
+    if let Some(session) = app.clients.main_demo_mut() {
         session.calls.summary = Some(ended(call_id));
     }
 }
 
 fn rating_sent(app: &QuillApp) -> Option<bool> {
-    let session = app.demo_session.as_deref()?;
+    let session = app.main_demo()?;
     Some(session.calls.summary.as_ref()?.rating == quill::state::CallRating::Rated)
 }
 
 fn draft_of(app: &QuillApp) -> Option<quill::state::RatingDraft> {
-    let session = app.demo_session.as_deref()?;
+    let session = app.main_demo()?;
     session.calls.summary.as_ref()?.rating.draft().cloned()
 }
 
 #[gpui_kit::test]
 fn a_draft_for_an_earlier_call_is_not_submitted_for_the_next(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         show(app, 7);
         app.open_rating_detail(2, window, cx);
         assert!(draft_of(app).is_some());
@@ -78,7 +79,7 @@ fn a_draft_for_an_earlier_call_is_not_submitted_for_the_next(cx: &mut TestAppCon
 #[gpui_kit::test]
 fn a_draft_submits_for_its_own_call_and_goes_with_its_summary(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         show(app, 7);
         app.open_rating_detail(5, window, cx);
         app.submit_call_rating(cx);
@@ -93,7 +94,7 @@ fn a_draft_submits_for_its_own_call_and_goes_with_its_summary(cx: &mut TestAppCo
 #[gpui_kit::test]
 fn the_editor_edits_the_summarys_own_draft(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         show(app, 7);
         app.open_rating_detail(2, window, cx);
         app.set_rating_stars(4, cx);
@@ -107,8 +108,7 @@ fn the_editor_edits_the_summarys_own_draft(cx: &mut TestAppContext) {
 }
 
 fn summary_shown(app: &QuillApp) -> bool {
-    app.demo_session
-        .as_deref()
+    app.main_demo()
         .is_some_and(|session| session.calls.summary.is_some())
 }
 
@@ -117,7 +117,7 @@ fn a_redial_dismisses_the_summary_when_the_dial_goes_out_and_a_plain_dial_keeps_
     cx: &mut TestAppContext,
 ) {
     let (app, mut vcx) = open_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         show(app, 7);
         app.open_rating_detail(3, window, cx);
         // A call placed from somewhere else leaves the end card to be rated.

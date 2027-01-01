@@ -6,6 +6,7 @@ use super::Script;
 use super::viewer::{open_scripted, settle, wake_controls};
 use crate::ui::app::QuillApp;
 use crate::ui::media_viewer::VideoFullscreen;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     Bounds, Entity, InputEvent as _, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
@@ -23,7 +24,7 @@ fn ready_viewer(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext
     }));
     let (app, mut vcx) = open_scripted(cx, &script);
     // The demo opens the privacy page over the window; clicks go there.
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.close_settings();
         cx.notify();
     });
@@ -32,29 +33,29 @@ fn ready_viewer(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext
 }
 
 fn enter_fullscreen(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.viewer_toggle_fullscreen(window, cx)
     });
     settle(vcx);
 }
 
 fn mode(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> VideoFullscreen {
-    app.read_with(vcx, |app, _| app.viewer.extra.video_fullscreen)
+    app.peek(vcx, |app, _| app.viewer.extra.video_fullscreen)
 }
 
 fn is_open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| app.viewer.state.is_open())
+    app.peek(vcx, |app, _| app.viewer.state.is_open())
 }
 
 /// The media's box, and whether a caption takes room under it.
 fn media(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (Bounds<Pixels>, bool) {
-    app.update_in(vcx, |app, window, cx| app.viewer_media_bounds(window, cx))
+    app.act_in(vcx, |app, window, cx| app.viewer_media_bounds(window, cx))
         .expect("an item in the viewer")
 }
 
 /// The top bar's close button is drawn, with the controls awake.
 fn top_bar_shown(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.update(vcx, |app, _| wake_controls(app));
+    app.act(vcx, |app, _| wake_controls(app));
     vcx.update(|window, cx| {
         window.render_frame(cx);
         window.try_find(("media-viewer-close", CLIP)).is_some()
@@ -147,8 +148,7 @@ fn a_click_on_the_bars_in_full_screen_plays_or_pauses(cx: &mut TestAppContext) {
     let (app, mut vcx) = ready_viewer(cx);
     let vcx = &mut vcx;
     enter_fullscreen(&app, vcx);
-    let playing =
-        |vcx: &mut VisualTestContext| app.read_with(vcx, |app, _| app.viewer_video_playing());
+    let playing = |vcx: &mut VisualTestContext| app.peek(vcx, |app, _| app.viewer_video_playing());
     let before = playing(vcx);
     let (media_box, _) = media(&app, vcx);
     let bar = point(px(40.), media_box.top() / 2.);
@@ -176,7 +176,7 @@ fn deleting_the_last_item_in_full_screen_gives_the_window_back(cx: &mut TestAppC
     let vcx = &mut vcx;
     enter_fullscreen(&app, vcx);
     assert_eq!(mode(&app, vcx), VideoFullscreen::Active);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let deleted: Vec<_> = app
             .viewer
             .state
@@ -189,7 +189,7 @@ fn deleting_the_last_item_in_full_screen_gives_the_window_back(cx: &mut TestAppC
             quill::ids::ChatMessage::new(item.chat_id, item.message_id),
             5.0,
         ));
-        let session = app.demo_session.as_mut().expect("the demo session");
+        let session = app.clients.main_demo_mut().expect("the demo session");
         for (chat, message) in deleted {
             if let Some(history) = session.histories.get_mut(&chat.0) {
                 history.tombstones.insert(message.0);
@@ -205,7 +205,7 @@ fn deleting_the_last_item_in_full_screen_gives_the_window_back(cx: &mut TestAppC
         "the window left full screen"
     );
     assert!(
-        app.read_with(vcx, |app, _| app.viewer.pending_seek.is_none()),
+        app.peek(vcx, |app, _| app.viewer.pending_seek.is_none()),
         "a timestamp start does not wait for the next open"
     );
 }

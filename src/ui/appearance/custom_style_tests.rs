@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -39,7 +40,7 @@ fn open(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     frames(&mut vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.open_settings(Some(Page::Appearance), cx);
     });
     frames(&mut vcx);
@@ -81,7 +82,7 @@ fn a_fresh_start_shows_no_style_controls(cx: &mut TestAppContext) {
     for id in CONTROLS.iter().chain(&["style-copy-prompt"]) {
         assert!(!exists(vcx, id), "{id} shows while off");
     }
-    app.read_with(vcx, |app, _| assert!(!app.appearance.custom_style_on()));
+    app.peek(vcx, |app, _| assert!(!app.appearance.custom_style_on()));
 }
 
 #[gpui_kit::test]
@@ -97,8 +98,7 @@ fn who_had_a_style_keeps_it_and_off_keeps_the_file(cx: &mut TestAppContext) {
     quill::settings::save_appearance_prefs(&QuillApp::appearance_paths(), &prefs);
     let (app, mut vcx) = open(cx);
     let vcx = &mut vcx;
-    let row =
-        |vcx: &mut VisualTestContext| app.read_with(vcx, |app, _| app.shape().chat_row_height);
+    let row = |vcx: &mut VisualTestContext| app.peek(vcx, |app, _| app.shape().chat_row_height);
     assert_eq!(row(vcx), 90.);
     for id in CONTROLS.iter().chain(&["style-copy-prompt"]) {
         assert!(exists(vcx, id), "{id} is missing while on");
@@ -111,7 +111,7 @@ fn who_had_a_style_keeps_it_and_off_keeps_the_file(cx: &mut TestAppContext) {
     }
     assert!(store::path(&QuillApp::styles_folder(), "Flat").exists());
     // Choosing a built-in layout meanwhile keeps the style waiting.
-    app.update(vcx, |app, cx| app.choose_layout(LayoutStyle::Classic, cx));
+    app.act(vcx, |app, cx| app.choose_layout(LayoutStyle::Classic, cx));
     frames(vcx);
     assert_eq!(row(vcx), 64.);
     let stored = QuillApp::load_appearance();
@@ -178,19 +178,18 @@ fn the_switch_ends_a_start_with_classic(cx: &mut TestAppContext) {
     keep_a_style("base: floating; chat_row.height: 90;");
     let (app, mut vcx) = open(cx);
     let vcx = &mut vcx;
-    let row =
-        |vcx: &mut VisualTestContext| app.read_with(vcx, |app, _| app.shape().chat_row_height);
-    app.update(vcx, |app, cx| app.choose_style("Flat".into(), cx));
+    let row = |vcx: &mut VisualTestContext| app.peek(vcx, |app, _| app.shape().chat_row_height);
+    app.act(vcx, |app, cx| app.choose_style("Flat".into(), cx));
     frames(vcx);
     assert_eq!(row(vcx), 90.);
     // As `--start-classic` leaves it.
-    app.update(vcx, |app, cx| app.start_with_classic(cx));
+    app.act(vcx, |app, cx| app.start_with_classic(cx));
     frames(vcx);
     assert_eq!(row(vcx), 64.);
 
     flip(vcx);
     assert_eq!(row(vcx), 72., "off: the layout under the style");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.appearance.start_with, StartWith::Stored);
     });
     flip(vcx);

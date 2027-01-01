@@ -8,6 +8,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::{Root, WindowExt};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
@@ -55,19 +56,19 @@ pub(super) fn click(vcx: &mut VisualTestContext, selector: &'static str) {
 }
 
 pub(super) fn close_box(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| app.close_ai_compose(cx));
+    app.act(vcx, |app, cx| app.close_ai_compose(cx));
     frames(vcx);
 }
 
 fn set_draft(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, draft: &str) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.set_composer_markup(draft, window, cx);
     });
     frames(vcx);
 }
 
 fn card(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<(AiComposeMode, CardState)> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.ai_compose
             .open
             .as_ref()
@@ -76,7 +77,7 @@ fn card(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<(AiCompos
 }
 
 fn footer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<FooterAction> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.ai_compose.open.as_ref().map(|open| open.ai.footer())
     })
 }
@@ -90,8 +91,8 @@ fn the_button_needs_three_lines_and_styles(cx: &mut TestAppContext) {
     set_draft(&app, &mut main, "One line is too short");
     assert!(main.debug_bounds("composer-ai").is_none(), "one line");
     set_draft(&app, &mut main, DRAFT);
-    app.update(&mut main, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut main, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.messages.ai_compose.styles.set_server(Vec::new());
         }
         cx.notify();
@@ -130,7 +131,7 @@ fn the_fix_tab_asks_for_a_fix(cx: &mut TestAppContext) {
 fn apply_puts_the_result_in_the_composer(cx: &mut TestAppContext) {
     let (app, mut main) = open_main(cx);
     click(&mut main, "ai-compose-tab-fix");
-    app.update(&mut main, |app, cx| {
+    app.act(&mut main, |app, cx| {
         app.demo_ai_answer(Ok(fix_result()));
         cx.notify();
     });
@@ -141,7 +142,7 @@ fn apply_puts_the_result_in_the_composer(cx: &mut TestAppContext) {
     ));
     click(&mut main, "ai-compose-main-button");
     assert!(card(&app, &mut main).is_none(), "the box closed");
-    let composer = app.read_with(&main, |app, cx| app.composer.read(cx).value().to_string());
+    let composer = app.peek(&main, |app, cx| app.composer.read(cx).value().to_string());
     assert_eq!(composer, fix_result().text);
 }
 
@@ -149,7 +150,7 @@ fn apply_puts_the_result_in_the_composer(cx: &mut TestAppContext) {
 fn the_daily_limit_offers_increase_limit(cx: &mut TestAppContext) {
     let (app, mut main) = open_main(cx);
     click(&mut main, "ai-compose-tab-fix");
-    app.update(&mut main, |app, cx| {
+    app.act(&mut main, |app, cx| {
         app.demo_ai_answer(Err(AiBoxError::FloodPremium));
         cx.notify();
     });
@@ -174,9 +175,11 @@ fn the_daily_limit_offers_increase_limit(cx: &mut TestAppContext) {
 fn a_box_opened_in_a_chat_window_survives_the_main_windows_frames(cx: &mut TestAppContext) {
     let (app, mut main) = open_main(cx);
     let chat = app
-        .read_with(&main, |app, _| app.session().and_then(|s| s.open_chat_id()))
+        .peek(&main, |app, _| {
+            app.main_session().and_then(|s| s.open_chat_id())
+        })
         .expect("the demo opens a chat");
-    app.update_in(&mut main, |app, window, cx| {
+    app.act_in(&mut main, |app, window, cx| {
         app.open_chat_in_new_window(chat, window, cx)
     });
     main.run_until_parked();
@@ -187,7 +190,7 @@ fn a_box_opened_in_a_chat_window_survives_the_main_windows_frames(cx: &mut TestA
         .find(|handle| handle.window_id() != main_id)
         .expect("the chat window");
     cx.update_window(other, |_, window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_of(window, cx, |app, window, cx| {
                 app.set_composer_markup(DRAFT, window, cx);
                 app.open_ai_compose(window, cx);
@@ -196,7 +199,7 @@ fn a_box_opened_in_a_chat_window_survives_the_main_windows_frames(cx: &mut TestA
     })
     .expect("the chat window is open");
     frames(&mut main);
-    let open = app.read_with(&main, |app, _| {
+    let open = app.peek(&main, |app, _| {
         app.ai_compose
             .open
             .as_ref()
@@ -213,9 +216,11 @@ fn a_box_opened_in_a_chat_window_survives_the_main_windows_frames(cx: &mut TestA
 fn a_chat_windows_box_takes_its_answer_and_toasts_in_its_own_frame(cx: &mut TestAppContext) {
     let (app, mut main) = open_main(cx);
     let chat = app
-        .read_with(&main, |app, _| app.session().and_then(|s| s.open_chat_id()))
+        .peek(&main, |app, _| {
+            app.main_session().and_then(|s| s.open_chat_id())
+        })
         .expect("the demo opens a chat");
-    app.update_in(&mut main, |app, window, cx| {
+    app.act_in(&mut main, |app, window, cx| {
         app.open_chat_in_new_window(chat, window, cx)
     });
     main.run_until_parked();
@@ -226,7 +231,7 @@ fn a_chat_windows_box_takes_its_answer_and_toasts_in_its_own_frame(cx: &mut Test
         .find(|handle| handle.window_id() != main_id)
         .expect("the chat window");
     cx.update_window(other, |_, window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_of(window, cx, |app, window, cx| {
                 app.set_composer_markup(DRAFT, window, cx);
                 app.open_ai_compose(window, cx);
@@ -235,7 +240,7 @@ fn a_chat_windows_box_takes_its_answer_and_toasts_in_its_own_frame(cx: &mut Test
         });
     })
     .expect("the chat window is open");
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         app.demo_ai_answer(Err(AiBoxError::FloodPremium));
         cx.notify();
     });
@@ -266,9 +271,11 @@ fn a_chat_windows_box_takes_its_answer_and_toasts_in_its_own_frame(cx: &mut Test
 fn a_chat_windows_style_preview_takes_its_answer_in_its_own_frame(cx: &mut TestAppContext) {
     let (app, mut main) = open_main(cx);
     let chat = app
-        .read_with(&main, |app, _| app.session().and_then(|s| s.open_chat_id()))
+        .peek(&main, |app, _| {
+            app.main_session().and_then(|s| s.open_chat_id())
+        })
         .expect("the demo opens a chat");
-    app.update_in(&mut main, |app, window, cx| {
+    app.act_in(&mut main, |app, window, cx| {
         app.open_chat_in_new_window(chat, window, cx)
     });
     main.run_until_parked();
@@ -279,20 +286,20 @@ fn a_chat_windows_style_preview_takes_its_answer_in_its_own_frame(cx: &mut TestA
         .find(|handle| handle.window_id() != main_id)
         .expect("the chat window");
     cx.update_window(other, |_, window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_of(window, cx, |app, window, cx| {
                 app.open_ai_style_preview("formal".into(), window, cx);
             });
         });
     })
     .expect("the chat window is open");
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         let request = app
             .ai_compose
             .preview
             .as_ref()
             .and_then(|p| p.lookup_request());
-        if let (Some(request), Some(session)) = (request, app.demo_session.as_mut()) {
+        if let (Some(request), Some(session)) = (request, app.clients.main_demo_mut()) {
             session.messages.ai_compose.style_lookup = Some(quill::state::StyleLookup {
                 name: "formal".into(),
                 outcome: quill::state::StyleReply::Answered {
@@ -307,7 +314,7 @@ fn a_chat_windows_style_preview_takes_its_answer_in_its_own_frame(cx: &mut TestA
     let mut window = VisualTestContext::from_window(other, cx);
     frames(&mut window);
     assert!(
-        app.read_with(&window, |app, _| app.ai_compose.preview.is_none()),
+        app.peek(&window, |app, _| app.ai_compose.preview.is_none()),
         "the answer landed without a main-window frame"
     );
     assert_eq!(
@@ -325,8 +332,8 @@ fn a_chat_windows_style_preview_takes_its_answer_in_its_own_frame(cx: &mut TestA
 /// Moves the view in place to another topic of the chat it shows: a
 /// forum's topics share the chat id.
 fn switch_topic(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, topic: i32) {
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open = session.open.with_topic(topic);
         }
         cx.notify();
@@ -354,14 +361,14 @@ fn the_shortcuts_answer_skips_another_topic(cx: &mut TestAppContext) {
     let (app, mut main) = open_main(cx);
     close_box(&app, &mut main);
     set_draft(&app, &mut main, "the topic's own draft");
-    app.update(&mut main, |app, _| {
+    app.act(&mut main, |app, _| {
         let conversation = app.open_conversation().expect("a chat is open");
         app.ai_compose.apply_in_place = Some(ApplyInPlace {
             request: quill::ids::RequestId(41),
             account: quill::ids::AccountKey::primary(),
             field: "the topic's own draft".into(),
             conversation,
-            window: None,
+            window: app.window_at(None),
             selection: None,
             cursor: 0,
         });
@@ -369,8 +376,8 @@ fn the_shortcuts_answer_skips_another_topic(cx: &mut TestAppContext) {
     switch_topic(&app, &mut main, 5);
     frames(&mut main);
     set_draft(&app, &mut main, "the next topic's draft");
-    app.update(&mut main, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut main, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.messages.ai_compose.apply_answers.push(
                 quill::ids::RequestId(41),
                 Ok(("Rewritten for the first topic".into(), Vec::new())),
@@ -379,7 +386,7 @@ fn the_shortcuts_answer_skips_another_topic(cx: &mut TestAppContext) {
         cx.notify();
     });
     frames(&mut main);
-    let composer = app.read_with(&main, |app, cx| app.composer.read(cx).value().to_string());
+    let composer = app.peek(&main, |app, cx| app.composer.read(cx).value().to_string());
     assert_eq!(composer, "the next topic's draft");
 }
 
@@ -392,21 +399,21 @@ fn the_shortcuts_answer_skips_a_draft_typed_on_meanwhile(cx: &mut TestAppContext
     let (app, mut main) = open_main(cx);
     close_box(&app, &mut main);
     set_draft(&app, &mut main, "Hello there");
-    app.update(&mut main, |app, _| {
+    app.act(&mut main, |app, _| {
         let conversation = app.open_conversation().expect("a chat is open");
         app.ai_compose.apply_in_place = Some(ApplyInPlace {
             request: quill::ids::RequestId(42),
             account: quill::ids::AccountKey::primary(),
             field: "Hello there".into(),
             conversation,
-            window: None,
+            window: app.window_at(None),
             selection: None,
             cursor: 0,
         });
     });
     set_draft(&app, &mut main, "Typed on after pressing");
-    app.update(&mut main, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut main, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.messages.ai_compose.apply_answers.push(
                 quill::ids::RequestId(42),
                 Ok(("Rewritten".into(), Vec::new())),
@@ -415,7 +422,7 @@ fn the_shortcuts_answer_skips_a_draft_typed_on_meanwhile(cx: &mut TestAppContext
         cx.notify();
     });
     frames(&mut main);
-    let composer = app.read_with(&main, |app, cx| app.composer.read(cx).value().to_string());
+    let composer = app.peek(&main, |app, cx| app.composer.read(cx).value().to_string());
     assert_eq!(composer, "Typed on after pressing");
 }
 
@@ -425,7 +432,7 @@ fn the_shortcuts_answer_skips_a_draft_typed_on_meanwhile(cx: &mut TestAppContext
 fn a_refreshed_style_list_without_the_name_drops_the_wait(cx: &mut TestAppContext) {
     use crate::ui::ai_compose_state::AiComposeView;
     let (app, mut main) = open_main(cx);
-    app.update_in(&mut main, |app, window, cx| {
+    app.act_in(&mut main, |app, window, cx| {
         if let Some(open) = app.ai_compose.open.as_mut() {
             open.view = AiComposeView::Card {
                 select_on_arrival: Some("no-such-style".into()),
@@ -452,14 +459,14 @@ fn the_shortcut_is_in_flight_until_its_answer_lands(cx: &mut TestAppContext) {
     use crate::ui::ai_compose_state::ApplyInPlace;
     let (app, mut main) = open_main(cx);
     close_box(&app, &mut main);
-    app.update(&mut main, |app, _| {
+    app.act(&mut main, |app, _| {
         let conversation = app.open_conversation().expect("a chat is open");
         app.ai_compose.apply_in_place = Some(ApplyInPlace {
             request: quill::ids::RequestId(43),
             account: quill::ids::AccountKey::primary(),
             field: String::new(),
             conversation,
-            window: Some(quill::ids::ChatId(999)),
+            window: app.window_at(Some(quill::ids::ChatId(999))),
             selection: None,
             cursor: 0,
         });
@@ -467,7 +474,7 @@ fn the_shortcut_is_in_flight_until_its_answer_lands(cx: &mut TestAppContext) {
             !app.ai_apply_in_flight(),
             "no request in the table, no answer filed"
         );
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .messages
                 .ai_compose
@@ -484,8 +491,8 @@ fn the_shortcut_is_in_flight_until_its_answer_lands(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_tab_asked_without_a_connection_fails_instead_of_loading(cx: &mut TestAppContext) {
     let (app, mut main) = open_main(cx);
-    app.update_in(&mut main, |app, window, cx| {
-        app.demo_session = None;
+    app.act_in(&mut main, |app, window, cx| {
+        app.clients.take_demo();
         app.ai_compose_update(window, cx, |ai| ai.set_mode(AiComposeMode::Fix));
         let card = app
             .ai_compose
@@ -500,15 +507,15 @@ fn a_tab_asked_without_a_connection_fails_instead_of_loading(cx: &mut TestAppCon
 #[gpui_kit::test]
 fn the_language_picker_reopens_unfiltered(cx: &mut TestAppContext) {
     let (app, mut main) = open_main(cx);
-    app.update_in(&mut main, |app, window, cx| {
+    app.act_in(&mut main, |app, window, cx| {
         app.ai_compose
             .language_search
             .update(cx, |search, cx| search.set_value("span", window, cx));
     });
     close_box(&app, &mut main);
     set_draft(&app, &mut main, DRAFT);
-    app.update_in(&mut main, |app, window, cx| app.open_ai_compose(window, cx));
-    let query = app.read_with(&main, |app, cx| {
+    app.act_in(&mut main, |app, window, cx| app.open_ai_compose(window, cx));
+    let query = app.peek(&main, |app, cx| {
         app.ai_compose.language_search.read(cx).value().to_string()
     });
     assert_eq!(query, "");
@@ -521,12 +528,12 @@ fn the_shortcut_waits_for_its_rewrite_in_flight(cx: &mut TestAppContext) {
     use crate::ui::ai_compose_state::ApplyInPlace;
     let (app, mut main) = open_main(cx);
     close_box(&app, &mut main);
-    app.update(&mut main, |app, _| {
+    app.act(&mut main, |app, _| {
         assert!(!app.ai_apply_in_flight(), "nothing asked yet");
         let conversation = app.open_conversation().expect("a chat is open");
         let request = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .map(|session| session.request(quill::state::RequestPurpose::GetTopChats, None))
             .expect("the demo session");
         app.ai_compose.apply_in_place = Some(ApplyInPlace {
@@ -534,12 +541,12 @@ fn the_shortcut_waits_for_its_rewrite_in_flight(cx: &mut TestAppContext) {
             account: quill::ids::AccountKey::primary(),
             field: String::new(),
             conversation,
-            window: None,
+            window: app.window_at(None),
             selection: None,
             cursor: 0,
         });
         assert!(app.ai_apply_in_flight(), "its request is out");
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.requests.take(request);
         }
         assert!(!app.ai_apply_in_flight(), "a lost request does not block");

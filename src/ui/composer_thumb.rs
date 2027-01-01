@@ -85,7 +85,7 @@ impl QuillApp {
         size: f32,
         cx: &App,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let message = session.loaded_message(chat_id, message_id)?;
         let sources = thumb_sources(&message.content);
         let roots = self.media_display_roots();

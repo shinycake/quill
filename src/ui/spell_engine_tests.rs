@@ -6,6 +6,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::spell_state::EngineBuilder;
 use crate::ui::spellcheck_ui::SpellInfo;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::spell_dict::EngineKind;
@@ -94,16 +95,16 @@ fn gated_builder(gate: &Arc<Gate>) -> EngineBuilder {
 #[gpui_kit::test]
 fn slow_engine_build_does_not_block_and_swaps_in(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    let old = app.update_in(&mut vcx, |app, _, _| app.spell.checker.clone());
+    let old = app.act_in(&mut vcx, |app, _, _| app.spell.checker.clone());
     let gate = Arc::new(Gate::default());
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.spell.engine_builder = gated_builder(&gate);
         app.set_spell_languages(vec!["xx".into()], cx);
     });
     // Starting the build returned while the build is still blocked on the
     // gate, with the old engine in place.
     assert!(!gate.build_finished());
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         assert!(app.spell.engine_build.is_building());
         assert!(Arc::ptr_eq(&app.spell.checker, &old));
         assert_eq!(app.spell.info.chosen, vec!["xx".to_string()]);
@@ -112,7 +113,7 @@ fn slow_engine_build_does_not_block_and_swaps_in(cx: &mut TestAppContext) {
     gate.open();
     vcx.run_until_parked();
     assert!(gate.build_finished());
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         assert!(!app.spell.engine_build.is_building());
         assert!(!Arc::ptr_eq(&app.spell.checker, &old));
         assert_eq!(app.spell.info.active, vec!["xx".to_string()]);
@@ -122,13 +123,13 @@ fn slow_engine_build_does_not_block_and_swaps_in(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn words_learned_while_loading_survive_the_swap(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.spell.checker.set_app_words(["zorbleflux".to_string()]);
         app.spell.engine_builder = Arc::new(fast_engine);
         app.start_spell_engine(Vec::new(), cx);
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         assert!(app.spell.checker.is_correct("zorbleflux"));
     });
 }
@@ -164,7 +165,7 @@ fn ignoring_a_word_does_not_ask_the_backend_on_the_ui_thread(cx: &mut TestAppCon
     use quill::spellcheck::Misspelling;
     let (app, mut vcx) = new_app(cx);
     let backend = Arc::new(CountingBackend(Default::default()));
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.spell.checker = Arc::new(SpellChecker::new(backend.clone()));
         app.composer_ui.spelling.underlines.found = vec![
             Misspelling {
@@ -198,7 +199,7 @@ fn ignoring_a_word_does_not_ask_the_backend_on_the_ui_thread(cx: &mut TestAppCon
 fn misspellings_are_the_composers_wavy_decorations(cx: &mut TestAppContext) {
     use quill::spellcheck::Misspelling;
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.chat_prefs.spellcheck_enabled = true;
         app.composer.update(cx, |state, cx| {
             state.set_value("teh good speling", window, cx)

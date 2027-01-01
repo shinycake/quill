@@ -57,7 +57,9 @@ impl QuillApp {
     /// with the box. A chat opened under it (a notification click, another
     /// window) does not retarget it.
     pub(in crate::ui) fn open_mute_menu(&mut self, cx: &mut Context<Self>) {
-        let chat = self.session().and_then(|session| session.open_chat_id());
+        let chat = self
+            .window_session()
+            .and_then(|session| session.open_chat_id());
         self.notify.open_mute(MuteBox {
             target: chat.map(MuteTarget::Chat),
             section: MuteSection::Collapsed,
@@ -82,7 +84,7 @@ impl QuillApp {
             forum_topic_id,
         };
         let own_box = self.notify.mute_target() == Some(target);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = live
                 .driver
                 .set_forum_topic_mute_for(chat_id, forum_topic_id, mute_for);
@@ -97,7 +99,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.demo_session.is_some() {
+        if self.main_demo().is_some() {
             if own_box {
                 self.close_mute_menu(cx);
             }
@@ -138,7 +140,7 @@ impl QuillApp {
         // out; muting a chat from a row, a swipe or a profile leaves another
         // chat's box open, and a refused send leaves the box to try again.
         let own_box = self.notify.mute_chat() == Some(chat_id);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = live.driver.set_chat_mute_for(chat_id, mute_for);
             if result.is_ok() && own_box {
                 self.close_mute_menu(cx);
@@ -151,7 +153,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.demo_session.is_some() {
+        if self.main_demo().is_some() {
             if own_box {
                 self.close_mute_menu(cx);
             }
@@ -180,18 +182,18 @@ impl QuillApp {
                 forum_topic_id,
             }) => {
                 if let Some(topic) = self
-                    .session()
+                    .window_session()
                     .and_then(|s| s.threads.forum_topics.topic(chat_id.0, forum_topic_id))
                 {
                     return format!("{base} · {}", topic.name);
                 }
-                if let Some(chat) = self.session().and_then(|s| s.chats.get(&chat_id.0)) {
+                if let Some(chat) = self.window_session().and_then(|s| s.chats.get(&chat_id.0)) {
                     return format!("{base} · {}", chat.title);
                 }
                 base.to_string()
             }
             Some(MuteTarget::Chat(chat_id)) => {
-                match self.session().and_then(|s| s.chats.get(&chat_id.0)) {
+                match self.window_session().and_then(|s| s.chats.get(&chat_id.0)) {
                     Some(chat) => format!("{base} · {}", chat.title),
                     None => base.to_string(),
                 }
@@ -208,7 +210,7 @@ impl QuillApp {
     /// Phase S1: secret chats additionally show the TGX
     /// `NotificationChannelSecretChat` label with the peer's name.
     pub(in crate::ui) fn mute_menu_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let session = self.session();
+        let session = self.window_session();
         let target = self.notify.mute_target();
         let open_chat = match target {
             Some(MuteTarget::Chat(id)) => Some(id),
@@ -502,7 +504,7 @@ impl QuillApp {
                             .ghost()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 if this.notify.toggle_mute_section(MuteSection::SoundPicker)
-                                    && let Some(live) = this.live.as_mut()
+                                    && let Some(live) = this.window_client_mut()
                                 {
                                     let _ = live.driver.maybe_fetch_notification_sounds();
                                 }
@@ -628,7 +630,7 @@ impl QuillApp {
                             if this
                                 .notify
                                 .toggle_mute_section(MuteSection::StorySoundPicker)
-                                && let Some(live) = this.live.as_mut()
+                                && let Some(live) = this.window_client_mut()
                             {
                                 let _ = live.driver.maybe_fetch_notification_sounds();
                             }

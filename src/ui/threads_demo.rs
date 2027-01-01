@@ -130,7 +130,7 @@ pub(super) fn apply_ready_thread(session: &mut Session, seq: &AtomicU64, sink: &
 
 impl QuillApp {
     fn demo_ready_thread(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_thread(session, &self.demo_ui.seq, &self.demo_ui.sink);
         }
@@ -161,7 +161,7 @@ impl QuillApp {
                 a.density = quill::density::Density::Compact;
             }
         });
-        if let Some(session) = self.demo_session.as_mut()
+        if let Some(session) = self.clients.main_demo_mut()
             && let Some(update) = quill::telegram::client::copy_and_parse(
                 r#"{"@type":"updateChatFolders","chat_folders":[{"@type":"chatFolderInfo","id":1,"name":{"@type":"chatFolderName","text":{"@type":"formattedText","text":"Tech","entities":[]},"animate_custom_emoji":false},"icon":{"@type":"chatFolderIcon","name":"Custom"},"color_id":-1,"is_shareable":false,"has_my_invite_links":false}],"main_chat_list_position":0,"are_tags_enabled":false}"#,
                 &self.demo_ui.seq,

@@ -3,6 +3,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::wallpaper_preview::{PreviewSource, PreviewStage};
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -33,9 +34,9 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn answer_apply(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, request: RequestId, ok: bool) {
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.dialogs.wallpaper_applies.push(request);
-        if let Some(session) = app.demo_session.as_deref_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             let answer = if ok {
                 Ok(BackgroundOutcome::Applied)
             } else {
@@ -51,18 +52,18 @@ fn answer_apply(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, request: Re
 fn an_apply_answer_flips_the_appearance_after_the_box_closed(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.set_appearance(cx, |a| a.wallpaper = WallpaperSource::Theme);
         app.open_wallpaper_preview(PreviewSource::File("/tmp/a.jpg".into()), cx);
         app.dialogs.wallpaper_applies.push(RequestId(7));
         app.close_wallpaper_preview(cx);
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.dialogs.wallpaper_preview.is_none());
         assert!(!app.appearance.wallpaper.is_telegram());
     });
     answer_apply(&app, vcx, RequestId(7), true);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.appearance.wallpaper.is_telegram(), "answer after close");
         assert!(app.dialogs.wallpaper_applies.is_empty());
     });
@@ -72,18 +73,18 @@ fn an_apply_answer_flips_the_appearance_after_the_box_closed(cx: &mut TestAppCon
 fn a_refused_apply_leaves_the_appearance_and_is_forgotten(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.set_appearance(cx, |a| a.wallpaper = WallpaperSource::Theme);
     });
     answer_apply(&app, vcx, RequestId(9), false);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.appearance.wallpaper.is_telegram());
         assert!(app.dialogs.wallpaper_applies.is_empty());
     });
 }
 
 fn link_preview(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, request: u64) {
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_wallpaper_preview_at(
             PreviewSource::Link("bg".into()),
             PreviewStage::Looking {
@@ -99,8 +100,8 @@ fn set_search(
     vcx: &mut VisualTestContext,
     to: quill::state::BackgroundSearch,
 ) {
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_deref_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.chats_state.background_search = to;
         }
         app.drain_wallpaper_preview(cx);
@@ -108,7 +109,7 @@ fn set_search(
 }
 
 fn stage(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<PreviewStage> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.dialogs
             .wallpaper_preview
             .as_ref()
@@ -139,10 +140,9 @@ fn a_link_lookup_is_answered_under_the_request_it_asked(cx: &mut TestAppContext)
         stage(&app, vcx),
         Some(PreviewStage::Failed("NOT_FOUND".into()))
     );
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let search = app
-            .demo_session
-            .as_deref()
+            .main_demo()
             .map(|s| s.chats_state.background_search.clone());
         assert_eq!(search, Some(BackgroundSearch::Idle));
     });
@@ -171,7 +171,7 @@ fn a_search_that_is_not_the_previews_fails_it_instead_of_leaving_it_looking(
 fn changing_blur_drops_a_share_still_out(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_wallpaper_preview_at(
             PreviewSource::File("/tmp/a.jpg".into()),
             PreviewStage::Sharing {
@@ -192,7 +192,7 @@ fn changing_blur_drops_a_share_still_out(cx: &mut TestAppContext) {
 fn a_share_link_arriving_after_cancel_is_dropped(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_wallpaper_preview_at(
             PreviewSource::File("/tmp/a.jpg".into()),
             PreviewStage::Sharing {
@@ -201,7 +201,7 @@ fn a_share_link_arriving_after_cancel_is_dropped(cx: &mut TestAppContext) {
             cx,
         );
         app.close_wallpaper_preview(cx);
-        if let Some(session) = app.demo_session.as_deref_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .chats_state
                 .background_answers
@@ -209,8 +209,7 @@ fn a_share_link_arriving_after_cancel_is_dropped(cx: &mut TestAppContext) {
         }
         app.drain_wallpaper_preview(cx);
         let kept = app
-            .demo_session
-            .as_deref()
+            .main_demo()
             .is_some_and(|session| session.chats_state.background_answers.is_empty());
         assert!(kept, "the late link was dropped, not kept");
     });

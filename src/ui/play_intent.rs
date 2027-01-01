@@ -10,6 +10,7 @@ use super::app::QuillApp;
 use super::chat_ui_state::ChatVisit;
 use super::inline_players::Demand;
 use super::playlist_source::PlaylistSource;
+use crate::ui::chat_window::WindowKey;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::{Context, Task};
 use quill::clock::{Duration, Instant};
@@ -37,28 +38,26 @@ pub(super) enum PlayTarget {
         duration: f64,
         source: PlaylistSource,
     },
-    /// An `image/gif` file, decoded in process, asked for in `window`
-    /// (`None`: the main window).
+    /// An `image/gif` file, decoded in process, asked for in `window`.
     Gif {
         message: MessageId,
-        window: Option<ChatId>,
+        window: WindowKey,
     },
     /// A round video or MP4 GIF on the inline player, asked for in
-    /// `window` (`None`: the main window) during `visit` of its chat: it
+    /// `window` during `visit` of its chat: it
     /// starts only while that window still shows the same visit.
     Inline {
         chat: ChatId,
         message: MessageId,
         demand: Demand,
-        window: Option<ChatId>,
+        window: WindowKey,
         visit: ChatVisit,
     },
-    /// The media viewer's current clip, in `window`'s viewer (`None`: the
-    /// main window's).
+    /// The media viewer's current clip, in `window`'s viewer.
     Viewer {
         chat: ChatId,
         message: MessageId,
-        window: Option<ChatId>,
+        window: WindowKey,
     },
 }
 
@@ -73,8 +72,6 @@ impl PlayTarget {
         }
     }
 
-    /// The chat window the target was asked for in (`None`: the main
-    /// window), for the targets that play in a window's own state.
     /// The chat of a parked voice note or song: the player bar's chat
     /// while the next track downloads, so its history stays whole and the
     /// playlist can go on (`sync_history_holds`).
@@ -85,11 +82,13 @@ impl PlayTarget {
         }
     }
 
-    pub(super) const fn window(&self) -> Option<ChatId> {
+    /// The window the target was asked for in, for the targets that play in
+    /// a window's own state.
+    pub(super) const fn window(&self) -> Option<WindowKey> {
         match self {
             Self::Gif { window, .. }
             | Self::Inline { window, .. }
-            | Self::Viewer { window, .. } => *window,
+            | Self::Viewer { window, .. } => Some(*window),
             Self::Voice { .. } | Self::Audio { .. } => None,
         }
     }
@@ -167,14 +166,14 @@ impl PlayIntent {
 impl QuillApp {
     /// `file` is downloaded and readable.
     pub(super) fn file_is_local(&self, file: FileId) -> bool {
-        self.session()
+        self.window_session()
             .and_then(|session| session.file(file))
             .is_some_and(|file| file.usable_path().is_some())
     }
 
     /// `file` is downloading: what the media discs draw a cross for.
     fn file_is_fetching(&self, file: FileId) -> bool {
-        self.session().is_some_and(|session| {
+        self.window_session().is_some_and(|session| {
             super::message_media::file_is_downloading(
                 file,
                 &session.media.files,
@@ -190,7 +189,7 @@ impl QuillApp {
             .as_ref()
             .is_some_and(|intent| intent.file == file)
             || self
-                .session()
+                .window_session()
                 .is_some_and(|session| session.media.downloads.is_user(file.0))
     }
 
@@ -236,9 +235,9 @@ impl QuillApp {
     /// The viewer of the window in place stopped: drop its parked clip
     /// only. Another window's viewer waits on its own download.
     pub(super) fn drop_viewer_play_intent_here(&mut self) {
-        let here = self.windows.scope;
+        let here = self.windows.here();
         self.playback.intent.take_if(|intent| {
-            intent.target.kind() == PlayKind::Viewer && intent.target.window() == here
+            intent.target.kind() == PlayKind::Viewer && intent.target.window() == Some(here)
         });
     }
 
@@ -247,10 +246,10 @@ impl QuillApp {
     /// stops those players). A clip parked in another window waits on
     /// its own download.
     pub(super) fn drop_play_intents_for_viewer_here(&mut self) {
-        let here = self.windows.scope;
+        let here = self.windows.here();
         self.playback.intent.take_if(|intent| {
             matches!(intent.target.kind(), PlayKind::Voice | PlayKind::Audio)
-                || intent.target.window() == here
+                || intent.target.window() == Some(here)
         });
     }
 
@@ -261,14 +260,14 @@ impl QuillApp {
             .take_if(|intent| intent.target.message() == message);
     }
 
-    /// Drop a click to play parked in `chat`'s window, which closed: the
+    /// Drop a click to play parked in the window `key`, which closed: the
     /// request it would leave once its file lands names a window gone, so
     /// nothing would drop it, and the clip would start with sound wherever
     /// the chat shows next.
-    pub(super) fn drop_play_intent_in_window(&mut self, chat: ChatId) {
+    pub(super) fn drop_play_intent_in_window(&mut self, key: WindowKey) {
         self.playback
             .intent
-            .take_if(|intent| intent.target.window() == Some(chat));
+            .take_if(|intent| intent.target.window() == Some(key));
     }
 
     /// A view's chat value was replaced: drop the round video or GIF
@@ -298,7 +297,7 @@ impl QuillApp {
     }
 
     fn download_is_stalled(&self, file: FileId) -> bool {
-        self.session()
+        self.window_session()
             .is_some_and(|session| session.media.downloads.is_stalled(file.0))
     }
 

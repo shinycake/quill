@@ -40,7 +40,7 @@ fn percent_from_slider(value: f32) -> u8 {
 
 impl QuillApp {
     fn volume_account(&self) -> Option<String> {
-        self.session().map(|session| session.account.0.clone())
+        self.main_session().map(|session| session.account.0.clone())
     }
 
     /// The saved volumes of the account on screen.
@@ -129,7 +129,7 @@ impl QuillApp {
     /// tdesktop plays the chosen sound at the new volume when the slider is
     /// let go.
     fn play_volume_sample(&mut self, target: VolumeTarget, percent: u8) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.main_session() else {
             return;
         };
         let scope_sound = |scope| {
@@ -154,7 +154,7 @@ impl QuillApp {
             -1 => NotificationSoundKind::Default,
             id => NotificationSoundKind::Custom(id),
         };
-        let sound = match self.live.as_mut() {
+        let sound = match self.main_client_mut() {
             Some(live) => {
                 crate::ui::audio::notification_sound(live.driver.resolve_notification_sound(kind))
             }

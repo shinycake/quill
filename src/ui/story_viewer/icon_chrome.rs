@@ -170,7 +170,7 @@ impl QuillApp {
         };
         let own = story.can_be_deleted;
         let busy = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.stories.manage.pending_for(item.chat_id.0, item.story_id));
         let is_video = item.is_video();
         let hidden = self.story_chat_hidden(item.chat_id.0);
@@ -374,7 +374,7 @@ impl QuillApp {
             .stories
             .viewer
             .current()
-            .and_then(|item| self.session()?.chats.get(&item.chat_id.0))
+            .and_then(|item| self.window_session()?.chats.get(&item.chat_id.0))
             .is_some_and(|chat| {
                 matches!(
                     chat.kind,
@@ -611,11 +611,11 @@ impl QuillApp {
     /// Load the next viewers page when the list is scrolled near its end
     /// (live only; the demo has no further pages to fetch).
     pub(in crate::ui) fn story_viewers_scrolled(&mut self, cx: &mut Context<Self>) {
-        if !self.stories.viewer_ui().is_open(PanelKind::Viewers) || self.live.is_none() {
+        if !self.stories.viewer_ui().is_open(PanelKind::Viewers) || self.window_client().is_none() {
             return;
         }
         let more = self
-            .session()
+            .window_session()
             .and_then(|s| s.stories.viewers.as_ref())
             .is_some_and(|v| v.wants_next_page());
         if more && scrolled_near_end(&self.stories.viewers_scroll) {

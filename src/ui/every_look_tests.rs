@@ -5,6 +5,7 @@
 #![cfg(feature = "demo-capture")]
 
 use super::app::QuillApp;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::ThemeMode;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Entity, VisualTestContext, px, size};
@@ -77,7 +78,7 @@ pub(in crate::ui) fn in_looks(
         vcx.update(|window, cx| {
             cx.set_reduce_motion(true);
             super::chat_theme::set_theme_mode(look.mode, Some(window), cx);
-            app.update(cx, |app, cx| {
+            app.act(cx, |app, cx| {
                 app.set_appearance(cx, |appearance| {
                     appearance.layout = look.layout;
                     appearance.material = look.material;

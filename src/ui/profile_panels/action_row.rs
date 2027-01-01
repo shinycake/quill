@@ -40,7 +40,7 @@ pub(in crate::ui) struct ProfileTarget {
 
 impl QuillApp {
     pub(in crate::ui) fn profile_target(&self, peer: ProfilePeer) -> Option<ProfileTarget> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         match peer {
             ProfilePeer::User(user_id) => Some(ProfileTarget {
                 kind: ProfilePeerKind::User {
@@ -75,7 +75,7 @@ impl QuillApp {
     /// Whether the viewer is in the group or channel (`amIn`); people are
     /// always "joined".
     pub(in crate::ui) fn profile_joined(&self, target: ProfileTarget) -> bool {
-        match (target.user, target.chat, self.session()) {
+        match (target.user, target.chat, self.window_session()) {
             (Some(_), ..) => true,
             (None, Some(chat), Some(session)) => !session.chat_not_joined(chat),
             _ => false,
@@ -85,7 +85,7 @@ impl QuillApp {
     /// tdesktop `EditPeerInfoBox::Available`: a bot the viewer owns, or a
     /// group or channel whose Edit box the viewer may open.
     pub(in crate::ui) fn profile_can_manage(&self, target: ProfileTarget) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         match (target.user, target.chat) {
@@ -100,7 +100,7 @@ impl QuillApp {
     /// tdesktop `CanSendStarGiftTo`: another person while Premium is sold,
     /// or a channel that takes gifts and that the viewer does not own.
     pub(in crate::ui) fn profile_can_gift(&self, target: ProfileTarget) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         match target.kind {
@@ -122,14 +122,14 @@ impl QuillApp {
 
     /// Why the user cannot be called, when the privacy settings forbid it.
     fn profile_call_blocked_reason(&self, user_id: i64) -> Option<&'static str> {
-        let extras = &self.session()?.user_full_info(user_id)?.extras;
+        let extras = &self.window_session()?.user_full_info(user_id)?.extras;
         extras
             .calls_private
             .then(|| tr(keys::Q_PEOPLE_THIS_USERS_PRIVACY_SETTINGS_DONT))
     }
 
     fn profile_tile_facts(&self, target: ProfileTarget, has_menu: bool) -> TileFacts {
-        let session = self.session();
+        let session = self.window_session();
         let chat = target
             .chat
             .and_then(|id| session.and_then(|s| s.chats.get(&id.0)));
@@ -172,7 +172,7 @@ impl QuillApp {
         peer: ProfilePeer,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         if let ProfilePeer::User(user_id) = peer
             && session.my_user_id == Some(user_id)
         {
@@ -375,7 +375,7 @@ impl QuillApp {
     /// Mute: a click mutes forever or unmutes (`ToggleMuteForever`), the
     /// right-click menu is tdesktop's `FillMuteMenu`.
     fn profile_mute_tile(&self, chat: Option<ChatId>, cx: &mut Context<Self>) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let summary = chat.and_then(|id| session.and_then(|s| s.chats.get(&id.0)));
         let muted = summary.is_some_and(|c| session.is_some_and(|s| s.effective_muted(c)));
         let sound_off = summary.is_some_and(|c| {
@@ -417,7 +417,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let discussion = chat.and_then(|id| self.session()?.discussion_chat_id(id));
+        let discussion = chat.and_then(|id| self.window_session()?.discussion_chat_id(id));
         if let Some(discussion) = discussion {
             self.dismiss_profile_modal();
             self.select_listed_chat(ChatId(discussion), window, cx);
@@ -431,7 +431,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let channel = chat.and_then(|id| self.session()?.linked_channel_id(id));
+        let channel = chat.and_then(|id| self.window_session()?.linked_channel_id(id));
         if let Some(channel) = channel {
             self.dismiss_profile_modal();
             self.select_listed_chat(ChatId(channel), window, cx);

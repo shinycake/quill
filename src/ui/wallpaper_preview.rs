@@ -114,7 +114,7 @@ impl QuillApp {
     /// `bg/<name>` links: search the background and preview it.
     pub(super) fn open_background_link(&mut self, name: String, cx: &mut Context<Self>) {
         let mut stage = PreviewStage::Editing;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.chats_state.background_error = None;
             match live.driver.search_background(&name) {
                 Ok(request) => stage = PreviewStage::Looking { request },
@@ -139,7 +139,7 @@ impl QuillApp {
         });
         // The preview opens for the account on screen now, in the window
         // that chose the file.
-        let from = self.asking_window().flatten();
+        let from = self.asking_or_main();
         self.spawn_screen(cx, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = picker.await
                 && let Some(path) = paths.into_iter().next()
@@ -162,15 +162,12 @@ impl QuillApp {
     }
 
     fn wallpaper_session_mut(&mut self) -> Option<&mut quill::state::Session> {
-        match self.live.as_mut() {
-            Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
-        }
+        self.window_session_mut()
     }
 
     /// The background behind an installed or link preview.
     fn previewed_background(&self, source: &PreviewSource) -> Option<Background> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         match source {
             PreviewSource::Installed(id) => session
                 .chats_state
@@ -203,7 +200,7 @@ impl QuillApp {
         };
         let dark = cx.theme().is_dark();
         let background = self.previewed_background(&preview.source);
-        let sent = match (&preview.source, self.live.as_mut()) {
+        let sent = match (&preview.source, self.window_client_mut()) {
             (PreviewSource::File(path), Some(live)) => {
                 let blurred = preview.blur.unwrap_or(false);
                 Some(live.driver.set_default_background_local(
@@ -226,7 +223,7 @@ impl QuillApp {
                     )),
                     None => {
                         // Screenshot demo: apply locally.
-                        if let Some(session) = self.demo_session.as_mut() {
+                        if let Some(session) = self.window_demo_mut() {
                             session
                                 .chats_state
                                 .default_backgrounds
@@ -297,7 +294,7 @@ impl QuillApp {
             return;
         };
         let kind = chosen_type(&background.kind, preview.blur);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match live.driver.get_background_url(&background.name, &kind) {
                 Ok(request) => self.set_wallpaper_stage(PreviewStage::Sharing { request }),
                 Err(_) => self.set_note(StatusNote::error(tr(
@@ -403,7 +400,7 @@ impl QuillApp {
             }),
             source => {
                 let background = self.previewed_background(source)?;
-                self.session()
+                self.window_session()
                     .and_then(|s| session_wallpaper(s, &background))
             }
         }?;
@@ -434,7 +431,7 @@ impl QuillApp {
             let background = this.previewed_background(&preview.source);
             // The gallery only fetched a thumbnail: the preview needs the
             // full file (deduped while it downloads).
-            if let (Some(bg), Some(live)) = (&background, this.live.as_mut()) {
+            if let (Some(bg), Some(live)) = (&background, this.window_client_mut()) {
                 live.driver.download_background_file(bg);
             }
             let error = match &preview.stage {
@@ -524,7 +521,7 @@ impl QuillApp {
                         )),
                 );
             }
-            let can_share = background.is_some() && this.live.is_some();
+            let can_share = background.is_some() && this.window_client().is_some();
             let sharing = matches!(preview.stage, PreviewStage::Sharing { .. });
             let footer = div()
                 .flex()

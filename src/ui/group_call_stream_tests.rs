@@ -15,6 +15,7 @@ use crate::ui::frame_clock::take_slice_renders;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::video_player::controls::cursor_hides;
 use crate::ui::video_player::{PlayState, STALL_AFTER, bgra_only, take_made_images};
 use gpui_kit::component::Root;
@@ -65,16 +66,21 @@ fn open_stream(
     let app: Entity<QuillApp> = slot.borrow().clone().unwrap();
     let mut main = VisualTestContext::from_window(handle.into(), cx);
     frames(&mut main);
-    app.update_in(&mut main, |app, _, cx| {
+    app.act_in(&mut main, |app, _, cx| {
         let sink: Arc<dyn DiagnosticSink> = app.demo_ui.sink.clone();
         let seq = &app.demo_ui.seq;
-        seed_rtmp_stream(app.demo_session.as_mut().expect("demo"), stream, &sink, seq);
+        seed_rtmp_stream(
+            app.clients.main_demo_mut().expect("demo"),
+            stream,
+            &sink,
+            seq,
+        );
         cx.notify();
     });
     frames(&mut main);
     frames(&mut main);
     let window = app
-        .read_with(&main, |app, _| app.group_call.window.handle())
+        .peek(&main, |app, _| app.group_call.window.handle())
         .expect("the stream window opens");
     let mut call = VisualTestContext::from_window(window, cx);
     frames(&mut call);
@@ -90,7 +96,7 @@ fn a_live_stream_opens_the_stream_window(cx: &mut TestAppContext) {
     let (app, _main, mut call) = open_stream(cx, StreamState::NoStream);
     let call = &mut call;
     assert!(
-        app.read_with(call, |app, _| app.group_call.window.layout())
+        app.peek(call, |app, _| app.group_call.window.layout())
             == Some(crate::ui::group_call_state::CallLayout::Stream),
         "sized as a stream window"
     );
@@ -120,7 +126,7 @@ fn the_controls_follow_the_mouse_in_a_normal_window(cx: &mut TestAppContext) {
     let (app, _main, mut call) = open_stream(cx, StreamState::NoStream);
     let call = &mut call;
     // Out of the window: hidden, slid below the window's edge.
-    app.update(call, |app, _| {
+    app.act(call, |app, _| {
         app.group_call.stream.controls = Default::default();
     });
     frames(call);
@@ -131,13 +137,13 @@ fn the_controls_follow_the_mouse_in_a_normal_window(cx: &mut TestAppContext) {
     call.simulate_mouse_move(viewport.center(), None, Modifiers::default());
     frames(call);
     assert!(
-        app.read_with(call, |app, _| app.group_call.stream.controls.shown()),
+        app.peek(call, |app, _| app.group_call.stream.controls.shown()),
         "over the picture they show"
     );
     call.simulate_mouse_move(point(px(2.), px(2.)), None, Modifiers::default());
     frames(call);
     assert!(
-        !app.read_with(call, |app, _| app.group_call.stream.controls.shown()),
+        !app.peek(call, |app, _| app.group_call.stream.controls.shown()),
         "leaving the picture hides them"
     );
 }
@@ -146,7 +152,7 @@ fn the_controls_follow_the_mouse_in_a_normal_window(cx: &mut TestAppContext) {
 fn the_admin_sees_the_server_hint_and_an_ended_stream_closes(cx: &mut TestAppContext) {
     let (app, mut main, mut call) = open_stream(cx, StreamState::NoStream);
     let label = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.update(vcx, |app, _| {
+        app.act(vcx, |app, _| {
             let facts = app.group_call_stream_facts().expect("a stream");
             super::stream_label(&facts, "Quill News")
         })
@@ -155,8 +161,8 @@ fn the_admin_sees_the_server_hint_and_an_ended_stream_closes(cx: &mut TestAppCon
         label(&app, &mut call).is_some_and(|text| text.contains("Quill News")),
         "a viewer reads that the channel is not broadcasting"
     );
-    app.update(&mut call, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act(&mut call, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         if let Some(active) = session.calls.active_group_call.as_mut() {
             active.rtmp = Some(quill::calls::rtmp_start::RtmpInfo {
                 url: "rtmps://dc4-1.rtmp.t.me/s/".into(),
@@ -169,8 +175,8 @@ fn the_admin_sees_the_server_hint_and_an_ended_stream_closes(cx: &mut TestAppCon
         label(&app, &mut call).is_some_and(|text| text.contains("Server URL")),
         "the admin reads the streaming-app hint"
     );
-    app.update(&mut main, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act(&mut main, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         if let Some(active) = session.calls.active_group_call.as_mut() {
             active.media.set_stream_state(StreamState::Ended);
         }
@@ -180,19 +186,19 @@ fn the_admin_sees_the_server_hint_and_an_ended_stream_closes(cx: &mut TestAppCon
     });
     frames(&mut main);
     assert!(
-        app.read_with(&main, |app, _| app.group_call.window.handle().is_none()),
+        app.peek(&main, |app, _| app.group_call.window.handle().is_none()),
         "the window closes with the stream"
     );
     assert_eq!(
-        app.read_with(&main, |app, _| app.group_call_screen.window_closed_by_user),
+        app.peek(&main, |app, _| app.group_call_screen.window_closed_by_user),
         Some(CALL)
     );
 }
 
 /// The stream's call as `updateGroupCall` tracks it before a join.
 fn track_unjoined(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         session.calls.active_group_call = Some(ActiveGroupCall {
             is_rtmp_stream: true,
             media: quill::state::GroupMedia::Stream {
@@ -208,8 +214,8 @@ fn track_unjoined(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 }
 
 fn joined(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .is_some_and(|call| call.is_joined)
     })
@@ -220,33 +226,33 @@ fn leaving_then_reopening_the_stream_joins_it_again(cx: &mut TestAppContext) {
     let (app, mut main, _call) = open_stream(cx, StreamState::Live);
     let main = &mut main;
     // Leave: the call is no longer tracked and the window closes.
-    app.update(main, |app, cx| {
+    app.act(main, |app, cx| {
         app.leave_active_group_call(cx);
         app.sync_group_call_window(cx);
     });
     frames(main);
-    assert!(app.read_with(main, |app, _| app.group_call.window.handle().is_none()));
+    assert!(app.peek(main, |app, _| app.group_call.window.handle().is_none()));
     // Right after Leave the call comes back unjoined (updateGroupCall
     // with is_joined false): nothing joins it by itself.
     track_unjoined(&app, main);
     assert!(!joined(&app, main), "no join you did not ask for");
     // Reopen it from the channel: the window joins once it is tracked.
-    app.update_in(main, |app, window, cx| {
+    app.act_in(main, |app, window, cx| {
         app.start_or_join_video_chat(quill::ids::ChatId(CHANNEL), window, cx);
     });
-    app.update(main, |app, cx| app.sync_group_call_window(cx));
+    app.act(main, |app, cx| app.sync_group_call_window(cx));
     frames(main);
     assert!(joined(&app, main), "reopening joins again");
     assert!(
-        app.read_with(main, |app, _| app.group_call_screen.stream_wish().is_none()),
+        app.peek(main, |app, _| app.group_call_screen.stream_wish().is_none()),
         "the wish is used once"
     );
     // Leave and reopen once more: it still joins.
-    app.update(main, |app, cx| {
+    app.act(main, |app, cx| {
         app.leave_active_group_call(cx);
         app.sync_group_call_window(cx);
     });
-    app.update(main, |app, _| {
+    app.act(main, |app, _| {
         app.note_stream_join_intent(StreamJoinIntent::Call(CALL))
     });
     track_unjoined(&app, main);
@@ -256,32 +262,32 @@ fn leaving_then_reopening_the_stream_joins_it_again(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn an_unjoined_stream_offers_join(cx: &mut TestAppContext) {
     let (app, mut main, _call) = open_stream(cx, StreamState::Live);
-    app.update(&mut main, |app, cx| {
+    app.act(&mut main, |app, cx| {
         app.leave_active_group_call(cx);
         app.sync_group_call_window(cx);
     });
     frames(&mut main);
     track_unjoined(&app, &mut main);
     let window = app
-        .read_with(&main, |app, _| app.group_call.window.handle())
+        .peek(&main, |app, _| app.group_call.window.handle())
         .expect("the unjoined stream's window");
     let mut call = VisualTestContext::from_window(window, cx);
     frames(&mut call);
     let button = find(&mut call, "group-call-stream-label").expect("the Join label");
     assert!(!joined(&app, &mut call));
     // A failed join shows why, and the button tries again.
-    app.update(&mut call, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act(&mut call, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         session.calls.group_call_error = Some("GROUPCALL_JOIN_MISSING".into());
         cx.notify();
     });
     frames(&mut call);
-    app.update(&mut call, |app, cx| app.join_stream(CALL, cx));
+    app.act(&mut call, |app, cx| app.join_stream(CALL, cx));
     frames(&mut call);
     assert!(joined(&app, &mut call), "Join joins");
     assert!(
-        app.read_with(&call, |app, _| app
-            .session()
+        app.peek(&call, |app, _| app
+            .main_session()
             .is_some_and(|s| s.calls.group_call_error.is_none())),
         "a new try clears the old reason"
     );
@@ -292,7 +298,7 @@ fn an_unjoined_stream_offers_join(cx: &mut TestAppContext) {
 fn the_settings_box_opens_and_esc_closes_it(cx: &mut TestAppContext) {
     let (app, _main, mut call) = open_stream(cx, StreamState::Live);
     let call = &mut call;
-    app.update(call, |app, cx| {
+    app.act(call, |app, cx| {
         app.open_stream_overlay(
             crate::ui::group_call_stream_boxes::StreamOverlay::Settings { key_shown: false },
             cx,
@@ -306,7 +312,7 @@ fn the_settings_box_opens_and_esc_closes_it(cx: &mut TestAppContext) {
     call.simulate_keystrokes("escape");
     frames(call);
     assert!(
-        app.read_with(call, |app, _| app.stream_overlay().is_none()),
+        app.peek(call, |app, _| app.stream_overlay().is_none()),
         "Esc closes the box first"
     );
 }
@@ -315,7 +321,7 @@ fn the_settings_box_opens_and_esc_closes_it(cx: &mut TestAppContext) {
 fn under_the_lock_only_the_leave_box_opens(cx: &mut TestAppContext) {
     let (app, _main, mut call) = open_stream(cx, StreamState::Live);
     let call = &mut call;
-    app.update(call, |app, cx| {
+    app.act(call, |app, cx| {
         app.account.passcode.enabled = true;
         app.lock_by_passcode(cx);
         app.open_stream_overlay(
@@ -330,7 +336,7 @@ fn under_the_lock_only_the_leave_box_opens(cx: &mut TestAppContext) {
     });
     frames(call);
     assert_eq!(
-        app.read_with(call, |app, _| app.stream_overlay()),
+        app.peek(call, |app, _| app.stream_overlay()),
         Some(crate::ui::group_call_stream_boxes::StreamOverlay::Leave { end: false }),
         "a manager can still leave or end the stream"
     );
@@ -340,7 +346,7 @@ fn under_the_lock_only_the_leave_box_opens(cx: &mut TestAppContext) {
 fn manual_feed(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> LiveSource {
     let feed = DemoFeed::manual();
     let source = feed.source.clone();
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.group_call.stream.demo_feed = Some(feed);
         cx.notify();
     });
@@ -384,7 +390,7 @@ fn stream_pictures_stay_bounded_with_the_main_window_idle(cx: &mut TestAppContex
     call.run_until_parked();
     call.update(|window, cx| window.render_frame(cx));
     let player = app
-        .read_with(call, |app, _| app.group_call.stream.player.clone())
+        .peek(call, |app, _| app.group_call.stream.player.clone())
         .expect("the stream has a player");
     let made = take_made_images();
     let alive = made.iter().filter(|image| image.strong_count() > 0).count();
@@ -445,7 +451,7 @@ fn the_first_frame_replaces_the_blurred_photo(cx: &mut TestAppContext) {
     let call = &mut call;
     let source = manual_feed(&app, call);
     let player = app
-        .read_with(call, |app, _| app.group_call.stream.player.clone())
+        .peek(call, |app, _| app.group_call.stream.player.clone())
         .expect("the stream has a player");
     assert!(!player.has_live_frame());
     assert_eq!(player.state(), crate::ui::video_player::PlayState::NotOpen);
@@ -462,39 +468,40 @@ fn a_wish_for_a_call_that_another_call_replaced_is_dropped(cx: &mut TestAppConte
     let main = &mut main;
     // Asked for call 999 while the stream is tracked: kept while the
     // same call is tracked.
-    app.update(main, |app, cx| {
+    app.act(main, |app, cx| {
         app.note_stream_join_intent(StreamJoinIntent::Call(999));
         app.sync_group_call_window(cx);
     });
-    assert!(app.read_with(main, |app, _| app.group_call_screen.stream_wish().is_some()));
+    assert!(app.peek(main, |app, _| app.group_call_screen.stream_wish().is_some()));
     // Another call takes its place: the wish goes.
-    app.update(main, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act(main, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         session.calls.active_group_call = Some(ActiveGroupCall::fresh(777));
         app.sync_group_call_window(cx);
     });
-    assert!(app.read_with(main, |app, _| app.group_call_screen.stream_wish().is_none()));
+    assert!(app.peek(main, |app, _| app.group_call_screen.stream_wish().is_none()));
 }
 
 #[gpui_kit::test]
 fn a_join_that_never_lands_stops_waiting(cx: &mut TestAppContext) {
     let (app, mut main, _call) = open_stream(cx, StreamState::Live);
-    app.update(&mut main, |app, cx| {
+    app.act(&mut main, |app, cx| {
         app.leave_active_group_call(cx);
         app.sync_group_call_window(cx);
     });
     track_unjoined(&app, &mut main);
     let window = app
-        .read_with(&main, |app, _| app.group_call.window.handle())
+        .peek(&main, |app, _| app.group_call.window.handle())
         .expect("the unjoined stream's window");
     let mut call = VisualTestContext::from_window(window, cx);
     let error = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
-            app.session().and_then(|s| s.calls.group_call_error.clone())
+        app.peek(vcx, |app, _| {
+            app.main_session()
+                .and_then(|s| s.calls.group_call_error.clone())
         })
     };
     // The timer runs out with the call still unjoined.
-    app.update(&mut call, |app, cx| {
+    app.act(&mut call, |app, cx| {
         app.group_call_screen.stream_watch = crate::ui::group_call_state::StreamWatch::Joining(
             crate::ui::group_call_state::StreamJoining::new(
                 CALL,
@@ -504,14 +511,14 @@ fn a_join_that_never_lands_stops_waiting(cx: &mut TestAppContext) {
         );
         app.stream_join_ended(CALL, cx);
     });
-    assert!(app.read_with(&call, |app, _| {
+    assert!(app.peek(&call, |app, _| {
         app.group_call_screen.joining_call().is_none()
     }));
     assert!(error(&app, &mut call).is_some(), "the failure shows");
     // The native connect fails without a join error: the next sync stops
     // the spinner and says so.
-    app.update(&mut call, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act(&mut call, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         session.calls.group_call_error = None;
         if let Some(active) = session.calls.active_group_call.as_mut() {
             active.transport.fail("connect failed");
@@ -526,7 +533,7 @@ fn a_join_that_never_lands_stops_waiting(cx: &mut TestAppContext) {
         app.sync_group_call_window(cx);
     });
     frames(&mut call);
-    assert!(app.read_with(&call, |app, _| {
+    assert!(app.peek(&call, |app, _| {
         app.group_call_screen.joining_call().is_none()
     }));
     assert!(error(&app, &mut call).is_some());
@@ -537,17 +544,17 @@ fn a_join_that_never_lands_stops_waiting(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_join_whose_request_was_replaced_stops_waiting_without_a_failure(cx: &mut TestAppContext) {
     let (app, mut main, _call) = open_stream(cx, StreamState::Live);
-    app.update(&mut main, |app, cx| {
+    app.act(&mut main, |app, cx| {
         app.leave_active_group_call(cx);
         app.sync_group_call_window(cx);
     });
     track_unjoined(&app, &mut main);
     let window = app
-        .read_with(&main, |app, _| app.group_call.window.handle())
+        .peek(&main, |app, _| app.group_call.window.handle())
         .expect("the unjoined stream's window");
     let mut call = VisualTestContext::from_window(window, cx);
-    app.update(&mut call, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act(&mut call, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         session.calls.group_call_error = None;
         if let Some(active) = session.calls.active_group_call.as_mut() {
             active.transport.begin_join(quill::ids::RequestId(9));
@@ -562,12 +569,12 @@ fn a_join_whose_request_was_replaced_stops_waiting_without_a_failure(cx: &mut Te
         app.sync_group_call_window(cx);
     });
     frames(&mut call);
-    assert!(app.read_with(&call, |app, _| {
+    assert!(app.peek(&call, |app, _| {
         app.group_call_screen.joining_call().is_none()
     }));
     assert!(
-        app.read_with(&call, |app, _| app
-            .session()
+        app.peek(&call, |app, _| app
+            .main_session()
             .is_some_and(|s| s.calls.group_call_error.is_none())),
         "no failure is said"
     );
@@ -578,12 +585,12 @@ fn a_join_whose_request_was_replaced_stops_waiting_without_a_failure(cx: &mut Te
 #[gpui_kit::test]
 fn a_new_wish_keeps_the_join_on_its_way(cx: &mut TestAppContext) {
     let (app, mut main, _call) = open_stream(cx, StreamState::Live);
-    app.update(&mut main, |app, cx| {
+    app.act(&mut main, |app, cx| {
         app.leave_active_group_call(cx);
         app.sync_group_call_window(cx);
     });
     track_unjoined(&app, &mut main);
-    app.update(&mut main, |app, _| {
+    app.act(&mut main, |app, _| {
         app.group_call_screen.stream_watch = crate::ui::group_call_state::StreamWatch::Joining(
             crate::ui::group_call_state::StreamJoining::new(
                 CALL,
@@ -593,19 +600,19 @@ fn a_new_wish_keeps_the_join_on_its_way(cx: &mut TestAppContext) {
         );
         app.note_stream_join_intent(StreamJoinIntent::Call(999));
     });
-    app.read_with(&main, |app, _| {
+    app.peek(&main, |app, _| {
         assert_eq!(app.group_call_screen.joining_call(), Some(CALL));
         assert!(app.group_call_screen.stream_wish().is_some());
     });
-    app.update(&mut main, |app, cx| app.stream_join_ended(CALL, cx));
-    app.read_with(&main, |app, _| {
+    app.act(&mut main, |app, cx| app.stream_join_ended(CALL, cx));
+    app.peek(&main, |app, _| {
         assert_eq!(app.group_call_screen.joining_call(), None);
         assert!(
             app.group_call_screen.stream_wish().is_some(),
             "the wish stays"
         );
         assert!(
-            app.session()
+            app.main_session()
                 .is_some_and(|s| s.calls.group_call_error.is_some())
         );
     });
@@ -616,17 +623,17 @@ fn a_new_wish_keeps_the_join_on_its_way(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_failed_share_does_not_fail_the_join(cx: &mut TestAppContext) {
     let (app, mut main, _call) = open_stream(cx, StreamState::Live);
-    app.update(&mut main, |app, cx| {
+    app.act(&mut main, |app, cx| {
         app.leave_active_group_call(cx);
         app.sync_group_call_window(cx);
     });
     track_unjoined(&app, &mut main);
     let window = app
-        .read_with(&main, |app, _| app.group_call.window.handle())
+        .peek(&main, |app, _| app.group_call.window.handle())
         .expect("the unjoined stream's window");
     let mut call = VisualTestContext::from_window(window, cx);
-    app.update(&mut call, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act(&mut call, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         if let Some(active) = session.calls.active_group_call.as_mut() {
             active.screen_share.fail("screen share failed".into());
             active.transport.begin_join(quill::ids::RequestId(5));
@@ -643,10 +650,11 @@ fn a_failed_share_does_not_fail_the_join(cx: &mut TestAppContext) {
     });
     frames(&mut call);
     let state = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             (
                 app.group_call_screen.joining_call(),
-                app.session().and_then(|s| s.calls.group_call_error.clone()),
+                app.main_session()
+                    .and_then(|s| s.calls.group_call_error.clone()),
             )
         })
     };
@@ -658,17 +666,17 @@ fn a_failed_share_does_not_fail_the_join(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn an_unrelated_call_error_does_not_end_the_join(cx: &mut TestAppContext) {
     let (app, mut main, _call) = open_stream(cx, StreamState::Live);
-    app.update(&mut main, |app, cx| {
+    app.act(&mut main, |app, cx| {
         app.leave_active_group_call(cx);
         app.sync_group_call_window(cx);
     });
     track_unjoined(&app, &mut main);
     let window = app
-        .read_with(&main, |app, _| app.group_call.window.handle())
+        .peek(&main, |app, _| app.group_call.window.handle())
         .expect("the unjoined stream's window");
     let mut call = VisualTestContext::from_window(window, cx);
-    app.update(&mut call, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act(&mut call, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         if let Some(active) = session.calls.active_group_call.as_mut() {
             active.transport.begin_join(quill::ids::RequestId(5));
         }
@@ -684,13 +692,13 @@ fn an_unrelated_call_error_does_not_end_the_join(cx: &mut TestAppContext) {
     });
     frames(&mut call);
     assert_eq!(
-        app.read_with(&call, |app, _| app.group_call_screen.joining_call()),
+        app.peek(&call, |app, _| app.group_call_screen.joining_call()),
         Some(CALL),
         "the join is still out"
     );
     // The join's own request fails: its stage ends and so does the wait.
-    app.update(&mut call, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act(&mut call, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         if let Some(active) = session.calls.active_group_call.as_mut() {
             active.transport.join_failed(quill::ids::RequestId(5));
         }
@@ -698,7 +706,7 @@ fn an_unrelated_call_error_does_not_end_the_join(cx: &mut TestAppContext) {
     });
     frames(&mut call);
     assert_eq!(
-        app.read_with(&call, |app, _| app.group_call_screen.joining_call()),
+        app.peek(&call, |app, _| app.group_call_screen.joining_call()),
         None
     );
 }
@@ -722,7 +730,7 @@ fn present(vcx: &mut VisualTestContext, id: (&'static str, u64)) -> bool {
 fn the_live_controller_has_no_scrubber_and_shows_the_badge(cx: &mut TestAppContext) {
     let (app, _main, mut call) = open_stream(cx, StreamState::Live);
     let call = &mut call;
-    app.update(call, |app, cx| {
+    app.act(call, |app, cx| {
         app.group_call.stream.controls.show_now();
         cx.notify();
     });
@@ -752,7 +760,7 @@ fn the_live_keys_mute_and_toggle_full_screen(cx: &mut TestAppContext) {
     let (app, _main, mut call) = open_stream(cx, StreamState::Live);
     let call = &mut call;
     let muted = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| app.stream_muted())
+        app.peek(vcx, |app, _| app.stream_muted())
     };
     let full = |vcx: &mut VisualTestContext| vcx.update(|window, _| window.is_fullscreen());
     assert!(!muted(&app, call));
@@ -772,7 +780,7 @@ fn the_live_keys_mute_and_toggle_full_screen(cx: &mut TestAppContext) {
     frames(call);
     assert!(!full(call), "Esc leaves full screen");
     assert!(
-        app.read_with(call, |app, _| app.group_call.window.handle().is_some()),
+        app.peek(call, |app, _| app.group_call.window.handle().is_some()),
         "and does not close the window"
     );
 }
@@ -785,7 +793,7 @@ fn a_stalled_stream_keeps_its_picture_under_the_spinner(cx: &mut TestAppContext)
     let call = &mut call;
     let source = manual_feed(&app, call);
     let player = app
-        .read_with(call, |app, _| app.group_call.stream.player.clone())
+        .peek(call, |app, _| app.group_call.stream.player.clone())
         .expect("the stream has a player");
     let t0 = Instant::now();
     player.set_live_clock(t0);
@@ -796,7 +804,7 @@ fn a_stalled_stream_keeps_its_picture_under_the_spinner(cx: &mut TestAppContext)
     let size = player.picture_size();
     // The stall time passes without a frame.
     player.set_live_clock(t0 + STALL_AFTER + Duration::from_millis(200));
-    app.update(call, |_, cx| cx.notify());
+    app.act(call, |_, cx| cx.notify());
     frames(call);
     assert_eq!(player.state(), PlayState::Buffering);
     assert!(find(call, "live-stalled").is_some(), "the stall overlay");
@@ -821,28 +829,28 @@ fn a_paused_stream_shows_the_paused_overlay(cx: &mut TestAppContext) {
     let call = &mut call;
     let source = manual_feed(&app, call);
     let player = app
-        .read_with(call, |app, _| app.group_call.stream.player.clone())
+        .peek(call, |app, _| app.group_call.stream.player.clone())
         .expect("the stream has a player");
     source.push(black_frame(1, 640, 360));
     frames(call);
     let sink = player.live_sink().expect("a live player");
     sink.set_state(LiveState::Paused);
-    app.update(call, |_, cx| cx.notify());
+    app.act(call, |_, cx| cx.notify());
     frames(call);
     assert_eq!(player.state(), PlayState::Paused);
     assert!(find(call, "live-paused").is_some(), "the paused overlay");
     sink.set_state(LiveState::Active);
-    app.update(call, |_, cx| cx.notify());
+    app.act(call, |_, cx| cx.notify());
     frames(call);
     assert!(find(call, "live-paused").is_none());
 }
 
 fn controls_shown(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| app.group_call.stream.controls.shown())
+    app.peek(vcx, |app, _| app.group_call.stream.controls.shown())
 }
 
 fn hide_pending(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.group_call.stream.controls.hide_at().is_some()
     })
 }
@@ -853,7 +861,7 @@ fn full_screen_under_the_mouse(app: &Entity<QuillApp>, call: &mut VisualTestCont
         window.activate_window();
         window.toggle_fullscreen();
     });
-    app.update(call, |_, cx| cx.notify());
+    app.act(call, |_, cx| cx.notify());
     frames(call);
     let viewport = find(call, "group-call-stream-viewport").expect("the picture");
     call.simulate_mouse_move(viewport.center(), None, Modifiers::default());
@@ -902,7 +910,7 @@ fn full_screen_hides_the_controls_and_the_cursor(cx: &mut TestAppContext) {
     // Leaving full screen with them hidden: shown (the mouse is over the
     // picture) and no timer.
     call.update(|window, _| window.toggle_fullscreen());
-    app.update(call, |_, cx| cx.notify());
+    app.act(call, |_, cx| cx.notify());
     frames(call);
     // The test window reports the pointer at the origin after the resize a
     // full-screen toggle makes (gpui-pre 0.3.14); a real platform reports
@@ -929,7 +937,7 @@ fn the_cursor_stays_when_the_pointer_is_elsewhere(cx: &mut TestAppContext) {
         window.activate_window();
         window.toggle_fullscreen();
     });
-    app.update(call, |_, cx| cx.notify());
+    app.act(call, |_, cx| cx.notify());
     frames(call);
     // The pointer off the window (another display, say).
     call.simulate_mouse_move(point(px(-40.), px(-40.)), None, Modifiers::default());
@@ -976,7 +984,7 @@ fn nobody_broadcasting_shows_the_no_stream_text(cx: &mut TestAppContext) {
     let call = &mut call;
     cx.executor().advance_clock(Duration::from_secs(1));
     frames(call);
-    let text = app.update(call, |app, _| {
+    let text = app.act(call, |app, _| {
         let facts = app.group_call_stream_facts().expect("a stream");
         super::stream_label(&facts, "Quill News")
     });
@@ -1004,7 +1012,7 @@ fn a_low_disk_shows_its_bar_in_the_voice_chat_window(cx: &mut TestAppContext) {
         })
     };
     assert!(!bar(&mut call));
-    app.update(&mut main, |app, cx| {
+    app.act(&mut main, |app, cx| {
         app.apply_disk_reading(Some(quill::disk_guard::FLOORS.warn - 1), cx);
     });
     frames(&mut call);
@@ -1021,19 +1029,19 @@ fn a_low_disk_shows_its_bar_in_the_voice_chat_window(cx: &mut TestAppContext) {
 fn a_switch_to_another_stream_closes_the_boxes(cx: &mut TestAppContext) {
     let (app, _main, mut call) = open_stream(cx, StreamState::Live);
     frames(&mut call);
-    app.update(&mut call, |app, cx| {
+    app.act(&mut call, |app, cx| {
         app.open_stream_overlay(
             crate::ui::group_call_stream_boxes::StreamOverlay::Settings { key_shown: true },
             cx,
         );
     });
     frames(&mut call);
-    assert!(app.read_with(&call, |app, _| {
+    assert!(app.peek(&call, |app, _| {
         app.stream_overlay()
             == Some(crate::ui::group_call_stream_boxes::StreamOverlay::Settings { key_shown: true })
     }));
-    app.update(&mut call, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act(&mut call, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         session.calls.active_group_call = Some(ActiveGroupCall {
             is_rtmp_stream: true,
             media: quill::state::GroupMedia::Stream {
@@ -1046,7 +1054,7 @@ fn a_switch_to_another_stream_closes_the_boxes(cx: &mut TestAppContext) {
     });
     frames(&mut call);
     assert!(
-        app.read_with(&call, |app, _| { app.stream_overlay().is_none() }),
+        app.peek(&call, |app, _| { app.stream_overlay().is_none() }),
         "the other stream starts with no box and the key hidden"
     );
 }
@@ -1054,10 +1062,10 @@ fn a_switch_to_another_stream_closes_the_boxes(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn stream_manager_kebab_menu_opens_populated(cx: &mut TestAppContext) {
     let (app, _main, mut call) = open_stream(cx, StreamState::Live);
-    app.update(&mut call, |app, cx| {
+    app.act(&mut call, |app, cx| {
         if let Some(active) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|s| s.calls.active_group_call.as_mut())
         {
             active.can_be_managed = true;

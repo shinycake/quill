@@ -44,8 +44,8 @@ use super::super::app::QuillApp;
 use super::super::frame_clock::{AppGate, AppTick, assume_active};
 use super::super::window_control::{Backend, backend};
 use super::ChatWindows;
+use super::WindowKey;
 use gpui_kit::*;
-use quill::ids::ChatId;
 
 /// Where a window stands on screen, as far as covering goes.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -177,18 +177,18 @@ impl ChatWindows {
         })
     }
 
-    /// `chat_id`'s window is active or not and stands at `place` with
+    /// The chat window `key` is active or not and stands at `place` with
     /// `bounds`. Returns what changed. The slot is the one record of where
     /// the window stands, whether it draws or not (a locked window moves
     /// too); a slot in use records nothing and changes nothing.
     pub(super) fn note_place(
         &self,
-        chat_id: ChatId,
+        key: WindowKey,
         active: bool,
         place: Option<WindowPlace>,
         bounds: Bounds<Pixels>,
     ) -> Placed {
-        let Some(slot) = self.slot_for(chat_id) else {
+        let Some(slot) = self.slot_for(key) else {
             return Placed::default();
         };
         let Ok(mut slot) = slot.try_borrow_mut() else {
@@ -197,9 +197,9 @@ impl ChatWindows {
         slot.stand.report(active, place, bounds)
     }
 
-    /// Where `chat_id`'s window stood last, for "Reopen closed window".
-    pub(super) fn window_bounds(&self, chat_id: ChatId) -> Option<Bounds<Pixels>> {
-        self.slot_for(chat_id)?.try_borrow().ok()?.stand.bounds
+    /// Where the chat window `key` stood last, for "Reopen closed window".
+    pub(super) fn window_bounds(&self, key: WindowKey) -> Option<Bounds<Pixels>> {
+        self.slot_for(key)?.try_borrow().ok()?.stand.bounds
     }
 }
 
@@ -239,7 +239,7 @@ impl QuillApp {
             .set(!main_active && self.windows.main_covered(self.main_window.place));
     }
 
-    /// `chat_id`'s window was activated or deactivated, moved, resized or
+    /// The chat window `key` was activated or deactivated, moved, resized or
     /// went to another display: a main window it now hides holds still at
     /// once, and one it no longer hides draws again, its content asking for
     /// ticks again. A window in the background ends its viewer's Space
@@ -247,20 +247,20 @@ impl QuillApp {
     /// for the main window).
     pub(super) fn chat_window_placed(
         &mut self,
-        chat_id: ChatId,
+        key: WindowKey,
         active: bool,
         place: Option<WindowPlace>,
         bounds: Bounds<Pixels>,
         cx: &mut Context<Self>,
     ) {
-        let placed = self.windows.note_place(chat_id, active, place, bounds);
+        let placed = self.windows.note_place(key, active, place, bounds);
         if placed.moved {
             // A window moved or resized under the lock draws nothing, but
             // its place is still the one to save and to reopen at.
             self.schedule_chat_windows_save(cx);
         }
         if !active {
-            self.in_window_scope(Some(chat_id), cx, Self::cancel_viewer_boost);
+            self.in_window_scope(key, cx, Self::cancel_viewer_boost);
         }
         // Asked of the platform: the main window's own activation callback
         // may run after this one.
@@ -281,9 +281,11 @@ impl QuillApp {
             self.tick_app(cx);
         }
         if woke {
-            self.resume_event_log_poll(cx);
-            self.resume_global_ptt_permission(cx);
-            self.resume_qr_clock(cx);
+            self.in_window_scope(self.windows.main(), cx, |this, cx| {
+                this.resume_event_log_poll(cx);
+                this.resume_global_ptt_permission(cx);
+                this.resume_qr_clock(cx);
+            });
         }
     }
 

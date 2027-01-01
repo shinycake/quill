@@ -86,7 +86,7 @@ pub(crate) fn call_picture_key(
 impl QuillApp {
     /// `key`'s feed: the driver's, or a demo fixture's.
     fn call_sink(&self, key: LiveKey) -> Option<LiveSink> {
-        match self.live.as_ref() {
+        match self.main_client() {
             Some(live) => live.driver.live_sink(key),
             None => self
                 .demo_ui
@@ -105,7 +105,7 @@ impl QuillApp {
         cx: &mut App,
     ) -> Option<VideoPlayer> {
         let key = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_call.as_ref())
             .and_then(|call| call_picture_key(call, picture, self.call_camera_effective(call)));
         let sink = key.and_then(|key| self.call_sink(key));
@@ -161,7 +161,7 @@ impl QuillApp {
     /// The radial backdrop from the peer's profile colors (tdesktop
     /// `PanelBackground`), for the call or the ended call's summary.
     pub(crate) fn call_peer_backdrop(&self) -> Option<Arc<RenderImage>> {
-        let session = self.session()?;
+        let session = self.main_session()?;
         let user_id = match (
             &session.calls.active_call,
             crate::ui::call_conference_ui::shown_call_summary(session),
@@ -212,10 +212,11 @@ impl Render for CallPictureView {
             CallPicture::Local => "call-local-picture",
         });
         let picture = self.picture;
-        let player = self
-            .owner
-            .upgrade()
-            .and_then(|owner| owner.update(cx, |app, cx| app.call_picture_player(picture, cx)));
+        let player = self.owner.upgrade().and_then(|owner| {
+            owner.update(cx, |app, cx| {
+                app.in_helper_window(cx, |app, cx| app.call_picture_player(picture, cx))
+            })
+        });
         let frame = div().size_full();
         let Some(player) = player else {
             return frame;
@@ -273,21 +274,27 @@ impl Render for CallWindowRoot {
             window.remove_window();
             return div().into_any_element();
         };
-        let disk_bar = owner.update(cx, |app, cx| app.disk_low_overlay(px(WINDOW_CONTROLS), cx));
+        let disk_bar = owner.update(cx, |app, cx| {
+            app.in_helper_window(cx, |app, cx| app.disk_low_overlay(px(WINDOW_CONTROLS), cx))
+        });
         // A second call ringing in is answered here too (`swap_call_window_card`).
-        let swap_card = owner.update(cx, |app, cx| app.swap_call_window_card(cx));
+        let swap_card = owner.update(cx, |app, cx| {
+            app.in_helper_window(cx, |app, cx| app.swap_call_window_card(cx))
+        });
         let (drawn, ground) = owner.update(cx, |app, cx| {
-            // The players follow the call before anything reads them.
-            let remote = app.call_picture_player(CallPicture::Remote, cx);
-            let local = app.call_picture_player(CallPicture::Local, cx);
-            let drawn = (
-                remote.is_some() && app.call_picture_drawn(CallPicture::Remote),
-                local.is_some() && app.call_picture_drawn(CallPicture::Local),
-            );
-            (
-                drawn,
-                (!drawn.0).then(|| app.call_peer_backdrop()).flatten(),
-            )
+            app.in_helper_window(cx, |app, cx| {
+                // The players follow the call before anything reads them.
+                let remote = app.call_picture_player(CallPicture::Remote, cx);
+                let local = app.call_picture_player(CallPicture::Local, cx);
+                let drawn = (
+                    remote.is_some() && app.call_picture_drawn(CallPicture::Remote),
+                    local.is_some() && app.call_picture_drawn(CallPicture::Local),
+                );
+                (
+                    drawn,
+                    (!drawn.0).then(|| app.call_peer_backdrop()).flatten(),
+                )
+            })
         });
         if drawn != self.drawn {
             self.drawn = drawn;
@@ -302,6 +309,7 @@ impl Render for CallWindowRoot {
         div()
             .size_full()
             .track_focus(&self.focus)
+            .child(crate::ui::chat_window::helper_probe(self.owner.clone()))
             // Esc closes the screen privacy box drawn over this window
             // (`esc_stack::CALL_WINDOW_LAYERS`); the call never closes on it.
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
@@ -311,7 +319,9 @@ impl Render for CallWindowRoot {
                 let Some(owner) = this.owner.upgrade() else {
                     return;
                 };
-                if owner.update(cx, |app, cx| app.escape_screen_privacy(false, cx)) {
+                if owner.update(cx, |app, cx| {
+                    app.in_helper_window(cx, |app, cx| app.escape_screen_privacy(false, cx))
+                }) {
                     cx.stop_propagation();
                 }
             }))

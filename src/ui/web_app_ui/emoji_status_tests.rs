@@ -5,6 +5,7 @@
 use super::{AccessStage, SetRequest, SetStage, status_reply};
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::web_app_ui::helper_pipe::HelperWriter;
 use crate::ui::web_app_ui::{MiniAppWindow, PopupOwner, theme_params};
 use gpui_kit::component::Root;
@@ -58,7 +59,7 @@ fn open_window(
             }
         }
     });
-    app.demo_session.as_mut().unwrap().bots.bot_info.insert(
+    app.clients.main_demo_mut().unwrap().bots.bot_info.insert(
         BOT,
         Some(BotInfo {
             can_manage_emoji_status: allowed,
@@ -83,7 +84,7 @@ fn open_window(
         settings_button: false,
         popups: Default::default(),
         popup_seq: 0,
-        launch_window: None,
+        launch_window: crate::ui::chat_window::WindowKey::for_tests(None),
         write_access: crate::ui::web_app_ui::launch_flow::WriteAccess::Idle,
         privacy_policy_url: None,
         in_attachment_menu: false,
@@ -142,7 +143,7 @@ fn emoji_sticker(id: i64, alt: &str) -> StickerItem {
 #[gpui_kit::test]
 fn access_is_granted_at_once_when_the_bot_already_has_it(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let received = open_window(app, true, cx);
         app.handle_web_app_event(WebAppEvent::RequestEmojiStatusAccess, cx);
         let (event, data) = reply(&received);
@@ -154,7 +155,7 @@ fn access_is_granted_at_once_when_the_bot_already_has_it(cx: &mut TestAppContext
 #[gpui_kit::test]
 fn access_asks_and_a_cancel_answers_cancelled(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let received = open_window(app, false, cx);
         app.handle_web_app_event(WebAppEvent::RequestEmojiStatusAccess, cx);
         let popup = prompt(&received);
@@ -186,9 +187,9 @@ fn access_asks_and_a_cancel_answers_cancelled(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn allow_without_premium_asks_again_instead_of_granting(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let received = open_window(app, false, cx);
-        app.demo_session.as_mut().unwrap().payments.premium_option = Some(false);
+        app.clients.main_demo_mut().unwrap().payments.premium_option = Some(false);
         app.handle_web_app_event(WebAppEvent::RequestEmojiStatusAccess, cx);
         let popup = prompt(&received);
         answer(app, &popup.id, "allow", cx);
@@ -203,10 +204,10 @@ fn allow_without_premium_asks_again_instead_of_granting(cx: &mut TestAppContext)
 #[gpui_kit::test]
 fn a_suggested_emoji_is_confirmed_and_a_decline_says_so(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let received = open_window(app, false, cx);
-        app.demo_session
-            .as_mut()
+        app.clients
+            .main_demo_mut()
             .unwrap()
             .stickers
             .emoji
@@ -245,7 +246,7 @@ fn a_suggested_emoji_is_confirmed_and_a_decline_says_so(cx: &mut TestAppContext)
 #[gpui_kit::test]
 fn an_emoji_that_cannot_be_found_fails_as_invalid(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let received = open_window(app, false, cx);
         // No session to look it up in (the demo has no driver): the lookup
         // cannot be sent, so the suggestion is invalid.
@@ -277,7 +278,7 @@ fn an_emoji_that_cannot_be_found_fails_as_invalid(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_grant_whose_request_was_dropped_answers_no_and_frees_the_stage(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let received = open_window(app, false, cx);
         app.mini_apps.window.as_mut().unwrap().emoji.access =
             AccessStage::Granting(quill::ids::RequestId(7));
@@ -297,7 +298,7 @@ fn a_grant_whose_request_was_dropped_answers_no_and_frees_the_stage(cx: &mut Tes
 #[gpui_kit::test]
 fn another_switchs_answer_does_not_answer_the_grant(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let received = open_window(app, false, cx);
         let grant = quill::ids::RequestId(7);
         app.mini_apps.window.as_mut().unwrap().emoji.access = AccessStage::Granting(grant);
@@ -323,7 +324,7 @@ fn another_switchs_answer_does_not_answer_the_grant(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn an_access_answer_from_another_popup_leaves_the_stage(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let _received = open_window(app, false, cx);
         app.request_emoji_status_access(cx);
         let access = |app: &QuillApp| app.mini_apps.window.as_ref().unwrap().emoji.access;
@@ -365,10 +366,10 @@ fn a_status_change_that_sent_nothing_is_not_reported_set() {
 fn a_queued_popup_answer_is_applied_before_the_poll_shows_another(cx: &mut TestAppContext) {
     use quill::ids::RequestId;
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let received = open_window(app, false, cx);
-        app.demo_session
-            .as_mut()
+        app.clients
+            .main_demo_mut()
             .unwrap()
             .stickers
             .emoji

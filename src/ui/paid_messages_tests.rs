@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -36,7 +37,7 @@ fn new_app(cx: &mut TestAppContext, demo: &str) -> (Entity<QuillApp>, VisualTest
 
 /// Chat 11 is a private chat with user 11 that charges `stars`.
 fn charge_in_chat(app: &mut QuillApp, stars: i64) {
-    let session = app.demo_session.as_mut().expect("demo session");
+    let session = app.clients.main_demo_mut().expect("demo session");
     session.open_chat(ChatId(11));
     session
         .payments
@@ -48,11 +49,11 @@ fn charge_in_chat(app: &mut QuillApp, stars: i64) {
 fn a_paid_chat_asks_once_then_sends_with_the_price(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         charge_in_chat(app, 25);
         assert!(app.paid_send_waits(ChatId(11), "hello", Default::default(), None, cx));
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let confirm = &app
             .paid_messages
             .confirm
@@ -64,16 +65,16 @@ fn a_paid_chat_asks_once_then_sends_with_the_price(cx: &mut TestAppContext) {
         assert_eq!(confirm.text, "hello");
     });
     // "Don't ask me again" for this price makes the next send go through.
-    app.update_in(vcx, |app, _, _| {
-        let session = app.demo_session.as_mut().unwrap();
+    app.act_in(vcx, |app, _, _| {
+        let session = app.clients.main_demo_mut().unwrap();
         session.payments.paid_messages.remember_trust(11, 25);
         app.paid_messages.confirm = PaidConfirmStage::None;
     });
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert!(!app.paid_send_waits(ChatId(11), "again", Default::default(), None, cx));
     });
     // A lower price is covered, a higher one asks again.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         charge_in_chat(app, 10);
         assert!(!app.paid_send_waits(ChatId(11), "x", Default::default(), None, cx));
         charge_in_chat(app, 30);
@@ -87,7 +88,7 @@ fn a_paid_chat_asks_once_then_sends_with_the_price(cx: &mut TestAppContext) {
 fn the_agreed_price_covers_only_its_own_resubmit(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         charge_in_chat(app, 25);
         let agreed = Some((11, 25));
         assert!(!app.paid_send_waits(ChatId(11), "hello", Default::default(), agreed, cx));
@@ -107,7 +108,7 @@ fn the_agreed_price_covers_only_its_own_resubmit(cx: &mut TestAppContext) {
 fn pay_sends_the_composer_text_and_asks_again_next_time(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         charge_in_chat(app, 25);
         assert!(app.paid_send_waits(ChatId(11), "hello", Default::default(), None, cx));
         assert!(app.paid_messages.confirm.composer().is_some(), "asked");
@@ -130,7 +131,7 @@ fn pay_sends_the_composer_text_and_asks_again_next_time(cx: &mut TestAppContext)
 fn dont_ask_again_stays_with_its_confirmation(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         charge_in_chat(app, 25);
         assert!(app.paid_send_waits(ChatId(11), "hello", Default::default(), None, cx));
         app.set_paid_confirm_trust(true, (11, 25));
@@ -163,8 +164,8 @@ fn dont_ask_again_stays_with_its_confirmation(cx: &mut TestAppContext) {
 fn free_chats_never_wait(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().unwrap();
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().unwrap();
         session.open_chat(ChatId(11));
         assert!(!app.paid_send_waits(ChatId(11), "hi", Default::default(), None, cx));
         assert!(app.paid_messages.confirm.composer().is_none());
@@ -175,8 +176,8 @@ fn free_chats_never_wait(cx: &mut TestAppContext) {
 fn restricted_user_replaces_the_composer_with_the_premium_bar(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, _| {
-        let session = app.demo_session.as_mut().unwrap();
+    app.act_in(vcx, |app, _, _| {
+        let session = app.clients.main_demo_mut().unwrap();
         session.open_chat(ChatId(11));
         session.payments.premium_option = Some(false);
         session
@@ -187,8 +188,8 @@ fn restricted_user_replaces_the_composer_with_the_premium_bar(cx: &mut TestAppCo
         assert_eq!(app.bottom_action(), Some(BottomBar::PremiumRequired));
     });
     // Premium lifts the gate.
-    app.update_in(vcx, |app, _, _| {
-        let session = app.demo_session.as_mut().unwrap();
+    app.act_in(vcx, |app, _, _| {
+        let session = app.clients.main_demo_mut().unwrap();
         session.payments.premium_option = Some(true);
         assert_eq!(app.bottom_action(), None);
     });
@@ -198,8 +199,8 @@ fn restricted_user_replaces_the_composer_with_the_premium_bar(cx: &mut TestAppCo
 fn charging_starts_only_with_save(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-privacy");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().unwrap();
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().unwrap();
         session.settings.privacy_data.new_chat = Some(NewChatPrivacyState::Ready(NewChatPrivacy {
             allow_from_unknown: true,
             incoming_paid_message_star_count: 0,
@@ -211,16 +212,16 @@ fn charging_starts_only_with_save(cx: &mut TestAppContext) {
         assert_eq!(draft.price, 10, "starts on the tdesktop default");
         draft.price = 40;
     });
-    app.read_with(vcx, |app, _| {
-        let data = &app.demo_session.as_ref().unwrap().settings.privacy_data;
+    app.peek(vcx, |app, _| {
+        let data = &app.main_demo().unwrap().settings.privacy_data;
         assert!(matches!(
             data.new_chat,
             Some(NewChatPrivacyState::Ready(s)) if s.incoming_paid_message_star_count == 0
         ));
     });
-    app.update_in(vcx, |app, _, cx| app.save_charge_price(cx));
-    app.read_with(vcx, |app, _| {
-        let data = &app.demo_session.as_ref().unwrap().settings.privacy_data;
+    app.act_in(vcx, |app, _, cx| app.save_charge_price(cx));
+    app.peek(vcx, |app, _| {
+        let data = &app.main_demo().unwrap().settings.privacy_data;
         assert!(matches!(
             data.new_chat,
             Some(NewChatPrivacyState::Ready(s))
@@ -229,11 +230,11 @@ fn charging_starts_only_with_save(cx: &mut TestAppContext) {
         assert!(app.paid_messages.charge.is_none());
     });
     // Everybody ends the charge.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.pick_messages_policy(quill::paid_messages::MessagesPolicy::Everybody, cx);
     });
-    app.read_with(vcx, |app, _| {
-        let data = &app.demo_session.as_ref().unwrap().settings.privacy_data;
+    app.peek(vcx, |app, _| {
+        let data = &app.main_demo().unwrap().settings.privacy_data;
         assert!(matches!(
             data.new_chat,
             Some(NewChatPrivacyState::Ready(s)) if s.incoming_paid_message_star_count == 0
@@ -245,8 +246,8 @@ fn charging_starts_only_with_save(cx: &mut TestAppContext) {
 fn charging_needs_premium(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-privacy");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().unwrap();
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().unwrap();
         session.settings.privacy_data.new_chat = Some(NewChatPrivacyState::Ready(NewChatPrivacy {
             allow_from_unknown: true,
             incoming_paid_message_star_count: 0,
@@ -262,8 +263,8 @@ fn charging_needs_premium(cx: &mut TestAppContext) {
 fn remove_fee_clears_the_bar_and_the_price(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().unwrap();
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().unwrap();
         session.open_chat(ChatId(11));
         let mut info = UserFullInfoData::default();
         info.extras.incoming_paid_message_star_count = 5;
@@ -273,8 +274,8 @@ fn remove_fee_clears_the_bar_and_the_price(cx: &mut TestAppContext) {
         assert!(app.paid_messages.remove_fee.is_some());
         app.confirm_remove_fee(cx);
     });
-    app.read_with(vcx, |app, _| {
-        let session = app.demo_session.as_ref().unwrap();
+    app.peek(vcx, |app, _| {
+        let session = app.main_demo().unwrap();
         assert_eq!(session.user_pays_me(ChatId(11)), 0);
         assert!(app.paid_messages.remove_fee.is_none());
     });
@@ -284,8 +285,8 @@ fn remove_fee_clears_the_bar_and_the_price(cx: &mut TestAppContext) {
 fn only_the_owner_of_a_channel_sees_direct_messages(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().unwrap();
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().unwrap();
         let supergroup = session.chat_supergroup(ChatId(13)).expect("demo channel");
         session.groups.supergroup_full_infos.insert(
             supergroup,
@@ -318,8 +319,8 @@ fn only_the_owner_of_a_channel_sees_direct_messages(cx: &mut TestAppContext) {
 fn the_direct_messages_box_takes_the_price_when_it_arrives(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().unwrap();
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().unwrap();
         let supergroup = session.chat_supergroup(ChatId(13)).expect("demo channel");
         session.groups.supergroup_full_infos.insert(
             supergroup,
@@ -345,7 +346,7 @@ fn the_direct_messages_box_takes_the_price_when_it_arrives(cx: &mut TestAppConte
             PriceSource::Default,
             "the price is still on its way"
         );
-        let session = app.demo_session.as_mut().unwrap();
+        let session = app.clients.main_demo_mut().unwrap();
         session
             .payments
             .paid_messages
@@ -367,8 +368,8 @@ fn another_targets_save_does_not_close_the_direct_messages_box(cx: &mut TestAppC
     use quill::paid_messages::{PaidSave, PaidTarget};
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
-        let session = app.demo_session.as_mut().unwrap();
+    app.act_in(vcx, |app, window, cx| {
+        let session = app.clients.main_demo_mut().unwrap();
         session
             .chats
             .get_mut(&13)
@@ -388,7 +389,7 @@ fn another_targets_save_does_not_close_the_direct_messages_box(cx: &mut TestAppC
         app.open_direct_messages(ChatId(13), cx);
         // The box's own save is out; another target's, however it ends,
         // never settles it.
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .payments
                 .paid_messages
@@ -396,7 +397,7 @@ fn another_targets_save_does_not_close_the_direct_messages_box(cx: &mut TestAppC
                 .begin(PaidTarget::Channel(13), RequestId(9));
         }
         let save = |app: &mut QuillApp, f: &dyn Fn(&mut PaidSave)| {
-            if let Some(session) = app.demo_session.as_mut() {
+            if let Some(session) = app.clients.main_demo_mut() {
                 f(&mut session.payments.paid_messages.save);
             }
         };
@@ -419,7 +420,7 @@ fn another_targets_save_does_not_close_the_direct_messages_box(cx: &mut TestAppC
             app.paid_messages.direct.is_some(),
             "its own refusal stays open"
         );
-        let refused = app.session().is_some_and(|s| {
+        let refused = app.main_session().is_some_and(|s| {
             s.payments
                 .paid_messages
                 .save
@@ -431,7 +432,7 @@ fn another_targets_save_does_not_close_the_direct_messages_box(cx: &mut TestAppC
         save(app, &|s| s.settle(RequestId(10)));
         app.direct_messages_upkeep(window, cx);
         assert!(app.paid_messages.direct.is_none(), "its own answer closes");
-        let idle = app.session().is_some_and(|s| {
+        let idle = app.main_session().is_some_and(|s| {
             s.payments
                 .paid_messages
                 .save
@@ -449,8 +450,8 @@ fn charging_offers_the_free_messages_link_which_opens_your_qr_box(cx: &mut TestA
     let (app, mut vcx) = new_app(cx, "ready-privacy");
     let vcx = &mut vcx;
     let show = |vcx: &mut VisualTestContext, stars: i64| {
-        app.update_in(vcx, |app, _, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act_in(vcx, |app, _, cx| {
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.settings.privacy_data.new_chat =
                     Some(NewChatPrivacyState::Ready(NewChatPrivacy {
                         allow_from_unknown: true,
@@ -471,7 +472,7 @@ fn charging_offers_the_free_messages_link_which_opens_your_qr_box(cx: &mut TestA
     assert!(!offered(vcx));
     show(vcx, 25);
     assert!(offered(vcx));
-    assert!(app.read_with(vcx, |app, _| app.peer_qr.open.is_none()));
+    assert!(app.peek(vcx, |app, _| app.peer_qr.open.is_none()));
     vcx.update(|window, cx| window.click("privacy-new-chat-free-link", cx));
-    assert!(app.read_with(vcx, |app, _| app.peer_qr.open.is_some()));
+    assert!(app.peek(vcx, |app, _| app.peer_qr.open.is_some()));
 }

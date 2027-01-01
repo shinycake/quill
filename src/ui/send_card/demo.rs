@@ -102,7 +102,7 @@ impl QuillApp {
     fn demo_send_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // screen-scope: the demo session never switches accounts.
         // window-scope: a demo has one window; the tray is its open chat's.
-        cx.defer_in(window, |app, _, cx| {
+        self.defer_screen_in(window, cx, |app, _, cx| {
             match variant().as_str() {
                 "apart" => app.set_composer_group_media(Some(false)),
                 "spoiler" => {
@@ -130,7 +130,7 @@ impl QuillApp {
     fn demo_channel_tray(&mut self, cx: &mut Context<Self>) {
         use AttachmentKind::{Photo, Video};
         const CHANNEL: quill::ids::ChatId = quill::ids::ChatId(13);
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.main_demo_mut() else {
             return;
         };
         session.open_chat(CHANNEL);

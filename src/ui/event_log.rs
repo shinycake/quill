@@ -46,7 +46,7 @@ impl QuillApp {
             return;
         }
         let query = self
-            .session()
+            .window_session()
             .map(|session| session.groups.event_log_query(chat_id.0).to_string())
             .unwrap_or_default();
         let input = cx.new(|cx| {
@@ -147,13 +147,13 @@ impl QuillApp {
             .map(|input| input.read(cx).value().trim().to_string())
             .unwrap_or_default();
         let current = self
-            .session()
+            .window_session()
             .map(|session| session.groups.event_log_query(chat_id.0).to_string())
             .unwrap_or_default();
         if query == current {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.set_chat_event_log_query(chat_id, &query);
             if live.driver.refresh_chat_event_log(chat_id).is_err() {
                 self.set_note(StatusNote::error(tr(
@@ -165,7 +165,7 @@ impl QuillApp {
     }
 
     pub(super) fn refresh_event_log(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match live.driver.refresh_chat_event_log(chat_id) {
                 Ok(Some(_)) => {}
                 Ok(None) => self.set_note(StatusNote::info(tr(
@@ -236,7 +236,7 @@ impl QuillApp {
         }
         self.spawn_event_log_poll(chat_id, cx);
         if !self.refused_while_locked()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             let _ = live.driver.poll_chat_event_log(chat_id);
         }
@@ -244,7 +244,7 @@ impl QuillApp {
     }
 
     fn spawn_event_log_poll(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if self.live.is_none() {
+        if self.window_client().is_none() {
             return;
         }
         let poll = self.spawn_scoped(cx, async move |this, cx| {
@@ -299,7 +299,7 @@ impl QuillApp {
             return false;
         }
         if !self.refused_while_locked()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             let _ = live.driver.poll_chat_event_log(chat_id);
             cx.notify();
@@ -309,7 +309,7 @@ impl QuillApp {
 
     /// Phase D3c: fetch the next older page of the event log.
     pub(super) fn load_more_event_log(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match live.driver.fetch_chat_event_log_more(chat_id) {
                 Ok(_) => {}
                 Err(_) => {
@@ -331,17 +331,17 @@ impl QuillApp {
         chat_id: ChatId,
         fetch: Option<&ChatEventLogFetch>,
     ) -> Vec<i64> {
-        let from_list =
-            self.session()
-                .and_then(|session| match session.groups.admin_lists.get(&chat_id.0) {
-                    Some(AdminListFetch::Loaded(entries)) => Some(
-                        entries
-                            .iter()
-                            .map(|entry| entry.user_id)
-                            .collect::<Vec<_>>(),
-                    ),
-                    _ => None,
-                });
+        let from_list = self.window_session().and_then(|session| {
+            match session.groups.admin_lists.get(&chat_id.0) {
+                Some(AdminListFetch::Loaded(entries)) => Some(
+                    entries
+                        .iter()
+                        .map(|entry| entry.user_id)
+                        .collect::<Vec<_>>(),
+                ),
+                _ => None,
+            }
+        });
         match (from_list, fetch) {
             (Some(list), _) => list,
             (None, Some(ChatEventLogFetch::Loaded(page))) => page.admin_user_ids(),
@@ -356,7 +356,7 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         if !session.chat_can_view_event_log(chat_id) {
             return None;
         }

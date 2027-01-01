@@ -555,7 +555,7 @@ impl QuillApp {
     /// Esc. Runs at every main frame and every call window frame.
     pub(super) fn sync_group_call_boxes(&mut self) {
         let call = self
-            .session()
+            .main_session()
             .and_then(|session| session.calls.active_group_call.as_ref())
             .map(|call| {
                 (
@@ -617,7 +617,7 @@ impl super::on_screen::Farewell for GroupCallBoxes {
         cx: &mut gpui_kit::Context<QuillApp>,
     ) {
         if app
-            .session()
+            .main_session()
             .is_some_and(|session| session.calls.rtmp_start.is_some())
         {
             app.close_rtmp_start(cx);

@@ -19,7 +19,7 @@ impl QuillApp {
         editing: Option<EntryNumber>,
         cx: &mut Context<Self>,
     ) {
-        let Some(me) = self.session().and_then(|session| session.my_user_id) else {
+        let Some(me) = self.window_session().and_then(|session| session.my_user_id) else {
             self.set_note(StatusNote::error(tr(
                 keys::Q_OPS_SHARING_NEEDS_A_LIVE_CONNECTION,
             )));
@@ -190,7 +190,7 @@ impl QuillApp {
     }
 
     fn ask_story_weather(&mut self, point: GeoPoint, cx: &mut Context<Self>) {
-        let me = self.session().and_then(|session| session.my_user_id);
+        let me = self.window_session().and_then(|session| session.my_user_id);
         let Some(composer) = self.stories.editor.as_deref().map(|e| e.composer_id) else {
             return;
         };
@@ -201,7 +201,7 @@ impl QuillApp {
         let now = quill::clock::SystemTime::now()
             .duration_since(quill::clock::UNIX_EPOCH)
             .map_or(0, |since| since.as_secs() as i64);
-        let asked = match self.live.as_mut() {
+        let asked = match self.window_client_mut() {
             Some(live) => {
                 live.driver
                     .session
@@ -209,7 +209,7 @@ impl QuillApp {
                     .ask_weather(composer, ChatId(me), point, now);
                 live.driver.pump_location_picker().is_ok()
             }
-            None => match self.demo_session.as_mut() {
+            None => match self.window_demo_mut() {
                 Some(session) => {
                     session
                         .location
@@ -232,11 +232,10 @@ impl QuillApp {
 
     /// The session's weather bot is being asked for this editor.
     fn story_weather_asked(&self, composer: u64) -> bool {
-        match self.live.as_ref() {
+        match self.window_client() {
             Some(live) => live.driver.session.location.weather_pending_for(composer),
             None => self
-                .demo_session
-                .as_ref()
+                .main_demo()
                 .is_some_and(|session| session.location.weather_pending_for(composer)),
         }
     }
@@ -252,11 +251,10 @@ impl QuillApp {
     /// Each frame: the weather bot's answer for this editor becomes the
     /// weather pill; an answer for an editor that is gone is dropped.
     pub(in crate::ui) fn story_weather_upkeep(&mut self, cx: &mut Context<Self>) {
-        let answer = match self.live.as_mut() {
+        let answer = match self.window_client_mut() {
             Some(live) => live.driver.session.location.take_weather_answer(),
             None => self
-                .demo_session
-                .as_mut()
+                .window_demo_mut()
                 .and_then(|session| session.location.take_weather_answer()),
         };
         let Some((composer, weather)) = answer else {

@@ -6,7 +6,7 @@ background with its account and comes back with it, so a dialog whose
 switch-back unless a farewell closes it (phase 3 did this for payments;
 round 10 found eight more boxes with no closer).
 
-A predicate that reads the session (`session()`, `demo_session`, `live`,
+A predicate that reads the session (an accessor of src/ui/clients.rs,
 directly or through `self.` / `app.` helpers up to three calls deep) must
 be listed in scripts/session-dialogs.txt as `Name | closer | reason`.
 `closer` is the method a farewell (`impl .. Farewell for ..`) calls to
@@ -17,7 +17,9 @@ import os
 import re
 
 LIST = "scripts/session-dialogs.txt"
-SESSION_READ = re.compile(r"\bsession\(\)|\bdemo_session\b|\b(?:self|app)\.live\b|driver\.session")
+SESSION_READ = re.compile(
+    r"\b(?:window|main)_(?:client|session|demo)(?:_mut)?\(|\baccount(?:_\w+_mut)?\(|driver\.session"
+)
 CALL = re.compile(r"\b(?:self|app)\.([a-z_][a-z0-9_]*)\(")
 
 

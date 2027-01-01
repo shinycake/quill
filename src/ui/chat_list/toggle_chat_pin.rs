@@ -41,7 +41,7 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) -> bool {
-        let session = match self.session() {
+        let session = match self.window_session() {
             Some(session) => session,
             None => return true,
         };
@@ -80,7 +80,7 @@ impl QuillApp {
                 return false;
             }
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = live.driver.toggle_chat_pin(chat_id, list, !pinned);
             self.set_note(match result {
                 Ok(Some(_)) if pinned => StatusNote::silent(tr(keys::Q_CHATLIST_UNPINNING)),
@@ -91,7 +91,7 @@ impl QuillApp {
             cx.notify();
             return true;
         }
-        if self.demo_session.is_some() {
+        if self.main_demo().is_some() {
             self.apply_demo_pin(chat_id, !pinned, list);
             self.set_note(if pinned {
                 StatusNote::silent(tr(keys::Q_LEFTOVERS_UNPINNED))
@@ -114,13 +114,13 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let marked = self
-            .session()
+            .window_session()
             .and_then(|session| session.chats.get(&chat_id.0))
             .is_some_and(|chat| chat.is_marked_as_unread || chat.unread_count > 0);
         // Server-side unread with nothing known to read till (no last
         // message, no loaded rows, no loaded topics) can't be marked read;
         // say so instead of "request already in flight".
-        let nothing_to_view = self.session().is_some_and(|session| {
+        let nothing_to_view = self.window_session().is_some_and(|session| {
             session.chats.get(&chat_id.0).is_some_and(|c| {
                 c.unread_count > 0
                     && !c.is_marked_as_unread
@@ -129,14 +129,14 @@ impl QuillApp {
             }) && session.mark_read_target(chat_id).is_none()
                 && session.unread_forum_topics(chat_id).is_empty()
         });
-        if marked && nothing_to_view && self.live.is_some() {
+        if marked && nothing_to_view && self.window_client().is_some() {
             self.set_note(StatusNote::silent(tr(
                 keys::Q_CHATLIST_OPEN_THE_CHAT_TO_MARK,
             )));
             cx.notify();
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = if marked {
                 live.driver.mark_chat_as_read(chat_id)
             } else {
@@ -151,7 +151,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.demo_session.is_some() {
+        if self.main_demo().is_some() {
             self.apply_demo_marked_as_unread(chat_id, !marked);
             self.set_note(if marked {
                 StatusNote::silent(tr(keys::Q_CHATLIST_MARKED_AS_READ))

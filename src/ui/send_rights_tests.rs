@@ -3,6 +3,7 @@
 #![cfg(feature = "demo-capture")]
 
 use super::forum_rig_tests::*;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::topic_jump_tests::{FORUM, Forum, TALK};
 use gpui_kit::TestAppContext;
 use quill::ids::{ChatId, MessageId};
@@ -45,7 +46,7 @@ fn comments_can_be_written_without_joining_the_group(cx: &mut TestAppContext) {
     );
     act(&mut forum, |_, _, _| {});
     act(&mut forum, |_, _, _| {});
-    let chat = forum.app.read_with(&forum.vcx, |app, _| app.open_chat_id());
+    let chat = forum.app.peek(&forum.vcx, |app, _| app.open_chat_id());
     assert_eq!(chat, Some(ChatId(DISCUSSION)), "the comments are on screen");
     assert!(
         can_write(&mut forum),

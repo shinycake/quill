@@ -297,7 +297,7 @@ impl super::on_screen::Farewell for AuthUi {
 
 /// The synthetic mode's authorization state (no client, no demo session)
 /// and whether a screenshot demo shows the sign-in inputs. The process's,
-/// next to `demo_session`: a `QuillApp` field (`auth_demo`).
+/// next to a demo's session: a `QuillApp` field (`auth_demo`).
 pub(crate) struct AuthDemo {
     pub(super) stage: super::connect_ui::ConnectStage,
     /// Screenshot / synthetic demo: show the matching auth field without a live client.

@@ -10,6 +10,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::app::QuillApp;
+use crate::ui::chat_window::WindowKey;
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -40,7 +41,7 @@ struct Slide {
 
 /// The window the gesture happened in and its chat-window scope: the jump
 /// runs there.
-type PullWindow = (AnyWindowHandle, Option<ChatId>);
+type PullWindow = (AnyWindowHandle, WindowKey);
 
 /// What the pull in the shown history leads to (`setHistory` /
 /// `setTopic`).
@@ -162,7 +163,7 @@ impl QuillApp {
     /// threads and Saved Messages views have none.
     fn pull_target(&self) -> Option<Target> {
         let chat = self.viewed_chat()?;
-        let session = self.session()?;
+        let session = self.window_session()?;
         if self.thread_active()
             || session.threads.saved.sublist.is_some()
             || session.threads.saved.tag_view.search().is_some()
@@ -191,7 +192,7 @@ impl QuillApp {
         }
         match target.mode {
             Mode::History => self
-                .session()
+                .window_session()
                 .is_none_or(|s| !s.history_has_newer(target.chat)),
             // A topic's history opens at its newest messages and pages
             // older only.
@@ -201,7 +202,7 @@ impl QuillApp {
 
     /// `PullToNextChannel::active`.
     fn pull_active(&self, target: Target, cx: &App) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         if !session.settings.media_prefs.pull_to_next_channel || !self.pull_at_bottom(target, cx) {
@@ -227,10 +228,10 @@ impl QuillApp {
             return active;
         }
         let loaded = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.threads.forum_topics.contains_key(&target.chat.0));
         if !loaded {
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.window_client_mut() {
                 let _ = live.driver.request_forum_topics(target.chat);
             }
             return false;
@@ -288,7 +289,7 @@ impl QuillApp {
         let delta_down = if dx.abs() >= dy.abs() { 0. } else { -dy };
         let at_bottom = self.pull_at_bottom(target, cx);
         let active = self.pull_can_start(target, cx);
-        let gesture_window = (window.window_handle(), self.windows.scope);
+        let gesture_window = (window.window_handle(), self.windows.here());
         let now = self.pull_now(cx);
         let step = self
             .history
@@ -326,7 +327,7 @@ impl QuillApp {
 
     /// A pull began: find where it leads and preload it.
     fn pull_find_next(&mut self, target: Target, window: Option<PullWindow>, now: u64) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         match target.mode {
@@ -344,7 +345,7 @@ impl QuillApp {
                     _ => None,
                 };
                 if let Some(next) = next
-                    && let Some(live) = self.live.as_mut()
+                    && let Some(live) = self.window_client_mut()
                 {
                     let _ = live.driver.preload_next_channel(next);
                 }
@@ -376,7 +377,7 @@ impl QuillApp {
                     return;
                 };
                 let unread = self
-                    .session()
+                    .window_session()
                     .and_then(|s| s.chats.get(&next.0))
                     .is_some_and(|chat| chat.unread_count > 0);
                 let Some(window) = self.history.pull.release_window() else {
@@ -391,7 +392,7 @@ impl QuillApp {
                 let Some(next) = self.history.pull.next_topic() else {
                     return;
                 };
-                let unread = self.session().is_some_and(|s| {
+                let unread = self.window_session().is_some_and(|s| {
                     s.ordered_forum_topics(target.chat)
                         .iter()
                         .any(|topic| topic.forum_topic_id == next && topic.unread_count > 0)
@@ -452,7 +453,7 @@ impl QuillApp {
                     if this.refused_while_locked() {
                         return None;
                     }
-                    Some(match this.live.as_ref() {
+                    Some(match this.window_client() {
                         Some(live) => (
                             live.driver.next_channel_history_ready(next),
                             live.driver.next_channel_pinned_ready(next),
@@ -625,7 +626,7 @@ impl QuillApp {
                 cx.theme().secondary_foreground,
             )
         });
-        let session = self.session();
+        let session = self.window_session();
         // The next chat: its name, photo and unread count.
         let (name, avatar, count): (String, Option<AnyElement>, i32) = match target.mode {
             Mode::History => match self
@@ -874,7 +875,7 @@ impl QuillApp {
             return 0.;
         };
         let shown = self.open_chat_id() == Some(chat)
-            && self.session().and_then(|s| s.open_forum_topic()) == topic;
+            && self.window_session().and_then(|s| s.open_forum_topic()) == topic;
         let t = start.elapsed().as_secs_f32() * 1000. / SLIDE_MS;
         if !shown || t >= 1. {
             self.history.pull.end_slide();
@@ -888,7 +889,7 @@ impl QuillApp {
     /// default), after the corner buttons.
     pub(super) fn pull_next_switch(&self, cx: &mut Context<Self>) -> AnyElement {
         let on = self
-            .session()
+            .window_session()
             .is_none_or(|s| s.settings.media_prefs.pull_to_next_channel);
         super::settings_window::rows::switch_row(
             "media-pref-pull-next",
@@ -907,7 +908,7 @@ impl QuillApp {
 /// still ends the jump, or the machine would hold the indicator full.
 fn end_jump_without_window(
     app: &super::chat_window::ScopedApp,
-    scope: Option<ChatId>,
+    scope: WindowKey,
     cx: &mut AsyncApp,
 ) {
     let _ = app.update(cx, |this, cx| {

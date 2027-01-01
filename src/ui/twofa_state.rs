@@ -170,13 +170,8 @@ impl TwoStepUi {
 /// outlives the other's view.
 impl QuillApp {
     fn twofa_flow_mut(&mut self) -> Option<&mut quill::state::TwofaFlow> {
-        match self.live.as_mut() {
-            Some(live) => Some(&mut live.driver.session.auth_state.twofa_flow),
-            None => self
-                .demo_session
-                .as_mut()
-                .map(|session| &mut session.auth_state.twofa_flow),
-        }
+        self.main_session_mut()
+            .map(|session| &mut session.auth_state.twofa_flow)
     }
 
     /// Forget the one-time notice and any half-finished recovery step.

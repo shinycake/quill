@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::ids::{ChatId, FileId, MessageId};
@@ -42,8 +43,8 @@ fn add_photo(
     kind: SelfDestructKind,
     expires_in_ms: i64,
 ) {
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let history = session.histories.get_mut(&11).expect("history");
         let mut message = history.messages.get(&101).expect("a message").clone();
         message.id = MessageId(id);
@@ -81,24 +82,24 @@ fn a_timed_photo_opens_alone_and_shows_its_countdown(cx: &mut TestAppContext) {
     add_photo(&app, vcx, 8801, SelfDestructKind::Timer { secs: 10 }, 6_500);
     add_photo(&app, vcx, 8802, SelfDestructKind::Immediately, 0);
     // View-once media opens alone with the view-once badge and expires on close.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_media_viewer(ChatId(11), MessageId(8802), cx);
     });
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.viewer.state.is_open());
         assert_eq!(app.viewer.state.position(), Some((1, 1)));
         assert!(app.viewer_is_timed());
         assert!(app.viewer_is_view_once());
     });
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.close_media_viewer(cx);
     });
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.viewer.state.is_open());
         let msg = app
-            .session()
+            .main_session()
             .and_then(|s| s.histories.get(&11)?.messages.get(&8802))
             .expect("message kept as expired notice");
         assert!(matches!(
@@ -114,11 +115,11 @@ fn a_timed_photo_opens_alone_and_shows_its_countdown(cx: &mut TestAppContext) {
         assert!(msg.self_destruct.is_none());
     });
     // A timed photo opens by itself with its countdown running.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_media_viewer(ChatId(11), MessageId(8801), cx);
     });
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.viewer.state.is_open());
         assert_eq!(app.viewer.state.position(), Some((1, 1)));
         assert!(app.viewer_is_timed());

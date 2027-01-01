@@ -60,13 +60,13 @@ impl QuillApp {
         let Some(from) = stickers.iter().position(|s| s.file_id == file_id) else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if live.driver.move_sticker_in_set(set_id, from, to).is_err() {
                 self.set_note(StatusNote::error(tr(
                     keys::Q_MEDIA_COULDNT_MOVE_THE_STICKER,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.move_viewed_sticker(set_id, from, to);
         }
         cx.notify();
@@ -75,7 +75,7 @@ impl QuillApp {
     /// The ⋯ menu's "Edit name": the box with the current title.
     pub(super) fn open_rename_set(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let title = self
-            .session()
+            .window_session()
             .and_then(|s| s.stickers.sticker_set_view.as_ref())
             .and_then(|view| match &view.stage {
                 StickerSetViewStage::Ready { title, .. } => Some(title.clone()),
@@ -95,11 +95,11 @@ impl QuillApp {
         let Some(title) = valid_set_name(&raw) else {
             return false;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if live.driver.rename_sticker_set(set_id, &title).is_err() {
                 self.set_note(StatusNote::error(tr(keys::Q_MEDIA_COULDNT_RENAME_THE_SET)));
             }
-        } else if let Some(session) = self.demo_session.as_mut()
+        } else if let Some(session) = self.window_demo_mut()
             && let Some(view) = session.stickers.sticker_set_view.as_mut()
             && let StickerSetViewStage::Ready { title: current, .. } = &mut view.stage
         {
@@ -122,7 +122,7 @@ impl QuillApp {
         let Some(item) = self.sticker_box.confirm.close_delete_sticker() else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if live
                 .driver
                 .remove_sticker_from_set(set_id, item.file_id)
@@ -132,7 +132,7 @@ impl QuillApp {
                     keys::Q_MEDIA_COULDNT_DELETE_THE_STICKER,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut()
+        } else if let Some(session) = self.window_demo_mut()
             && let Some(view) = session.stickers.sticker_set_view.as_mut()
             && let StickerSetViewStage::Ready { stickers, .. } = &mut view.stage
         {
@@ -144,7 +144,7 @@ impl QuillApp {
     /// "Remove" in "Delete for Everyone": the set is gone for good.
     pub(super) fn confirm_delete_set_everyone(&mut self, set_id: i64, cx: &mut Context<Self>) {
         self.sticker_box.confirm.close_delete_set();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if live.driver.delete_owned_sticker_set(set_id).is_err() {
                 self.set_note(StatusNote::error(tr(keys::Q_MEDIA_COULDNT_DELETE_THE_SET)));
             }
@@ -163,7 +163,7 @@ impl QuillApp {
     /// The sticker set box is on `set_id`: what a set's editor finishes
     /// is for the set the box shows, or for nothing.
     pub(super) fn sticker_box_shows(&self, set_id: i64) -> bool {
-        self.session()
+        self.window_session()
             .and_then(|s| s.stickers.sticker_set_view.as_ref())
             .is_some_and(|view| view.set_id == set_id)
     }
@@ -328,7 +328,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> bool {
         let emojis = joined_emojis(&create.emojis);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let path = create.path.to_string_lossy().into_owned();
             if live
                 .driver
@@ -373,7 +373,7 @@ impl QuillApp {
     /// The stickers the chooser offers: favorites, recent and the loaded
     /// sets, without the set being edited.
     pub(super) fn pick_candidates(&self, pick: PickExisting) -> Vec<StickerItem> {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return Vec::new();
         };
         let mut seen = std::collections::HashSet::new();
@@ -450,7 +450,7 @@ impl QuillApp {
                             file_id,
                             file: super::state::PickedFile::Still(item.format),
                             emoji: None,
-                            window: self.windows.scope,
+                            window: self.windows.here(),
                         }),
                     );
                     cx.notify();
@@ -516,7 +516,7 @@ impl QuillApp {
         // repeat wherever the set's stickers are known (the open box or the
         // panel's cache).
         let count = self
-            .session()
+            .window_session()
             .and_then(|s| s.owned_sticker_set_count(set_id))
             .unwrap_or(0);
         if count >= kind.owned_limit() {
@@ -527,7 +527,7 @@ impl QuillApp {
         let known: Option<Vec<StickerItem>> = match self.viewed_set() {
             Some((viewed_id, _, _, stickers)) if viewed_id == set_id => Some(stickers),
             _ => self
-                .session()
+                .window_session()
                 .and_then(|s| s.media.media_library.get(&set_id).cloned()),
         };
         if known.is_some_and(|stickers| {
@@ -540,7 +540,7 @@ impl QuillApp {
             return;
         }
         let emoji = emoji_or_default(&item.emoji).to_string();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if live
                 .driver
                 .add_existing_sticker_to_set(set_id, item.file_id, item.format, &emoji)
@@ -562,7 +562,7 @@ impl QuillApp {
     /// Each poll: an edit's toast, a confirmed deletion (the box closes),
     /// and the refresh after an edit.
     pub(in crate::ui) fn sticker_set_box_tick(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) else {
             return false;
         };
         let mut changed = false;
@@ -589,7 +589,7 @@ impl QuillApp {
             );
             changed = true;
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return changed;
         };
         let deleted = live

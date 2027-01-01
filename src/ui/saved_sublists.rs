@@ -61,7 +61,7 @@ impl QuillApp {
     /// The Saved Messages view of the open chat, if it is not the plain
     /// history.
     pub(super) fn saved_mode(&self) -> Option<SavedMode> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat_id = session.open_chat_id()?;
         if !session.is_saved_messages(chat_id) {
             return None;
@@ -79,7 +79,7 @@ impl QuillApp {
 
     /// Title and subtitle the header shows for a sublist or tag filter.
     pub(super) fn saved_header(&self) -> Option<(String, String)> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         match self.saved_mode()? {
             SavedMode::Sublists => None,
             SavedMode::Sublist => {
@@ -103,7 +103,7 @@ impl QuillApp {
     /// The history a sublist or tag view shows, with the sublist it is in
     /// (0: all of Saved Messages).
     pub(super) fn saved_history(&self) -> Option<(i64, &quill::state::TopicHistory)> {
-        let saved = &self.session()?.threads.saved;
+        let saved = &self.window_session()?.threads.saved;
         match self.saved_mode()? {
             SavedMode::Sublists => None,
             SavedMode::Sublist => saved
@@ -121,7 +121,7 @@ impl QuillApp {
     /// tag filter shows its own page, every other view what the session
     /// says it shows.
     pub(super) fn shown_history(&self, chat: ChatId) -> Option<&quill::state::HistoryMessages> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         if session.is_saved_messages(chat)
             && let Some((_, history)) = self.saved_history()
         {
@@ -139,7 +139,7 @@ impl QuillApp {
     ) -> Option<&quill::state::HistoryMessages> {
         self.shown_history(chat)
             .filter(|messages| messages.get(&id.0).is_some())
-            .or_else(|| self.session()?.history_holding(chat, id))
+            .or_else(|| self.window_session()?.history_holding(chat, id))
     }
 
     /// The history key's last part for the Saved Messages view shown: a
@@ -149,7 +149,7 @@ impl QuillApp {
     /// chat. Negative, so it never names a reply thread.
     pub(super) fn saved_view_scope(&self) -> Option<i64> {
         use std::hash::{Hash, Hasher};
-        let saved = &self.session()?.threads.saved;
+        let saved = &self.window_session()?.threads.saved;
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         match self.saved_mode()? {
             SavedMode::Sublists => return None,
@@ -173,7 +173,7 @@ impl QuillApp {
             None => false,
             Some(SavedMode::Sublists | SavedMode::Sublist) => true,
             Some(SavedMode::Tag) => self
-                .session()
+                .window_session()
                 .is_some_and(|s| s.threads.saved.sublist.is_some()),
         }
     }
@@ -191,11 +191,15 @@ impl QuillApp {
     fn pin_saved_sublist_ui(&mut self, topic_id: i64, pinned: bool, cx: &mut Context<Self>) {
         // tdesktop `PinnedLimitReached` for a sublist: the limit box, not
         // the request.
-        if pinned && self.session().is_some_and(|s| s.saved_pin_limit_reached()) {
+        if pinned
+            && self
+                .window_session()
+                .is_some_and(|s| s.saved_pin_limit_reached())
+        {
             self.show_premium_limit(quill::premium_limits::PremiumLimitKind::SavedPins, 0, cx);
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if live
                 .driver
                 .toggle_saved_topic_pinned(topic_id, pinned)
@@ -218,7 +222,7 @@ impl QuillApp {
         tag: Option<ReactionType>,
         cx: &mut Context<Self>,
     ) {
-        match (self.live.as_mut(), tag) {
+        match (self.window_client_mut(), tag) {
             (Some(live), Some(tag)) => {
                 if live.driver.filter_saved_by_tag(tag).is_err() {
                     self.set_note(StatusNote::error(tr(
@@ -228,7 +232,7 @@ impl QuillApp {
             }
             (Some(live), None) => live.driver.clear_saved_tag_filter(),
             (None, Some(tag)) => {
-                if let Some(session) = self.demo_session.as_mut() {
+                if let Some(session) = self.window_demo_mut() {
                     let topic = session
                         .threads
                         .saved
@@ -240,7 +244,7 @@ impl QuillApp {
                 }
             }
             (None, None) => {
-                if let Some(session) = self.demo_session.as_mut() {
+                if let Some(session) = self.window_demo_mut() {
                     session.clear_saved_tag_search();
                 }
             }
@@ -252,7 +256,7 @@ impl QuillApp {
     /// open: the first `loadSavedMessagesTopics` when the list shows, the
     /// global tags once.
     pub(super) fn pump_saved_messages(&mut self) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) else {
             return;
         };
         let Some(chat_id) = live.driver.session.open_chat_id() else {
@@ -283,7 +287,7 @@ impl QuillApp {
 
     /// The list of sublists, shown instead of the history.
     pub(super) fn saved_sublists_pane(&self, cx: &mut Context<Self>) -> AnyElement {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return div().into_any_element();
         };
         let topics = session.threads.saved.ordered_topics();
@@ -331,7 +335,7 @@ impl QuillApp {
         if Self::saved_topics_in_flight(session) {
             list = list.child(loading_row("saved-sublists-loading", cx));
         }
-        list.on_scroll(watch_scroll(cx, Self::saved_topics_more))
+        list.on_scroll(watch_scroll(self, cx, Self::saved_topics_more))
             .into_any_element()
     }
 
@@ -343,10 +347,10 @@ impl QuillApp {
     /// does not fill the pane.
     fn saved_topics_more(&mut self, cx: &mut Context<Self>, scrolled: bool) {
         // Paging needs a live connection; a demo session has nothing to ask.
-        if self.live.is_none() {
+        if self.window_client().is_none() {
             return;
         }
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let saved = &session.threads.saved;
@@ -361,7 +365,7 @@ impl QuillApp {
         {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.load_saved_topics();
         }
         cx.notify();
@@ -490,7 +494,11 @@ impl QuillApp {
     }
 
     fn confirm_delete_saved_sublist(&mut self, topic_id: i64, cx: &mut Context<Self>) {
-        if self.session().and_then(|s| s.open_chat_id()).is_none() {
+        if self
+            .window_session()
+            .and_then(|s| s.open_chat_id())
+            .is_none()
+        {
             return;
         }
         self.open_group_confirm(
@@ -503,7 +511,7 @@ impl QuillApp {
 
     /// The tags bar above the messages: "All" plus one chip per tag.
     pub(super) fn saved_tags_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         if !session.is_saved_messages(session.open_chat_id()?) {
             return None;
         }
@@ -516,7 +524,7 @@ impl QuillApp {
     /// The outer function repeats this body's first check; keep the two in step.
     #[inline(never)]
     fn saved_tags_bar_body(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat_id = session.open_chat_id()?;
         if !session.is_saved_messages(chat_id) || self.saved_mode() == Some(SavedMode::Sublists) {
             return None;
@@ -683,7 +691,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let current = self
-            .session()
+            .window_session()
             .and_then(|s| {
                 s.threads
                     .saved
@@ -715,7 +723,7 @@ impl QuillApp {
         };
         let tag = dialog.tag.clone();
         let label = clean_tag_label(dialog.input.read(cx).value().as_ref());
-        match self.live.as_mut() {
+        match self.clients.of_window_mut(self.screen.windows.in_place) {
             Some(live) => {
                 self.screen.connection.set_note_for(
                     &self.screen.windows,
@@ -748,10 +756,10 @@ impl QuillApp {
                 return dialog.on_close(on_close);
             };
             let premium = this
-                .session()
+                .window_session()
                 .and_then(|s| s.my_user_id.and_then(|id| s.user(id)))
                 .is_some_and(|u| u.is_premium);
-            let named = this.session().is_some_and(|s| {
+            let named = this.window_session().is_some_and(|s| {
                 s.threads
                     .saved
                     .tag_list()

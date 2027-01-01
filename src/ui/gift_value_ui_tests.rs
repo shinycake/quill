@@ -7,6 +7,7 @@ use crate::ui::gift_value_demo::{AVERAGE, LAST, fixture};
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
@@ -43,9 +44,9 @@ fn set_lookup(
     vcx: &mut VisualTestContext,
     make: impl FnOnce(GiftValueLookup) -> Option<GiftValueLookup>,
 ) {
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         let lookup = app.demo_gift_value_lookup(None).and_then(make);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.hub.gift_value = lookup;
         }
         cx.notify();
@@ -54,8 +55,8 @@ fn set_lookup(
 }
 
 fn lookup_of(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<GiftValueLookup> {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.payments.hub.gift_value.clone())
     })
 }
@@ -188,7 +189,7 @@ fn telegram_listings_open_the_resale_list(cx: &mut TestAppContext) {
     set_lookup(&app, vcx, with_info(fixture(LAST), true));
     click(vcx, "gift-value-on-telegram");
     assert!(lookup_of(&app, vcx).is_some_and(|lookup| !lookup.is_open()));
-    let top = app.read_with(vcx, |app, _| app.gift_market.top().cloned());
+    let top = app.peek(vcx, |app, _| app.gift_market.top().cloned());
     assert_eq!(top, Some(MarketBox::Resale));
     assert!(vcx.debug_bounds("gift-value-box").is_none());
 }
@@ -212,9 +213,9 @@ fn a_look_alike_fragment_address_asks_before_opening(cx: &mut TestAppContext) {
         ..info
     });
     set_lookup(&app, vcx, with_info(info, true));
-    let note_before = app.read_with(vcx, |app, _| app.connection.status_note().to_string());
+    let note_before = app.peek(vcx, |app, _| app.connection.status_note().to_string());
     click(vcx, "gift-value-on-fragment");
-    let (confirm, note) = app.read_with(vcx, |app, _| {
+    let (confirm, note) = app.peek(vcx, |app, _| {
         (
             app.message_ui.open_link_confirm.clone(),
             app.connection.status_note().to_string(),
@@ -241,8 +242,8 @@ fn a_lookup_asked_from_a_box_that_is_gone_does_not_open_later(cx: &mut TestAppCo
     });
     assert!(lookup_of(&app, vcx).is_some_and(|lookup| lookup.is_loading()));
     // The gift box is left before the answer lands.
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.hub.received.view.select(None);
         }
         app.gift_market.stack.clear();
@@ -269,8 +270,8 @@ fn a_lookup_for_one_gift_is_dropped_when_the_box_shows_another(cx: &mut TestAppC
         })
     });
     assert!(lookup_of(&app, vcx).is_some_and(|lookup| lookup.is_loading()));
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let hub = &mut session.payments.hub;
             let selected = hub.received.view.selected().map(str::to_string);
             if let Some(c) = hub

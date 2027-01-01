@@ -5,6 +5,7 @@ use crate::ui::call_sounds::CallSound;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -36,10 +37,10 @@ fn an_incoming_call_rings_before_any_window_draws(cx: &mut TestAppContext) {
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     vcx.update(|window, cx| window.render_frame(cx));
     vcx.run_until_parked();
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let Some(call) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|session| session.calls.active_call.as_mut())
         else {
             panic!("the demo has a call");

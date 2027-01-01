@@ -61,14 +61,16 @@ impl QuillApp {
     /// messages" bar while it is still below the view, else the latest, so
     /// a second press goes to the bottom.
     pub(in crate::ui) fn jump_down_messages(&mut self, cx: &mut Context<Self>) {
-        if let Some(session) = self.session_mut() {
+        if let Some(session) = self.window_session_mut() {
             session.cancel_jump();
         }
         // Already on the way there.
         if self.seeking_here() {
             return;
         }
-        let chat = self.session().and_then(|session| session.open_chat_id());
+        let chat = self
+            .window_session()
+            .and_then(|session| session.open_chat_id());
         let Some((chat, found)) =
             chat.and_then(|chat| self.unread_below_view(chat).map(|found| (chat, found)))
         else {
@@ -91,7 +93,7 @@ impl QuillApp {
     /// on screen or above, or while the one the last press showed still is,
     /// the way down is to the end.
     pub(in crate::ui) fn unread_below_view(&self, chat: ChatId) -> Option<FirstUnread> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let found = session.first_unread(chat, MessageId(0));
         let (first, last) = self.history.scroll_view_probe.get()?;
         let rows = &self.history.rows;
@@ -134,20 +136,20 @@ impl QuillApp {
         // The position held while a page loaded would take the bar's place.
         self.forget_scroll_on_return_to_latest();
         let newest = self
-            .session()
+            .window_session()
             .map_or(MessageId(0), |session| session.newest_loaded_in_view(chat));
-        let sent = if let Some(live) = self.live.as_mut() {
+        let sent = if let Some(live) = self.window_client_mut() {
             live.driver.step_to_first_unread(found).ok().flatten()
         } else {
             // The demo history is all in memory: no page to load.
             if let (Some(session), FirstUnread::Loaded { read, .. }) =
-                (self.demo_session.as_mut(), found)
+                (self.window_demo_mut(), found)
             {
                 session.show_unread_bar(chat, read);
             }
             None
         };
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let from = SeekFrom {
@@ -157,7 +159,7 @@ impl QuillApp {
             top,
         };
         // No page to wait for, and none that can be asked: the end.
-        let stuck = self.live.is_some()
+        let stuck = self.window_client().is_some()
             && sent.is_none()
             && matches!(
                 found,
@@ -185,7 +187,7 @@ impl QuillApp {
         self.chat_ui
             .unread_seek
             .parts()
-            .zip(self.session())
+            .zip(self.window_session())
             .is_some_and(|((from, request), session)| {
                 session.requests.get(request).is_some() && from.holds(session)
             })
@@ -195,7 +197,7 @@ impl QuillApp {
     /// gone), so look again.
     pub(in crate::ui) fn advance_unread_seek(&mut self, cx: &mut Context<Self>) {
         let (Some((from, request)), Some(session)) =
-            (self.chat_ui.unread_seek.parts(), self.session())
+            (self.chat_ui.unread_seek.parts(), self.window_session())
         else {
             return;
         };
@@ -257,10 +259,9 @@ impl QuillApp {
     /// Ask for the page older than `oldest` and wait for it.
     fn seek_older(&mut self, chat: ChatId, oldest: MessageId, top: Option<MessageId>) {
         let sent = self
-            .live
-            .as_mut()
+            .window_client_mut()
             .and_then(|live| live.driver.load_older_for_unread().ok().flatten());
-        let (Some(request), Some(session)) = (sent, self.session()) else {
+        let (Some(request), Some(session)) = (sent, self.window_session()) else {
             return;
         };
         let from = SeekFrom {

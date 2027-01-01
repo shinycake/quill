@@ -26,7 +26,7 @@ impl QuillApp {
         let Some(edit_id) = self.chat_ui.edit_id() else {
             return;
         };
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         // Scheduled, or out of the loaded part of the history (the window
@@ -90,7 +90,7 @@ impl QuillApp {
             cx.notify();
             return;
         };
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.confirm_delete(confirm, cx);
             self.finish_edit_restore_draft(window, cx);
             return;
@@ -132,7 +132,7 @@ impl QuillApp {
             .pending_edit()
             .filter(|edit| edit.scheduled)
             .map(|edit| (edit.chat_id, edit.message_id));
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         let Some(answer) = live.driver.session.acks.take(request) else {

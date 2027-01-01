@@ -44,7 +44,7 @@ impl QuillApp {
     /// A click on a TON address opens its menu (the iOS app's tap and long
     /// press both open it), and asks once for the app-config explorer.
     pub(super) fn open_ton_address_menu(&mut self, link: LinkTarget, window: &Window) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.fetch_ton_explorer_url();
         }
         self.chat_ui.link_popup = Some(LinkPopup {
@@ -56,7 +56,7 @@ impl QuillApp {
     /// "View in Explorer": the address on the app-config blockchain
     /// explorer (Telegram Desktop's `TonAddressUrl`).
     pub(super) fn open_ton_explorer(&mut self, address: &str, cx: &mut Context<Self>) {
-        let url = self.session().map_or_else(
+        let url = self.window_session().map_or_else(
             || explorer_url(None, address),
             |session| session.ton_wallet.explorer_url_for(address),
         );
@@ -84,21 +84,21 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let address = self
-            .session()?
+            .window_session()?
             .ton_wallet
             .profile_address(user_id)?
             .to_string();
         let muted = cx.theme().muted_foreground;
         let hover = cx.theme().secondary;
         let balance = self
-            .session()
+            .window_session()
             .and_then(|session| session.user_full_info(user_id))
             .and_then(|info| info.extras.ton_wallet_card_balance);
         let copy = address.clone();
         let owner = cx.entity().downgrade();
         let menu_address = address.clone();
         let can_send = self
-            .session()
+            .window_session()
             .is_some_and(|session| !session.is_bot_user(user_id));
         let send = can_send.then(|| {
             div().px_3().pb_2().child(notice_button(
@@ -189,9 +189,9 @@ impl QuillApp {
     /// A click on a transfer card opens that transaction on the Money page
     /// (the iOS card opens the wallet's transaction screen).
     pub(super) fn open_transfer_details(&mut self, transaction_id: &str, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.open_wallet_transaction(transaction_id);
-        } else if let Some(session) = self.demo_session.as_mut()
+        } else if let Some(session) = self.window_demo_mut()
             && session.ton_wallet.can_use
         {
             let money = session.ton_wallet.money.get_or_insert_default();

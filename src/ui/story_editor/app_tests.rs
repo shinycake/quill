@@ -8,6 +8,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{
     AppContext, Entity, Focusable, Modifiers, MouseButton, Pixels, Point, TestAppContext,
@@ -70,7 +71,7 @@ impl Drop for Folder {
 }
 
 fn me(app: &mut QuillApp) -> ChatId {
-    let session = app.demo_session.as_deref_mut().expect("demo session");
+    let session = app.clients.main_demo_mut().expect("demo session");
     ChatId(*session.my_user_id.get_or_insert(777))
 }
 
@@ -115,13 +116,13 @@ fn a_changed_story_is_kept_as_a_draft_and_opens_again(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, 1100.);
     let song = folder.0.join("song.mp3");
     std::fs::write(&song, b"song").expect("a song");
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.stories.posting.set_demo_drafts(folder.drafts());
         let me = me(app);
         app.start_new_story(me, Some(vec![folder.photo()]), window, cx);
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         assert!(!editor(app).changed());
         editor(app).add_centered(star(), 1.0, 200.0);
         let sticker = StickerItem {
@@ -149,19 +150,19 @@ fn a_changed_story_is_kept_as_a_draft_and_opens_again(cx: &mut TestAppContext) {
         assert!(app.stories.editor.is_none());
     });
     vcx.run_until_parked();
-    let id = app.update(&mut vcx, |app, _| saved(app)).expect("saved");
+    let id = app.act(&mut vcx, |app, _| saved(app)).expect("saved");
     // The picked files can go: the draft has its own.
     let _ = std::fs::remove_file(folder.0.join("picked.png"));
     let _ = std::fs::remove_file(folder.0.join("song.mp3"));
 
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let me = me(app);
         app.start_new_story(me, None, window, cx);
         assert!(!app.stories.composer.is_open(), "the drafts come first");
         app.open_story_draft(id, window, cx);
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let opened = editor(app);
         assert_eq!(opened.scene.items().len(), 2);
         assert!(opened.assets.stickers.contains_key(&9), "drawn offline");
@@ -176,19 +177,19 @@ fn a_changed_story_is_kept_as_a_draft_and_opens_again(cx: &mut TestAppContext) {
     vcx.run_until_parked();
     // Only the volume changed: that is a change too, and Keep Draft keeps
     // the draft's place.
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.set_story_music_volume(0.2, cx);
         app.story_editor_cancel(cx);
         assert_eq!(editor(app).panel, Panel::Discard);
         app.save_story_draft_and_close(cx);
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         assert_eq!(saved(app), Some(id));
         app.open_story_draft(id, window, cx);
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let music = app.stories.composer.music.picked().expect("the music");
         assert_eq!(music.kept().volume, 0.2);
         assert_eq!(editor(app).scene.items().len(), 2);
@@ -208,14 +209,14 @@ fn a_changed_story_is_kept_as_a_draft_and_opens_again(cx: &mut TestAppContext) {
 fn the_prompt_fits_a_narrow_window_and_saves(cx: &mut TestAppContext) {
     let folder = Folder::new("prompt");
     let (app, mut vcx) = new_app(cx, 380.);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.stories.posting.set_demo_drafts(folder.drafts());
         me(app);
         let channel = ChatId(-100);
         app.start_new_story(channel, Some(vec![folder.photo()]), window, cx);
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         editor(app).flip();
         app.story_editor_cancel(cx);
     });
@@ -224,9 +225,9 @@ fn the_prompt_fits_a_narrow_window_and_saves(cx: &mut TestAppContext) {
         .debug_bounds("story-editor-discard-card")
         .expect("the prompt");
     assert!(card.origin.x >= px(0.) && card.right() <= px(380.));
-    app.update(&mut vcx, |app, cx| app.save_story_draft_and_close(cx));
+    app.act(&mut vcx, |app, cx| app.save_story_draft_and_close(cx));
     vcx.run_until_parked();
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         assert!(app.has_story_drafts(Some(-100)));
         assert!(!app.has_story_drafts(None), "not offered for the own story");
     });
@@ -255,14 +256,14 @@ fn a_new_story_starts_with_the_privacy_chosen_last_time(cx: &mut TestAppContext)
     let sink = Arc::new(quill::diagnostics::MemorySink::new());
     let (live, _answers) = LiveConnect::stub(credentials, prepared, sink).expect("stub");
     let me = ChatId(777);
-    app.update_in(&mut vcx, |app, window, cx| {
-        app.demo_session = None;
-        app.live = Some(live);
-        app.session_mut().expect("a session").my_user_id = Some(me.0);
+    app.act_in(&mut vcx, |app, window, cx| {
+        app.clients.take_demo();
+        app.fill_main(live);
+        app.main_session_mut().expect("a session").my_user_id = Some(me.0);
         app.start_new_story(me, Some(vec![folder.photo()]), window, cx);
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         assert!(app.stories.editor.is_some());
         app.stories.composer.privacy = StoryPrivacy::SelectedUsers;
         app.stories.composer.selected_user_ids = vec![7, 9];
@@ -321,7 +322,7 @@ fn a_reposted_post_turns_to_night_and_a_draft_keeps_it(cx: &mut TestAppContext) 
     // Wide and narrow: the button stays in reach beside or over the canvas.
     for width in [1100., 380.] {
         let (app, mut vcx) = new_app(cx, width);
-        app.update_in(&mut vcx, |app, window, cx| {
+        app.act_in(&mut vcx, |app, window, cx| {
             app.stories.posting.set_demo_drafts(folder.drafts());
             app.open_story_composer(window, cx);
             let composer = app.stories.composer.id;
@@ -333,7 +334,7 @@ fn a_reposted_post_turns_to_night_and_a_draft_keeps_it(cx: &mut TestAppContext) 
         let button = at(&mut vcx, "story-editor-post-look", 0.5, 0.5);
         assert!(button.x < px(width));
         vcx.simulate_click(button, Modifiers::none());
-        app.update_in(&mut vcx, |app, _, cx| {
+        app.act_in(&mut vcx, |app, _, cx| {
             let night = editor(app);
             assert_eq!(night.post_dark(), Some(true));
             assert_eq!(bubble(night), [0x18, 0x25, 0x33, 255]);
@@ -341,7 +342,7 @@ fn a_reposted_post_turns_to_night_and_a_draft_keeps_it(cx: &mut TestAppContext) 
             app.save_story_draft_and_close(cx);
         });
         vcx.run_until_parked();
-        app.update_in(&mut vcx, |app, window, cx| {
+        app.act_in(&mut vcx, |app, window, cx| {
             let id = saved(app).expect("saved");
             let channel = app
                 .story_drafts()
@@ -350,7 +351,7 @@ fn a_reposted_post_turns_to_night_and_a_draft_keeps_it(cx: &mut TestAppContext) 
             app.open_story_draft(id, window, cx);
         });
         vcx.run_until_parked();
-        app.update_in(&mut vcx, |app, _, _| {
+        app.act_in(&mut vcx, |app, _, _| {
             let opened = editor(app);
             assert_eq!(opened.post_dark(), Some(true));
             assert_eq!(bubble(opened), [0x18, 0x25, 0x33, 255]);
@@ -366,12 +367,12 @@ fn a_reposted_post_turns_to_night_and_a_draft_keeps_it(cx: &mut TestAppContext) 
 fn the_music_card_trims_and_sets_the_volume(cx: &mut TestAppContext) {
     let folder = Folder::new("music");
     let (app, mut vcx) = new_app(cx, 1100.);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let me = me(app);
         app.start_new_story(me, Some(vec![folder.photo()]), window, cx);
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         editor(app).enter_paint();
         app.stories.composer.music = StoryMusicSlot::Picked(StoryMusicPick::opening(
             "song.mp3".into(),
@@ -387,7 +388,7 @@ fn the_music_card_trims_and_sets_the_volume(cx: &mut TestAppContext) {
     vcx.simulate_click(disc, Modifiers::none());
     vcx.run_until_parked();
     let kept = |vcx: &mut VisualTestContext| {
-        app.update(vcx, |app, _| {
+        app.act(vcx, |app, _| {
             let music = app.stories.composer.music.picked().expect("the music");
             (music.kept().from_ms, music.kept().till_ms)
         })
@@ -414,7 +415,7 @@ fn the_music_card_trims_and_sets_the_volume(cx: &mut TestAppContext) {
     assert!((50_000..75_000).contains(&moved), "from {moved}");
     assert!(((end - moved) - (till - from)).abs() <= 1);
 
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.set_story_music_volume(0.3, cx);
         assert_eq!(app.story_music_ms(), end - moved);
         assert!(editor(app).escape(), "Esc closes the card first");
@@ -422,7 +423,7 @@ fn the_music_card_trims_and_sets_the_volume(cx: &mut TestAppContext) {
         app.toggle_story_music_card(cx);
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let shown = app.stories.editor_music_volume.read(cx).value().end();
         assert_eq!(shown, 30.0, "the slider shows the pick's volume");
         let music = app.stories.composer.music.picked().expect("the music");

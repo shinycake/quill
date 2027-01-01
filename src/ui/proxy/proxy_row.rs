@@ -49,7 +49,7 @@ impl QuillApp {
         // web view) a web proxy cannot be switched to, and one already in
         // use says why it cannot connect.
         let switchable = self
-            .session()
+            .main_session()
             .is_none_or(|s| s.settings.proxy.can_enable(entry.proxy.kind));
         let status_color = match (web, ping) {
             (Some(WebRowView::Online), _) | (None, Some(PingStatus::Available(_))) => success(),
@@ -86,7 +86,7 @@ impl QuillApp {
                     // radios above switch it off.
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let enabled = this
-                            .session()
+                            .main_session()
                             .and_then(|s| s.settings.proxy.find(id))
                             .is_some_and(|p| p.is_enabled);
                         if !enabled {
@@ -183,7 +183,7 @@ impl QuillApp {
     /// (tdesktop `ShowProxyQrBox`).
     fn open_proxy_qr(&mut self, id: i32, cx: &mut Context<Self>) {
         let link = self
-            .session()
+            .main_session()
             .and_then(|session| session.settings.proxy.find(id))
             .and_then(quill::proxy_extras::qr_share_link);
         match link {

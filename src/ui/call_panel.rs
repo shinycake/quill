@@ -154,7 +154,7 @@ impl QuillApp {
     /// What the call window shows now, or `None` when there's no call
     /// (and no ended call still lingering).
     pub(super) fn call_snapshot(&mut self) -> Option<CallSnap> {
-        let session = self.session()?;
+        let session = self.main_session()?;
         let call = session.calls.active_call.clone();
         let summary = super::call_conference_ui::shown_call_summary(session).cloned();
         let (user_id, is_video) = match (&call, &summary) {
@@ -251,7 +251,7 @@ impl QuillApp {
     /// chat (the accent color, gray when muted): mute, who and how long,
     /// hang up. A click anywhere else brings the call window back.
     pub(super) fn call_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.main_session()?;
         let call = session.calls.active_call.as_ref()?;
         let name = session
             .user(call.user_id)
@@ -365,7 +365,7 @@ impl QuillApp {
     /// The call the call window shows, with its account.
     pub(super) fn shown_call(&self) -> Option<ShownCall> {
         let id = self.call_window_target().id()?;
-        Some((self.session()?.account.clone(), id))
+        Some((self.main_session()?.account.clone(), id))
     }
 }
 
@@ -855,8 +855,12 @@ impl Render for CallPanel {
                     .children(buttons),
             )
             .children(device_menu)
-            .children(owner.update(cx, |app, cx| app.call_add_people_overlay(window, cx)))
-            .children(owner.update(cx, |app, cx| app.screen_privacy_overlay(false, cx)))
+            .children(owner.update(cx, |app, cx| {
+                app.in_helper_window(cx, |app, cx| app.call_add_people_overlay(window, cx))
+            }))
+            .children(owner.update(cx, |app, cx| {
+                app.in_helper_window(cx, |app, cx| app.screen_privacy_overlay(false, cx))
+            }))
             .into_any_element()
     }
 }

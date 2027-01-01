@@ -1,7 +1,7 @@
 //! How a clip's open stands, and what a window lets go of.
 #![deny(clippy::indexing_slicing)]
 
-use super::{ChatId, Part, Place};
+use super::{OsWindow, Part, Place};
 use quill::clock::Instant;
 use quill::sticker_playback::player::{ClipView, Timeline};
 use std::time::Duration;
@@ -54,7 +54,7 @@ pub(in crate::ui) enum Leaving {
 
 impl Leaving {
     /// Whether `window` letting go of this loses what views at `place` use.
-    pub(super) fn loses(self, window: Option<ChatId>, place: Place) -> bool {
+    pub(super) fn loses(self, window: OsWindow, place: Place) -> bool {
         place.window == window && (self == Leaving::Window || place.part == Part::Chat)
     }
 }

@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -52,7 +53,7 @@ fn own_album(
     app: &Entity<QuillApp>,
     cx: &mut VisualTestContext,
 ) -> (Vec<MessageId>, Bounds<Pixels>) {
-    app.read_with(cx, |app, _| {
+    app.peek(cx, |app, _| {
         let painted = app
             .history
             .hit_rows
@@ -74,17 +75,19 @@ fn own_album(
 
 /// Where a tile of `id` was painted.
 fn tile_center(app: &Entity<QuillApp>, cx: &mut VisualTestContext, id: MessageId) -> Point<Pixels> {
-    app.read_with(cx, |app, _| app.history.tile_hits.center_of(id))
+    app.peek(cx, |app, _| app.history.tile_hits.center_of(id))
         .expect("the tile is painted")
 }
 
 fn chat(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> ChatId {
-    app.read_with(cx, |app, _| app.session().and_then(|s| s.open_chat_id()))
-        .expect("the demo opens a chat")
+    app.peek(cx, |app, _| {
+        app.main_session().and_then(|s| s.open_chat_id())
+    })
+    .expect("the demo opens a chat")
 }
 
 fn selected(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Vec<MessageId> {
-    app.read_with(cx, |app, _| {
+    app.peek(cx, |app, _| {
         app.share
             .forward
             .draft()
@@ -111,7 +114,7 @@ fn a_tile_toggles_alone_and_the_row_toggles_the_album(cx: &mut TestAppContext) {
 
     // Selecting from the row's blank side outside selection mode does
     // nothing; the menu's Select over the album picks it whole.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.select_group(chat, app.album_of(chat, album[0]), cx)
     });
     assert_eq!(selected(&app, vcx), album);
@@ -140,7 +143,7 @@ fn right_click_beside_the_tiles_selects_and_forwards_the_album(cx: &mut TestAppC
     let blank = point(bounds.left() + px(8.), bounds.bottom() - px(10.));
     vcx.simulate_mouse_down(blank, MouseButton::Right, Modifiers::default());
     vcx.run_until_parked();
-    let scope = app.read_with(vcx, |app, _| app.message_ui.menu.open().map(|o| o.scope));
+    let scope = app.peek(vcx, |app, _| app.message_ui.menu.open().map(|o| o.scope));
     assert_eq!(
         scope,
         Some(crate::ui::message_menu_state::MenuScope::WholeAlbum)
@@ -150,7 +153,7 @@ fn right_click_beside_the_tiles_selects_and_forwards_the_album(cx: &mut TestAppC
     vcx.run_until_parked();
     // The whole album waits for a chat, in one forward.
     assert_eq!(selected(&app, vcx), album);
-    assert!(app.read_with(vcx, |app, _| app.share.forward.picker_open()));
+    assert!(app.peek(vcx, |app, _| app.share.forward.picker_open()));
     // The box shows what goes: the album's pictures and its lines.
     frames(vcx);
     assert!(vcx.debug_bounds("forward-box-preview").is_some());
@@ -181,7 +184,7 @@ fn right_click_on_a_tile_is_that_photo_alone(cx: &mut TestAppContext) {
     let second = tile_center(&app, vcx, album[1]);
     vcx.simulate_mouse_down(second, MouseButton::Right, Modifiers::default());
     vcx.run_until_parked();
-    let open = app.read_with(vcx, |app, _| {
+    let open = app.peek(vcx, |app, _| {
         app.message_ui
             .menu
             .open()
@@ -209,7 +212,7 @@ fn the_row_check_keeps_clear_of_the_outgoing_bubble(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     let chat = chat(&app, vcx);
     let (album, _) = own_album(&app, vcx);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.select_group(chat, app.album_of(chat, album[0]), cx)
     });
     frames(vcx);
@@ -232,7 +235,7 @@ fn only_a_picked_photo_is_framed(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     let chat = chat(&app, vcx);
     let (album, _) = own_album(&app, vcx);
-    app.update_in(vcx, |app, _, cx| app.select_group(chat, vec![album[0]], cx));
+    app.act_in(vcx, |app, _, cx| app.select_group(chat, vec![album[0]], cx));
     frames(vcx);
     assert!(painted(vcx, format!("album-tile-selected-{}", album[0].0)).is_some());
     assert!(painted(vcx, format!("album-tile-selected-{}", album[1].0)).is_none());
@@ -242,15 +245,15 @@ fn only_a_picked_photo_is_framed(cx: &mut TestAppContext) {
 fn the_wide_layout_keeps_the_check_right_of_the_album(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app_of_width(cx, 1600.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.appearance.adaptive_for_wide = true;
         cx.notify();
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.chat_wide()));
+    assert!(app.peek(vcx, |app, _| app.chat_wide()));
     let chat = chat(&app, vcx);
     let (album, _) = own_album(&app, vcx);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.select_group(chat, app.album_of(chat, album[0]), cx)
     });
     frames(vcx);

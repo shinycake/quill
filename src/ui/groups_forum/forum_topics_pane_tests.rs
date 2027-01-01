@@ -8,6 +8,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Bounds, Entity, Pixels, TestAppContext, VisualTestContext, px, size};
@@ -88,7 +89,7 @@ fn topic_rows_take_the_chat_row_shape_at_each_density(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     assert_row_layout(&mut vcx, classic(Density::Standard));
 
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.set_appearance(cx, |appearance| appearance.density = Density::Compact);
     });
     frames(&mut vcx);

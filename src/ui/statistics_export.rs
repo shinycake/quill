@@ -205,7 +205,10 @@ impl QuillApp {
         ) {
             return;
         }
-        let Some((sheets, name)) = self.session().and_then(|s| page_workbook(s, chat_id)) else {
+        let Some((sheets, name)) = self
+            .window_session()
+            .and_then(|s| page_workbook(s, chat_id))
+        else {
             self.set_note(StatusNote::silent(tr(
                 keys::Q_MONEY_THE_STATISTICS_ARE_STILL_LOADING,
             )));

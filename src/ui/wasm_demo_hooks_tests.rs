@@ -11,6 +11,7 @@ use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::chat_list_state::SidebarTab;
 use crate::ui::shell::QuillShell;
 use crate::ui::showcase_demo::{HIKERS, HIKERS_PHOTO_MESSAGE, MAYA};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -54,7 +55,7 @@ fn open(cx: &mut TestAppContext, prefix: &str) -> (impl Drop, Entity<QuillApp>, 
 #[gpui_kit::test]
 fn setup_defaults_to_dark_floating_glass_with_coherent_hikers_chat(cx: &mut TestAppContext) {
     let (_prefs, app, vcx) = open(cx, "quill-wasm-demo-setup");
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert_eq!(app.appearance.theme, ThemeChoice::Dark);
         assert_eq!(app.appearance.auto_night, AutoNight::Off);
         assert_eq!(app.appearance.layout, LayoutStyle::Floating);
@@ -75,7 +76,7 @@ fn tour_cleans_user_sidebar_chaos_clears_header_and_resets_loop(cx: &mut TestApp
     let (_prefs, app, mut vcx) = open(cx, "quill-wasm-demo-tour-loop");
 
     // Simulate a visitor who opened Contacts/Unread/Search right before the tour resumes.
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_search_ui(window, cx);
         app.close_search_ui(window, cx);
         assert_eq!(app.connection.status_note(), "Search closed");
@@ -85,7 +86,7 @@ fn tour_cleans_user_sidebar_chaos_clears_header_and_resets_loop(cx: &mut TestApp
     });
     frames(&mut vcx);
 
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert_eq!(app.chat_list.view.filter(), ChatListFilter::All);
         assert_eq!(app.chat_list.tab, SidebarTab::Chats);
         assert!(!app.search_is_open());
@@ -124,15 +125,15 @@ fn tour_cleans_user_sidebar_chaos_clears_header_and_resets_loop(cx: &mut TestApp
         }
     });
 
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.wasm_tour_switch_chat(window, cx);
     });
     frames(&mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert_eq!(app.open_chat_id(), Some(ChatId(MAYA)));
     });
 
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.wasm_tour_type_reply(window, cx);
         assert_eq!(app.composer.read(cx).value().as_ref(), DEMO_REPLY_TEXT);
         app.wasm_tour_submit_reply(window, cx);
@@ -141,9 +142,9 @@ fn tour_cleans_user_sidebar_chaos_clears_header_and_resets_loop(cx: &mut TestApp
     });
     frames(&mut vcx);
 
-    app.read_with(&vcx, |app, cx| {
+    app.peek(&vcx, |app, cx| {
         assert_eq!(app.composer.read(cx).value().as_ref(), "");
-        let Some(session) = app.session() else {
+        let Some(session) = app.main_session() else {
             panic!("demo session missing");
         };
         let Some(maya_history) = session.histories.get(&MAYA) else {
@@ -160,7 +161,7 @@ fn tour_cleans_user_sidebar_chaos_clears_header_and_resets_loop(cx: &mut TestApp
         assert_eq!(app.connection.status_note(), "");
     });
 
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.wasm_tour_open_pinned(window, cx);
         assert!(app.pinned_view_open_for(ChatId(HIKERS)));
         app.wasm_tour_close_pinned(window, cx);
@@ -181,7 +182,7 @@ fn tour_cleans_user_sidebar_chaos_clears_header_and_resets_loop(cx: &mut TestApp
     });
     frames(&mut vcx);
 
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert_eq!(app.appearance.theme, ThemeChoice::Dark);
         assert_eq!(app.appearance.layout, LayoutStyle::Floating);
         assert_eq!(app.appearance.density, Density::Compact);
@@ -190,7 +191,7 @@ fn tour_cleans_user_sidebar_chaos_clears_header_and_resets_loop(cx: &mut TestApp
         assert_eq!(app.chat_list.tab, SidebarTab::Chats);
         assert_eq!(app.open_chat_id(), Some(ChatId(HIKERS)));
         assert_eq!(app.connection.status_note(), "");
-        let Some(session) = app.session() else {
+        let Some(session) = app.main_session() else {
             panic!("demo session missing");
         };
         assert!(

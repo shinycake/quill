@@ -49,7 +49,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         self.apply_demo_matrix_env(cx);
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_video_viewer(session, &self.demo_ui.sink, &self.demo_ui.seq);
             // `QUILL_DEMO_SECRET_CHAT=1`: the clip's chat is a secret chat,
@@ -81,7 +81,7 @@ impl QuillApp {
         ));
         match demo {
             VideoPlaybackDemo::VideoPip => {
-                let scope = self.windows.scope;
+                let scope = self.windows.in_place;
                 self.defer_screen(cx, move |this, cx| {
                     this.in_window_scope(scope, cx, |this, cx| this.open_video_pip(cx));
                 });

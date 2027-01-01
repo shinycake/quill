@@ -6,6 +6,7 @@ use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -56,13 +57,13 @@ fn a_tile_saves_the_icon_for_the_next_launch(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     assert_eq!(QuillApp::load_appearance().app_icon, AppIcon::Classic);
 
-    app.update(vcx, |app, cx| app.open_settings(Some(Page::Appearance), cx));
+    app.act(vcx, |app, cx| app.open_settings(Some(Page::Appearance), cx));
     frames(vcx);
     click_tile(vcx, AppIcon::Midnight);
     frames(vcx);
     assert_eq!(QuillApp::load_appearance().app_icon, AppIcon::Midnight);
     assert_eq!(
-        app.read_with(vcx, |app, _| app.appearance.app_icon),
+        app.peek(vcx, |app, _| app.appearance.app_icon),
         AppIcon::Midnight
     );
 
@@ -94,7 +95,7 @@ fn the_custom_tile_picks_the_saved_picture(cx: &mut TestAppContext) {
     std::fs::create_dir_all(&folder).expect("folder");
     let name = custom::file_name(&encoded);
     std::fs::write(folder.join(&name), &encoded).expect("picture");
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |a| a.app_icon_custom = name.clone());
         app.open_settings(Some(Page::Appearance), cx);
     });
@@ -126,7 +127,7 @@ fn the_tray_row_chooses_the_tray_icon(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     assert!(QuillApp::load_appearance().tray_icon_monochrome);
-    app.update(vcx, |app, cx| app.open_settings(Some(Page::Appearance), cx));
+    app.act(vcx, |app, cx| app.open_settings(Some(Page::Appearance), cx));
     frames(vcx);
     let before = quill::tray::color_icon::revision();
 
@@ -154,7 +155,7 @@ fn the_tray_row_chooses_the_tray_icon(cx: &mut TestAppContext) {
 
     // Re-enabling monochrome leaves color tray icon off; choosing Classic again
     // must turn monochrome back off.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |a| a.tray_icon_monochrome = true);
     });
     frames(vcx);
@@ -173,7 +174,7 @@ fn missing_custom_file_falls_back_to_classic_artwork(cx: &mut TestAppContext) {
     let _prefs = own_appearance_prefs("quill-app-icon-missing-file");
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |a| {
             a.app_icon = AppIcon::Custom;
             a.app_icon_custom = "custom-deadbeefdeadbeef.png".into();
@@ -181,7 +182,7 @@ fn missing_custom_file_falls_back_to_classic_artwork(cx: &mut TestAppContext) {
         app.open_settings(Some(Page::Appearance), cx);
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(super::custom_file(&app.appearance), None);
         assert_eq!(
             super::app_icon_artwork(&app.appearance),

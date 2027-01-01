@@ -5,6 +5,7 @@ use super::reaction_chip_tests::{
     add_thumb, bounds, layer_draws_at_rest, only, open, open_with, play_for, settle,
 };
 use crate::ui::app::QuillApp;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext, px};
 use quill::ids::{ChatId, MessageId};
 use std::time::Duration;
@@ -15,7 +16,7 @@ const CUSTOM: i64 = 9_602;
 const AROUND_FILE: i32 = 7_605;
 
 fn played(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> Option<(Duration, Duration)> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.players
             .stickers
             .head_progress(around_head(CHAT, MessageId(COUNTS), "👍", 1), AROUND_FILE)
@@ -47,7 +48,7 @@ fn ticking_for(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, by: Duration
     vcx.update(|window, _| window.activate_window());
     for _ in 0..by.as_millis() / 50 {
         vcx.executor().advance_clock(Duration::from_millis(50));
-        app.update(vcx, |_, cx| cx.notify());
+        app.act(vcx, |_, cx| cx.notify());
         settle(app, vcx);
     }
 }
@@ -73,7 +74,7 @@ fn with_effects_off_no_burst(cx: &mut TestAppContext) {
 
 /// The `updateFile` of the effect's file: there, or not yet.
 fn effect_file(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, there: bool) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let path = crate::ui::demo::demo_media_allowlist().join("demo-star-burst.tgs");
         let path = if there {
             path.to_string_lossy().into_owned()
@@ -87,7 +88,7 @@ fn effect_file(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, there: bool)
         let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
         let update = quill::telegram::client::copy_and_parse(&json, &app.demo_ui.seq, &sink)
             .expect("parses");
-        app.demo_session.as_mut().expect("demo").apply(update);
+        app.clients.main_demo_mut().expect("demo").apply(update);
         if there {
             app.players.stickers.set_fixture(
                 AROUND_FILE,
@@ -110,7 +111,7 @@ fn added_without_the_effect(cx: &mut TestAppContext) -> (Entity<QuillApp>, Visua
     effect_file(&app, &mut vcx, false);
     add_thumb(&app, &mut vcx);
     ticking_for(&app, &mut vcx, Duration::from_secs(3));
-    app.update(&mut vcx, |_, cx| cx.notify());
+    app.act(&mut vcx, |_, cx| cx.notify());
     settle(&app, &mut vcx);
     (app, vcx)
 }
@@ -138,12 +139,12 @@ fn an_effect_that_arrives_late_does_not_burst(cx: &mut TestAppContext) {
 /// Long after: a row is built now and then, as a chat left open would be.
 fn rebuilt_for(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, minutes: u64) {
     for _ in 0..minutes {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.players.stickers.skip(Duration::from_secs(60));
         });
         vcx.executor().advance_clock(Duration::from_secs(60));
         vcx.run_until_parked();
-        app.update(vcx, |_, cx| cx.notify());
+        app.act(vcx, |_, cx| cx.notify());
         settle(app, vcx);
     }
 }
@@ -156,7 +157,7 @@ fn an_old_add_never_plays_its_effect_again(cx: &mut TestAppContext) {
     rebuilt_for(&app, &mut vcx, 12);
     assert!(bounds(&mut vcx, "reaction-art-9603-0-around").is_none());
     for file in [7_601, AROUND_FILE] {
-        let open = app.read_with(&vcx, |app, _| app.players.stickers.clips_of(file));
+        let open = app.peek(&vcx, |app, _| app.players.stickers.clips_of(file));
         assert_eq!(open, 0, "no clip of {file} opened again");
     }
 }
@@ -168,7 +169,7 @@ fn effects_turned_on_after_an_add_play_nothing(cx: &mut TestAppContext) {
     quill::power_saving::set(quill::power_saving::Flag::ChatEffects.bit());
     add_thumb(&app, &mut vcx);
     quill::power_saving::set(0);
-    app.update(&mut vcx, |_, cx| cx.notify());
+    app.act(&mut vcx, |_, cx| cx.notify());
     settle(&app, &mut vcx);
     assert!(bounds(&mut vcx, "reaction-art-9603-0-around").is_none());
 }
@@ -191,14 +192,14 @@ fn the_last_frame_goes_with_nothing_else_redrawing(cx: &mut TestAppContext) {
 /// only between paints less than 200ms apart.
 fn to_just_before_the_end(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     for _ in 0..6 {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.players.stickers.skip(Duration::from_millis(150));
         });
-        app.update(vcx, |_, cx| cx.notify());
+        app.act(vcx, |_, cx| cx.notify());
         settle(app, vcx);
     }
     // 2ms short of the length, which the head already counts as the end.
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.players.stickers.skip(Duration::from_millis(98));
     });
 }
@@ -212,7 +213,7 @@ fn an_effect_ending_just_short_of_its_length_leaves_no_frame(cx: &mut TestAppCon
     to_just_before_the_end(&app, &mut vcx);
     // Only the frame clock from here.
     let _ = crate::ui::frame_clock::frames_over(&mut vcx, 2);
-    let shown = app.read_with(&vcx, |app, _| {
+    let shown = app.peek(&vcx, |app, _| {
         app.players
             .stickers
             .head_shown(around_head(CHAT, MessageId(COUNTS), "👍", 1), AROUND_FILE)
@@ -234,7 +235,7 @@ fn a_play_ending_just_short_of_its_length_is_over(cx: &mut TestAppContext) {
     add_thumb(&app, &mut vcx);
     to_just_before_the_end(&app, &mut vcx);
     let _ = crate::ui::frame_clock::frames_over(&mut vcx, 1);
-    app.update(&mut vcx, |_, cx| cx.notify());
+    app.act(&mut vcx, |_, cx| cx.notify());
     settle(&app, &mut vcx);
     assert!(
         bounds(&mut vcx, "reaction-art-9603-0-still").is_some(),
@@ -248,7 +249,7 @@ fn an_effect_that_cannot_reopen_stops_asking_for_draws(cx: &mut TestAppContext) 
     only(&app, &mut vcx, &[COUNTS]);
     vcx.update(|window, _| window.activate_window());
     add_thumb(&app, &mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         // Closed with a frame on screen, and no file to open it from again.
         app.players.stickers.close_file(AROUND_FILE);
         app.players.stickers.set_fixture(
@@ -274,10 +275,10 @@ fn a_finished_effect_is_not_opened_again(cx: &mut TestAppContext) {
     add_thumb(&app, &mut vcx);
     let _ = crate::ui::frame_clock::frames_over(&mut vcx, 3);
     assert!(!super::reaction_chip_art::EFFECT_SHOWING.get(), "over");
-    app.read_with(&vcx, |app, _| app.players.stickers.close_file(AROUND_FILE));
+    app.peek(&vcx, |app, _| app.players.stickers.close_file(AROUND_FILE));
     let drawn = crate::ui::frame_clock::frames_over(&mut vcx, 1);
     assert!(drawn.contains_key("animation layer"), "{drawn:?}");
-    let open = app.read_with(&vcx, |app, _| app.players.stickers.clips_of(AROUND_FILE));
+    let open = app.peek(&vcx, |app, _| app.players.stickers.clips_of(AROUND_FILE));
     assert_eq!(open, 0);
 }
 

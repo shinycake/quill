@@ -36,7 +36,7 @@ impl QuillApp {
             quill::message_menu_origin::original_date_text(&when, &now),
         );
         let private = self
-            .session()
+            .window_session()
             .and_then(|s| s.chats.get(&chat_id.0))
             .is_some_and(|chat| matches!(chat.kind, ChatKind::Private { .. }));
         if private {
@@ -58,7 +58,7 @@ impl QuillApp {
         if !send_another_gift_offered(content, message.is_outgoing) {
             return None;
         }
-        let session = self.session()?;
+        let session = self.window_session()?;
         // tdesktop skips the notifications account and deleted accounts.
         let unreachable = chat_id.0 == quill::ton_wallet::SERVICE_NOTIFICATIONS_CHAT_ID
             || matches!(
@@ -92,7 +92,7 @@ impl QuillApp {
         message: &quill::state::HistoryMessage,
         cx: &mut Context<Self>,
     ) -> Option<MenuRow> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         if !session.is_replies_chat(chat_id) || message.id.0 <= 0 || message.pending() {
             return None;
         }
@@ -155,10 +155,7 @@ impl QuillApp {
     }
 
     fn origin_session_mut(&mut self) -> Option<&mut Session> {
-        match self.live.as_mut() {
-            Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
-        }
+        self.window_session_mut()
     }
 
     fn replies_block_mut(&mut self) -> Option<&mut RepliesBlock> {
@@ -180,10 +177,11 @@ impl QuillApp {
     /// error gives the box its choices back.
     fn submit_replies_block(&mut self, cx: &mut Context<Self>) {
         let name = self
-            .session()
+            .window_session()
             .and_then(|s| s.users_state.replies_block.as_ref())
             .map(|block| block.name.clone());
-        match self.live.as_mut() {
+        let demo = self.in_demo();
+        match self.window_client_mut() {
             Some(live) => {
                 if live.driver.submit_replies_block().is_err() {
                     self.set_note(StatusNote::error(tr(
@@ -191,6 +189,7 @@ impl QuillApp {
                     )));
                 }
             }
+            None if !demo => {}
             None => {
                 self.close_replies_block(cx);
                 if let Some(name) = name {
@@ -207,8 +206,7 @@ impl QuillApp {
     /// The server blocked a Replies sender: say so.
     pub(in crate::ui) fn drain_replies_blocked(&mut self) -> bool {
         let names = self
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| std::mem::take(&mut live.driver.session.users_state.replies_blocked))
             .unwrap_or_default();
         let any = !names.is_empty();
@@ -234,7 +232,7 @@ impl QuillApp {
         app.update(cx, |this, cx| {
             let dialog = dialog.overlay(true);
             let Some(block) = this
-                .session()
+                .window_session()
                 .and_then(|s| s.users_state.replies_block.clone())
             else {
                 return dialog.on_close(on_close);
@@ -329,7 +327,7 @@ impl QuillApp {
 crate::ui::shell::register_dialogs! {
     BlockFromReplies => DialogSpec::new(
         3951,
-        |app| app.session().is_some_and(|s| s.users_state.replies_block.is_some()),
+        |app| app.window_session().is_some_and(|s| s.users_state.replies_block.is_some()),
         QuillApp::build_replies_block_dialog,
     )
     .close(|app, _, cx| app.close_replies_block(cx)),

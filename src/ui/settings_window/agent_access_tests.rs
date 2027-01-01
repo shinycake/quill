@@ -4,6 +4,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -58,9 +59,9 @@ fn the_agent_access_page_turns_access_on_and_offers_the_setup_command(cx: &mut T
     crate::ui::agent_state::reset_for_test(&quill::ids::AccountKey::primary());
     access::set_enabled(false);
     let vcx = &mut vcx;
-    app.update(vcx, |_, cx| cx.notify());
+    app.act(vcx, |_, cx| cx.notify());
     settle(vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_settings(Some(Page::Advanced), cx);
         cx.notify();
     });
@@ -79,7 +80,7 @@ fn the_agent_access_page_turns_access_on_and_offers_the_setup_command(cx: &mut T
 
     // The setup lines sit at the bottom of a long page: scroll there the
     // way a search result does.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.agent_ui.page.scroll_to = Some(crate::ui::settings_window::agent_page::Spot::Section(
             quill::agent::summary::Section::Connect,
         ));
@@ -97,7 +98,7 @@ fn the_agent_access_page_turns_access_on_and_offers_the_setup_command(cx: &mut T
     assert!(copied.ends_with(" mcp"), "{copied}");
 
     // Back up to the switch.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.agent_ui.page.scroll_to = Some(crate::ui::settings_window::agent_page::Spot::Section(
             quill::agent::summary::Section::Connection,
         ));

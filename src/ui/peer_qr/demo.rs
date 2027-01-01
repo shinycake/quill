@@ -197,8 +197,7 @@ impl QuillApp {
     /// The demo has no server: the next page of gifts comes at once.
     pub(super) fn qr_demo_more_gifts(&mut self, now: i64) {
         let Some(gifts) = self
-            .demo_session
-            .as_mut()
+            .main_demo_mut()
             .map(|session| &mut session.users_state.peer_qr.gifts)
         else {
             return;

@@ -26,7 +26,7 @@ impl QuillApp {
     /// Whether the chat list column can be hidden in this layout: the
     /// signed-in main window, with the list beside the chat.
     fn sidebar_hideable(&self, layout: &ShellLayout) -> bool {
-        self.windows.scope.is_none()
+        !self.windows.in_window()
             && self.pane_mode() == PaneMode::Ready
             && layout.sidebar_toggle()
             && layout.list.is_some()
@@ -47,7 +47,9 @@ impl QuillApp {
         if self.sidebar_hideable(&layout) {
             if layout.drawer() {
                 if self.frame.sidebar.pointer() != Peek::Held
-                    && self.session().is_some_and(|s| s.open_chat_id().is_some())
+                    && self
+                        .window_session()
+                        .is_some_and(|s| s.open_chat_id().is_some())
                 {
                     self.hold_sidebar_drawer(cx);
                 }
@@ -161,7 +163,10 @@ impl QuillApp {
             if self.composer_available(self.pane_mode()) {
                 self.composer
                     .update(cx, |input, cx| input.focus(window, cx));
-            } else if self.session().is_some_and(|s| s.open_chat_id().is_some()) {
+            } else if self
+                .window_session()
+                .is_some_and(|s| s.open_chat_id().is_some())
+            {
                 window.focus(&self.message_ui.history_focus, cx);
             }
         }
@@ -282,8 +287,10 @@ impl QuillApp {
         }
         let full = layout.gutter() + layout.list? + self.folder_rail_width();
         // A drawer with no chat open is shown: there is nothing else to see.
-        let empty_drawer =
-            layout.drawer() && self.session().is_none_or(|s| s.open_chat_id().is_none());
+        let empty_drawer = layout.drawer()
+            && self
+                .window_session()
+                .is_none_or(|s| s.open_chat_id().is_none());
         let (pointer, shown) = if empty_drawer {
             (Peek::Held, 1.)
         } else {

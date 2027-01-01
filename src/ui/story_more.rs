@@ -60,7 +60,7 @@ impl QuillApp {
         let item = self.stories.viewer.current()?;
         let file_id = item.video_file_id()?;
         let roots = self.media_display_roots();
-        self.session()?
+        self.window_session()?
             .media
             .files
             .get(&file_id.0)
@@ -144,7 +144,7 @@ impl QuillApp {
             return;
         }
         // Not local: wait while it downloads, then give up.
-        let downloading = self.session().is_some_and(|session| {
+        let downloading = self.window_session().is_some_and(|session| {
             self.stories
                 .viewer
                 .current()
@@ -295,7 +295,7 @@ impl QuillApp {
 
     /// The stories tray list of the current story's chat.
     pub(super) fn story_chat_hidden(&self, chat_id: i64) -> bool {
-        self.session()
+        self.window_session()
             .and_then(|s| s.stories.tray.get(&chat_id))
             .is_some_and(|tray| tray.list == Some(StoryListView::Archive))
     }
@@ -306,7 +306,7 @@ impl QuillApp {
             return;
         };
         let archive = !self.story_chat_hidden(item.chat_id.0);
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.window_client_mut().map(|live| {
             live.driver
                 .set_chat_active_stories_list(item.chat_id, archive)
         });
@@ -326,10 +326,10 @@ impl QuillApp {
             return;
         };
         let posted = self
-            .session()
+            .window_session()
             .and_then(|s| s.stories.stories.get(&(item.chat_id.0, item.story_id)))
             .is_some_and(|story| story.is_posted_to_chat_page);
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.window_client_mut().map(|live| {
             live.driver
                 .toggle_story_is_posted_to_chat_page(item.chat_id, item.story_id, !posted)
         });
@@ -348,7 +348,7 @@ impl QuillApp {
         let Some(item) = self.stories.viewer.current().cloned() else {
             return;
         };
-        let username = self.session().and_then(|session| {
+        let username = self.window_session().and_then(|session| {
             let chat = session.chats.get(&item.chat_id.0)?;
             match chat.kind {
                 ChatKind::Private { user_id } | ChatKind::Secret { user_id, .. } => session
@@ -378,7 +378,7 @@ impl QuillApp {
             return;
         };
         let allowed = self
-            .session()
+            .window_session()
             .and_then(|s| s.stories.stories.get(&(item.chat_id.0, item.story_id)))
             .is_some_and(can_save_story);
         if !allowed {
@@ -388,7 +388,7 @@ impl QuillApp {
         }
         let roots = self.media_display_roots();
         let source = {
-            let session = self.session();
+            let session = self.window_session();
             let ids = item
                 .video_file_id()
                 .into_iter()
@@ -470,7 +470,7 @@ impl QuillApp {
             return;
         };
         let options = self.send_options_to(dest);
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.window_client_mut().map(|live| {
             live.driver
                 .share_story_to_chat(dest, item.chat_id, item.story_id, &options)
         });
@@ -492,12 +492,12 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.fetch_contacts();
             let _ = live.driver.get_close_friends();
         }
         let loaded = self
-            .session()
+            .window_session()
             .and_then(|s| s.stories.close_friends.ids().cloned());
         self.stories.with_viewer_ui(|open| {
             let mut stage = CloseFriendsStage::Awaiting;
@@ -538,7 +538,7 @@ impl QuillApp {
             return;
         }
         let ids = edit.ids();
-        match self.live.as_mut() {
+        match self.window_client_mut() {
             Some(live) => match live.driver.set_close_friends(&ids) {
                 Ok(request) => self.stories.with_viewer_ui(|open| {
                     open.set_close_friends(CloseFriendsStage::Saving { edit, request });
@@ -573,7 +573,11 @@ impl QuillApp {
     /// off the viewer.
     pub(super) fn viewer_story_page_op(&self) -> Option<quill::story_page::StoryPageOp> {
         let request = self.stories.viewer_ui().page_op?;
-        self.session()?.stories.page_ops.get(request).cloned()
+        self.window_session()?
+            .stories
+            .page_ops
+            .get(request)
+            .cloned()
     }
 
     /// Per-tick upkeep of the editor: a save leaves with the answer to its
@@ -582,7 +586,7 @@ impl QuillApp {
     /// Returns whether it moved the stage (the editor then needs a redraw).
     pub(super) fn tick_close_friends(&mut self, cx: &mut Context<Self>) -> bool {
         let loaded = self
-            .session()
+            .window_session()
             .and_then(|s| s.stories.close_friends.ids().cloned());
         let saving = match self.stories.viewer_ui().close_friends() {
             CloseFriendsStage::Saving { edit, request } => Some((edit.clone(), *request)),
@@ -591,7 +595,7 @@ impl QuillApp {
         if let Some((edit, request)) = saving {
             use quill::story_page::StoryPageOpState as S;
             let state = self
-                .session()
+                .window_session()
                 .and_then(|s| s.stories.page_ops.get(request))
                 .map(|op| op.state.clone());
             match state {
@@ -714,7 +718,7 @@ impl QuillApp {
     fn story_share_panel(&self, cx: &mut Context<Self>) -> AnyElement {
         let query = self.stories.more_search.read(cx).value().to_string();
         let rows: Vec<(quill::ids::ChatId, String)> = self
-            .session()
+            .window_session()
             .map(|s| {
                 s.share_destinations(&query)
                     .into_iter()
@@ -784,7 +788,7 @@ impl QuillApp {
             // The load is the session's: a failed one with no list to fall
             // back on offers the retry.
             let failed = self
-                .session()
+                .window_session()
                 .is_some_and(|s| s.stories.close_friends.failed_without_list());
             let mut buttons = div().flex().gap_2();
             if failed {

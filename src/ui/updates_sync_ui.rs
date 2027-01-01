@@ -43,7 +43,7 @@ impl QuillApp {
     /// as tdesktop does; nothing is shown under the voice rows.
     pub(super) fn sync_speech_trial_hint(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((trial, premium, account)) = self
-            .session()
+            .main_session()
             .and_then(|s| Some((s.sync.speech_trial?, s.my_is_premium(), s.account.clone())))
         else {
             return;
@@ -81,7 +81,7 @@ impl QuillApp {
     /// "Your account is frozen!" strip above the chat list (tdesktop's
     /// frozen account bar); a click opens the details.
     pub(crate) fn frozen_banner(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        self.session()?.sync.freeze.as_ref()?;
+        self.window_session()?.sync.freeze.as_ref()?;
         Some(
             div()
                 .id("frozen-account-banner")
@@ -124,7 +124,7 @@ impl QuillApp {
     /// long is left, whether someone looked, and Stop.
     pub(crate) fn live_share_strip(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let now = quill::local_time::now_unix();
-        self.session()?.sync.live_shares_at(now).next()?;
+        self.window_session()?.sync.live_shares_at(now).next()?;
         self.live_share_strip_body(cx)
     }
 
@@ -134,7 +134,7 @@ impl QuillApp {
     /// The outer function repeats this body's first check; keep the two in step.
     #[inline(never)]
     fn live_share_strip_body(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let now = quill::local_time::now_unix();
         let shares: Vec<_> = session.sync.live_shares_at(now).copied().collect();
         if shares.is_empty() {
@@ -221,7 +221,7 @@ impl QuillApp {
         &self,
         cx: &mut Context<Self>,
     ) -> (SharedString, AnyElement, AnyElement, bool) {
-        let info = self.session().and_then(|s| s.sync.freeze.clone());
+        let info = self.window_session().and_then(|s| s.sync.freeze.clone());
         let Some(info) = info else {
             return (
                 "".into(),
@@ -291,7 +291,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> (SharedString, AnyElement, AnyElement, bool) {
         let params = self
-            .session()
+            .window_session()
             .and_then(|s| s.sync.age_verification.as_ref().map(|v| v.params.clone()));
         let Some(params) = params else {
             return (
@@ -332,7 +332,7 @@ impl QuillApp {
                         .label(tr(keys::Q_OPS_VERIFY_MY_AGE))
                         .primary()
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(session) = this.session_mut() {
+                            if let Some(session) = this.window_session_mut() {
                                 session.sync.start_age_check();
                             }
                             this.open_link(&url, cx);
@@ -353,12 +353,13 @@ impl QuillApp {
     /// verification, the server decides.
     pub(super) fn toggle_sensitive_content(&mut self, on: bool, cx: &mut Context<Self>) {
         let needs_verification = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.sync.age_verification.is_some());
         if quill::state::age_gate_blocks(
             on,
             needs_verification,
-            self.session().is_some_and(|s| s.sync.age_check_started()),
+            self.window_session()
+                .is_some_and(|s| s.sync.age_check_started()),
         ) {
             self.account_boxes.notice = OpenNotice::AgeVerify;
             self.open_box(crate::ui::shell::DialogKind::AccountNotice);

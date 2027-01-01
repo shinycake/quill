@@ -4,6 +4,7 @@
 
 use super::tests::{OTHER, new_app};
 use crate::ui::send_box_tests::fixture;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
 use quill::composer::{AttachmentKind, ComposerAttachment};
@@ -14,12 +15,12 @@ fn files_picked_in_a_chat_window_show_their_box_in_that_window_only(cx: &mut Tes
     let chat_window = h.open_in_new_window(OTHER, cx);
     let view = h
         .app
-        .read_with(cx, |app, _| app.windows.view_for(OTHER))
+        .peek(cx, |app, _| app.windows.view_for(OTHER))
         .expect("view");
     let window_shell = view.read_with(cx, |view, _| view.shell.clone());
     let app = h.app.clone();
     cx.update_window(chat_window, |_, window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_of(window, cx, |app, _, cx| {
                 let photo =
                     ComposerAttachment::pick(&fixture("demo-thumb.png"), AttachmentKind::Photo)
@@ -46,7 +47,7 @@ fn files_picked_in_a_chat_window_show_their_box_in_that_window_only(cx: &mut Tes
         "the main window does not"
     );
     h.settle(cx);
-    h.app.read_with(cx, |app, _| {
+    h.app.peek(cx, |app, _| {
         assert!(app.pending_attachments().is_empty());
         assert!(
             !app.send_box_shown(),
@@ -56,7 +57,7 @@ fn files_picked_in_a_chat_window_show_their_box_in_that_window_only(cx: &mut Tes
 
     // Cancel in the window drops its files and closes its box.
     cx.update_window(chat_window, |_, window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_of(window, cx, |app, window, cx| {
                 app.cancel_send_box(window, cx)
             });
@@ -76,7 +77,7 @@ fn a_drag_in_a_chat_window_reorders_that_windows_tray(cx: &mut TestAppContext) {
     let mut vcx = VisualTestContext::from_window(chat_window, cx);
     vcx.update(|window, cx| {
         window.activate_window();
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_of(window, cx, |app, _, cx| {
                 let photos = ["showcase/p1.jpg", "showcase/p2.jpg"].map(|name| {
                     ComposerAttachment::pick(&fixture(name), AttachmentKind::Photo)
@@ -111,7 +112,7 @@ fn a_drag_in_a_chat_window_reorders_that_windows_tray(cx: &mut TestAppContext) {
     frames(&mut vcx);
 
     let order = vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_of(window, cx, |app, _, _| {
                 app.pending_attachments()
                     .iter()
@@ -122,7 +123,7 @@ fn a_drag_in_a_chat_window_reorders_that_windows_tray(cx: &mut TestAppContext) {
     });
     assert_eq!(order, Some(vec!["p2.jpg".into(), "p1.jpg".into()]));
     h.settle(&mut vcx);
-    h.app.read_with(&vcx, |app, _| {
+    h.app.peek(&vcx, |app, _| {
         assert!(
             app.pending_attachments().is_empty(),
             "the main window's chat"

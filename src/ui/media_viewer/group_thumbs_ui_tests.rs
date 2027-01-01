@@ -8,6 +8,7 @@ use super::navigation::wheel_ui_tests::{current, new_app, notch, open, settle};
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestQueryExt;
 use gpui_kit::{AppContext, Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
@@ -19,8 +20,8 @@ use std::time::Duration;
 
 /// A 160 x 100 photo, in album `album` (0: none).
 fn add_photo(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: i64, album: i64) {
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let history = session.histories.get_mut(&11).expect("history");
         let mut message = history.messages.get(&101).expect("a message").clone();
         message.id = MessageId(id);
@@ -96,7 +97,7 @@ fn an_album_of_three_shows_three_thumbs_with_the_current_one_wider(cx: &mut Test
     );
     assert!(strip.bottom() <= band.bottom(), "inside the bottom band");
     let (media, _) = app
-        .update_in(vcx, |app, window, cx| app.viewer_media_bounds(window, cx))
+        .act_in(vcx, |app, window, cx| app.viewer_media_bounds(window, cx))
         .expect("the media box");
     assert!(media.bottom() <= strip.top(), "the picture stays above it");
 }
@@ -110,7 +111,7 @@ fn clicking_the_third_thumb_opens_the_third_item(cx: &mut TestAppContext) {
     vcx.simulate_click(third.center(), Modifiers::default());
     slide(vcx);
     assert_eq!(current(&app, vcx), 8903);
-    assert!(app.read_with(vcx, |app, _| app.viewer.state.is_open()));
+    assert!(app.peek(vcx, |app, _| app.viewer.state.is_open()));
     let third = vcx.debug_bounds(THUMBS[2]).expect("thumb 3");
     assert_eq!(f32::from(third.size.width), 128.0, "now the current one");
     let first = vcx.debug_bounds(THUMBS[0]).expect("thumb 1");
@@ -139,7 +140,7 @@ fn the_strip_follows_the_arrows_and_a_lone_photo_has_none(cx: &mut TestAppContex
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     album_of_three(&app, vcx);
-    app.update_in(vcx, |app, _, cx| app.step_media_viewer(1, cx));
+    app.act_in(vcx, |app, _, cx| app.step_media_viewer(1, cx));
     slide(vcx);
     let second = vcx.debug_bounds(THUMBS[1]).expect("thumb 2");
     assert_eq!(f32::from(second.size.width), 128.0);
@@ -185,7 +186,7 @@ fn group_photos(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext
 }
 
 fn header(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<String> {
-    app.read_with(vcx, |app, _| app.profile_photo_facts().map(|f| f.header))
+    app.peek(vcx, |app, _| app.profile_photo_facts().map(|f| f.header))
 }
 
 /// The pointer rests on the viewer's controls, as it does on the way to a
@@ -193,7 +194,7 @@ fn header(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<String>
 /// time measured on the wall clock, which a slow runner spends on the
 /// first frames' image decoding alone.
 fn hold_controls(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| app.viewer_note_pointer(true, cx));
+    app.act(vcx, |app, cx| app.viewer_note_pointer(true, cx));
     settle(vcx);
 }
 
@@ -230,7 +231,7 @@ fn a_group_photo_gallery_shows_a_strip_and_a_thumb_opens_its_photo(cx: &mut Test
         "the strip slid the new current thumb to the centre"
     );
 
-    app.update_in(vcx, |app, _, cx| app.step_media_viewer(-1, cx));
+    app.act_in(vcx, |app, _, cx| app.step_media_viewer(-1, cx));
     slide(vcx);
     hold_controls(&app, vcx);
     assert_eq!(header(&app, vcx).as_deref(), Some("Photo 2 of 3"));
@@ -249,7 +250,7 @@ fn thumb_files(items: &[MediaViewerItem]) -> Vec<FileId> {
 fn a_photo_that_lands_has_its_thumb_asked_for_by_the_same_pass(cx: &mut TestAppContext) {
     let (app, mut vcx) = group_photos(cx);
     let vcx = &mut vcx;
-    let (asked, gallery) = app.update(vcx, |app, cx| {
+    let (asked, gallery) = app.act(vcx, |app, cx| {
         let gallery = app.viewer.state.items().to_vec();
         let owner = app
             .viewer
@@ -273,14 +274,14 @@ fn the_first_frame_of_a_viewer_wakes_the_pass_that_asks_for_its_thumbs(cx: &mut 
     let before = UPDATES.pokes_on_this_thread();
     click_the_avatar(vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.viewer.extra.strip_asked.is_empty()),
+        app.peek(vcx, |app, _| app.viewer.extra.strip_asked.is_empty()),
         "the open had no width to lay the strip out in"
     );
     assert!(
         UPDATES.pokes_on_this_thread() > before,
         "a resting poll loop runs a pass"
     );
-    let (asked, gallery) = app.update(vcx, |app, cx| {
+    let (asked, gallery) = app.act(vcx, |app, cx| {
         app.pump_profile_gallery(cx);
         (
             app.viewer.extra.strip_asked.clone(),
@@ -325,7 +326,7 @@ fn the_strip_stays_up_while_the_pointer_rests_on_it(cx: &mut TestAppContext) {
     idle(vcx);
     assert_eq!(current(&app, vcx), 8902);
     assert!(
-        app.read_with(vcx, |app, _| !app.viewer.visibility.is_hidden()),
+        app.peek(vcx, |app, _| !app.viewer.visibility.is_hidden()),
         "a click on a thumb under the resting pointer keeps the strip up"
     );
 
@@ -337,7 +338,7 @@ fn the_strip_stays_up_while_the_pointer_rests_on_it(cx: &mut TestAppContext) {
     settle(vcx);
     idle(vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.viewer.visibility.is_hidden()),
+        app.peek(vcx, |app, _| app.viewer.visibility.is_hidden()),
         "off the strip, the controls fade after the idle wait"
     );
 }
@@ -362,7 +363,7 @@ fn a_settled_strip_does_not_slide_again_when_the_controls_hide_or_return(cx: &mu
     let vcx = &mut vcx;
     album_of_three(&app, vcx);
     let opened = lefts(vcx);
-    app.update_in(vcx, |app, _, cx| app.step_media_viewer(1, cx));
+    app.act_in(vcx, |app, _, cx| app.step_media_viewer(1, cx));
     settle(vcx);
     assert_eq!(lefts(vcx), opened, "the slide starts from the old layout");
     slide(vcx);
@@ -371,7 +372,7 @@ fn a_settled_strip_does_not_slide_again_when_the_controls_hide_or_return(cx: &mu
 
     // The idle wait ends: the controls start to fade out.
     advance(vcx, 1000);
-    assert!(app.read_with(vcx, |app, _| app.viewer.visibility.is_hidden()));
+    assert!(app.peek(vcx, |app, _| app.viewer.visibility.is_hidden()));
     for _ in 0..4 {
         assert_eq!(lefts(vcx), settled, "fading out");
         advance(vcx, 40);
@@ -379,7 +380,7 @@ fn a_settled_strip_does_not_slide_again_when_the_controls_hide_or_return(cx: &mu
     // Gone, then back: the strip is drawn anew, where it settled.
     advance(vcx, 1000);
     assert!(vcx.debug_bounds(THUMBS[0]).is_none(), "gone");
-    app.update(vcx, |app, cx| app.viewer_note_activity(cx));
+    app.act(vcx, |app, cx| app.viewer_note_activity(cx));
     settle(vcx);
     assert_eq!(lefts(vcx), settled, "shown again");
     advance(vcx, 75);
@@ -397,11 +398,11 @@ fn a_step_during_the_fade_out_slides_once_and_fades_back_from_where_it_was(
     advance(vcx, 300);
     let opacity = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
         let now = vcx.executor().now();
-        app.read_with(vcx, |app, _| app.viewer.visibility.opacity(now))
+        app.peek(vcx, |app, _| app.viewer.visibility.opacity(now))
     };
     let fading = opacity(&app, vcx);
     assert!(fading > 0.0 && fading < 1.0, "mid fade: {fading}");
-    app.update_in(vcx, |app, _, cx| app.step_media_viewer(1, cx));
+    app.act_in(vcx, |app, _, cx| app.step_media_viewer(1, cx));
     settle(vcx);
     assert_eq!(opacity(&app, vcx), fading, "no snap to 0");
     let start = lefts(vcx);
@@ -423,13 +424,13 @@ fn with_reduced_motion_a_step_lands_at_once_and_stays(cx: &mut TestAppContext) {
     vcx.update(|_, cx| cx.set_reduce_motion(true));
     album_of_three(&app, vcx);
     let opened = lefts(vcx);
-    app.update_in(vcx, |app, _, cx| app.step_media_viewer(1, cx));
+    app.act_in(vcx, |app, _, cx| app.step_media_viewer(1, cx));
     settle(vcx);
     let settled = lefts(vcx);
     assert_ne!(settled, opened);
     advance(vcx, 1200);
-    assert!(app.read_with(vcx, |app, _| app.viewer.visibility.is_hidden()));
-    app.update(vcx, |app, cx| app.viewer_note_activity(cx));
+    assert!(app.peek(vcx, |app, _| app.viewer.visibility.is_hidden()));
+    app.act(vcx, |app, cx| app.viewer_note_activity(cx));
     settle(vcx);
     assert_eq!(lefts(vcx), settled);
 }

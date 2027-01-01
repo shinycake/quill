@@ -11,7 +11,7 @@ fn notified(cx: &mut TestAppContext) -> Forum {
     quill::settings::use_isolated_app_root(root);
     let mut forum = Forum::new(cx);
     // Quill's own notification windows: nothing leaves the process.
-    forum.app.update(&mut forum.vcx, |app, _| {
+    forum.app.act(&mut forum.vcx, |app, _| {
         app.delivery.windows.platform = NotifyPlatform::Windows;
     });
     forum.take(
@@ -52,10 +52,10 @@ fn a_reactions_notification_goes_to_the_message_in_the_chats_own_window(cx: &mut
     forum.update(|app, window, cx| {
         app.run_notification_action(FORUM, NotificationAction::Open, window, cx)
     });
-    let (topic, row, highlighted) = forum.app.update(&mut forum.vcx, |app, cx| {
-        app.in_window_scope(Some(FORUM), cx, |app, _| {
+    let (topic, row, highlighted) = forum.app.act(&mut forum.vcx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(FORUM)), cx, |app, _| {
             (
-                app.session().and_then(|s| s.open_forum_topic()),
+                app.main_session().and_then(|s| s.open_forum_topic()),
                 app.history
                     .rows
                     .iter()

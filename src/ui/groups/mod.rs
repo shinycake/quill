@@ -397,7 +397,7 @@ impl QuillApp {
     /// Phase D3a: re-request the invite-link list (bypasses the
     /// dedupe cache so the Refresh button always hits the server).
     pub(super) fn refresh_invite_links(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // The counts are asked on their own, so a Retry after a refused
             // list sends them too.
             let counts = live.driver.fetch_chat_invite_link_counts(chat_id);
@@ -433,7 +433,7 @@ impl QuillApp {
         invite_link: &str,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match live.driver.revoke_chat_invite_link(chat_id, invite_link) {
                 Ok(Some(_)) => {}
                 Ok(None) => self.set_note(StatusNote::info(tr(
@@ -457,7 +457,7 @@ impl QuillApp {
     pub(super) fn refresh_join_requests(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
         // A send that cannot go out leaves the list `Failed`, which the
         // section draws with Retry (`ConnectDriver::ask_join_requests`).
-        if self.live.is_some() {
+        if self.window_client().is_some() {
             self.ask_join_requests(chat_id, "", true);
         } else {
             self.set_note(StatusNote::info(tr(
@@ -475,7 +475,7 @@ impl QuillApp {
         approve: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match live
                 .driver
                 .process_chat_join_request(chat_id, user_id, approve)
@@ -502,7 +502,7 @@ impl QuillApp {
     /// the Refresh button always hits the server). No-ops when the
     /// viewer may not manage admins — the gate is deny-by-default.
     pub(super) fn refresh_administrators(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match live.driver.refresh_chat_administrators(chat_id) {
                 Ok(_) => {}
                 Err(_) => {
@@ -522,7 +522,7 @@ impl QuillApp {
     /// Slice G2: aggressive anti-spam toggle (info panel → Manage
     /// group). Gated on `supergroupFullInfo.can_toggle_aggressive_anti_spam`.
     pub(super) fn set_anti_spam(&mut self, chat_id: ChatId, enabled: bool, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match live.driver.toggle_aggressive_anti_spam(chat_id, enabled) {
                 Ok(Some(_)) => {
                     self.set_note(StatusNote::silent(tr(keys::Q_PEOPLE_ANTI_SPAM_UPDATED)))
@@ -542,7 +542,7 @@ impl QuillApp {
 
     /// Slice G1: supergroup id for a chat, if it is one.
     pub(super) fn chat_supergroup_id(&self, chat_id: ChatId) -> Option<i64> {
-        self.session()
+        self.window_session()
             .and_then(|session| session.chats.get(&chat_id.0))
             .and_then(|chat| match chat.kind {
                 ChatKind::Supergroup { supergroup_id, .. } => Some(supergroup_id),
@@ -553,7 +553,7 @@ impl QuillApp {
     /// Slice G1: cached join-by-request flag for a supergroup chat.
     pub(super) fn chat_join_by_request(&self, chat_id: ChatId) -> bool {
         self.chat_supergroup_id(chat_id).is_some_and(|id| {
-            self.session()
+            self.window_session()
                 .is_some_and(|session| session.groups.supergroup(id).join_by_request)
         })
     }
@@ -561,7 +561,7 @@ impl QuillApp {
     /// Slice G1: cached broadcast-group flag for a supergroup chat.
     pub(super) fn chat_is_broadcast(&self, chat_id: ChatId) -> bool {
         self.chat_supergroup_id(chat_id).is_some_and(|id| {
-            self.session()
+            self.window_session()
                 .is_some_and(|session| session.groups.supergroup(id).is_broadcast_group)
         })
     }
@@ -598,7 +598,7 @@ impl QuillApp {
     /// driver (`create_community` refuses empty names and unknown chats
     /// client-side); the new community arrives via `updateCommunity`.
     pub(super) fn submit_create_community_dialog(&mut self, cx: &mut Context<Self>) {
-        let requests = self.session().map(|session| &session.requests);
+        let requests = self.window_session().map(|session| &session.requests);
         let Some(dialog) = self.admin.community.create_dialog.as_ref() else {
             return;
         };
@@ -617,7 +617,7 @@ impl QuillApp {
             cx.notify();
             return;
         };
-        let sent = match self.live.as_mut() {
+        let sent = match self.window_client_mut() {
             Some(live) => {
                 match live
                     .driver
@@ -648,7 +648,7 @@ impl QuillApp {
     /// it closes with its note, or stays, with the reason, and what was typed.
     pub(super) fn settle_create_community_dialog(&mut self, cx: &mut Context<Self>) {
         use quill::state::SubmitView;
-        let requests = self.session().map(|session| &session.requests);
+        let requests = self.window_session().map(|session| &session.requests);
         let Some(view) = self
             .admin
             .community
@@ -684,7 +684,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let current = self
-            .session()
+            .window_session()
             .and_then(|s| s.groups.communities.get(&community_id))
             .map(|community| community.name.clone())
             .unwrap_or_default();
@@ -711,7 +711,7 @@ impl QuillApp {
     ) {
         self.screen.connection.set_note_for(
             &self.screen.windows,
-            match self.live.as_mut() {
+            match self.clients.of_window_mut(self.screen.windows.in_place) {
                 Some(live) => match live.driver.set_community_permissions(community_id, allowed) {
                     Ok(Some(_)) => {
                         StatusNote::silent(tr(keys::Q_PEOPLE_UPDATING_COMMUNITY_PERMISSIONS))

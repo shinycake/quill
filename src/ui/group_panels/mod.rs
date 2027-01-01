@@ -87,8 +87,8 @@ impl QuillApp {
     /// What a panel opened from this window is about: a chat window's chat
     /// and topic, or (in the main window) whatever the view shows.
     pub(super) fn panel_subject_here(&self) -> Option<(ChatId, quill::ids::TopicId)> {
-        self.windows.scope?;
-        let session = self.session()?;
+        self.windows.in_place.chat()?;
+        let session = self.window_session()?;
         let chat_id = session.open_chat_id()?;
         Some((chat_id, session.open_topic_scope(chat_id)))
     }
@@ -109,30 +109,34 @@ impl QuillApp {
         // Phase D3a: resolve the chat for a supergroup info-panel target
         // before the live driver is borrowed mutably below.
         let invite_panel_chat_id = match target {
-            InfoPanelTarget::Supergroup(supergroup_id) => self.session().and_then(|session| {
-                session.chats.values().find_map(|chat| match chat.kind {
-                    ChatKind::Supergroup {
-                        supergroup_id: id, ..
-                    } if id == supergroup_id => Some(chat.id),
-                    _ => None,
+            InfoPanelTarget::Supergroup(supergroup_id) => {
+                self.window_session().and_then(|session| {
+                    session.chats.values().find_map(|chat| match chat.kind {
+                        ChatKind::Supergroup {
+                            supergroup_id: id, ..
+                        } if id == supergroup_id => Some(chat.id),
+                        _ => None,
+                    })
                 })
-            }),
+            }
             _ => None,
         };
         // Slice G1: resolve the basic-group chat before the driver
         // borrow below.
         let g1_basic_chat = match target {
-            InfoPanelTarget::BasicGroup(basic_group_id) => self.session().and_then(|session| {
-                session.chats.values().find_map(|chat| match chat.kind {
-                    ChatKind::BasicGroup { basic_group_id: id } if id == basic_group_id => {
-                        Some(chat.id)
-                    }
-                    _ => None,
+            InfoPanelTarget::BasicGroup(basic_group_id) => {
+                self.window_session().and_then(|session| {
+                    session.chats.values().find_map(|chat| match chat.kind {
+                        ChatKind::BasicGroup { basic_group_id: id } if id == basic_group_id => {
+                            Some(chat.id)
+                        }
+                        _ => None,
+                    })
                 })
-            }),
+            }
             _ => None,
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.set_info_panel(Some(target));
             live.driver.session.users_state.panel_subject = subject;
             // The Fragment address and number prefixes come from the app config.
@@ -267,7 +271,7 @@ impl QuillApp {
                     &err,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.set_open_info_panel(Some(target));
         }
         if let InfoPanelTarget::Earn(panel) = target {
@@ -284,9 +288,9 @@ impl QuillApp {
     }
 
     pub(super) fn close_info_panel(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.set_info_panel(None);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.users_state.open_info_panel = None;
         }
         self.common_groups.close();
@@ -308,7 +312,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         use quill::state::SharedMediaTab;
-        let session = self.session()?;
+        let session = self.window_session()?;
         // The counts belong to the open chat: they describe the panel's
         // peer only when the panel is that chat's own (not a group
         // member's profile opened from a sender avatar).
@@ -400,14 +404,14 @@ impl QuillApp {
         tab: quill::state::SharedMediaTab,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if let Err(err) = live.driver.open_panel_media(tab) {
                 let _ = err;
                 self.set_note(StatusNote::error(tr(
                     keys::Q_OPS_COULD_NOT_OPEN_SHARED_MEDIA,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut()
+        } else if let Some(session) = self.window_demo_mut()
             && let Some(chat_id) = session.panel_chat()
         {
             let topic = session.media_scope(chat_id);
@@ -422,14 +426,14 @@ impl QuillApp {
         !self.profile_modal_active()
             && !self.earn_layer_open()
             && self
-                .session()
+                .window_session()
                 .is_some_and(|s| s.users_state.open_info_panel.is_some())
     }
 
     /// The info panel target on screen: the open one, or the one sliding
     /// out with the side column after it closed (`panel_reveal`).
     pub(super) fn shown_info_target(&self) -> Option<InfoPanelTarget> {
-        self.session()?
+        self.window_session()?
             .users_state
             .open_info_panel
             .or_else(|| self.drawn_panels().info)
@@ -535,7 +539,7 @@ impl QuillApp {
         }
         let (title, content) = match target {
             InfoPanelTarget::User(user_id) => (
-                tr(person_info_title(self.session()?, user_id)),
+                tr(person_info_title(self.window_session()?, user_id)),
                 self.user_info_panel(user_id, cx),
             ),
             InfoPanelTarget::SavedMessages => (
@@ -545,7 +549,7 @@ impl QuillApp {
                     .into_any_element(),
             ),
             InfoPanelTarget::Supergroup(supergroup_id) => (
-                tr(supergroup_info_title(self.session()?, supergroup_id)),
+                tr(supergroup_info_title(self.window_session()?, supergroup_id)),
                 self.supergroup_info_panel(supergroup_id, cx),
             ),
             // Slice G1: basic-group info panel (members, permissions,

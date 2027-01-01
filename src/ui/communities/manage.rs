@@ -17,7 +17,7 @@ impl QuillApp {
         chat_id: i64,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         if !session.chat_offers_community_section(chat_id) {
             return None;
         }

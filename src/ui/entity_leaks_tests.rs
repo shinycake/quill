@@ -15,6 +15,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::media_panel::PanelTab;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::{Root, WindowExt};
 use gpui_kit::{
     AnyWindowHandle, AppContext, Context, Entity, Focusable, TestAppContext, VisualTestContext,
@@ -118,7 +119,7 @@ impl Harness {
     ) {
         let app = self.app.clone();
         self.vcx
-            .update(|window, cx| app.update(cx, |app, cx| f(app, window, cx)));
+            .update(|window, cx| app.act(cx, |app, cx| f(app, window, cx)));
         self.vcx.run_until_parked();
     }
 
@@ -152,13 +153,13 @@ impl Harness {
     /// the panels and menus that close themselves, Settings and other
     /// windows.
     fn shown(&mut self) -> Vec<String> {
-        let mut shown: Vec<String> = self.app.read_with(&self.vcx, |app, _| {
+        let mut shown: Vec<String> = self.app.peek(&self.vcx, |app, _| {
             let dialogs = QuillShell::open_dialog_names(app).into_iter();
             let layers = ESC_LAYERS
                 .iter()
                 .filter(|layer| (layer.is_open)(app))
                 .map(|layer| layer.name);
-            let search = app.session().map(|session| &session.search);
+            let search = app.main_session().map(|session| &session.search);
             let others = [
                 ("media-panel", app.pickers.media_panel.is_open()),
                 ("send-menu", app.composer_ui.send_menu.open.is_some()),
@@ -290,7 +291,7 @@ pub(in crate::ui) fn check_ignoring(
 
 fn add_photo(h: &mut Harness, id: i64) {
     h.act(|app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+        let session = app.clients.main_demo_mut().expect("demo session");
         let history = session.histories.get_mut(&11).expect("chat A's history");
         let mut message = history.messages.values().next().expect("a message").clone();
         message.id = MessageId(id);
@@ -425,7 +426,7 @@ const MAIN_WINDOW: &[Surface] = &[
         open: |h| {
             h.act(|app, window, cx| {
                 // The demo has no account user of its own.
-                let session = app.demo_session.as_mut().expect("demo session");
+                let session = app.clients.main_demo_mut().expect("demo session");
                 session.my_user_id.get_or_insert(777);
                 app.open_edit_profile_dialog(window, cx)
             })
@@ -462,7 +463,7 @@ const MAIN_WINDOW: &[Surface] = &[
         open: |h| {
             h.act(|app, window, cx| {
                 // The demo chat allows no clearing until it says so.
-                let session = app.demo_session.as_mut().expect("demo session");
+                let session = app.clients.main_demo_mut().expect("demo session");
                 let chat = session.chats.get_mut(&11).expect("chat A");
                 chat.can_be_deleted_only_for_self = true;
                 app.open_clear_history_box(ChatId(11), window, cx)
@@ -664,7 +665,7 @@ fn leaving_a_settings_page_lets_go_of_what_it_made(cx: &mut TestAppContext) {
                         app.open_settings(Some(Page::$page), cx);
                         cx.notify();
                     });
-                    let page = h.app.read_with(&h.vcx, |app, _| app.settings.page());
+                    let page = h.app.peek(&h.vcx, |app, _| app.settings.page());
                     assert_eq!(page, Some(Page::$page), "the row opens its page");
                 },
                 close: |h| h.act(|app, _, cx| {
@@ -705,8 +706,8 @@ fn switching_between_chats_lets_go_of_the_chats_left(cx: &mut TestAppContext) {
     // Settings and its counts read the process-wide Agent access state.
     let _agents = quill::locks::lock_or_recover(&crate::ui::agent_state::TEST_LOCK);
     let mut h = new_app(cx, "ready-chats");
-    let chats: Vec<ChatId> = h.app.read_with(&h.vcx, |app, _| {
-        let session = app.session().expect("a signed-in demo");
+    let chats: Vec<ChatId> = h.app.peek(&h.vcx, |app, _| {
+        let session = app.main_session().expect("a signed-in demo");
         session.chats.keys().map(|id| ChatId(*id)).collect()
     });
     assert!(chats.len() >= 3, "the demo lists several chats");
@@ -755,8 +756,8 @@ fn closing_the_call_window_lets_go_of_what_it_made(cx: &mut TestAppContext) {
     let _agents = quill::locks::lock_or_recover(&crate::ui::agent_state::TEST_LOCK);
     let mut h = new_app(cx, "ready-video-call");
     h.act(|app, _, cx| app.sync_call_window(cx));
-    let call = h.app.read_with(&h.vcx, |app, _| {
-        let session = app.session().expect("a signed-in demo");
+    let call = h.app.peek(&h.vcx, |app, _| {
+        let session = app.main_session().expect("a signed-in demo");
         session.calls.active_call.clone().expect("the demo's call")
     });
     // The call ends (its window closes) and starts again.
@@ -767,7 +768,7 @@ fn closing_the_call_window_lets_go_of_what_it_made(cx: &mut TestAppContext) {
     CALL.with(|slot| *slot.borrow_mut() = Some(call));
     let end = |h: &mut Harness| {
         h.act(|app, _, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.calls.active_call = None;
                 session.calls.summary = None;
             }
@@ -782,7 +783,7 @@ fn closing_the_call_window_lets_go_of_what_it_made(cx: &mut TestAppContext) {
             name: "call window",
             open: |h| {
                 h.act(|app, _, cx| {
-                    if let Some(session) = app.demo_session.as_mut() {
+                    if let Some(session) = app.clients.main_demo_mut() {
                         session.calls.active_call = CALL.with(|slot| slot.borrow().clone());
                     }
                     app.call_screen.wanted = crate::ui::calls_state::WindowWanted::Open;
@@ -791,7 +792,7 @@ fn closing_the_call_window_lets_go_of_what_it_made(cx: &mut TestAppContext) {
             },
             close: |h| {
                 h.act(|app, _, cx| {
-                    if let Some(session) = app.demo_session.as_mut() {
+                    if let Some(session) = app.clients.main_demo_mut() {
                         session.calls.active_call = None;
                         session.calls.summary = None;
                     }
@@ -816,7 +817,7 @@ fn closing_the_live_stream_window_lets_go_of_what_it_made(cx: &mut TestAppContex
                 h.act(|app, _, cx| {
                     let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> =
                         app.demo_ui.sink.clone();
-                    let session = app.demo_session.as_mut().expect("demo session");
+                    let session = app.clients.main_demo_mut().expect("demo session");
                     crate::ui::group_call_stream_layout::demo::seed_rtmp_stream(
                         session,
                         quill::calls::engine::StreamState::Live,

@@ -54,7 +54,7 @@ impl Forum {
             self.serve();
             let now = self
                 .app
-                .read_with(&self.vcx, |app, _| app.history.hit_rows.borrow().clone());
+                .peek(&self.vcx, |app, _| app.history.hit_rows.borrow().clone());
             if now == before {
                 return;
             }
@@ -126,7 +126,7 @@ impl Forum {
     }
 
     fn selected_messages(&mut self) -> Vec<i64> {
-        self.app.read_with(&self.vcx, |app, _| {
+        self.app.peek(&self.vcx, |app, _| {
             app.forward_draft()
                 .map(|draft| draft.message_ids.iter().map(|id| id.0).collect())
                 .unwrap_or_default()
@@ -376,7 +376,7 @@ impl Forum {
 
     /// The top message row wholly or partly on screen.
     fn top_message(&mut self) -> i64 {
-        self.app.read_with(&self.vcx, |app, cx| {
+        self.app.peek(&self.vcx, |app, cx| {
             let top = app
                 .history
                 .scroller
@@ -454,7 +454,7 @@ fn a_drag_ends_when_the_view_changes_under_it(cx: &mut TestAppContext) {
     forum.open_topic(PHOTOS);
     let selecting = forum
         .app
-        .read_with(&forum.vcx, |app, _| app.selection_visible_in(FORUM));
+        .peek(&forum.vcx, |app, _| app.selection_visible_in(FORUM));
     assert!(!selecting, "the new view is in selection mode");
     forum.release(beside(second));
     assert_eq!(forum.selected_messages(), Vec::<i64>::new());

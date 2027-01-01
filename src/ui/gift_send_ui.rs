@@ -35,7 +35,7 @@ const TILE_W: f32 = 132.0;
 impl QuillApp {
     /// Open the dialog for the open chat's user or channel.
     pub(super) fn open_send_gift_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let chat = self.session().and_then(|s| s.open_chat_id());
+        let chat = self.window_session().and_then(|s| s.open_chat_id());
         self.open_send_gift_in(chat, window, cx);
     }
 
@@ -63,8 +63,7 @@ impl QuillApp {
         }
         let sending = self.gift_send_out();
         let opened = chat.and_then(|chat| {
-            self.live
-                .as_mut()
+            self.window_client_mut()
                 .map(|live| live.driver.open_send_gift(chat))
         });
         if matches!(opened, Some(Ok(()))) {
@@ -90,9 +89,9 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let sending = self.gift_send_out();
-        let opened = match self.live.as_mut() {
+        let opened = match self.window_client_mut() {
             Some(live) => live.driver.open_send_gift_to_user(user_id).is_ok(),
-            None => self.demo_session.as_mut().is_some_and(|session| {
+            None => self.window_demo_mut().is_some_and(|session| {
                 let Some(recipient) = session.gift_recipient_user(user_id) else {
                     return false;
                 };
@@ -116,7 +115,7 @@ impl QuillApp {
 
     /// A `sendGift` of the open dialog is out.
     fn gift_send_out(&self) -> bool {
-        self.session()
+        self.window_session()
             .is_some_and(|s| s.payments.gifts_manage.send.sending())
     }
 
@@ -145,20 +144,20 @@ impl QuillApp {
     }
 
     pub(super) fn close_send_gift_dialog(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.close_send_gift();
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.payments.gifts_manage.send.close();
         }
         cx.notify();
     }
 
     fn pick_send_gift(&mut self, id: Option<i64>, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.select_send_gift(id);
         }
         let is_self = self
-            .session()
+            .window_session()
             .and_then(|s| s.payments.gifts_manage.send.recipient())
             .is_some_and(|r| r.is_self);
         self.reset_gift_inputs(is_self, window, cx);
@@ -166,7 +165,7 @@ impl QuillApp {
     }
 
     fn retry_send_gift_lists(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live.driver.retry_send_gift_lists().is_err()
         {
             self.set_note(StatusNote::error(tr(keys::Q_MONEY_COULDNT_OPEN_THE_GIFTS)));
@@ -186,8 +185,7 @@ impl QuillApp {
             self.payments.gift_inputs.pay_upgrade,
         );
         let sent = self
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.send_star_gift(gift_id, &text, hide, upgrade));
         if let Some(Err(_)) = sent {
             self.set_note(StatusNote::error(tr(keys::Q_MONEY_COULD_NOT_SEND_THE_GIFT)));
@@ -207,7 +205,7 @@ impl QuillApp {
             });
         app.update(cx, |this, cx| {
             let roots = this.media_display_roots();
-            let Some(session) = this.session() else {
+            let Some(session) = this.window_session() else {
                 return dialog.overlay(true).on_close(on_close);
             };
             let send = &session.payments.gifts_manage.send;
@@ -729,7 +727,7 @@ fn premium_section(this: &QuillApp, session: &Session, cx: &mut Context<QuillApp
 crate::ui::shell::register_dialogs! {
     SendGift => DialogSpec::new(
         3950,
-        |app| app.session().is_some_and(|s| s.payments.gifts_manage.send.is_open()),
+        |app| app.window_session().is_some_and(|s| s.payments.gifts_manage.send.is_open()),
         QuillApp::build_send_gift_dialog,
     )
     .close(|app, _, cx| app.close_send_gift_dialog(cx)),

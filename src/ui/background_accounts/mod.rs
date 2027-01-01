@@ -1,7 +1,7 @@
 //! `parity:notify-all-accounts`: every signed-in account stays connected,
 //! like Telegram Desktop's `Main::Domain` keeps every account's session.
 //!
-//! The account on screen is `QuillApp::live`. Every other registered
+//! The account on screen has its client in `QuillApp::clients`. Every other registered
 //! account with a local database gets a TDLib client of its own here
 //! (`quill::connect::start_background_live_connect`; all clients share the
 //! one receive thread of `quill::telegram::hub`). A background client
@@ -302,6 +302,14 @@ impl BackgroundAccounts {
     /// returned guard goes.
     pub(super) fn clients_mut(&mut self) -> ClientsMut<'_> {
         ClientsMut(&mut self.clients)
+    }
+
+    /// Every running client, to act through one named by its `AccountId`.
+    pub(in crate::ui) fn clients_live_mut(&mut self) -> impl Iterator<Item = &mut LiveConnect> {
+        self.clients
+            .list
+            .iter_mut()
+            .filter_map(BackgroundClient::live_mut)
     }
 
     pub(super) fn client(&self, key: &AccountKey) -> Option<&BackgroundClient> {
@@ -707,7 +715,7 @@ impl QuillApp {
     /// The app's proxy list and IPv6 choice: the account on screen's, once
     /// it is loaded and no change of it is in flight.
     fn app_proxy_list(&self) -> Option<(Vec<quill::proxy::ProxyEntry>, bool)> {
-        let proxy = &self.live.as_ref()?.driver.session.settings.proxy;
+        let proxy = &self.main_client()?.driver.session.settings.proxy;
         if proxy.busy() {
             return None;
         }

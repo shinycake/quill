@@ -5,6 +5,11 @@ Design for the structural fix behind the five adversarial review rounds on
 `grok-review*.md`). Read-only study; nothing here is implemented yet. Branch
 state read: `account_surfaces.rs`, `shell.rs` at the round-5 fixes.
 
+Since issue #1838, step 2, `QuillApp::live`, `demo_session`, `session()` and
+`session_mut()` are named accessors in `src/ui/clients.rs`; where this file
+says `live` for the present, read `main_client()`
+(window-account-keys.md).
+
 ## 1. The problem
 
 `QuillApp` holds the UI state of the account on screen next to the UI state

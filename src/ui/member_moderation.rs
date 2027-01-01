@@ -62,7 +62,7 @@ fn action_label(
 
 impl QuillApp {
     pub(super) fn group_flavor(&self, chat_id: ChatId) -> Option<GroupFlavor> {
-        match self.session()?.chats.get(&chat_id.0)?.kind {
+        match self.window_session()?.chats.get(&chat_id.0)?.kind {
             ChatKind::BasicGroup { .. } => Some(GroupFlavor::BasicGroup),
             ChatKind::Supergroup {
                 is_channel: true, ..
@@ -78,7 +78,7 @@ impl QuillApp {
         chat_id: ChatId,
         member: &ParsedChatMember,
     ) -> Option<MemberMenuContext> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let flavor = self.group_flavor(chat_id)?;
         let (target_is_user, user_id) = match member.member_id {
             MessageSender::User { user_id } => (true, user_id),
@@ -262,7 +262,7 @@ impl QuillApp {
     /// A basic group that became a supergroup elsewhere is dead: its boxes
     /// close (tdesktop closes them on migration).
     pub(super) fn dead_group_boxes_upkeep(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let dead = [
@@ -307,7 +307,9 @@ impl QuillApp {
         let Some(under) = self.admin.boxes_under_profile.take() else {
             return;
         };
-        let selected = self.session().and_then(|session| session.open_chat_id());
+        let selected = self
+            .window_session()
+            .and_then(|session| session.open_chat_id());
         if selected != under.selected && !self.group_edit_box_unsaved(cx) {
             self.leave_management_boxes(window, cx);
         }
@@ -332,7 +334,7 @@ impl QuillApp {
 
     /// "Delete" for a removed user (tdesktop `removeKicked`).
     fn remove_from_banned(&mut self, chat_id: ChatId, user_id: i64, cx: &mut Context<Self>) {
-        let note = match self.live.as_mut() {
+        let note = match self.window_client_mut() {
             Some(live) => match live.driver.remove_from_banned(chat_id, user_id) {
                 // Confirmed by the session when TDLib answers.
                 Ok(Some(_)) => {
@@ -352,7 +354,7 @@ impl QuillApp {
     /// "Mention": `@username` (or a text mention) goes into the composer.
     fn mention_member(&mut self, user_id: i64, window: &mut Window, cx: &mut Context<Self>) {
         let Some((username, name)) = self
-            .session()
+            .window_session()
             .and_then(|s| s.user(user_id))
             .map(|user| (user.username.clone(), user.display_name()))
         else {
@@ -380,7 +382,7 @@ impl QuillApp {
     fn search_messages_from(&mut self, user_id: i64, window: &mut Window, cx: &mut Context<Self>) {
         self.open_chat_search_ui(window, cx);
         let open = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.search.chat_search.is_open());
         if open {
             self.chat_search_pick_sender(Some(MessageSender::User { user_id }), window, cx);

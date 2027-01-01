@@ -92,7 +92,7 @@ impl QuillApp {
     /// after the birthday and personal channel, location last).
     pub(super) fn business_rows(&self, user_id: i64, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let Some(info) = self
-            .session()
+            .window_session()
             .and_then(|s| s.user_full_info(user_id))
             .and_then(|i| i.extras.business.clone())
         else {

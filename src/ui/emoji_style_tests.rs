@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::emoji_sprites;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::emoji_sets_style::catalog::{EmojiSetId, load_current, save_current, set_dir};
@@ -74,12 +75,12 @@ fn write_fixture_pack() {
 fn switching_sets_draws_emoji_from_sprites(cx: &mut TestAppContext) {
     let (_guard, app, mut vcx) = new_app(cx);
     vcx.run_until_parked();
-    app.update(&mut vcx, |app, cx| app.open_emoji_set_style(cx));
+    app.act(&mut vcx, |app, cx| app.open_emoji_set_style(cx));
     vcx.run_until_parked();
     assert_eq!(emoji_sprites::active_set(), EmojiSetId::System);
     assert!(emoji_sprites::pieces("hi 😀").is_none());
 
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.choose_emoji_set(EmojiSetId::Noto, cx)
     });
     vcx.run_until_parked();
@@ -96,7 +97,7 @@ fn switching_sets_draws_emoji_from_sprites(cx: &mut TestAppContext) {
     // Emoji the pack lacks keep the system font.
     assert!(emoji_sprites::pieces("🙂 only").is_none());
 
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.choose_emoji_set(EmojiSetId::System, cx)
     });
     vcx.run_until_parked();
@@ -114,7 +115,7 @@ fn a_new_choice_stops_the_download_in_flight(cx: &mut TestAppContext) {
     vcx.run_until_parked();
     let (progress, _worker) = quill::spell_download::Progress::start();
     let held = progress.clone();
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let task = cx.spawn(async move |_, _| {});
         app.preferences.emoji_style.stage = super::SetStage::Downloading {
             id: EmojiSetId::Twemoji,
@@ -126,7 +127,7 @@ fn a_new_choice_stops_the_download_in_flight(cx: &mut TestAppContext) {
         app.choose_emoji_set(EmojiSetId::System, cx);
     });
     assert!(progress.is_cancelled(), "the download was told to stop");
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.preferences.emoji_style.stage.is_idle());
     });
 }
@@ -139,7 +140,7 @@ fn a_fresh_pack_that_does_not_load_fails_instead_of_downloading_again(cx: &mut T
     let (_guard, app, mut vcx) = new_app(cx);
     vcx.run_until_parked();
     // Twemoji has no files in the fixture root, so it cannot load.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.preferences
             .emoji_style
             .ready
@@ -147,7 +148,7 @@ fn a_fresh_pack_that_does_not_load_fails_instead_of_downloading_again(cx: &mut T
         app.switch_emoji_set(EmojiSetId::Twemoji, true, cx);
     });
     vcx.run_until_parked();
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(
             matches!(
                 &app.preferences.emoji_style.stage,
@@ -222,14 +223,14 @@ fn custom_pack_install_replace_and_remove(cx: &mut TestAppContext) {
         quill::emoji_sets_style::download::install_file(&root, &file1),
         Ok(EmojiSetId::Custom)
     );
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.preferences.emoji_style.ready.insert(EmojiSetId::Custom);
         app.switch_emoji_set(EmojiSetId::Custom, true, cx);
     });
     vcx.run_until_parked();
     assert_eq!(emoji_sprites::active_set(), EmojiSetId::Custom);
     assert_eq!(load_current(&root), EmojiSetId::Custom);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert_eq!(
             app.preferences.emoji_style.custom_name.as_deref(),
             Some("My Custom Pack")
@@ -257,11 +258,11 @@ fn custom_pack_install_replace_and_remove(cx: &mut TestAppContext) {
         quill::emoji_sets_style::download::install_file(&root, &file2),
         Ok(EmojiSetId::Custom)
     );
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.switch_emoji_set(EmojiSetId::Custom, true, cx);
     });
     vcx.run_until_parked();
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert_eq!(
             app.preferences.emoji_style.custom_name.as_deref(),
             Some("Replaced Pack")
@@ -273,14 +274,14 @@ fn custom_pack_install_replace_and_remove(cx: &mut TestAppContext) {
     assert!(emoji_sprites::pieces("hi 😀").is_none());
 
     // Removing the custom pack reverts cleanly to System.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.remove_custom_emoji_set(cx);
     });
     vcx.run_until_parked();
     assert_eq!(emoji_sprites::active_set(), EmojiSetId::System);
     assert_eq!(load_current(&root), EmojiSetId::System);
     assert!(!set_dir(&root, EmojiSetId::Custom).exists());
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(
             !app.preferences
                 .emoji_style

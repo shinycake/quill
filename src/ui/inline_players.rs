@@ -41,6 +41,7 @@ mod sound;
 mod stage;
 mod windows;
 
+use super::chat_window::OsWindow;
 use super::inline_video::{InlineFrame, InlineTile};
 use super::video_player::{PlayState, Purpose, VideoPlayer};
 #[cfg(test)]
@@ -51,7 +52,6 @@ use budget::{Decoding, admits};
 pub(super) use demand::Demand;
 use gpui_kit::*;
 use quill::clock::Instant;
-use quill::ids::ChatId;
 use stage::{Audio, Presence};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -328,16 +328,16 @@ struct State {
     unopenable: HashMap<Key, Unopenable>,
     /// Each window's pass counts, of its history and of each panel
     /// (`None`: the main window's).
-    passes: HashMap<(Option<ChatId>, List), u64>,
+    passes: HashMap<(OsWindow, List), u64>,
     /// Each window's history width, and its pass number when that changed.
-    history_widths: HashMap<Option<ChatId>, (Pixels, u64)>,
+    history_widths: HashMap<OsWindow, (Pixels, u64)>,
     /// The view each window's history renders in (`begin_render`): redrawn
     /// once a sleeping slot it shows gets a new player, so its tile picks
     /// it up.
-    views: HashMap<Option<ChatId>, EntityId>,
+    views: HashMap<OsWindow, EntityId>,
     /// The windows whose history rendered (and swept the players) since
     /// their last frame began.
-    swept: HashSet<Option<ChatId>>,
+    swept: HashSet<OsWindow>,
     /// The window is in the background: muted loops hold still.
     inactive: bool,
     /// The window's display scale (device pixels per point); 0 until the
@@ -353,9 +353,9 @@ struct State {
     on_demand: HashMap<Key, demand::OnDemand>,
     /// The windows whose presentation is watched (from their first frame
     /// until they close).
-    watched: HashMap<Option<ChatId>, Subscription>,
+    watched: HashMap<OsWindow, Subscription>,
     /// The watched windows the platform does not present now.
-    unpresented: HashSet<Option<ChatId>>,
+    unpresented: HashSet<OsWindow>,
     /// The active chat window hides the main window whole
     /// (`chat_window::cover`): presented, it draws nothing.
     main_covered: bool,
@@ -412,7 +412,7 @@ impl InlineVideos {
     /// are paused ([`Self::sweep`]).
     pub(super) fn begin_render(
         self: &Rc<Self>,
-        window: Option<ChatId>,
+        window: OsWindow,
         view: Option<EntityId>,
         width: Pixels,
         cx: &mut App,
@@ -658,7 +658,7 @@ impl InlineVideos {
     /// file's own is known.
     pub(super) fn frame(
         &self,
-        window: Option<ChatId>,
+        window: OsWindow,
         key: Key,
         tile: InlineTile,
         duration: Option<f64>,
@@ -729,7 +729,7 @@ impl InlineVideos {
     /// it.
     fn open(
         &self,
-        window: Option<ChatId>,
+        window: OsWindow,
         key: Key,
         tile: InlineTile,
         duration: Option<f64>,

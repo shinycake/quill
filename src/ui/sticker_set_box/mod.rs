@@ -82,12 +82,12 @@ impl QuillApp {
             app.close_set_editors_not_for(set_id, cx);
         });
         self.sticker_box.reset();
-        self.sticker_box.host = SetBoxHost::In(self.windows.scope);
+        self.sticker_box.host = SetBoxHost::In(self.windows.here());
     }
 
     /// The sticker set dialog is open in the window in place.
     pub(in crate::ui) fn sticker_set_open(&self) -> bool {
-        self.sticker_box.host == SetBoxHost::In(self.windows.scope)
+        self.sticker_box.host == SetBoxHost::In(self.windows.here())
     }
 
     /// This window's photo or video editor closes when it makes a sticker
@@ -110,7 +110,7 @@ impl QuillApp {
     /// window only (`claim_sticker_set_box`).
     pub(in crate::ui) fn view_message_sticker_set(&mut self, set_id: i64, cx: &mut Context<Self>) {
         self.claim_sticker_set_box(Some(set_id), cx);
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live.driver.view_sticker_set(set_id).is_err()
         {
             self.sticker_box.host = SetBoxHost::Closed;
@@ -128,7 +128,7 @@ impl QuillApp {
         install: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let change = if install {
                 SetChange::Install
             } else {
@@ -191,7 +191,7 @@ impl QuillApp {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match live.driver.manage_sticker_set(set_id, false, true) {
                 // Asked: the box closes once TDLib archived it.
                 Ok(Some(request)) => {
@@ -217,9 +217,9 @@ impl QuillApp {
     pub(in crate::ui) fn close_sticker_set_dialog(&mut self, cx: &mut Context<Self>) {
         self.sticker_box.host = SetBoxHost::Closed;
         self.sticker_box.reset();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.stickers.sticker_set_view = None;
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.stickers.sticker_set_view = None;
         }
         cx.notify();
@@ -227,7 +227,7 @@ impl QuillApp {
 
     /// The open set, if its stickers have arrived.
     fn viewed_set(&self) -> Option<(i64, SetKind, bool, Vec<StickerItem>)> {
-        let view = self.session()?.stickers.sticker_set_view.as_ref()?;
+        let view = self.window_session()?.stickers.sticker_set_view.as_ref()?;
         match &view.stage {
             StickerSetViewStage::Ready {
                 is_emoji,
@@ -300,7 +300,7 @@ impl QuillApp {
                 .into_any_element();
         }
         let favorite = kind == SetKind::Stickers
-            && self.session().is_some_and(|s| {
+            && self.window_session().is_some_and(|s| {
                 s.stickers
                     .stickers
                     .favorites
@@ -313,7 +313,7 @@ impl QuillApp {
         let owned_targets: Vec<(i64, String)> = if is_owned {
             Vec::new()
         } else {
-            self.session()
+            self.window_session()
                 .map(|s| s.owned_sticker_sets(kind == SetKind::Emoji))
                 .unwrap_or_default()
                 .into_iter()
@@ -394,10 +394,10 @@ impl QuillApp {
             });
         app.update(cx, |this, cx| {
             let view = this
-                .session()
+                .window_session()
                 .and_then(|s| s.stickers.sticker_set_view.clone());
             // The previews download once the set has arrived.
-            if let Some(live) = this.live.as_mut() {
+            if let Some(live) = this.window_client_mut() {
                 let _ = live.driver.ensure_sticker_set_view_files();
             }
             let dialog = dialog.overlay(true);

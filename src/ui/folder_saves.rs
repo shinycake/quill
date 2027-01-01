@@ -169,7 +169,7 @@ impl QuillApp {
         let DocOrigin::Message(chat_id, message_id) = origin else {
             return Some(String::new());
         };
-        let session = self.session()?;
+        let session = self.window_session()?;
         if session.chat_has_protected_content(chat_id) {
             return None;
         }
@@ -255,7 +255,7 @@ impl QuillApp {
         // Finished while the dialog was open (another surface asked for
         // it): copy it now.
         let cached = self
-            .session()
+            .window_session()
             .and_then(|s| s.file(file_id))
             .and_then(|file| file.usable_path())
             .map(PathBuf::from);
@@ -286,12 +286,12 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Option<PathBuf> {
         let remote = self
-            .session()
+            .window_session()
             .and_then(|s| s.file(file_id))
             .map(|f| f.remote_unique_id.clone())
             .unwrap_or_default();
         let copy = self
-            .session()
+            .window_session()
             .and_then(|s| s.media.folder_saves.copy_for(file_id.0, Some(&remote)))
             .map(Path::to_path_buf);
         if let Some(copy) = copy {
@@ -301,7 +301,7 @@ impl QuillApp {
             self.forget_saved_document(file_id, &remote, cx);
         }
         self.drop_missing_original(file_id);
-        self.session()?
+        self.window_session()?
             .file(file_id)
             .and_then(|file| file.usable_path())
             .map(PathBuf::from)
@@ -313,7 +313,7 @@ impl QuillApp {
         remote_unique_id: &str,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if live
                 .driver
                 .session
@@ -335,7 +335,7 @@ impl QuillApp {
                     .detach();
                 cx.notify();
             }
-        } else if let Some(demo) = self.demo_session.as_mut()
+        } else if let Some(demo) = self.window_demo_mut()
             && demo
                 .media
                 .folder_saves
@@ -347,7 +347,7 @@ impl QuillApp {
 
     /// Copy the documents that finished since the last poll.
     pub(super) fn save_finished_documents(&mut self, cx: &mut Context<Self>) {
-        let due = match self.live.as_mut() {
+        let due = match self.window_client_mut() {
             Some(live) if live.driver.session.media.folder_saves.has_due() => {
                 live.driver.session.media.folder_saves.take_due()
             }
@@ -386,7 +386,7 @@ impl QuillApp {
         let note = match outcome {
             CopyOutcome::Saved { dest, downloads } => {
                 let note = quill::media_viewer::saved_note(&dest, downloads.as_deref());
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.window_client_mut() {
                     let remote = live
                         .driver
                         .session

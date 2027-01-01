@@ -40,7 +40,9 @@ impl QuillApp {
         self.payments
             .pick_search
             .update(cx, |input, cx| input.set_value("", window, cx));
-        let opened = self.live.as_mut().map(|live| live.driver.open_stars_gift());
+        let opened = self
+            .window_client_mut()
+            .map(|live| live.driver.open_stars_gift());
         if !matches!(opened, Some(Ok(()))) {
             self.set_note(StatusNote::error(tr(
                 keys::Q_MONEY_COULD_NOT_OPEN_GIFT_STARS,
@@ -50,7 +52,7 @@ impl QuillApp {
     }
 
     pub(super) fn close_stars_gift_dialog(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.close_stars_gift();
         }
         cx.notify();
@@ -67,8 +69,7 @@ impl QuillApp {
             .pick_search
             .update(cx, |input, cx| input.set_value("", window, cx));
         let sent = self
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.choose_stars_gift_user(user_id, &name));
         if !matches!(sent, Some(Ok(_))) {
             self.set_note(StatusNote::error(tr(keys::Q_MONEY_COULD_NOT_LOAD_THE_STAR)));
@@ -77,7 +78,7 @@ impl QuillApp {
     }
 
     fn stars_gift_back(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.payments.stars_gift.clear_target();
         }
         cx.notify();
@@ -85,7 +86,7 @@ impl QuillApp {
 
     /// A pack for the picked contact opens the checkout.
     fn buy_gifted_stars(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let invoice = self.session().and_then(|s| {
+        let invoice = self.window_session().and_then(|s| {
             let gift = &s.payments.stars_gift;
             let pack = gift.options().get(index)?;
             quill::payment_invoice::gifted_stars_invoice(pack, gift.target()?.user_id)
@@ -111,7 +112,7 @@ impl QuillApp {
             });
         app.update(cx, |this, cx| {
             let muted = cx.theme().muted_foreground;
-            let Some(session) = this.session() else {
+            let Some(session) = this.window_session() else {
                 return dialog.overlay(true).on_close(on_close);
             };
             let gift = &session.payments.stars_gift;
@@ -306,7 +307,7 @@ crate::ui::shell::register_dialogs! {
     /// "Gift Stars": pick a contact, then a pack for them.
     StarsGift => DialogSpec::new(
         3750,
-        |app| app.session().is_some_and(|s| s.payments.stars_gift.is_open()),
+        |app| app.window_session().is_some_and(|s| s.payments.stars_gift.is_open()),
         QuillApp::build_stars_gift_dialog,
     )
     .close(|app, _, cx| app.close_stars_gift_dialog(cx)),

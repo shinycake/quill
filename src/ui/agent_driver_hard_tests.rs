@@ -9,6 +9,7 @@ use crate::ui::agent_state::TEST_LOCK;
 use crate::ui::app::QuillApp;
 use crate::ui::keybindings::apply_custom_bindings;
 use crate::ui::navigation::NavigationAction;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
 use quill::agent::activity;
 use quill::agent::grants::Scope;
@@ -66,7 +67,7 @@ fn the_settings_and_lock_chords_open_nothing_for_an_agent(cx: &mut TestAppContex
     assert!(!vcx.update(|_, cx| app.read(cx).settings.open()));
 
     // Cmd/Ctrl+L with a passcode set: Quill stays unlocked.
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.account.passcode.enabled = true;
         app.account.passcode.demo = true;
     });
@@ -104,7 +105,7 @@ fn menu_routes_to_hard_surfaces_refuse_while_injecting(cx: &mut TestAppContext) 
     // What a click on a main-menu entry or a menu bar item runs, under the
     // flag a step sets.
     guard::set_injecting(true);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         for action in [
             NavigationAction::Settings,
             NavigationAction::Privacy,
@@ -150,7 +151,7 @@ fn menu_routes_to_hard_surfaces_refuse_while_injecting(cx: &mut TestAppContext) 
     });
 
     // Not injecting, the same entry opens.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.navigate(NavigationAction::Settings, window, cx);
     });
     assert!(vcx.update(|_, cx| app.read(cx).settings.open()));
@@ -169,10 +170,10 @@ fn add_star_reaction(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> i64
     use quill::telegram::envelope::{
         MessageInteractionInfo, MessageReaction, MessageReactions, ReactionType,
     };
-    let id = app.update(vcx, |app, cx| {
+    let id = app.act(vcx, |app, cx| {
         let history = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|session| session.histories.get_mut(&11));
         let Some(history) = history else {
             panic!("chat 11's history");
@@ -206,7 +207,9 @@ fn paid_box_open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
 }
 
 fn dialog_shown(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<&'static str> {
-    vcx.update(|_, cx| crate::ui::shell::QuillShell::open_dialog_name(app.read(cx)))
+    app.peek(vcx, |app, _| {
+        crate::ui::shell::QuillShell::open_dialog_name(app)
+    })
 }
 
 #[gpui_kit::test]
@@ -247,7 +250,7 @@ fn an_opener_without_a_guard_leaves_no_hard_dialog_for_an_agent(cx: &mut TestApp
     assert_eq!(dialog_shown(&app, vcx), None);
 
     // A deferred half of a step (a link resolved later) gets the same.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.agent_step(true, |app| {
             app.open_paid_box(
                 quill::ids::ChatId(11),
@@ -263,7 +266,7 @@ fn an_opener_without_a_guard_leaves_no_hard_dialog_for_an_agent(cx: &mut TestApp
     );
 
     // The user's own right-click opens it.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_paid_box(
             quill::ids::ChatId(11),
             quill::ids::MessageId(message_id),
@@ -290,7 +293,7 @@ fn a_blocked_dialog_waits_for_the_shell_of_its_window(cx: &mut TestAppContext) {
     let message_id = add_star_reaction(&app, vcx);
     // No frame draws in between, so the shell has not yet closed it.
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_paid_box(
                 quill::ids::ChatId(11),
                 quill::ids::MessageId(message_id),
@@ -299,16 +302,17 @@ fn a_blocked_dialog_waits_for_the_shell_of_its_window(cx: &mut TestAppContext) {
             crate::ui::agent_driver_surface::block_opened_by_agent(app, &[]);
         });
         // Another window's shell finds nothing of its own.
-        let other = Some(quill::ids::ChatId(99));
+        let other = app.read(cx).window_at(quill::ids::ChatId(99));
+        let main = app.read(cx).window_at(None);
         let taken =
             crate::ui::agent_driver_surface::take_blocked_closing_layers(&app, other, window, cx);
         assert!(taken.is_empty(), "{taken:?}");
         // The window the step ran in (the main one) takes it.
         let taken =
-            crate::ui::agent_driver_surface::take_blocked_closing_layers(&app, None, window, cx);
+            crate::ui::agent_driver_surface::take_blocked_closing_layers(&app, main, window, cx);
         assert_eq!(taken, vec!["PaidReaction"]);
     });
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.paid_reaction.boxed = None;
         cx.notify();
     });
@@ -327,24 +331,21 @@ fn a_blocked_entry_ends_with_its_window(cx: &mut TestAppContext) {
     let message_id = add_star_reaction(&app, vcx);
     let chat = quill::ids::ChatId(11);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
-            app.windows.scope = Some(chat);
+        app.act(cx, |app, cx| {
+            app.windows.in_place = app.window_at(Some(chat)).into();
             app.open_paid_box(chat, quill::ids::MessageId(message_id), cx);
             crate::ui::agent_driver_surface::block_opened_by_agent(app, &[]);
-            app.windows.scope = None;
+            app.windows.in_place = app.window_at(None).into();
             // The window closes before its next frame.
-            crate::ui::agent_driver_surface::window_closed(chat);
+            crate::ui::agent_driver_surface::window_closed(app.window_at(chat));
         });
         // A new window for the same chat finds nothing queued.
-        let taken = crate::ui::agent_driver_surface::take_blocked_closing_layers(
-            &app,
-            Some(chat),
-            window,
-            cx,
-        );
+        let again = app.read(cx).window_at(chat);
+        let taken =
+            crate::ui::agent_driver_surface::take_blocked_closing_layers(&app, again, window, cx);
         assert!(taken.is_empty(), "{taken:?}");
     });
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.paid_reaction.boxed = None;
         cx.notify();
     });
@@ -358,7 +359,7 @@ fn an_agent_neither_switches_accounts_nor_answers_a_call(cx: &mut TestAppContext
     settle(vcx);
     let _ = guard::take_refusals();
     guard::set_injecting(true);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.answer_background_call(window, cx);
         app.switch_account(&quill::ids::AccountKey("other".into()), "", window, cx);
     });

@@ -17,18 +17,20 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::app::QuillApp;
+use super::chat_window::{InPlace, WindowKey};
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::*;
 use quill::composer::should_send_on_enter;
 use quill::connect::LiveConnect;
+use quill::ids::AccountId;
 use quill::lang::{keys, tr};
 use quill::settings::ChatPrefs;
 
 /// One account's turn on screen. Monotonic per process: A → B → A gives A a
 /// new epoch, so a continuation from its first turn (a box that is gone)
 /// does not run in its second. A key would match again.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash, PartialOrd, Ord)]
 pub(crate) struct ScreenEpoch(u64);
 
 impl ScreenEpoch {
@@ -121,7 +123,7 @@ pub(super) enum ScreenClient {
 on_screen_fields! {
     pub struct OnScreen via Farewell;
     /// What the account leaving the screen says, through its own client
-    /// (still `self.live` here), before its UI is dropped.
+    /// (still `main_client()` here), before its UI is dropped.
     fn farewell_screen(&mut self, window: &mut Window, cx: &mut Context<Self>)
         => (self, window, cx);
     /// Changes with every replacement; work started under an older epoch
@@ -306,7 +308,11 @@ impl OnScreen {
             |this, state, event: &InputEvent, window, cx| {
                 let text = state.read(cx).value().to_string();
                 match event {
-                    InputEvent::Change => this.sync_search_query(&text, cx),
+                    InputEvent::Change => {
+                        this.in_window_of(window, cx, |this, _, cx| {
+                            this.sync_search_query(&text, cx);
+                        });
+                    }
                     InputEvent::Focus | InputEvent::Blur => this.search_focus(event, window, cx),
                     _ => {}
                 }
@@ -327,8 +333,11 @@ impl OnScreen {
         let member_search_input = QuillApp::new_member_search_field(window, cx);
         let forward_search_input = QuillApp::new_forward_search_field(window, cx);
         let history = super::history_state::HistoryUi::new(cx);
+        // Nobody's yet: the client that fills the screen gives its own id
+        // (`put_on_screen`).
+        let main = WindowKey::main(AccountId::next(), epoch);
         // The scroller notifies on every scroll: drives the floating date.
-        QuillApp::observe_history_scroll(&history, None, cx);
+        QuillApp::observe_history_scroll(&history, main, cx);
         let message_ui = super::message_state::MessageUi::new(window, cx);
         Self {
             epoch,
@@ -404,7 +413,7 @@ impl OnScreen {
             auth_ui: super::auth_state::AuthUi::new(window, cx),
             agent_ui: super::agent_state::AgentUi::new(),
             connection: super::connection_state::ConnectionUi::new(status_note),
-            windows: super::chat_window::ChatWindows::new(),
+            windows: super::chat_window::ChatWindows::new(main),
         }
     }
 }
@@ -444,7 +453,7 @@ impl QuillApp {
     /// screen ([`Self::put_on_screen`]), because nothing on it was any
     /// account's while there was no client.
     pub(in crate::ui) fn replace_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.set_window_scope(None);
+        self.set_window_scope(InPlace::Rest);
         let epoch = self.screen.epoch.next();
         // So is the status line's note: a restart set "Connecting" before
         // the deferred replacement runs (`screen_leaves_later`).
@@ -476,6 +485,7 @@ impl QuillApp {
         };
         self.screen.client = ScreenClient::GoodbyesDue;
         let app = cx.entity().downgrade();
+        // window-client: the goodbyes of a client that is gone; none is asked for.
         // screen-scope: the goodbyes of the screen that just left; its
         // epoch has already moved, and no client is on screen yet.
         cx.defer(move |cx| {
@@ -490,7 +500,7 @@ impl QuillApp {
     }
 
     /// The deferred half of [`Self::screen_leaves_later`]. The goodbyes
-    /// go through `self.live`, so they run only while no client is on
+    /// go through `main_client()`, so they run only while no client is on
     /// screen: had one been put there first (`put_on_screen` refuses that
     /// in debug builds), the old screen's draft flush and closes would go
     /// to it with the old account's ids, so only the old UI is dropped.
@@ -498,7 +508,7 @@ impl QuillApp {
         if self.screen.client != ScreenClient::GoodbyesDue {
             return;
         }
-        if self.live.is_none() {
+        if self.main_client().is_none() {
             self.end_account_surfaces(window, cx);
             return;
         }
@@ -522,7 +532,7 @@ impl QuillApp {
             self.screen.client != ScreenClient::Filled,
             "the client leaves the screen before its UI is replaced"
         );
-        let mut live = self.live.take()?;
+        let mut live = self.clients.take_main()?;
         // The debounced draft belongs to this client and the one timer only
         // commits the client on screen: it goes out now, not never.
         let _ = live.driver.flush_pending_draft();
@@ -530,7 +540,7 @@ impl QuillApp {
     }
 
     /// A client fills the empty screen: the chat list, folders and counters
-    /// are its from the next frame. The only place `self.live` is filled.
+    /// are its from the next frame. The only way a client gets there.
     /// What the account's last screen asked and was answered while the
     /// account was in the background is not told on this one: a community
     /// request's toast (`CommunityOutcome`) belonged to the screen that
@@ -538,7 +548,10 @@ impl QuillApp {
     pub(in crate::ui) fn put_on_screen(&mut self, mut live: LiveConnect) {
         live.driver.session.communities.forget_outcomes();
         live.driver.session.forget_screen_outcomes();
-        debug_assert!(self.live.is_none(), "a client is already on screen");
+        debug_assert!(
+            self.main_client().is_none(),
+            "a client is already on screen"
+        );
         debug_assert!(
             self.screen.client != ScreenClient::GoodbyesDue,
             "a client is put on screen before the last one's goodbyes ran"
@@ -547,13 +560,13 @@ impl QuillApp {
         // The private media scratch is this account's from here on.
         quill::local_path::set_media_cache_scope(&live.driver.session.account);
         quill::telegram::name_accent::set_active_account(&live.driver.session.account);
-        self.live = Some(live);
+        self.fill_main(live);
     }
 }
 
 /// The switch itself. What on screen acts for the account on screen ends
 /// when that account changes: a box, a viewer or a mini app keeps the ids
-/// of the account it was opened on but sends through `self.live`, so one
+/// of the account it was opened on but sends through `main_client()`, so one
 /// left open across `switch_account` would act as the account switched to
 /// (a delete box would delete another message, a mini app would pay from
 /// the other card). tdesktop ties these to the session's window
@@ -561,13 +574,16 @@ impl QuillApp {
 /// screen's, which is replaced.
 impl QuillApp {
     /// End every surface bound to the account on screen. Runs while
-    /// `self.live` is still that account's client, so what a surface tells
+    /// `main_client()` is still that account's client, so what a surface tells
     /// TDLib on close (the mini app's `closeWebApp`, the story's
     /// `closeStory`) goes to the client it was opened on.
     pub(super) fn end_account_surfaces(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // A sticker flying into the old account's chat lands nowhere.
         super::send_fly::end_flight();
-        self.farewell_screen(window, cx);
+        // The goodbyes go through the client of the account that leaves.
+        self.in_window_scope(self.windows.main(), cx, |this, cx| {
+            this.farewell_screen(window, cx);
+        });
         self.close_main_window_dialogs(window, cx);
         self.replace_screen(window, cx);
     }
@@ -578,8 +594,8 @@ impl QuillApp {
     /// and reply go with it. Without this the text stayed in the composer
     /// for the next account to send. `HistoryUi`'s farewell.
     pub(super) fn leave_chat_for_switch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let outer = self.windows.scope;
-        if self.set_window_scope(None) {
+        let outer = self.windows.in_place;
+        if self.set_window_scope(self.windows.main()) {
             self.leave_open_chat(window, cx);
         }
         self.set_window_scope(outer);

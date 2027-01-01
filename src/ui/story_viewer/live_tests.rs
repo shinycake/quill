@@ -15,6 +15,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -156,14 +157,14 @@ fn open_live(cx: &mut TestAppContext, kind: &'static str) -> (Entity<QuillApp>, 
 /// it as the frame's own arrival time, and the picture plays until a test
 /// moves the clock.
 fn hold_the_feed_clock(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    let arrived = app.read_with(vcx, |app, _| {
+    let arrived = app.peek(vcx, |app, _| {
         let player = app.stories.live.player.as_ref()?;
         let (_, at) = player.live_sink()?.snapshot().latest?;
         Some((player.clone(), at))
     });
     if let Some((player, at)) = arrived {
         player.set_live_clock(at);
-        app.update(vcx, |_, cx| cx.notify());
+        app.act(vcx, |_, cx| cx.notify());
     }
 }
 
@@ -174,10 +175,10 @@ fn hold_the_feed_clock(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 /// of a test. This waits for the workers themselves, not for time.
 fn settle_star_bursts(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     for _ in 0..8 {
-        if app.read_with(vcx, |app, _| !app.stories.live.flying.is_empty()) {
+        if app.peek(vcx, |app, _| !app.stories.live.flying.is_empty()) {
             return;
         }
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.players.stickers.settle();
             cx.notify();
         });
@@ -224,8 +225,8 @@ fn a_star_tap_waits_under_the_toast_until_undo(cx: &mut TestAppContext) {
     assert!(find(vcx, "live-story-toast").is_none());
     click(vcx, "live-story-stars");
     let stars = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
-            app.session()
+        app.peek(vcx, |app, _| {
+            app.main_session()
                 .and_then(|s| s.stories.live.as_ref())
                 .and_then(|live| live.pending_reaction)
                 .map(|p| p.stars)
@@ -244,7 +245,7 @@ fn a_star_tap_waits_under_the_toast_until_undo(cx: &mut TestAppContext) {
 fn the_toggle_hides_and_shows_the_comments(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_live(cx, "ready-live-story");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| app.toggle_live_comments(cx));
+    app.act(vcx, |app, cx| app.toggle_live_comments(cx));
     frames(vcx);
     assert!(find(vcx, "live-story-comments").is_none());
     // A click on a pinned comment brings them back.
@@ -262,17 +263,14 @@ fn the_stars_box_sets_the_next_comment_price(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_live(cx, "ready-live-story");
     let vcx = &mut vcx;
     click(vcx, "live-story-edit-stars");
-    let mode = app.read_with(vcx, |app, _| {
+    let mode = app.peek(vcx, |app, _| {
         app.stories.live.stars.boxed().map(|b| (b.mode, b.stars))
     });
     assert_eq!(mode, Some((StarsBoxMode::Comment, 10)));
-    app.update_in(vcx, |app, window, cx| app.submit_live_stars_box(window, cx));
+    app.act_in(vcx, |app, window, cx| app.submit_live_stars_box(window, cx));
     frames(vcx);
-    assert_eq!(
-        app.read_with(vcx, |app, _| app.stories.live.chosen_stars),
-        10
-    );
-    assert!(app.read_with(vcx, |app, _| app.stories.live.stars.boxed().is_none()));
+    assert_eq!(app.peek(vcx, |app, _| app.stories.live.chosen_stars), 10);
+    assert!(app.peek(vcx, |app, _| app.stories.live.stars.boxed().is_none()));
     // Remove Stars from the send button's menu.
     let send = find(vcx, "live-story-send").expect("the send button");
     vcx.simulate_mouse_down(send.center(), MouseButton::Right, Modifiers::default());
@@ -280,10 +278,7 @@ fn the_stars_box_sets_the_next_comment_price(cx: &mut TestAppContext) {
     frames(vcx);
     // The kit's menu with Edit Stars and Remove Stars.
     click(vcx, "live-story-remove-stars");
-    assert_eq!(
-        app.read_with(vcx, |app, _| app.stories.live.chosen_stars),
-        0
-    );
+    assert_eq!(app.peek(vcx, |app, _| app.stories.live.chosen_stars), 0);
 }
 
 #[gpui_kit::test]
@@ -291,10 +286,10 @@ fn comments_off_replaces_the_field(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_live(cx, "ready-live-story");
     let vcx = &mut vcx;
     assert!(find(vcx, "live-story-comments-off").is_none());
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         if let Some(call) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|s| s.calls.story_stream.as_mut())
         {
             call.are_messages_allowed = false;
@@ -316,11 +311,11 @@ fn a_comment_is_deleted_from_its_menu(cx: &mut TestAppContext) {
     frames(vcx);
     // The kit's menu: the date, Copy Text and Delete.
     click(vcx, "live-comment-delete");
-    assert!(app.read_with(vcx, |app, _| app.stories.live.delete.is_some()));
-    app.update(vcx, |app, cx| app.confirm_delete_live_comment(cx));
+    assert!(app.peek(vcx, |app, _| app.stories.live.delete.is_some()));
+    app.act(vcx, |app, cx| app.confirm_delete_live_comment(cx));
     frames(vcx);
-    let left: Vec<i32> = app.read_with(vcx, |app, _| {
-        app.session()
+    let left: Vec<i32> = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.calls.story_stream.as_ref())
             .map(|call| call.messages.iter().map(|m| m.message_id).collect())
             .unwrap_or_default()
@@ -333,10 +328,10 @@ fn a_comment_is_deleted_from_its_menu(cx: &mut TestAppContext) {
 fn an_ended_stream_closes_the_viewer(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_live(cx, "ready-live-story");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         if let Some(call) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|s| s.calls.story_stream.as_mut())
         {
             call.media.set_stream_state(StreamState::Ended);
@@ -344,8 +339,8 @@ fn an_ended_stream_closes_the_viewer(cx: &mut TestAppContext) {
         app.sync_live_story(cx);
     });
     frames(vcx);
-    assert!(!app.read_with(vcx, |app, _| app.stories.viewer.is_open()));
-    assert!(app.read_with(vcx, |app, _| app.stories.live.watching().is_none()));
+    assert!(!app.peek(vcx, |app, _| app.stories.viewer.is_open()));
+    assert!(app.peek(vcx, |app, _| app.stories.live.watching().is_none()));
     assert!(find(vcx, "live-story-frame").is_none());
 }
 
@@ -356,15 +351,15 @@ fn space_types_in_the_comment_field_and_does_not_pause(cx: &mut TestAppContext) 
     let field = find(vcx, "live-story-field").expect("the comment field");
     vcx.simulate_click(field.center(), Modifiers::default());
     frames(vcx);
-    let focused = app.update_in(vcx, |app, window, cx| app.story_text_input_open(window, cx));
+    let focused = app.act_in(vcx, |app, window, cx| app.story_text_input_open(window, cx));
     assert!(focused, "the field has the keyboard");
     vcx.simulate_keystrokes("a space b");
     frames(vcx);
-    let value = app.read_with(vcx, |app, cx| {
+    let value = app.peek(vcx, |app, cx| {
         app.stories.live.input.read(cx).value().to_string()
     });
     assert_eq!(value, "a b");
-    assert!(!app.read_with(vcx, |app, _| app.stories.viewer_ui().pause.is_paused()));
+    assert!(!app.peek(vcx, |app, _| app.stories.viewer_ui().pause.is_paused()));
     // The placeholder goes once there is text.
     assert!(find(vcx, "live-story-placeholder").is_none());
 }
@@ -404,18 +399,18 @@ fn the_composer_is_one_field_between_the_toggle_and_the_stars(cx: &mut TestAppCo
 fn stars_past_the_balance_open_the_stars_top_up(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_live(cx, "ready-live-story");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.hub.balance =
                 Some(quill::premium_hub::StarAmount { stars: 3, nanos: 0 });
         }
         app.open_live_stars_box(StarsBoxMode::Reaction, 0, AfterStars::Nothing, cx);
     });
     frames(vcx);
-    app.update_in(vcx, |app, window, cx| app.submit_live_stars_box(window, cx));
+    app.act_in(vcx, |app, window, cx| app.submit_live_stars_box(window, cx));
     frames(vcx);
-    app.read_with(vcx, |app, _| {
-        let session = app.session().expect("the demo session");
+    app.peek(vcx, |app, _| {
+        let session = app.main_session().expect("the demo session");
         assert!(session.payments.hub.stars.is_open(), "the Stars box opens");
         assert!(
             session.payments.hub.stars.packs_expanded(),
@@ -432,15 +427,15 @@ fn stars_past_the_balance_open_the_stars_top_up(cx: &mut TestAppContext) {
         assert!(app.connection.status_note().contains("Needed"));
     });
     // Back from the top-up, the box opens on the same amount.
-    let chosen = app.read_with(vcx, |app, _| match app.stories.live.stars {
+    let chosen = app.peek(vcx, |app, _| match app.stories.live.stars {
         StarsFlow::TopUp { stars, .. } => Some(stars),
         _ => None,
     });
     assert!(chosen.is_some_and(|stars| stars > 3));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_live_stars_box(StarsBoxMode::Reaction, 0, AfterStars::Nothing, cx);
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.stories.live.stars.boxed().map(|b| b.stars), chosen);
         assert!(!matches!(app.stories.live.stars, StarsFlow::TopUp { .. }));
     });
@@ -453,24 +448,24 @@ fn stars_past_the_balance_open_the_stars_top_up(cx: &mut TestAppContext) {
 fn a_stale_top_up_never_sends_a_later_comment(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_live(cx, "ready-live-story");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.hub.balance =
                 Some(quill::premium_hub::StarAmount { stars: 3, nanos: 0 });
         }
         app.open_live_stars_box(StarsBoxMode::Comment, 20, AfterStars::SendComment, cx);
     });
     frames(vcx);
-    app.update_in(vcx, |app, window, cx| app.submit_live_stars_box(window, cx));
+    app.act_in(vcx, |app, window, cx| app.submit_live_stars_box(window, cx));
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(matches!(app.stories.live.stars, StarsFlow::TopUp { .. }));
     });
     // A price edit reopening the box does not send the waiting comment.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_live_stars_box(StarsBoxMode::Comment, 0, AfterStars::Nothing, cx);
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
             app.stories
                 .live
@@ -480,26 +475,26 @@ fn a_stale_top_up_never_sends_a_later_comment(cx: &mut TestAppContext) {
         );
     });
     // The top-up, then the Send that went out: the flow is idle again.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.stories.live.stars = StarsFlow::TopUp {
             mode: StarsBoxMode::Comment,
             stars: 40,
         };
         cx.notify();
     });
-    app.update_in(vcx, |app, window, cx| app.live_comment_sent(window, cx));
-    app.read_with(vcx, |app, _| {
+    app.act_in(vcx, |app, window, cx| app.live_comment_sent(window, cx));
+    app.peek(vcx, |app, _| {
         assert!(matches!(app.stories.live.stars, StarsFlow::Idle));
     });
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_live_stars_box(StarsBoxMode::Comment, 0, AfterStars::Nothing, cx);
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let boxed = app.stories.live.stars.boxed();
         assert!(boxed.is_some_and(|b| b.then == AfterStars::Nothing && b.stars != 40));
     });
     // Remove Stars also forgets a top-up.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.stories.live.stars = StarsFlow::TopUp {
             mode: StarsBoxMode::Comment,
             stars: 40,
@@ -513,13 +508,13 @@ fn a_stale_top_up_never_sends_a_later_comment(cx: &mut TestAppContext) {
 fn a_story_that_ends_before_its_call_closes_the_viewer(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_live(cx, "ready-live-story");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         // The join is out again and its call was not seen yet.
         let watched = app.stories.live.watching();
         if let Some(target) = watched {
             app.stories.live.watch_offline(target);
         }
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.calls.story_stream = None;
             if let Some((chat_id, story_id)) = watched
                 && let Some(story) = session.stories.stories.get_mut(&(chat_id.0, story_id))
@@ -530,7 +525,7 @@ fn a_story_that_ends_before_its_call_closes_the_viewer(cx: &mut TestAppContext) 
         app.sync_live_story(cx);
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.stories.viewer.is_open(), "closed as an ended stream");
         assert!(app.stories.live.watching().is_none());
     });
@@ -544,8 +539,8 @@ fn a_live_story_plays_beside_a_one_to_one_call(cx: &mut TestAppContext) {
     use std::sync::atomic::Ordering;
     let (app, mut vcx) = open_live(cx, "ready-live-story");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             app.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             let sink: Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
             crate::ui::calls::call_video_demo::seed_video_call(
@@ -558,8 +553,8 @@ fn a_live_story_plays_beside_a_one_to_one_call(cx: &mut TestAppContext) {
         app.sync_live_story(cx);
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
-        let calls = &app.demo_session.as_ref().expect("the demo session").calls;
+    app.peek(vcx, |app, _| {
+        let calls = &app.main_demo().expect("the demo session").calls;
         assert!(calls.active_call.is_some(), "the call stays");
         assert!(calls.story_stream.is_some(), "the story has its own slot");
         assert!(
@@ -585,10 +580,10 @@ fn the_toast_goes_once_the_stars_are_due(cx: &mut TestAppContext) {
 }
 
 fn set_commit_at(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, commit_at_ms: u64) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         if let Some(pending) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|s| s.stories.live.as_mut())
             .and_then(|live| live.pending_reaction.as_mut())
         {
@@ -603,12 +598,12 @@ fn set_commit_at(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, commit_at_
 fn the_emoji_panel_closes_with_the_reply_row(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_live(cx, "ready-live-story");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| app.toggle_live_emoji(cx));
+    app.act(vcx, |app, cx| app.toggle_live_emoji(cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.story_reply_panel_active()));
-    app.update(vcx, |app, cx| app.toggle_live_emoji(cx));
+    assert!(app.peek(vcx, |app, _| app.story_reply_panel_active()));
+    app.act(vcx, |app, cx| app.toggle_live_emoji(cx));
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.story_reply_panel_active());
         assert!(
             !app.stories.viewer_ui().reply_open(),
@@ -631,8 +626,8 @@ fn the_header_is_the_live_controller(cx: &mut TestAppContext) {
         badge.size.width > pill.size.width + px(40.),
         "the count follows the pill"
     );
-    let row = app.read_with(vcx, |app, _| {
-        app.session()
+    let row = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.calls.story_stream.as_ref())
             .map(|call| u64::from(call.id.unsigned_abs()))
             .expect("the story's call")
@@ -660,10 +655,10 @@ fn a_story_stream_that_failed_offers_retry(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_live(cx, "ready-live-story");
     let vcx = &mut vcx;
     assert!(find(vcx, "live-failed").is_none());
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         if let Some(call) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|s| s.calls.story_stream.as_mut())
         {
             call.transport.fail("another call needs it");
@@ -680,15 +675,15 @@ fn an_account_switch_leaves_the_live_story(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     // What `switch_account` does: the screen's goodbyes (the story's leave
     // is `StoryUi`'s farewell), then the client goes to the background.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.end_account_surfaces(window, cx);
         app.retire_live_to_background(cx);
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.stories.viewer.is_open());
         assert!(app.stories.live.watching().is_none());
-        let calls = &app.demo_session.as_ref().expect("the demo session").calls;
+        let calls = &app.main_demo().expect("the demo session").calls;
         assert!(calls.story_stream.is_none(), "the story slot is left");
         assert!(calls.active_call.is_some(), "the call is not the story's");
     });
@@ -698,17 +693,17 @@ fn an_account_switch_leaves_the_live_story(cx: &mut TestAppContext) {
 fn an_account_switch_closes_a_story_pip(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_live(cx, "ready-live-story");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| app.open_story_pip(window, cx));
+    app.act_in(vcx, |app, window, cx| app.open_story_pip(window, cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.live_pip_story().is_some()));
+    assert!(app.peek(vcx, |app, _| app.live_pip_story().is_some()));
     // What `switch_account` does: the screen's goodbyes (the story's leave
     // is `StoryUi`'s farewell), then the client goes to the background.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.end_account_surfaces(window, cx);
         app.retire_live_to_background(cx);
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.group_call.live_pip.is_none());
         assert!(app.stories.live.watching().is_none());
     });
@@ -719,7 +714,7 @@ fn a_pip_opened_over_one_still_opening_ends_with_one_window(cx: &mut TestAppCont
     let (app, mut vcx) = open_live(cx, "ready-live-story");
     let vcx = &mut vcx;
     let before = vcx.update(|_, cx| cx.windows().len());
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         let (Some((chat_id, story_id)), Some(player)) =
             (app.stories.live.watching(), app.stories.live.player.clone())
         else {
@@ -742,7 +737,7 @@ fn a_pip_opened_over_one_still_opening_ends_with_one_window(cx: &mut TestAppCont
     frames(vcx);
     let after = vcx.update(|_, cx| cx.windows().len());
     assert_eq!(after, before + 1, "one PiP window, not two");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
             app.group_call
                 .live_pip
@@ -758,11 +753,11 @@ fn a_stream_in_pip_leaves_the_header_of_another_story_alone(cx: &mut TestAppCont
     let (app, mut vcx) = open_live(cx, "ready-live-story");
     let vcx = &mut vcx;
     assert!(find(vcx, "live-badge").is_some());
-    app.update_in(vcx, |app, window, cx| app.open_story_pip(window, cx));
+    app.act_in(vcx, |app, window, cx| app.open_story_pip(window, cx));
     frames(vcx);
-    app.update_in(vcx, |app, window, cx| app.demo_story_photo(window, cx));
+    app.act_in(vcx, |app, window, cx| app.demo_story_photo(window, cx));
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.stories.live.watching().is_some(), "the PiP plays on");
         assert_eq!(
             app.stories.viewer.current().map(|item| item.story_id),
@@ -774,18 +769,18 @@ fn a_stream_in_pip_leaves_the_header_of_another_story_alone(cx: &mut TestAppCont
     assert!(find(vcx, "story-header-age").is_some(), "the story's age");
     // The reply panel feeds the photo story's reply field, not the hidden
     // live comment field.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         if let Some(open) = app.stories.viewer_ui_mut() {
             open.open_reply();
         }
         app.toggle_story_reply_panel(crate::ui::media_panel::PanelTab::Emoji, cx);
     });
     frames(vcx);
-    let routed = app.update_in(vcx, |app, window, cx| {
+    let routed = app.act_in(vcx, |app, window, cx| {
         app.route_story_reply_emoji("👍", window, cx)
     });
     assert!(routed, "the panel is the story reply's");
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         assert_eq!(app.stories.reply_input.read(cx).value().to_string(), "👍");
         assert!(app.stories.live.input.read(cx).value().is_empty());
     });
@@ -804,7 +799,7 @@ fn star_effects_rise_over_the_stars_button_and_go(cx: &mut TestAppContext) {
     assert_eq!(layer.bottom(), stars.bottom());
     assert_eq!(layer.center().x, stars.center().x);
     assert!(find(vcx, "live-story-effect-badge").is_some());
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let live = &mut app.stories.live;
         live.demo_clock = live.demo_clock.map(|now| now + EFFECT_DURATION);
         cx.notify();
@@ -832,8 +827,8 @@ fn a_tinted_burst_is_made_off_thread_and_plays_for_effects_after_it(cx: &mut Tes
         shift: 0.5,
         seed: 0,
     };
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stories.live_bursts = LiveBursts::Loaded(vec![burst_sticker(file)]);
         }
         let live = &mut app.stories.live;
@@ -848,7 +843,7 @@ fn a_tinted_burst_is_made_off_thread_and_plays_for_effects_after_it(cx: &mut Tes
     assert!(find(vcx, "live-story-effect-burst").is_none());
 
     // Three white frames in place of the file.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.players.stickers.set_fixture(
             file.0,
             std::sync::Arc::new(|edge| {
@@ -863,10 +858,10 @@ fn a_tinted_burst_is_made_off_thread_and_plays_for_effects_after_it(cx: &mut Tes
     });
     for _ in 0..3 {
         frames(vcx);
-        app.read_with(vcx, |app, _| app.players.stickers.settle());
+        app.peek(vcx, |app, _| app.players.stickers.settle());
     }
     frames(vcx);
-    let first_pixel = app.read_with(vcx, |app, _| {
+    let first_pixel = app.peek(vcx, |app, _| {
         let image = app.players.stickers.any_frame(file.0)?;
         let bytes = image.as_bytes(0)?;
         bytes.get(..4).map(<[u8]>::to_vec)
@@ -877,7 +872,7 @@ fn a_tinted_burst_is_made_off_thread_and_plays_for_effects_after_it(cx: &mut Tes
         "an effect that started before the burst was ready flies alone"
     );
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let live = &mut app.stories.live;
         let now = Instant::now() + Duration::from_millis(1);
         live.demo_clock = Some(now);
@@ -912,7 +907,7 @@ fn a_join_waits_on_its_request_until_refused_or_seen(cx: &mut TestAppContext) {
     use quill::ids::RequestId;
     let (app, mut vcx) = open_live(cx, "ready-live-story");
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         let live = &mut app.stories.live;
         live.start_watching((ChatId(5), 8), RequestId(41));
         assert_eq!(live.joining(), Some(((ChatId(5), 8), RequestId(41))));
@@ -934,7 +929,7 @@ fn a_refused_join_is_a_stage_that_another_story_clears(cx: &mut TestAppContext) 
     use super::live_state::LiveJoin;
     let (app, mut vcx) = open_live(cx, "ready-live-story");
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         let live = &mut app.stories.live;
         live.refuse((ChatId(5), 7));
         assert_eq!(live.refused(), Some((ChatId(5), 7)));

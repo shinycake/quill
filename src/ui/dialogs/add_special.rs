@@ -36,17 +36,18 @@ pub(crate) enum SpecialStage {
 }
 
 impl AddSpecialDialog {
-    pub(crate) fn new(
+    pub(in crate::ui) fn new(
         window: &mut Window,
         cx: &mut Context<QuillApp>,
         chat_id: ChatId,
         role: SpecialRole,
+        opened_in: crate::ui::chat_window::InPlace,
     ) -> Self {
         let search =
             cx.new(|cx| InputState::new(window, cx).placeholder(tr(keys::Q_REST_SEARCH_MEMBERS)));
-        let search_changes = cx.subscribe(&search, |this, _, event: &InputEvent, cx| {
+        let search_changes = cx.subscribe(&search, move |this, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
-                this.search_add_special(cx);
+                this.in_window_scope(opened_in, cx, |this, cx| this.search_add_special(cx));
             }
         });
         Self {

@@ -18,7 +18,7 @@ fn draft(app: &mut QuillApp, text: &str, window: &mut Window, cx: &mut Context<Q
 }
 
 fn answer_keywords(app: &mut QuillApp) {
-    let Some(session) = app.demo_session.as_mut() else {
+    let Some(session) = app.main_demo_mut() else {
         return;
     };
     let lookups = &mut session.stickers.emoji.keyword_lookups;
@@ -73,7 +73,7 @@ register_demos![
         );
     }),
     DemoSpec::chat_list("ready-sticker-suggest").setup(|app, window, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.main_demo_mut() {
             let stickers = &mut session.stickers.stickers;
             stickers.suggest_for = quill::state::SuggestFor::Asked {
                 emoji: PUMPKIN.into(),

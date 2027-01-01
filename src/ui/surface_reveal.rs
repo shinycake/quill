@@ -227,9 +227,12 @@ pub(crate) struct Measured {
 /// out at. Borrowed for a moment while a view follows its state; never
 /// across a call into GPUI.
 pub(crate) struct Surfaces {
-    /// The status toast of each window (`None`: the main window).
+    /// The status toast of each window.
     pub(crate) toasts: std::cell::RefCell<
-        std::collections::HashMap<Option<i64>, Presence<super::status_note::StatusNote>>,
+        std::collections::HashMap<
+            super::chat_window::OsWindow,
+            Presence<super::status_note::StatusNote>,
+        >,
     >,
     /// How far in the toast drawn by the window rendering now is.
     pub(crate) toast_shown: Cell<f32>,

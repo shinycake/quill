@@ -3,6 +3,7 @@
 //! or after it, and none takes a key; an armed key capture is disarmed
 //! and the keys typed reach only the passcode field.
 
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::Button;
@@ -34,7 +35,7 @@ fn open_chat(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     });
     let app: Entity<QuillApp> = slot.borrow().clone().expect("demo app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.select_listed_chat(CHAT, window, cx);
     });
     frame(&mut vcx);
@@ -47,7 +48,7 @@ fn frame(vcx: &mut VisualTestContext) {
 }
 
 fn lock(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.account.passcode.enabled = true;
         app.lock_by_passcode(cx);
     });
@@ -55,7 +56,7 @@ fn lock(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 }
 
 fn unlock(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| app.set_locked(false, cx));
+    app.act(vcx, |app, cx| app.set_locked(false, cx));
     frame(vcx);
 }
 
@@ -127,16 +128,16 @@ fn the_main_window_draws_only_the_lock_screen(cx: &mut TestAppContext) {
 fn a_key_capture_does_not_take_the_passcodes_first_key(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_chat(cx);
     let ptt_key = |app: &QuillApp| {
-        app.session()
+        app.main_session()
             .map(|s| s.calls.prefs.push_to_talk.key.clone())
             .unwrap_or_default()
     };
-    let before = app.read_with(&vcx, |app, _| ptt_key(app));
-    app.update(&mut vcx, |app, _| {
+    let before = app.peek(&vcx, |app, _| ptt_key(app));
+    app.act(&mut vcx, |app, _| {
         app.preferences.keybinding.toggle_ptt_capture();
     });
     lock(&app, &mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(
             !app.preferences.keybinding.ptt_armed()
                 && app.preferences.keybinding.waiting().is_none(),
@@ -144,12 +145,12 @@ fn a_key_capture_does_not_take_the_passcodes_first_key(cx: &mut TestAppContext) 
         );
     });
     // Armed again under the lock, a key still goes to the lock screen only.
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         app.preferences.keybinding.toggle_ptt_capture();
     });
     vcx.simulate_keystrokes("q");
     frame(&mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert_eq!(ptt_key(app), before, "no key was bound");
     });
 }

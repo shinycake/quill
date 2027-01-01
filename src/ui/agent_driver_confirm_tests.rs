@@ -5,6 +5,7 @@
 use super::tests::{click, drive, grant, message_box, new_app, read_tree, settle, turn_on};
 use crate::ui::agent_state::TEST_LOCK;
 use crate::ui::app::QuillApp;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Entity, Modifiers, Pixels, Point, TestAppContext, VisualTestContext, point, px};
 use quill::agent::activity;
@@ -79,7 +80,7 @@ fn press_confirm(vcx: &mut VisualTestContext) {
 }
 
 fn draft(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> String {
-    vcx.update(|_, cx| app.read(cx).composer_markup(cx))
+    app.peek(vcx, |app, cx| app.composer_markup(cx))
 }
 
 fn composer_sent(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, text: &str) {
@@ -186,7 +187,7 @@ fn a_read_answered_after_a_pause_is_refused(cx: &mut TestAppContext) {
     let ticket = quill::agent::ui_driver::bridge::post("Test agent", UiCommand::ReadTree)
         .unwrap_or_else(|_| panic!("filed"));
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.agent_driver_tick(window, cx);
         })
     });
@@ -218,10 +219,10 @@ fn a_prompt_hidden_behind_another_dialog_neither_lets_it_drive_nor_eats_a_pause(
     let tree = read_tree(&app, vcx);
     let reply = drive(&app, vcx, click(Target::Node(message_box(&tree))));
     assert!(matches!(reply, Ok(UiReply::Done { .. })), "{reply:?}");
-    vcx.update(|_, cx| app.update(cx, |app, cx| app.open_archive_settings(cx)));
+    vcx.update(|_, cx| app.act(cx, |app, cx| app.open_archive_settings(cx)));
     settle(vcx);
     let (_id, _rx) = ask_confirm(vcx);
-    let shown = vcx.update(|_, cx| QuillShell::open_dialog_name(app.read(cx)));
+    let shown = app.peek(vcx, |app, _| QuillShell::open_dialog_name(app));
     assert_eq!(shown, Some("ArchiveSettings"), "the prompt is hidden");
 
     let reply = drive(&app, vcx, UiCommand::ReadTree);

@@ -15,7 +15,7 @@ impl QuillApp {
         chat_id: ChatId,
         explicit: Option<MessageId>,
     ) -> HistoryOpen {
-        let reselect = self.session().and_then(|s| s.open_chat_id()) == Some(chat_id);
+        let reselect = self.window_session().and_then(|s| s.open_chat_id()) == Some(chat_id);
         if reselect && explicit.is_none() {
             return HistoryOpen::Default;
         }
@@ -29,7 +29,7 @@ impl QuillApp {
     /// unread message while that is still below the view
     /// (`insideJumpToEndInsteadOfToUnread`), else to the latest.
     pub(in crate::ui) fn reselect_open_chat(&mut self, cx: &mut Context<Self>) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let Some(chat) = session.open_chat_id() else {
@@ -82,9 +82,9 @@ impl QuillApp {
         let reader = saved.map_or(ReaderPosition::Tail, |scroll| ReaderPosition::Away {
             top: scroll.anchor,
         });
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.note_history_reader(key, reader);
-        } else if let Some(session) = self.session_mut() {
+        } else if let Some(session) = self.window_session_mut() {
             session.note_history_reader(key, reader);
         }
     }

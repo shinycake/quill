@@ -62,7 +62,7 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat = session.chats.get(&chat_id.0)?;
         let channel = matches!(
             chat.kind,
@@ -105,14 +105,14 @@ impl QuillApp {
     }
 
     pub(super) fn open_direct_messages(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let Some(state) = direct_state(session, chat_id) else {
             return;
         };
         let max = session.payments.paid_messages.max();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // A refusal of an earlier Save is not this box's.
             live.driver
                 .session
@@ -149,7 +149,7 @@ impl QuillApp {
         if boxed.source != PriceSource::Default {
             return;
         }
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let Some(price) = direct_state(session, ChatId(boxed.chat_id)).and_then(|s| s.price) else {
@@ -175,7 +175,7 @@ impl QuillApp {
         };
         let chat_id = ChatId(boxed.chat_id);
         // A save already out waits for its answer.
-        if self.session().is_some_and(|session| {
+        if self.window_session().is_some_and(|session| {
             session
                 .payments
                 .paid_messages
@@ -186,7 +186,7 @@ impl QuillApp {
         }
         let stars = if boxed.enabled { boxed.price.price } else { 0 };
         let enabled = boxed.enabled;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // The save is the session's (`PaidSave`): the box shows it out,
             // refused or done from there.
             if live
@@ -222,13 +222,13 @@ impl QuillApp {
         // Only this channel's own save counts: another target's (a Remove
         // Fee) says nothing about this box.
         let target = PaidTarget::Channel(boxed.chat_id);
-        let saved = self.session().is_some_and(|session| {
+        let saved = self.window_session().is_some_and(|session| {
             session.payments.paid_messages.save.of(target) == Some(&TargetSave::Saved)
         });
         if !saved {
             return;
         }
-        if let Some(session) = self.session_mut() {
+        if let Some(session) = self.window_session_mut() {
             session.payments.paid_messages.save.clear(target);
         }
         self.close_direct_messages(cx);
@@ -247,7 +247,8 @@ impl QuillApp {
             });
         app.update(cx, |this, cx| {
             this.seed_direct_messages_price(cx);
-            let (Some(session), Some(boxed)) = (this.session(), this.paid_messages.direct.as_ref())
+            let (Some(session), Some(boxed)) =
+                (this.window_session(), this.paid_messages.direct.as_ref())
             else {
                 return dialog.overlay(true).on_close(on_close);
             };

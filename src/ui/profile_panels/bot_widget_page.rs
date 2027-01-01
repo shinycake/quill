@@ -53,7 +53,7 @@ impl QuillApp {
     /// Eligible bot profile widget for `bot_user_id`: the user must be an
     /// unrestricted bot whose `botInfo.profile_widget` carries non-empty HTML.
     pub(in crate::ui) fn bot_profile_widget(&self, bot_user_id: i64) -> Option<&BotProfileWidget> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let user = session.user(bot_user_id)?;
         if !user.is_bot || !user.restriction_reason.is_empty() {
             return None;
@@ -110,7 +110,7 @@ impl QuillApp {
     )> {
         let widget = self.bot_profile_widget(bot_user_id)?.clone();
         let (theme, background) = self.widget_profile_theme(cx);
-        let viewer = self.session().and_then(|s| {
+        let viewer = self.window_session().and_then(|s| {
             let me = s.user(s.my_user_id?)?;
             Some(WidgetViewer {
                 id: me.id,
@@ -149,11 +149,12 @@ impl QuillApp {
     /// frame finishes [`Self::reconcile_profile_widgets`] hides any profile
     /// widget that is no longer shown.
     pub(in crate::ui) fn begin_profile_widget_pass(&self, cx: &mut Context<Self>) {
+        let main = self.windows.main();
         let has_shown_profile = self
             .widgets
             .entries
             .iter()
-            .any(|(key, entry)| key.is_profile() && entry.presence.drawn_in(None));
+            .any(|(key, entry)| key.is_profile() && entry.presence.drawn_in(main));
         if !has_shown_profile && self.widgets.profile_pass.get() == ProfilePass::Idle {
             return;
         }
@@ -187,18 +188,19 @@ impl QuillApp {
             ProfilePass::Queued(seen) => seen,
             ProfilePass::Idle => None,
         };
+        let main = self.windows.main();
         let seen_key = seen.map(|(key, _)| key);
         let left: Vec<WidgetKey> = self
             .widgets
             .entries
             .iter()
             .filter(|(key, entry)| {
-                key.is_profile() && entry.presence.drawn_in(None) && Some(**key) != seen_key
+                key.is_profile() && entry.presence.drawn_in(main) && Some(**key) != seen_key
             })
             .map(|(key, _)| *key)
             .collect();
         for key in left {
-            self.widget_left(key, None);
+            self.widget_left(key, main);
         }
         self.prune_hidden_widgets();
         let mut redraw = false;
@@ -235,7 +237,7 @@ impl QuillApp {
                 entry.replace_content(identity, default_h);
             }
             let change = entry.presence.show(
-                None,
+                main,
                 Showing {
                     width: noted.width,
                     view: None,
@@ -243,7 +245,7 @@ impl QuillApp {
             );
             let came_back = change == PresenceChange::CameBack;
             if came_back {
-                entry.input_window = None;
+                entry.input_window = Some(main);
                 resume |= entry.ticks();
             }
             if let PresenceChange::Width(width) = change
@@ -487,7 +489,7 @@ impl QuillApp {
         user_id: i64,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let user = session.and_then(|s| s.user(user_id)).cloned();
         let info = session.and_then(|s| s.user_full_info(user_id)).cloned();
         let widget = self.bot_profile_widget(user_id).cloned();

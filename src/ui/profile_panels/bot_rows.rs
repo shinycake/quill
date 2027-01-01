@@ -18,7 +18,7 @@ use quill::telegram::envelope::ChatKind;
 impl QuillApp {
     /// The listed private chat with `user_id`, if there is one.
     pub(in crate::ui) fn listed_private_chat(&self, user_id: i64) -> Option<ChatId> {
-        self.session()?
+        self.window_session()?
             .chats
             .values()
             .filter(|chat| chat.supported())
@@ -36,7 +36,7 @@ impl QuillApp {
         user_id: i64,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         session.user(user_id).filter(|user| user.is_bot)?;
         if session.my_user_id == Some(user_id) {
             return None;
@@ -97,7 +97,7 @@ impl QuillApp {
         user_id: i64,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         session.user(user_id).filter(|user| user.is_bot)?;
         if session.my_user_id == Some(user_id) {
             return None;
@@ -126,7 +126,7 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let reportable = session
             .chats
             .get(&chat_id.0)
@@ -154,7 +154,7 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let not_in = self.session()?.chat_not_joined(chat_id);
+        let not_in = self.window_session()?.chat_not_joined(chat_id);
         not_in.then(|| {
             action_row(
                 "info-panel-channel-join",
@@ -204,7 +204,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let target = self
-            .session()
+            .window_session()
             .and_then(|s| s.bots.bot_info.get(&user_id))
             .and_then(|info| info.as_ref())
             .map(|info| privacy_target(&info.privacy_policy_url, &info.commands))
@@ -228,7 +228,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         if !blocked {
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.window_client_mut() {
                 if live.driver.set_user_blocked(user_id, true).is_err() {
                     self.set_note(StatusNote::error(tr(
                         keys::Q_MEDIA_COULDNT_REACH_TELEGRAM_TRY_AGAIN,
@@ -236,8 +236,7 @@ impl QuillApp {
                 }
             } else if let Some(chat_id) = self.listed_private_chat(user_id)
                 && let Some(chat) = self
-                    .demo_session
-                    .as_mut()
+                    .window_demo_mut()
                     .and_then(|session| session.chats.get_mut(&chat_id.0))
             {
                 chat.blocked = true;
@@ -260,7 +259,7 @@ impl QuillApp {
                 self.select_listed_chat(chat_id, window, cx);
             }
             None => {
-                if let Some(live) = self.live.as_mut()
+                if let Some(live) = self.window_client_mut()
                     && live.driver.set_user_blocked(user_id, false).is_err()
                 {
                     self.set_note(StatusNote::error(tr(

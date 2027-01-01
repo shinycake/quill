@@ -13,11 +13,10 @@ impl QuillApp {
     /// Run by every window's frame with that window's state in place.
     pub(in crate::ui) fn jump_upkeep(&mut self, cx: &mut Context<Self>) {
         self.advance_unread_seek(cx);
-        let missed = match self.live.as_mut() {
+        let missed = match self.window_client_mut() {
             Some(live) => live.driver.settle_missed_jump(),
             None => self
-                .demo_session
-                .as_mut()
+                .window_demo_mut()
                 .is_some_and(|session| session.take_missing_jump()),
         };
         if missed {
@@ -26,14 +25,14 @@ impl QuillApp {
             )));
             cx.notify();
         }
-        let Some((from, to)) = self.session().and_then(|s| s.jump_move()) else {
+        let Some((from, to)) = self.window_session().and_then(|s| s.jump_move()) else {
             return;
         };
         let moves = from != to;
         // The jump waits while a recording is asked about; "Keep" drops it.
         if moves
             && self.hold_queued_move(MoveTo::Elsewhere, cx, |this, cx| {
-                if let Some(session) = this.session_mut() {
+                if let Some(session) = this.window_session_mut() {
                     session.cancel_jump();
                 }
                 cx.notify();
@@ -47,13 +46,13 @@ impl QuillApp {
             self.flush_leaving_draft(cx);
             self.leave_pinned_view();
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if live.driver.advance_jump().is_err() {
                 self.set_note(StatusNote::error(tr(
                     keys::Q_CHAT_COULD_NOT_JUMP_TO_MESSAGE,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.move_to_jump();
         }
         if moves {
@@ -70,7 +69,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         self.leave_pinned_view();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.jump_to_message_from_outside(message_id) {
@@ -78,7 +77,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_JUMP_TO_MESSAGE)),
                 },
             );
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.window_demo_mut(self.screen.windows.in_place) {
             session.begin_jump_from(message_id, quill::state::JumpOrigin::Outside);
             self.screen
                 .connection

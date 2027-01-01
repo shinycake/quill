@@ -79,7 +79,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let limits = self
-            .session()
+            .window_session()
             .map(|s| s.messages.ai_compose.limits)
             .unwrap_or_default();
         let max = if single_line {
@@ -268,7 +268,7 @@ impl QuillApp {
             return;
         }
         let editor = editor.clone();
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         let sent = match editor.editing.as_deref() {

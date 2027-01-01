@@ -3,6 +3,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, TestAppContext, VisualTestContext, px, size};
@@ -46,7 +47,7 @@ fn a_search_without_matches_says_no_groups_found(cx: &mut TestAppContext) {
         panic!("the window opened");
     };
     assert!(vcx.update(|window, _| window.try_find("info-common-groups-empty").is_none()));
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         if let Some(input) = app.common_groups.search_input() {
             input.update(cx, |input, cx| input.set_value("zzzz", window, cx));
         }
@@ -83,13 +84,13 @@ fn closing_the_profile_lets_go_of_its_search_field(cx: &mut TestAppContext) {
     let Some(app) = slot.borrow().clone() else {
         panic!("the window opened");
     };
-    let search = app.read_with(&vcx, |app, _| {
+    let search = app.peek(&vcx, |app, _| {
         app.common_groups
             .search_input()
             .map(|input| input.downgrade())
     });
     let search = search.expect("the profile has a search field");
-    app.update(&mut vcx, |app, cx| app.close_info_panel(cx));
+    app.act(&mut vcx, |app, cx| app.close_info_panel(cx));
     vcx.run_until_parked();
     vcx.update(|window, cx| window.render_frame(cx));
     vcx.run_until_parked();

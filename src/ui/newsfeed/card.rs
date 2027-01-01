@@ -87,7 +87,7 @@ impl QuillApp {
 
     fn resolve_post_channel_meta(&self, primary: &ParsedMessage) -> PostChannelMeta {
         let chat_id = primary.chat_id;
-        let session = self.session();
+        let session = self.main_session();
         let chat = session.and_then(|s| s.chats.get(&chat_id.0));
         let channel_title = chat
             .map(|c| c.title.clone())
@@ -131,7 +131,7 @@ impl QuillApp {
         let chat_id = meta.chat_id;
         let message_id = meta.message_id;
         let media_roots = self.media_display_roots();
-        let previews = collect_post_media(messages, self.session(), &media_roots, false);
+        let previews = collect_post_media(messages, self.main_session(), &media_roots, false);
         let first_media = previews.first();
         let has_media = first_media.is_some();
 
@@ -426,7 +426,7 @@ impl QuillApp {
 
         // Large inline media / album preview when the post carries media.
         let media_roots = self.media_display_roots();
-        let previews = collect_post_media(messages, self.session(), &media_roots, true);
+        let previews = collect_post_media(messages, self.main_session(), &media_roots, true);
         if let Some(first_media) = previews.first() {
             let file_type = first_media.file_type;
             if let Some(media_el) = render_expanded_media_preview(
@@ -652,7 +652,7 @@ impl QuillApp {
         let chat_id = meta.chat_id;
         let message_id = meta.message_id;
         let disabled = self
-            .session()
+            .main_session()
             .is_some_and(|s| s.newsfeed.hidden_toggle_in_flight(chat_id.0));
         match meta.member_status {
             Some(

@@ -40,14 +40,14 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let picker = self
-            .session()
+            .window_session()
             .and_then(|s| s.payments.hub.received.rows.iter().find(|g| g.id == id))
             .map(TransferPicker::for_gift);
         let Some(picker) = picker else {
             return;
         };
         self.clear_transfer_inputs(window, cx);
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && !live.driver.session.contacts_settled()
         {
             let _ = live.driver.fetch_contacts();
@@ -126,12 +126,12 @@ impl QuillApp {
     /// while the wallet is on.
     pub(super) fn tap_transfer_export(&mut self, cx: &mut Context<Self>) {
         let now = now_unix();
-        let state = self.session().and_then(|s| {
+        let state = self.window_session().and_then(|s| {
             let id = &s.payments.gifts_manage.transfer()?.id;
             let gift = s.payments.hub.received.rows.iter().find(|g| g.id == *id)?;
             Some(gift.export_state(now))
         });
-        let to_wallet = self.session().is_some_and(|s| s.ton_wallet.can_use);
+        let to_wallet = self.window_session().is_some_and(|s| s.ton_wallet.can_use);
         if let Some(state) = state {
             if to_wallet && state == quill::gift_manage::ExportState::Ready {
                 self.show_wallet_notice(quill::ton_wallet::WalletSurface::GiftToWallet, cx);
@@ -151,8 +151,7 @@ impl QuillApp {
     ) {
         self.clear_export_password(window, cx);
         let sent = self
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.probe_gift_export());
         match sent {
             Some(Ok(_)) => cx.notify(),
@@ -172,8 +171,7 @@ impl QuillApp {
     /// Transfer in the confirmation.
     pub(super) fn confirm_picked_transfer(&mut self, cx: &mut Context<Self>) {
         let sent = self
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.transfer_picked_gift());
         match sent {
             Some(Ok(_)) => {}
@@ -197,8 +195,7 @@ impl QuillApp {
         }
         let password = input.read(cx).value().to_string();
         let sent = self
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.export_picked_gift(&password));
         drop(password);
         input.update(cx, |input, cx| input.set_value("", window, cx));
@@ -236,7 +233,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let slug = self
-            .session()
+            .window_session()
             .and_then(|s| s.payments.gifts_manage.transfer())
             .map(|p| p.slug.clone())
             .filter(|slug| !slug.is_empty());
@@ -307,7 +304,7 @@ impl QuillApp {
             // user's own gifts.
             self.clear_transfer_inputs(window, cx);
             self.close_gifts(cx);
-            if self.live.is_some() {
+            if self.window_client().is_some() {
                 self.open_user_chat(done.user_id, window, cx);
             }
             cx.notify();
@@ -325,7 +322,7 @@ impl QuillApp {
         let on_close =
             QuillShell::on_close_kind(app, shell, DialogKind::GiftTransfer, |this, window, cx| {
                 let on_list = this
-                    .session()
+                    .window_session()
                     .and_then(|s| s.payments.gifts_manage.transfer())
                     .is_none_or(|p| p.stage == TransferStage::Pick);
                 if on_list {
@@ -384,7 +381,7 @@ crate::ui::shell::register_dialogs! {
     GiftTransfer => DialogSpec::new(
         3870,
         |app| {
-            app.session().is_some_and(|s| {
+            app.window_session().is_some_and(|s| {
                 s.payments.hub.received.is_open() && s.payments.gifts_manage.transfer().is_some()
             })
         },

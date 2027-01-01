@@ -37,7 +37,7 @@ pub(crate) fn chat_section(chat: &ParsedCommunityChat, joined: bool, bot: bool) 
 
 impl QuillApp {
     fn community_chat_joined(&self, chat_id: i64) -> bool {
-        self.session()
+        self.window_session()
             .and_then(|s| s.chats.get(&chat_id))
             .is_some_and(|chat| chat.in_main_list() || chat.in_archive())
     }
@@ -64,7 +64,7 @@ impl QuillApp {
             return;
         }
         let owner = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.chat_is_owner(quill::ids::ChatId(chat.chat_id)));
         if kind == CommunityChatKind::Bot || (chat.is_hidden && !owner) {
             self.set_note(StatusNote::info(by_kind(
@@ -89,7 +89,7 @@ impl QuillApp {
         else {
             return;
         };
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && let Err(err) = live.driver.join_channel(quill::ids::ChatId(chat_id))
         {
             self.set_note(StatusNote::error(user_error(&err)));
@@ -111,7 +111,7 @@ impl QuillApp {
         let status = if chat.is_hidden {
             Some(tr(keys::COMMUNITY_HIDDEN_STATUS).to_string())
         } else {
-            self.session()
+            self.window_session()
                 .and_then(|s| s.chats.get(&chat_id).and_then(|c| s.group_member_counts(c)))
                 .map(|(members, _)| members)
                 .filter(|count| *count > 0)
@@ -172,7 +172,7 @@ impl QuillApp {
         community_id: i64,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return div().into_any_element();
         };
         let Some(community) = session.groups.communities.get(&community_id) else {

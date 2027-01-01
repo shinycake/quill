@@ -5,6 +5,7 @@ use super::super::RenderAction;
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AnyWindowHandle, AppContext, Entity, TestAppContext, px, size};
 use quill::ids::ChatId;
@@ -31,7 +32,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, AnyWindowHandle) {
 
 fn switch_inline(app: &Entity<QuillApp>, main: AnyWindowHandle, cx: &mut TestAppContext) {
     cx.update_window(main, |_, window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.mini_apps
                 .render_actions
                 .push(RenderAction::SwitchInline {
@@ -46,7 +47,7 @@ fn switch_inline(app: &Entity<QuillApp>, main: AnyWindowHandle, cx: &mut TestApp
 }
 
 fn composer(app: &Entity<QuillApp>, cx: &mut TestAppContext) -> String {
-    app.read_with(cx, |app, cx| app.composer.read(cx).value().to_string())
+    app.peek(cx, |app, cx| app.composer.read(cx).value().to_string())
 }
 
 /// The main window shows another chat: it opens the app's chat first, so
@@ -54,9 +55,9 @@ fn composer(app: &Entity<QuillApp>, cx: &mut TestAppContext) -> String {
 #[gpui_kit::test]
 fn the_text_goes_to_the_chat_the_app_was_opened_from(cx: &mut TestAppContext) {
     let (app, main) = new_app(cx);
-    assert_ne!(app.read_with(cx, |app, _| app.open_chat_id()), Some(FROM));
+    assert_ne!(app.peek(cx, |app, _| app.open_chat_id()), Some(FROM));
     switch_inline(&app, main, cx);
-    assert_eq!(app.read_with(cx, |app, _| app.open_chat_id()), Some(FROM));
+    assert_eq!(app.peek(cx, |app, _| app.open_chat_id()), Some(FROM));
     assert!(composer(&app, cx).contains(QUERY));
 }
 
@@ -66,16 +67,16 @@ fn the_text_goes_to_the_chat_the_app_was_opened_from(cx: &mut TestAppContext) {
 fn the_text_goes_to_the_chats_own_window(cx: &mut TestAppContext) {
     let (app, main) = new_app(cx);
     cx.update_window(main, |_, window, cx| {
-        app.update(cx, |app, cx| app.open_chat_in_new_window(FROM, window, cx));
+        app.act(cx, |app, cx| app.open_chat_in_new_window(FROM, window, cx));
     })
     .expect("the main window");
     cx.run_until_parked();
-    let before = app.read_with(cx, |app, _| app.open_chat_id());
+    let before = app.peek(cx, |app, _| app.open_chat_id());
     switch_inline(&app, main, cx);
-    assert_eq!(app.read_with(cx, |app, _| app.open_chat_id()), before);
+    assert_eq!(app.peek(cx, |app, _| app.open_chat_id()), before);
     assert!(!composer(&app, cx).contains(QUERY));
-    let in_window = app.update(cx, |app, cx| {
-        app.in_window_scope(Some(FROM), cx, |app, cx| {
+    let in_window = app.act(cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(FROM)), cx, |app, cx| {
             app.composer.read(cx).value().to_string()
         })
     });

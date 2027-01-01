@@ -5,6 +5,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::dialogs::poll::QuizLock;
 use crate::ui::screenshot_demo::ScreenshotDemo;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -35,7 +36,7 @@ fn dialog_rows(app: &QuillApp) -> Vec<usize> {
 }
 
 fn open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, lock: QuizLock) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.demo_take_polls();
         app.open_poll_dialog_locked(lock, None, window, cx);
     });
@@ -46,7 +47,7 @@ fn open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, lock: QuizLock) {
 fn the_box_opens_with_tdesktops_defaults(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     open(&app, &mut vcx, QuizLock::Free);
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         let dialog = dialog(app);
         assert!(!dialog.is_anonymous, "Show Who Voted is on");
         assert!(dialog.allows_multiple_answers);
@@ -77,7 +78,7 @@ fn the_box_opens_with_tdesktops_defaults(cx: &mut TestAppContext) {
             assert!(window.try_find(id).is_none(), "{id} is hidden");
         }
     });
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         assert!(!dialog(app).is_dirty(cx), "defaults are not input");
     });
 }
@@ -87,7 +88,7 @@ fn set_correct_answer_turns_off_what_a_quiz_cannot_have(cx: &mut TestAppContext)
     let (app, mut vcx) = new_app(cx);
     open(&app, &mut vcx, QuizLock::Free);
     vcx.update(|window, cx| window.click("poll-toggle-quiz", cx));
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let dialog = dialog(app);
         assert!(dialog.is_quiz);
         assert!(!dialog.allow_adding_options);
@@ -97,7 +98,7 @@ fn set_correct_answer_turns_off_what_a_quiz_cannot_have(cx: &mut TestAppContext)
     });
     // The locked "Allow Adding Options" row ignores a click.
     vcx.update(|window, cx| window.click("poll-toggle-add-options", cx));
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         assert!(!dialog(app).allow_adding_options)
     });
 }
@@ -107,7 +108,7 @@ fn a_poll_that_names_voters_only_can_take_new_options(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     open(&app, &mut vcx, QuizLock::Free);
     vcx.update(|window, cx| window.click("poll-toggle-who-voted", cx));
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         let dialog = dialog(app);
         assert!(dialog.is_anonymous);
         assert!(!dialog.allow_adding_options);
@@ -119,7 +120,7 @@ fn a_poll_that_names_voters_only_can_take_new_options(cx: &mut TestAppContext) {
 fn several_answers_can_be_right_only_with_multiple_answers(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     open(&app, &mut vcx, QuizLock::Free);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         for _ in 0..3 {
             app.add_poll_option_row(window, cx);
         }
@@ -145,7 +146,7 @@ fn several_answers_can_be_right_only_with_multiple_answers(cx: &mut TestAppConte
 fn limit_duration_shows_the_ends_row_and_sends_the_period(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     open(&app, &mut vcx, QuizLock::Free);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let draft = dialog(app).draft(cx);
         assert_eq!(draft.deadline, None);
     });
@@ -155,7 +156,7 @@ fn limit_duration_shows_the_ends_row_and_sends_the_period(cx: &mut TestAppContex
         assert!(window.try_find("poll-ends").is_some());
         assert!(window.try_find("poll-toggle-hide-results").is_some());
     });
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let dialog = app.chat_ui.poll_dialog.as_mut().unwrap();
         assert_eq!(
             dialog.close(),
@@ -180,7 +181,7 @@ fn limit_duration_shows_the_ends_row_and_sends_the_period(cx: &mut TestAppContex
 fn a_custom_deadline_is_picked_in_its_own_box(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     open(&app, &mut vcx, QuizLock::Free);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.chat_ui
             .poll_dialog
             .as_mut()
@@ -196,7 +197,7 @@ fn a_custom_deadline_is_picked_in_its_own_box(cx: &mut TestAppContext) {
     });
     // The picker opens a day out, so "Set Deadline" takes it.
     vcx.update(|window, cx| window.click("poll-deadline-set", cx));
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         assert!(!app.poll_deadline_box_open());
         let Some(PollClose::Date(date)) = dialog(app).close() else {
             panic!("a custom deadline replaces the span");
@@ -211,7 +212,7 @@ fn a_custom_deadline_is_picked_in_its_own_box(cx: &mut TestAppContext) {
 fn cancelling_the_deadline_box_keeps_the_choice(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     open(&app, &mut vcx, QuizLock::Free);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let dialog = app.chat_ui.poll_dialog.as_mut().unwrap();
         dialog.set_limit_duration(true);
         dialog.set_close(PollClose::Period(3 * 3600));
@@ -219,12 +220,12 @@ fn cancelling_the_deadline_box_keeps_the_choice(cx: &mut TestAppContext) {
     });
     vcx.run_until_parked();
     vcx.update(|window, cx| window.click("poll-deadline-cancel", cx));
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         assert!(!app.poll_deadline_box_open());
         assert_eq!(dialog(app).close(), Some(PollClose::Period(3 * 3600)));
     });
     // Off and on again: the chosen moment is still there, as in tdesktop.
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         let dialog = app.chat_ui.poll_dialog.as_mut().unwrap();
         dialog.set_limit_duration(false);
         assert_eq!(dialog.close(), None);
@@ -236,12 +237,12 @@ fn cancelling_the_deadline_box_keeps_the_choice(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_duration_cap_comes_from_tdlib(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         assert_eq!(
             app.poll_close_max_secs(),
             quill::poll::POLL_DEADLINE_MAX_SECS
         );
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.poll_open_period_max = Some(7 * 86_400);
         }
         assert_eq!(app.poll_close_max_secs(), 7 * 86_400);
@@ -252,19 +253,19 @@ fn the_duration_cap_comes_from_tdlib(cx: &mut TestAppContext) {
 fn a_bot_button_fixes_the_poll_type(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     open(&app, &mut vcx, QuizLock::Quiz);
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         let dialog = dialog(app);
         assert!(dialog.is_quiz && dialog.quiz_locked());
         assert!(!dialog.allows_revoting);
     });
     // The locked switch cannot turn the quiz off.
     vcx.update(|window, cx| window.click("poll-toggle-quiz", cx));
-    app.update(&mut vcx, |app, _| assert!(dialog(app).is_quiz));
-    app.update(&mut vcx, |app, cx| app.close_poll_dialog(cx));
+    app.act(&mut vcx, |app, _| assert!(dialog(app).is_quiz));
+    app.act(&mut vcx, |app, cx| app.close_poll_dialog(cx));
 
     open(&app, &mut vcx, QuizLock::Regular);
     vcx.update(|window, cx| window.click("poll-toggle-quiz", cx));
-    app.update(&mut vcx, |app, _| assert!(!dialog(app).is_quiz));
+    app.act(&mut vcx, |app, _| assert!(!dialog(app).is_quiz));
 }
 
 #[gpui_kit::test]
@@ -278,9 +279,9 @@ fn the_request_poll_button_opens_the_box_for_the_type_it_asks_for(cx: &mut TestA
         (PollRequest::RegularOnly, QuizLock::Regular),
         (PollRequest::QuizOnly, QuizLock::Quiz),
     ] {
-        app.update(&mut vcx, |app, cx| {
+        app.act(&mut vcx, |app, cx| {
             app.demo_take_polls();
-            let session = app.demo_session.as_mut().unwrap();
+            let session = app.clients.main_demo_mut().unwrap();
             let chat = session.open_chat_id().map_or(1, |id| id.0);
             session.bots.reply_keyboards.by_chat.insert(
                 chat,
@@ -305,7 +306,7 @@ fn the_request_poll_button_opens_the_box_for_the_type_it_asks_for(cx: &mut TestA
         vcx.run_until_parked();
         vcx.update(|window, cx| window.click("kbd-btn-500-0-0", cx));
         vcx.run_until_parked();
-        app.update(&mut vcx, |app, cx| {
+        app.act(&mut vcx, |app, cx| {
             assert_eq!(dialog(app).lock, lock);
             assert_eq!(dialog(app).is_quiz, lock == QuizLock::Quiz);
             app.close_poll_dialog(cx);

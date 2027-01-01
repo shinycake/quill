@@ -23,7 +23,7 @@ impl QuillApp {
         let preset = std::env::var_os("QUILL_EDIT_REPLACE")
             .map(PathBuf::from)
             .or_else(|| {
-                (self.live.is_none() && self.demo_session.is_some())
+                (self.window_client().is_none() && self.main_demo().is_some())
                     .then(|| demo_media_allowlist().join("demo-thumb.png"))
             });
         if let Some(path) = preset {
@@ -181,7 +181,7 @@ impl QuillApp {
         let Some(edit) = self.chat_ui.pending_edit() else {
             return;
         };
-        let Some(now) = self.session().and_then(|session| {
+        let Some(now) = self.window_session().and_then(|session| {
             let message = session.loaded_message(edit.chat_id, edit.message_id)?;
             ComposerEdit::from_own_content(
                 edit.chat_id,
@@ -243,7 +243,7 @@ impl QuillApp {
             return false;
         }
         // tdesktop `canWriteMessage()`.
-        let Some(edit) = self.session().and_then(|s| {
+        let Some(edit) = self.window_session().and_then(|s| {
             let chat = s.open_chat_id()?;
             s.chats.get(&chat.0)?.can_post().then_some(())?;
             s.last_editable_message(chat)
@@ -264,7 +264,7 @@ impl QuillApp {
         // a submit can never blank the message with an empty field, and say
         // so with tdesktop's `lng_edit_error` toast.
         let Some(original) = self
-            .session()
+            .window_session()
             .and_then(|session| session.edit_target_text(&edit))
         else {
             self.set_status_note(StatusNote::error(tr(keys::EDIT_ERROR)), cx);
@@ -308,7 +308,7 @@ impl QuillApp {
         let (edit, _, saved, stashed) =
             begin_edit_keeping_reply(current, edit, original.text.clone(), reply);
         // What the message allows, for a Save that leaves it empty.
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live
                 .driver
                 .refresh_message_menu_actions(edit.chat_id, edit.message_id);
@@ -337,7 +337,7 @@ impl QuillApp {
             Some(mode) => {
                 if let EditStage::Sending { request, .. } | EditStage::Deleting { request } =
                     mode.stage
-                    && let Some(live) = self.live.as_mut()
+                    && let Some(live) = self.window_client_mut()
                 {
                     live.driver.session.acks.forget(request);
                 }
@@ -405,7 +405,7 @@ impl QuillApp {
             return;
         }
         if self
-            .session()
+            .window_session()
             .is_some_and(|session| session.edit_target_gone(&edit))
         {
             self.clear_edit(window, cx);
@@ -456,11 +456,11 @@ impl QuillApp {
         let AskedSave { text, markup } = asked;
         // A media message still being sent keeps the new caption until
         // it has its real id (tdesktop edits the local item).
-        let pending = self.session().is_some_and(|s| {
+        let pending = self.window_session().is_some_and(|s| {
             s.loaded_message(edit.chat_id, edit.message_id)
                 .is_some_and(|m| m.pending())
         });
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let driver = &mut live.driver;
             let result = if pending {
                 driver.edit_pending_caption(&edit, &text).map(|()| None)
@@ -504,7 +504,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.demo_session.is_some() {
+        if self.main_demo().is_some() {
             self.apply_demo_edit(&edit, &text);
             self.finish_edit_restore_draft(window, cx);
             self.set_note(StatusNote::silent(tr(
@@ -540,7 +540,7 @@ impl QuillApp {
         let Some(request) = self.chat_ui.edit_sending() else {
             return;
         };
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         if let Some(answer) = live.driver.session.acks.take(request) {
@@ -585,8 +585,7 @@ impl QuillApp {
     /// R8: the runtime `message_text_length_max` (TDLib's compiled default
     /// before the first `updateOption`, and in demo mode).
     pub(in crate::ui) fn text_length_limit(&self) -> i32 {
-        self.live
-            .as_ref()
+        self.window_client()
             .map(|live| live.driver.session.messages.message_text_length_max)
             .unwrap_or(4096)
     }
@@ -598,7 +597,7 @@ impl QuillApp {
         confirm: quill::composer::DeleteConfirm,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = live.driver.delete_confirmed(&confirm);
             // The message dissolves only once the delete went out: a refused
             // send leaves it on screen, and so does a refused delete.
@@ -608,7 +607,7 @@ impl QuillApp {
                     &[confirm.message_id],
                     Deletion::Sent(request),
                 )
-                && let Some(live) = self.live.as_mut()
+                && let Some(live) = self.window_client_mut()
             {
                 live.driver.session.acks.expect(request);
             }
@@ -616,7 +615,7 @@ impl QuillApp {
                 Ok(_) => StatusNote::silent(tr(keys::Q_CHAT_DELETING)),
                 Err(_) => StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_DELETE_MESSAGE)),
             });
-        } else if self.demo_session.is_some() {
+        } else if self.main_demo().is_some() {
             self.begin_vanish(confirm.chat_id, &[confirm.message_id], Deletion::Local);
             self.apply_demo_delete(confirm.chat_id, confirm.message_id);
             self.set_note(StatusNote::silent(tr(

@@ -16,7 +16,7 @@ use quill::lang::{keys, tr};
 
 impl QuillApp {
     pub(super) fn call_device_prefs_section(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let settings = self.session().map(|session| &session.settings);
+        let settings = self.main_session().map(|session| &session.settings);
         let current = settings
             .and_then(|settings| settings.sessions.data().map(Vec::as_slice))
             .and_then(current_session_accepts_calls);

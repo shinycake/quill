@@ -53,7 +53,7 @@ impl QuillApp {
         {
             return false;
         }
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         let Some(chat_id) = session.open_chat_id() else {
@@ -102,7 +102,7 @@ impl QuillApp {
 
     /// What the bot accepts, once its `userFullInfo` has arrived.
     fn bot_invite_facts(&self, bot_id: i64) -> Option<BotFacts> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let user = session.user(bot_id).filter(|user| user.is_bot)?;
         let info = session.bots.bot_info.get(&bot_id)?.as_ref();
         Some(BotFacts {
@@ -119,7 +119,7 @@ impl QuillApp {
         user_id: i64,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         if !session.user(user_id).is_some_and(|user| user.is_bot) {
             return None;
         }
@@ -238,7 +238,7 @@ impl QuillApp {
             );
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // The rights a bot asks for ride on its full info.
             let _ = live.driver.fetch_user_full_info(bot_id);
         }
@@ -263,7 +263,7 @@ impl QuillApp {
 
     /// Retry from the box's error line: ask for the bot's full info again.
     fn retry_add_bot_info(&mut self, bot_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.fetch_user_full_info(bot_id);
         }
         cx.notify();
@@ -271,7 +271,7 @@ impl QuillApp {
 
     /// The groups and channels the person could add the bot to, by title.
     fn add_bot_chat_facts(&self) -> Vec<ChatFacts> {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return Vec::new();
         };
         let mut chats: Vec<ChatFacts> = session
@@ -308,7 +308,7 @@ impl QuillApp {
         start_parameter: &str,
         cx: &mut Context<Self>,
     ) -> SubmitOutcome {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_MEDIA_DEMO_MODE_ADDING_A_BOT)));
             cx.notify();
             return SubmitOutcome::NoClient;
@@ -380,7 +380,7 @@ impl QuillApp {
         let invite = invite.clone();
         let muted = cx.theme().muted_foreground;
         let bot_name = self
-            .session()?
+            .window_session()?
             .user(bot_id)
             .map(|user| user.display_name())
             .unwrap_or_else(|| tr(keys::Q_MEDIA_THE_BOT).into());
@@ -388,7 +388,7 @@ impl QuillApp {
             // The bot's full info (its requested rights) loads until its
             // fetch answers or fails; a failure says so, with Retry.
             let loading = self
-                .session()
+                .window_session()
                 .is_some_and(|session| session.users_state.user_full_infos.shows_loading(&bot_id));
             let footer = div()
                 .flex()
@@ -654,7 +654,7 @@ impl QuillApp {
 
     /// Chats the game can go to, in chat-list order.
     fn share_game_destinations(&self) -> Vec<(i64, String, bool)> {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return Vec::new();
         };
         session
@@ -692,7 +692,7 @@ impl QuillApp {
         chat_id: i64,
         cx: &mut Context<Self>,
     ) -> SubmitOutcome {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_MEDIA_DEMO_MODE_SHARING_NEEDS_A,
             )));
@@ -852,7 +852,7 @@ impl QuillApp {
         message_id: quill::ids::MessageId,
         cx: &mut Context<Self>,
     ) {
-        let link = self.session().and_then(|session| {
+        let link = self.window_session().and_then(|session| {
             let message = session.loaded_message(chat_id, message_id)?;
             let quill::telegram::envelope::MessageContent::Game(game) = &message.content else {
                 return None;
@@ -886,7 +886,7 @@ impl QuillApp {
     ) -> bool {
         use quill::state::DeepLinkAction;
         let Some(bot_id) = self
-            .session()
+            .window_session()
             .and_then(|session| session.private_chat_user_id(chat_id))
         else {
             return false;

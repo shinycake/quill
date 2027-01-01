@@ -60,7 +60,7 @@ impl QuillApp {
         let web = ProxyDraft::web("relay.example.com/quill", &demo_secret())
             .validated()
             .unwrap_or_else(|_| ProxyDraft::empty(ProxyKind::Web));
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.main_demo_mut() {
             session.settings.proxy = ProxyState {
                 list: Some(vec![
                     entry(1, false, socks),

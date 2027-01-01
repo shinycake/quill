@@ -4,6 +4,7 @@
 use super::reaction_chip_tests::{bounds, frames, only, open, settle};
 use crate::ui::app::QuillApp;
 use crate::ui::selectable_text::selected_message_text;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
     Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, point, px,
@@ -19,10 +20,10 @@ const ID: MessageId = MessageId(9_603);
 
 fn show(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, content: MessageContent, check: &str) {
     only(app, vcx, &[ID.0]);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let message = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|session| session.histories.get_mut(&CHAT.0))
             .and_then(|history| history.messages.get_mut(&ID.0))
             .expect("the demo message");
@@ -167,10 +168,10 @@ fn reply_over(
     vcx.simulate_mouse_down(at, MouseButton::Right, Modifiers::none());
     vcx.simulate_mouse_up(at, MouseButton::Right, Modifiers::none());
     settle(app, vcx);
-    let copies = app.read_with(vcx, |app, _| app.message_ui.menu.selection_text());
+    let copies = app.peek(vcx, |app, _| app.message_ui.menu.selection_text());
     vcx.update(|window, cx| window.click("menu-reply", cx));
     settle(app, vcx);
-    let quote = app.read_with(vcx, |app, _| {
+    let quote = app.peek(vcx, |app, _| {
         let reply = app.chat_ui.reply().expect("replying");
         reply.quote.as_ref().map(|quote| quote.text.clone())
     });

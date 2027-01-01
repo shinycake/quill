@@ -495,7 +495,7 @@ impl QuillApp {
         };
         // The chooser is the window's that pressed Share, not the main
         // window's the export finishes in.
-        let from = self.asking_window().flatten();
+        let from = self.asking_or_main();
         self.qr_export(
             picture,
             window,

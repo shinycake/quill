@@ -11,6 +11,7 @@ use crate::ui::actions::QuitApp;
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualContext, VisualTestContext, px, size};
 use quill::ids::ChatId;
@@ -166,7 +167,7 @@ fn a_chat_window_coming_forward_leaves_the_full_screen_wait_running(cx: &mut Tes
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_chat_window_at(ChatId(11), None, window, cx);
     });
     vcx.run_until_parked();
@@ -199,7 +200,7 @@ fn a_chat_window_keeps_the_main_window_closed_when_quill_comes_forward(cx: &mut 
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_chat_window_at(ChatId(11), None, window, cx);
     });
     vcx.run_until_parked();
@@ -213,9 +214,9 @@ fn a_call_takes_the_focus_when_quill_comes_forward(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-video-call");
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update(vcx, |app, cx| app.sync_call_window(cx));
+    app.act(vcx, |app, cx| app.sync_call_window(cx));
     vcx.run_until_parked();
-    let Some(call) = app.read_with(vcx, |app, _| app.calls.window.handle()) else {
+    let Some(call) = app.peek(vcx, |app, _| app.calls.window.handle()) else {
         panic!("the call window did not open");
     };
     close_main_window(vcx);
@@ -249,8 +250,8 @@ fn quit_with_the_main_window_closed_asks_during_an_export(cx: &mut TestAppContex
     let Ok(export) = quill::export::ChatExport::start(settings, dir.clone(), None) else {
         panic!("the export did not start");
     };
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.settings.chat_export = Some(export);
         }
     });
@@ -259,13 +260,13 @@ fn quit_with_the_main_window_closed_asks_during_an_export(cx: &mut TestAppContex
     vcx.cx.update(|cx| cx.dispatch_action(&QuitApp));
     vcx.run_until_parked();
     assert!(!vcx.cx.windows().is_empty(), "still running");
-    assert!(app.read_with(vcx, |app, _| app.main_window.quit_gate.is_held()));
+    assert!(app.peek(vcx, |app, _| app.main_window.quit_gate.is_held()));
     assert!(
         vcx.update(|window, _| window.is_window_active()),
         "back with the prompt"
     );
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.settings.chat_export = None;
         }
     });

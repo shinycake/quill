@@ -8,6 +8,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -56,7 +57,7 @@ pub(super) fn settle(vcx: &mut VisualTestContext) {
 /// let frames and timers run.
 pub(super) fn pump(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.agent_driver_tick(window, cx);
         })
     });
@@ -109,7 +110,7 @@ pub(super) fn read_tree(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> 
     // The read's task leaves the bridge once it has answered.
     vcx.run_until_parked();
     assert_eq!(
-        app.read_with(vcx, |app, _| app.agent_bridge.reads.len()),
+        app.peek(vcx, |app, _| app.agent_bridge.reads.len()),
         0,
         "an answered read holds no task"
     );
@@ -273,7 +274,7 @@ fn a_blocked_surface_answers_with_a_note_and_takes_no_input(cx: &mut TestAppCont
     // Settings open: a note instead of a tree, and no click, even by point
     // on what was the search box.
     vcx.update(|_, cx| {
-        app.update(cx, |app, cx| app.open_settings(None, cx));
+        app.act(cx, |app, cx| app.open_settings(None, cx));
     });
     settle(vcx);
     let reply = drive(&app, vcx, UiCommand::ReadTree);
@@ -292,7 +293,7 @@ fn a_blocked_surface_answers_with_a_note_and_takes_no_input(cx: &mut TestAppCont
         "still open"
     );
     vcx.update(|_, cx| {
-        app.update(cx, |app, _| app.close_settings());
+        app.act(cx, |app, _| app.close_settings());
     });
     settle(vcx);
 
@@ -313,7 +314,7 @@ fn a_blocked_surface_answers_with_a_note_and_takes_no_input(cx: &mut TestAppCont
     .unwrap_or_else(|| panic!("filed"));
     settle(vcx);
     assert!(
-        vcx.update(|_, cx| app.read(cx).kit_dialog_open()),
+        app.peek(vcx, |app, _| app.kit_dialog_open()),
         "dialog shows"
     );
     let reply = drive(&app, vcx, UiCommand::ReadTree);
@@ -363,7 +364,7 @@ fn a_key_that_opens_an_ungranted_chat_stops_the_sequence(cx: &mut TestAppContext
         "{focus_tags:?}"
     );
     assert_eq!(
-        vcx.update(|window, cx| app.read(cx).agent_focus(window)),
+        app.act_in(vcx, |app, window, _| app.agent_focus(window)),
         crate::ui::agent_driver_input::Focus::Allowed
     );
 
@@ -380,7 +381,7 @@ fn a_key_that_opens_an_ungranted_chat_stops_the_sequence(cx: &mut TestAppContext
         "{refusals:?}"
     );
     assert_eq!(
-        vcx.update(|_, cx| app.read(cx).open_chat_id().map(|c| c.0)),
+        app.peek(vcx, |app, _| app.open_chat_id().map(|c| c.0)),
         Some(11),
         "the ungranted chat did not open"
     );
@@ -396,7 +397,7 @@ fn a_key_that_opens_an_ungranted_chat_stops_the_sequence(cx: &mut TestAppContext
             .is_empty()
     );
     assert_ne!(
-        vcx.update(|window, cx| app.read(cx).agent_focus(window)),
+        app.act_in(vcx, |app, window, _| app.agent_focus(window)),
         crate::ui::agent_driver_input::Focus::Allowed
     );
     let chords = parse_sequence("space").unwrap_or_default();
@@ -484,8 +485,7 @@ fn the_composer_send_goes_to_the_agent_path_and_read_only_refuses(cx: &mut TestA
     let composer = message_box(&tree);
     let before = vcx.update(|_, cx| {
         app.read(cx)
-            .demo_session
-            .as_ref()
+            .main_demo()
             .map(|s| s.histories.get(&11).map(|h| h.messages.len()).unwrap_or(0))
             .unwrap_or(0)
     });
@@ -523,8 +523,7 @@ fn the_composer_send_goes_to_the_agent_path_and_read_only_refuses(cx: &mut TestA
     let (after, draft) = vcx.update(|_, cx| {
         let app = app.read(cx);
         (
-            app.demo_session
-                .as_ref()
+            app.main_demo()
                 .map(|s| s.histories.get(&11).map(|h| h.messages.len()).unwrap_or(0))
                 .unwrap_or(0),
             app.composer_markup(cx),
@@ -538,16 +537,15 @@ fn the_composer_send_goes_to_the_agent_path_and_read_only_refuses(cx: &mut TestA
     let row_draft = |vcx: &mut VisualTestContext| {
         vcx.update(|_, cx| {
             app.read(cx)
-                .demo_session
-                .as_ref()
+                .main_demo()
                 .and_then(|s| s.chats.get(&11))
                 .and_then(|chat| chat.draft.clone())
         })
     };
     // The demo has no driver to save drafts: store it as a save would.
     vcx.update(|_, cx| {
-        app.update(cx, |app, _| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act(cx, |app, _| {
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.store_composer_draft(
                     ChatId(11),
                     quill::composer::DraftTopic::Chat,
@@ -569,10 +567,7 @@ fn the_composer_send_goes_to_the_agent_path_and_read_only_refuses(cx: &mut TestA
         },
     );
     assert!(matches!(reply, Ok(UiReply::Ok)), "{reply:?}");
-    assert_eq!(
-        vcx.update(|_, cx| app.read(cx).composer_markup(cx)),
-        "hi there"
-    );
+    assert_eq!(app.peek(vcx, |app, cx| app.composer_markup(cx)), "hi there");
 
     // The agent path reports the send: the box clears.
     let reply = drive(
@@ -585,7 +580,7 @@ fn the_composer_send_goes_to_the_agent_path_and_read_only_refuses(cx: &mut TestA
         },
     );
     assert!(matches!(reply, Ok(UiReply::Ok)), "{reply:?}");
-    assert_eq!(vcx.update(|_, cx| app.read(cx).composer_markup(cx)), "");
+    assert_eq!(app.peek(vcx, |app, cx| app.composer_markup(cx)), "");
     assert_eq!(row_draft(vcx), None, "the sent draft is gone");
 
     // A chat granted for reading only takes no input at all.
@@ -638,7 +633,7 @@ fn a_tool_that_gave_up_gets_nothing_injected(cx: &mut TestAppContext) {
     )
     .unwrap_or_else(|_| panic!("posted"));
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.agent_driver_tick(window, cx);
         })
     });
@@ -678,11 +673,11 @@ fn input_commands_run_one_at_a_time(cx: &mut TestAppContext) {
     };
     let (first, second) = (post("a"), post("b"));
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.agent_driver_tick(window, cx);
         })
     });
-    let waiting = app.read_with(vcx, |app, _| match &app.agent_bridge.driver {
+    let waiting = app.peek(vcx, |app, _| match &app.agent_bridge.driver {
         Driver::Running { waiting, .. } => Some(waiting.len()),
         Driver::Idle => None,
     });
@@ -706,7 +701,7 @@ fn input_commands_run_one_at_a_time(cx: &mut TestAppContext) {
         "{:?}",
         answers.1
     );
-    let idle = app.read_with(vcx, |app, _| {
+    let idle = app.peek(vcx, |app, _| {
         matches!(app.agent_bridge.driver, Driver::Idle)
     });
     assert!(idle, "nothing runs once both answered");
@@ -739,11 +734,11 @@ fn an_abandoned_input_command_frees_the_driver_and_answers_the_waiting(cx: &mut 
     };
     let (_first, second) = (post("a"), post("b"));
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.agent_driver_tick(window, cx);
         })
     });
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         let running = match &app.agent_bridge.driver {
             Driver::Running { id, .. } => Some(*id),
             Driver::Idle => None,
@@ -782,10 +777,10 @@ fn the_forced_tree_builds_on_every_screen(cx: &mut TestAppContext) {
     }
     tree_on(vcx, "the chat list");
 
-    vcx.update(|_, cx| app.update(cx, |app, cx| app.open_settings(None, cx)));
+    vcx.update(|_, cx| app.act(cx, |app, cx| app.open_settings(None, cx)));
     tree_on(vcx, "Settings");
     vcx.update(|_, cx| {
-        app.update(cx, |app, _| {
+        app.act(cx, |app, _| {
             app.settings.nav = crate::ui::settings_window::SettingsNav::Page(
                 quill::settings_catalog::Page::AgentAccess,
             );
@@ -793,7 +788,7 @@ fn the_forced_tree_builds_on_every_screen(cx: &mut TestAppContext) {
     });
     tree_on(vcx, "Settings > Agent access");
     vcx.update(|_, cx| {
-        app.update(cx, |app, _| {
+        app.act(cx, |app, _| {
             app.agent_ui.shown = crate::ui::agent_state::AgentBox::Consent(
                 crate::ui::agent_state::AllChatsConsent {
                     account: crate::ui::agent_state::active_account(),
@@ -804,7 +799,7 @@ fn the_forced_tree_builds_on_every_screen(cx: &mut TestAppContext) {
     });
     tree_on(vcx, "the All chats consent");
     vcx.update(|_, cx| {
-        app.update(cx, |app, _| {
+        app.act(cx, |app, _| {
             app.agent_ui.shown = crate::ui::agent_state::AgentBox::None;
             app.close_settings();
         })
@@ -892,7 +887,7 @@ fn a_link_resolved_after_the_step_opens_a_granted_chat_only(cx: &mut TestAppCont
                     chat: i64,
                     param: &str,
                     from_agent: bool| {
-        app.update_in(vcx, |app, _, cx| {
+        app.act_in(vcx, |app, _, cx| {
             app.links.resolved = Some(crate::ui::links_state::ResolvedLink::open(
                 crate::ui::links_state::PendingOpen {
                     chat_id: ChatId(chat),
@@ -900,7 +895,7 @@ fn a_link_resolved_after_the_step_opens_a_granted_chat_only(cx: &mut TestAppCont
                     from_agent,
                     flow: None,
                 },
-                None,
+                app.window_at(None),
             ));
             cx.notify();
         });
@@ -928,7 +923,7 @@ fn a_link_resolved_after_the_step_opens_a_granted_chat_only(cx: &mut TestAppCont
     // The user's own link to chat 12 is not an agent's.
     assert_eq!(resolved(&app, vcx, 12, "theirs", false), "/start theirs");
     assert!(guard::take_refusals().is_empty());
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer
             .update(cx, |input, cx| input.set_value("", window, cx));
     });
@@ -951,7 +946,7 @@ fn a_share_the_user_picks_replaces_an_agents_waiting_open(cx: &mut TestAppContex
     let _presence = activity::connect("Test agent");
     settle(vcx);
     let _ = guard::take_refusals();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         // The agent's link led to chat 12, which is not granted.
         app.links.resolved = Some(crate::ui::links_state::ResolvedLink::open(
             crate::ui::links_state::PendingOpen {
@@ -965,7 +960,7 @@ fn a_share_the_user_picks_replaces_an_agents_waiting_open(cx: &mut TestAppContex
                 from_agent: true,
                 flow: None,
             },
-            None,
+            app.window_at(None),
         ));
         // Before the next frame the user shares a link to chat 12.
         app.share.link_text = Some("https://example.com/shared".into());
@@ -975,7 +970,7 @@ fn a_share_the_user_picks_replaces_an_agents_waiting_open(cx: &mut TestAppContex
     let text = vcx.update(|_, cx| app.read(cx).composer.read(cx).value().to_string());
     assert_eq!(text, "https://example.com/shared");
     assert!(guard::take_refusals().is_empty());
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer
             .update(cx, |input, cx| input.set_value("", window, cx));
     });

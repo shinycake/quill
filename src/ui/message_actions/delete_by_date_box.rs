@@ -25,7 +25,7 @@ impl QuillApp {
         &self,
         chat: &ChatSummary,
     ) -> Option<DeleteByDatePlan> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         delete_by_date_plan(chat, session.is_saved_messages(chat.id))
     }
 
@@ -39,7 +39,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let Some(chat) = session.chats.get(&chat_id.0) else {
@@ -129,7 +129,7 @@ impl QuillApp {
         revoke: bool,
         cx: &mut Context<Self>,
     ) {
-        let note = match self.live.as_mut() {
+        let note = match self.window_client_mut() {
             Some(live) => match live
                 .driver
                 .delete_chat_messages_by_date(chat_id, min_date, max_date, revoke)

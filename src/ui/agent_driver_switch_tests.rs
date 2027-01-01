@@ -3,6 +3,7 @@
 //! stops the rest, which was planned on that account's tree.
 use super::tests::{click, grant, message_box, new_app, read_tree, settle, turn_on};
 use crate::ui::agent_state::TEST_LOCK;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::TestAppContext;
 use quill::agent::activity;
 use quill::agent::grants::Scope;
@@ -26,10 +27,10 @@ fn a_switch_between_steps_stops_the_command(cx: &mut TestAppContext) {
     // it glides, before the click's step is checked.
     let ticket = bridge::post("Test agent", click(Target::Node(message_box(&tree))))
         .unwrap_or_else(|err| panic!("posted: {err:?}"));
-    vcx.update(|window, cx| app.update(cx, |app, cx| app.agent_driver_tick(window, cx)));
+    vcx.update(|window, cx| app.act(cx, |app, cx| app.agent_driver_tick(window, cx)));
     vcx.run_until_parked();
     assert!(ticket.poll().is_none(), "the click still glides");
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.switch_account(&AccountKey("other".into()), "", window, cx);
     });
     vcx.executor().advance_clock(takeover::GLIDE);

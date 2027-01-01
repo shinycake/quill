@@ -264,7 +264,7 @@ impl QuillApp {
         }
         let title = ai.result_title();
         let styles = self
-            .session()
+            .window_session()
             .map(|s| s.messages.ai_compose.styles.clone())
             .unwrap_or_default();
         let header = h_flex()
@@ -400,7 +400,7 @@ impl QuillApp {
     }
 
     fn ai_compose_author(&self, ai: &AiComposeBox, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let user_id = ai.author_user_id(&session.messages.ai_compose.styles)?;
         let sender = MessageSender::User { user_id };
         let name = session

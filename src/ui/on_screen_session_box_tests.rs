@@ -5,6 +5,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -44,8 +45,8 @@ fn a_switch_closes_the_boxes_whose_flag_is_the_sessions(cx: &mut TestAppContext)
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     frames(vcx);
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open_chat(CHAT);
             session.stickers.masks.set_dialog_open(true);
             session.stickers.emoji.open = true;
@@ -72,20 +73,20 @@ fn a_switch_closes_the_boxes_whose_flag_is_the_sessions(cx: &mut TestAppContext)
         app.open_location_picker(cx);
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.location_picker_open()));
+    assert!(app.peek(vcx, |app, _| app.location_picker_open()));
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.switch_account(&AccountKey("other".into()), "", window, cx);
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.location_picker_open(), "Send Location");
         assert!(
             !app.settings
                 .box_open(crate::ui::settings_state::SettingsBox::ArchiveSettings),
             "Archive settings"
         );
-        let session = app.session().expect("the demo session");
+        let session = app.main_session().expect("the demo session");
         assert!(!session.stickers.masks.dialog_open(), "Manage masks");
         assert!(!session.stickers.emoji.open, "Emoji sets");
         assert!(!session.stickers.stickers.open, "Sticker panel");
@@ -108,10 +109,10 @@ fn a_switch_closes_the_earn_layer(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     frames(vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         // Opened from Settings (My Stars), with no chat whose leave would
         // take the column.
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open = quill::state::OpenView::of(None);
         }
         let panel = EarnPanel::Revenue {
@@ -121,14 +122,14 @@ fn a_switch_closes_the_earn_layer(cx: &mut TestAppContext) {
         app.open_earn(panel, window, cx);
         assert!(app.earn_layer_open());
     });
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.switch_account(&AccountKey("other".into()), "", window, cx);
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         // The layer is not what the session shows on switch-back.
         let open = app
-            .session()
+            .main_session()
             .and_then(|session| session.users_state.open_info_panel);
         assert!(!matches!(open, Some(InfoPanelTarget::Earn(_))));
         assert!(!app.earn_layer_open());
@@ -145,7 +146,7 @@ fn a_refused_changes_line_ends_with_its_screen(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     frames(vcx);
     let refuse = |app: &mut QuillApp| {
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.settings.block_note.refused(None, "block refused");
             session
                 .settings
@@ -164,7 +165,7 @@ fn a_refused_changes_line_ends_with_its_screen(cx: &mut TestAppContext) {
         }
     };
     let notes = |app: &QuillApp| {
-        let session = app.demo_session.as_ref().expect("the demo session");
+        let session = app.main_demo().expect("the demo session");
         [
             session.settings.block_note.line().is_some(),
             session.settings.sessions_note.line().is_some(),
@@ -172,33 +173,33 @@ fn a_refused_changes_line_ends_with_its_screen(cx: &mut TestAppContext) {
             session.stickers.masks.change_note.line().is_some(),
         ]
     };
-    app.update_in(vcx, |app, _, _| refuse(app));
-    app.read_with(vcx, |app, _| assert_eq!(notes(app), [true; 4]));
+    app.act_in(vcx, |app, _, _| refuse(app));
+    app.peek(vcx, |app, _| assert_eq!(notes(app), [true; 4]));
     // The blocked list's page.
-    app.update_in(vcx, |app, _, _| app.leave_settings_page(Page::Privacy));
-    app.read_with(vcx, |app, _| {
+    app.act_in(vcx, |app, _, _| app.leave_settings_page(Page::Privacy));
+    app.peek(vcx, |app, _| {
         assert_eq!(notes(app), [false, true, true, true])
     });
     // The Devices page.
-    app.update_in(vcx, |app, _, _| app.leave_settings_page(Page::Devices));
-    app.read_with(vcx, |app, _| {
+    app.act_in(vcx, |app, _, _| app.leave_settings_page(Page::Devices));
+    app.peek(vcx, |app, _| {
         assert_eq!(notes(app), [false, false, true, true])
     });
     // The connected websites box.
-    app.update_in(vcx, |app, _, cx| app.close_websites(cx));
-    app.read_with(vcx, |app, _| {
+    app.act_in(vcx, |app, _, cx| app.close_websites(cx));
+    app.peek(vcx, |app, _| {
         assert_eq!(notes(app), [false, false, false, true])
     });
     // The mask manager.
-    app.update_in(vcx, |app, _, cx| app.close_mask_sets(cx));
-    app.read_with(vcx, |app, _| assert_eq!(notes(app), [false; 4]));
+    app.act_in(vcx, |app, _, cx| app.close_mask_sets(cx));
+    app.peek(vcx, |app, _| assert_eq!(notes(app), [false; 4]));
     // Each screen reopens without its old line.
-    app.update_in(vcx, |app, _, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stickers.masks.set_dialog_open(true);
         }
     });
-    app.read_with(vcx, |app, _| assert_eq!(notes(app), [false; 4]));
+    app.peek(vcx, |app, _| assert_eq!(notes(app), [false; 4]));
 }
 
 /// The account's farewell closes the connected websites box too.
@@ -207,17 +208,17 @@ fn the_farewell_ends_the_websites_refusal(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     frames(vcx);
-    app.update_in(vcx, |app, _, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .settings
                 .websites_note
                 .refused(None, "disconnect refused");
         }
     });
-    app.update_in(vcx, |app, window, cx| app.farewell_screen(window, cx));
-    app.read_with(vcx, |app, _| {
-        let session = app.demo_session.as_ref().expect("the demo session");
+    app.act_in(vcx, |app, window, cx| app.farewell_screen(window, cx));
+    app.peek(vcx, |app, _| {
+        let session = app.main_demo().expect("the demo session");
         assert!(session.settings.websites_note.line().is_none());
     });
 }
@@ -238,16 +239,16 @@ fn refusal_after_leaving(
     use std::sync::Arc;
     use std::sync::atomic::AtomicU64;
     let mut request = None;
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             request = Some(send(session));
         }
     });
-    app.update(vcx, |app, cx| leave(app, cx));
+    app.act(vcx, |app, cx| leave(app, cx));
     let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
     let extra = request.expect("the change was sent").0;
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let seq = AtomicU64::new(session.last_seq);
             let json =
                 format!(r#"{{"@type":"error","@extra":"{extra}","code":400,"message":"BROKEN"}}"#);
@@ -256,8 +257,8 @@ fn refusal_after_leaving(
         }
         cx.notify();
     });
-    app.update(vcx, |app, cx| reopen(app, cx));
-    app.read_with(vcx, |app, _| app.demo_session.as_deref().and_then(&line))
+    app.act(vcx, |app, cx| reopen(app, cx));
+    app.peek(vcx, |app, _| app.main_demo().and_then(&line))
 }
 
 #[gpui_kit::test]
@@ -349,7 +350,7 @@ fn a_mask_change_refused_after_closing_the_manager_is_not_on_the_next_open(
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     frames(vcx);
-    app.update(vcx, |app, cx| app.open_mask_sets(cx));
+    app.act(vcx, |app, cx| app.open_mask_sets(cx));
     let after = refusal_after_leaving(
         &app,
         vcx,

@@ -110,3 +110,6 @@ src/ui/message_media/file_look.rs LOOK | what the style says about file rows; se
 # Caches of what was computed from the thing itself.
 src/ui/ink_center.rs OFF | how far an image's visible middle is from its middle, keyed by its image id
 src/ui/ink_center.rs INK | where an emoji glyph's pixels fall, keyed by font, glyph, size and scale
+
+# The names of windows (docs/decisions/window-account-keys.md).
+src/ui/chat_window/window_key.rs LAST | counts the chat windows opened, so each opening has a name no other window had; nothing is drawn from it

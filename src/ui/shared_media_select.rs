@@ -72,20 +72,18 @@ mod ask_tests {
 
 impl QuillApp {
     fn shared_media_gallery_mut(&mut self) -> Option<&mut SharedMediaState> {
-        if self.live.is_some() {
-            self.live
-                .as_mut()
+        if self.window_client().is_some() {
+            self.window_client_mut()
                 .map(|live| &mut live.driver.session.media.shared_media)
         } else {
-            self.demo_session
-                .as_mut()
+            self.window_demo_mut()
                 .map(|session| &mut session.media.shared_media)
         }
     }
 
     /// The account and chat the open gallery shows.
     fn shared_media_gallery_owner(&self) -> Option<quill::ids::AccountChat> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         Some(quill::ids::AccountChat::new(
             session.account.clone(),
             session.media.shared_media.chat_id()?,
@@ -95,7 +93,7 @@ impl QuillApp {
     /// What TDLib last said `message_id` may do, when it was asked for this
     /// chat's message.
     fn shared_media_actions(&self, message_id: MessageId) -> Option<MessageActions> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat = session.media.shared_media.chat_id()?;
         session.messages.menu_actions.get(chat, message_id)
     }
@@ -118,12 +116,12 @@ impl QuillApp {
     /// does, once, since it needs the answer for Forward and Delete.
     fn ask_shared_media_actions(&mut self, message_id: MessageId, why: AskFor) {
         let Some(chat) = self
-            .session()
+            .window_session()
             .and_then(|session| session.media.shared_media.chat_id())
         else {
             return;
         };
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         let known = &live.driver.session.messages.menu_actions;
@@ -144,21 +142,18 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) -> impl Fn(&bool, &mut Window, &mut App) + 'static {
-        let owner = cx.entity().downgrade();
-        move |hovered, _, cx| {
-            let _ = owner.update(cx, |this, cx| {
-                this.shared_media_hover(message_id, *hovered, cx);
-            });
-        }
+        self.window_listener(cx, move |this, hovered: &bool, _, cx| {
+            this.shared_media_hover(message_id, *hovered, cx);
+        })
     }
 
     pub(super) fn shared_media_selecting(&self) -> bool {
-        self.session()
+        self.window_session()
             .is_some_and(|session| !session.media.shared_media.selection.is_empty())
     }
 
     pub(super) fn shared_media_is_selected(&self, message_id: MessageId) -> bool {
-        self.session()
+        self.window_session()
             .is_some_and(|session| session.media.shared_media.is_selected(message_id))
     }
 
@@ -189,7 +184,7 @@ impl QuillApp {
     }
 
     pub(super) fn shared_media_menu_facts(&self, item: &SharedMediaItem) -> MediaMenuFacts {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return MediaMenuFacts::default();
         };
         let chat = session.media.shared_media.chat_id();
@@ -281,7 +276,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let Some(chat_id) = self
-            .session()
+            .window_session()
             .and_then(|session| session.media.shared_media.chat_id())
         else {
             return;
@@ -324,7 +319,7 @@ impl QuillApp {
         tab: SharedMediaTab,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let state = &self.session()?.media.shared_media;
+        let state = &self.window_session()?.media.shared_media;
         let count = state.selection.len();
         if count == 0 {
             return None;
@@ -389,7 +384,7 @@ impl QuillApp {
     }
 
     fn forward_shared_media_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(state) = self.session().map(|s| &s.media.shared_media) else {
+        let Some(state) = self.window_session().map(|s| &s.media.shared_media) else {
             return;
         };
         let (Some(chat_id), true) = (state.chat_id(), state.can_forward_selection()) else {
@@ -418,7 +413,7 @@ impl QuillApp {
     }
 
     fn delete_shared_media_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(state) = self.session().map(|s| &s.media.shared_media) else {
+        let Some(state) = self.window_session().map(|s| &s.media.shared_media) else {
             return;
         };
         let (Some(chat_id), true) = (state.chat_id(), state.can_delete_selection()) else {

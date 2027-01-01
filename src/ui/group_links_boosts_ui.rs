@@ -73,13 +73,13 @@ fn boosts_view(state: &BoostsListState) -> BoostsView<'_> {
 
 impl QuillApp {
     fn is_channel_for_boosts(&self, chat_id: ChatId) -> bool {
-        self.session()
+        self.window_session()
             .and_then(|s| s.chats.get(&chat_id.0))
             .is_some_and(|chat| chat.kind.is_channel())
     }
 
     pub(super) fn open_boosts_page(&mut self, chat_id: ChatId, only_gifts: bool) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.open_chat_boosts(chat_id, only_gifts);
             let _ = live.driver.fetch_chat_boost_link(chat_id);
             let _ = live.driver.fetch_chat_boost_status(chat_id);
@@ -88,7 +88,7 @@ impl QuillApp {
     }
 
     fn switch_boosts_tab(&mut self, chat_id: ChatId, only_gifts: bool, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.open_chat_boosts(chat_id, only_gifts);
         }
         cx.notify();
@@ -98,7 +98,7 @@ impl QuillApp {
     pub(super) fn settings_boosts(&self, chat_id: ChatId, cx: &mut Context<Self>) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         let channel = self.is_channel_for_boosts(chat_id);
-        let session = self.session();
+        let session = self.window_session();
         let list = session
             .and_then(|s| s.groups.chat_boost_lists.get(&chat_id.0))
             .cloned();
@@ -257,7 +257,7 @@ impl QuillApp {
                             .ghost()
                             .small()
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                if let Some(live) = this.live.as_mut() {
+                                if let Some(live) = this.window_client_mut() {
                                     let _ = live.driver.load_more_chat_boosts(chat_id);
                                 }
                                 cx.notify();

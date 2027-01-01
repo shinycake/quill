@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::message_menu_ui::ModerationOffer;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -42,9 +43,9 @@ fn frames(vcx: &mut VisualTestContext) {
 fn an_album_delete_offers_moderation_and_deletes_every_item(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    let album = app.read_with(vcx, |app, _| app.album_of(CHAT, MessageId(801)));
+    let album = app.peek(vcx, |app, _| app.album_of(CHAT, MessageId(801)));
     assert!(album.len() > 1, "801 is in an album");
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let confirm = DeleteConfirm {
             chat_id: CHAT,
             message_id: MessageId(801),
@@ -72,8 +73,8 @@ fn an_album_delete_offers_moderation_and_deletes_every_item(cx: &mut TestAppCont
     frames(vcx);
     vcx.update(|window, cx| window.click("ok", cx));
     frames(vcx);
-    app.read_with(vcx, |app, _| {
-        let session = app.session().expect("demo session");
+    app.peek(vcx, |app, _| {
+        let session = app.main_session().expect("demo session");
         for id in &album {
             assert!(session.message_deleted(CHAT, *id), "{id:?} is deleted");
         }

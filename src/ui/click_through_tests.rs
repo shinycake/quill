@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Modifiers, TestAppContext, VisualTestContext, point, px, size};
@@ -102,17 +103,17 @@ fn a_click_inside_a_panel_keeps_it_and_outside_closes_it(cx: &mut TestAppContext
     let (app, mut vcx) = open_app(cx, "ready-chats");
     let vcx = &mut vcx;
     for (name, panel, open, is_open) in panels() {
-        app.update_in(vcx, open);
+        app.act_in(vcx, open);
         frames(vcx);
-        assert!(app.read_with(vcx, |app, _| is_open(app)), "{name} opens");
+        assert!(app.peek(vcx, |app, _| is_open(app)), "{name} opens");
         click_inside(vcx, panel);
         assert!(
-            app.read_with(vcx, |app, _| is_open(app)),
+            app.peek(vcx, |app, _| is_open(app)),
             "a click inside the {name} keeps it open"
         );
         click_outside(vcx);
         assert!(
-            !app.read_with(vcx, |app, _| is_open(app)),
+            !app.peek(vcx, |app, _| is_open(app)),
             "a click outside closes the {name}"
         );
     }
@@ -125,8 +126,8 @@ fn a_click_on_a_toast_over_the_viewer_leaves_the_viewer_open(cx: &mut TestAppCon
     // closes the viewer when clicked.
     let (app, mut vcx) = open_sized(cx, "ready-status-toast-viewer", 1400.);
     let vcx = &mut vcx;
-    assert!(app.read_with(vcx, |app, _| app.viewer.state.is_open()));
-    app.update(vcx, |app, cx| {
+    assert!(app.peek(vcx, |app, _| app.viewer.state.is_open()));
+    app.act(vcx, |app, cx| {
         app.set_note(crate::ui::status_note::StatusNote::info(
             "Saved to Downloads",
         ));
@@ -136,13 +137,13 @@ fn a_click_on_a_toast_over_the_viewer_leaves_the_viewer_open(cx: &mut TestAppCon
     vcx.update(|window, cx| window.click("status-toast", cx));
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.viewer.state.is_open()),
+        app.peek(vcx, |app, _| app.viewer.state.is_open()),
         "the click dismissed the toast only, not the viewer behind it"
     );
 }
 
 fn qr_panel(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<QrPanel> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.peer_qr.open.as_ref().and_then(|open| open.state.panel)
     })
 }
@@ -167,7 +168,7 @@ fn a_click_off_the_qr_panel_closes_only_the_panel(cx: &mut TestAppContext) {
     frames(vcx);
     assert_eq!(qr_panel(&app, vcx), None, "the click closed the colors");
     assert!(
-        app.read_with(vcx, |app, _| app.peer_qr.open.is_some()),
+        app.peek(vcx, |app, _| app.peer_qr.open.is_some()),
         "and did not press Close under the layer"
     );
 }
@@ -175,10 +176,10 @@ fn a_click_off_the_qr_panel_closes_only_the_panel(cx: &mut TestAppContext) {
 /// The demo's main window and its call window.
 fn open_call(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext, VisualTestContext) {
     let (app, mut main) = open_app(cx, "ready-video-call");
-    app.update(&mut main, |app, cx| app.sync_call_window(cx));
+    app.act(&mut main, |app, cx| app.sync_call_window(cx));
     frames(&mut main);
     let window = app
-        .read_with(&main, |app, _| app.calls.window.handle())
+        .peek(&main, |app, _| app.calls.window.handle())
         .expect("the call window opens");
     let mut call = VisualTestContext::from_window(window, cx);
     frames(&mut call);

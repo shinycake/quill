@@ -18,6 +18,7 @@ use crate::ui::keybindings::{SIDEBAR_CHORD, bind_keys};
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use crate::ui::sidebar_reveal::{LEAVE_GRACE, Peek, SLIDE_DURATION};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::accesskit::{HasPopup, Role, Toggled};
 use gpui_kit::component::{Root, WindowExt};
 use gpui_kit::test::TestWindowExt;
@@ -70,7 +71,7 @@ fn open_demo(
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app entity");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     vcx.update(|window, _| window.activate_window());
-    app.update(&mut vcx, |app, _| app.frame.sidebar.pin());
+    app.act(&mut vcx, |app, _| app.frame.sidebar.pin());
     frames(&mut vcx);
     (app, vcx)
 }
@@ -105,8 +106,8 @@ fn apply_json(session: &mut quill::state::Session, seq: &AtomicU64, json: &str) 
 
 fn seed_archived_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat_id: i64) {
     let seq = AtomicU64::new(88_000 + chat_id.unsigned_abs());
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             apply_json(
                 session,
                 &seq,
@@ -122,7 +123,7 @@ fn seed_archived_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat_
 }
 
 fn chat_ids(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<ChatId> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.chat_list
             .items
             .iter()
@@ -141,7 +142,7 @@ fn focus_split_containment_empty_list_tab_stop_and_replay_safety(cx: &mut TestAp
     let vcx = &mut vcx;
 
     // Left folder rail keeps both the rail and `#chat-rows` inside `focus_sidebar`.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.appearance.folder_tabs_view = FolderTabsView::Left;
         app.focus_chat_list(window, cx);
         cx.notify();
@@ -155,7 +156,7 @@ fn focus_split_containment_empty_list_tab_stop_and_replay_safety(cx: &mut TestAp
 
     // Walking backward via Shift+Tab from the composer reaches `#chat-rows`
     // without passing through the search input (which opens search on focus).
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer.update(cx, |input, cx| input.focus(window, cx));
     });
     frames(vcx);
@@ -185,7 +186,7 @@ fn focus_split_containment_empty_list_tab_stop_and_replay_safety(cx: &mut TestAp
         .expect("highlighted row claims active_descendant");
     assert!(container.children.contains(&active_row));
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer.update(cx, |input, cx| input.focus(window, cx));
     });
     frames(vcx);
@@ -199,8 +200,8 @@ fn focus_split_containment_empty_list_tab_stop_and_replay_safety(cx: &mut TestAp
     // as `#chat-rows`'s `aria_description` (replacing `EmptyState`'s
     // `Role::Status`), and puts any empty-state action button immediately next
     // in Tab order (as a sibling outside `Role::ListBox`).
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.chat_list.chat_folders = vec![quill::telegram::envelope::ChatFolderInfo {
                 id: 9,
                 name: "Travel".into(),
@@ -244,7 +245,7 @@ fn focus_split_containment_empty_list_tab_stop_and_replay_safety(cx: &mut TestAp
 
     // Focusing empty `#chat-rows` via Shift+Tab succeeds, and pressing Tab once
     // from empty `#chat-rows` lands immediately on `Edit folder`.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer.update(cx, |input, cx| input.focus(window, cx));
     });
     frames(vcx);
@@ -278,8 +279,8 @@ fn focus_split_containment_empty_list_tab_stop_and_replay_safety(cx: &mut TestAp
 
     // Empty Archived view also announces via `#chat-rows` `aria_description`
     // with no duplicate `Role::Status` node.
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.archive_order.clear();
         }
         app.set_chat_list_view(ChatListFilter::Archived, None);
@@ -315,7 +316,7 @@ fn normal_and_multiselect_role_contract_posinset_and_unread_dedup(cx: &mut TestA
     // Select `first` first so `open_chat_id()` is settled, then expand
     // `StoryStrip` at `items[0]` (changing `open_chat_id()` in the same frame
     // would collapse the strip via `follow_story_pull`).
-    let (first_chat, second_chat) = app.update_in(vcx, |app, window, cx| {
+    let (first_chat, second_chat) = app.act_in(vcx, |app, window, cx| {
         let ids: Vec<ChatId> = app
             .chat_list
             .items
@@ -327,7 +328,7 @@ fn normal_and_multiselect_role_contract_posinset_and_unread_dedup(cx: &mut TestA
             .collect();
         let first = ids.first().copied().expect("first chat");
         let second = ids.get(1).copied().expect("second chat");
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             let seq = AtomicU64::new(session.last_seq);
             apply_json(
                 session,
@@ -344,7 +345,7 @@ fn normal_and_multiselect_role_contract_posinset_and_unread_dedup(cx: &mut TestA
         (first, second)
     });
     frames(vcx);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.stories.strip.pull.expand_in_place();
         app.notify_sidebar(cx);
         cx.notify();
@@ -355,7 +356,7 @@ fn normal_and_multiselect_role_contract_posinset_and_unread_dedup(cx: &mut TestA
     let list_node = node_by_tag(&normal, quill::agent::ui_driver::redact::PART_ROWS);
     assert_eq!(list_node.role, Role::ListBox);
     assert_eq!(list_node.label, None);
-    let total_items = app.read_with(vcx, |app, _| {
+    let total_items = app.peek(vcx, |app, _| {
         assert!(matches!(
             app.chat_list.items.first(),
             Some(ChatListItem::StoryStrip)
@@ -405,7 +406,7 @@ fn normal_and_multiselect_role_contract_posinset_and_unread_dedup(cx: &mut TestA
     // Multi-select mode: `#chat-rows` becomes `Role::List`, chats become `CheckBox`
     // with `toggled` (and NO `selected`), and Archive/Community become `Button`
     // with neither `selected` nor `toggled`.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.toggle_chat_selected(first_chat, cx);
         app.notify_sidebar(cx);
         cx.notify();
@@ -441,9 +442,9 @@ fn normal_and_multiselect_role_contract_posinset_and_unread_dedup(cx: &mut TestA
     // Unread deduplication: a chat transiently positioned in both Main and Archive
     // must appear only once in `items` and the AccessKit tree (no double ActiveDescendant panic).
     let seq = AtomicU64::new(90_000);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.exit_select_mode(cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             apply_json(
                 session,
                 &seq,
@@ -476,8 +477,8 @@ fn focus_in_selects_open_chat_and_clamps_on_disappearance(cx: &mut TestAppContex
     let _prefs = own_appearance_prefs("quill-chat-list-a11y-focus-in-clamp");
     let (app, mut vcx) = open_demo(cx, "ready-chats", 1100., 800.);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             crate::ui::demo::add_stress_chats(session, 2);
         }
         app.notify_sidebar(cx);
@@ -488,7 +489,7 @@ fn focus_in_selects_open_chat_and_clamps_on_disappearance(cx: &mut TestAppContex
     assert!(ids.len() >= 4, "fixture needs at least 4 chats");
 
     // Mouse-modality programmatic focus must NOT auto-select a row.
-    app.update_in(vcx, |app, window, cx| app.focus_chat_list(window, cx));
+    app.act_in(vcx, |app, window, cx| app.focus_chat_list(window, cx));
     frames(vcx);
     assert_eq!(
         draw_a11y_tree(vcx).active_descendant,
@@ -497,7 +498,7 @@ fn focus_in_selects_open_chat_and_clamps_on_disappearance(cx: &mut TestAppContex
     );
 
     // Keyboard focus-in selects the open chat without changing which chat is open.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(ids[1], window, cx);
         app.composer.update(cx, |input, cx| input.focus(window, cx));
     });
@@ -508,15 +509,15 @@ fn focus_in_selects_open_chat_and_clamps_on_disappearance(cx: &mut TestAppContex
     let open_node = node_by_tag(&tree, &quill::agent::ui_driver::redact::chat_tag(ids[1].0));
     assert_eq!(tree.active_descendant, Some(open_node.id));
     assert_eq!(
-        app.read_with(vcx, |app, _| app.open_chat_id()),
+        app.peek(vcx, |app, _| app.open_chat_id()),
         Some(ids[1]),
         "focus-in must not change open chat"
     );
 
     // Removing the highlighted row clamps to `min(old_ix, new_len - 1)`.
     let expected_neighbor = ids[2];
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.main_order.retain(|id| *id != ids[1]);
             session.chats.remove(&ids[1].0);
         }
@@ -543,7 +544,7 @@ fn entering_archive_highlights_row_and_escape_restores_archive_row(cx: &mut Test
     let vcx = &mut vcx;
     seed_archived_chat(&app, vcx, 9901);
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer.update(cx, |input, cx| input.focus(window, cx));
     });
     frames(vcx);
@@ -554,7 +555,7 @@ fn entering_archive_highlights_row_and_escape_restores_archive_row(cx: &mut Test
     vcx.simulate_keystrokes("enter");
     let archive_tree = draw_a11y_tree(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| app.chat_list.view.filter()),
+        app.peek(vcx, |app, _| app.chat_list.view.filter()),
         ChatListFilter::Archived
     );
     assert!(vcx.update(|window, cx| app.read(cx).chat_list.focus_chat_list.is_focused(window)));
@@ -573,7 +574,7 @@ fn entering_archive_highlights_row_and_escape_restores_archive_row(cx: &mut Test
     vcx.simulate_keystrokes("escape");
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| app.chat_list.view.filter()),
+        app.peek(vcx, |app, _| app.chat_list.view.filter()),
         ChatListFilter::All
     );
     let tree = draw_a11y_tree(vcx);
@@ -588,8 +589,8 @@ fn folder_switches_keep_focus_through_async_load_and_avoid_ghost_highlight(
     let _prefs = own_appearance_prefs("quill-chat-list-a11y-folder-switches");
     let (app, mut vcx) = open_demo(cx, "ready-chats", 1100., 800.);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let seq = AtomicU64::new(98_000);
             apply_json(
                 session,
@@ -608,7 +609,7 @@ fn folder_switches_keep_focus_through_async_load_and_avoid_ghost_highlight(
     frames(vcx);
 
     // Warm folder switch keeps `#chat-rows` focused and highlights row 0 on Frame 1.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer.update(cx, |input, cx| input.focus(window, cx));
     });
     frames(vcx);
@@ -616,10 +617,7 @@ fn folder_switches_keep_focus_through_async_load_and_avoid_ghost_highlight(
     frames(vcx);
     vcx.simulate_keystrokes("ctrl-shift-down");
     let folder_tree = draw_a11y_tree(vcx);
-    assert_eq!(
-        app.read_with(vcx, |app, _| app.chat_list.view.folder()),
-        Some(3)
-    );
+    assert_eq!(app.peek(vcx, |app, _| app.chat_list.view.folder()), Some(3));
     let folder_chat_node = node_by_tag(
         &folder_tree,
         &quill::agent::ui_driver::redact::chat_tag(9903),
@@ -630,14 +628,11 @@ fn folder_switches_keep_focus_through_async_load_and_avoid_ghost_highlight(
     // on Frame 1 and highlights row 0 immediately when the chat arrives on Frame 2.
     vcx.simulate_keystrokes("ctrl-shift-down");
     let empty_folder_tree = draw_a11y_tree(vcx);
-    assert_eq!(
-        app.read_with(vcx, |app, _| app.chat_list.view.folder()),
-        Some(4)
-    );
+    assert_eq!(app.peek(vcx, |app, _| app.chat_list.view.folder()), Some(4));
     assert!(vcx.update(|window, cx| app.read(cx).chat_list.focus_chat_list.is_focused(window)));
     assert_eq!(empty_folder_tree.active_descendant, None);
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let seq = AtomicU64::new(98_100);
             apply_json(
                 session,
@@ -661,10 +656,10 @@ fn folder_switches_keep_focus_through_async_load_and_avoid_ghost_highlight(
 
     // Same-view mouse move with screen reader active drops keyboard highlight
     // cleanly without `ReenterView` fighting mouse takeover.
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         app.message_ui.a11y.force_screen_reader = true;
     });
-    let list_bounds = app.read_with(vcx, |app, _| app.chat_list.scroll.bounds());
+    let list_bounds = app.peek(vcx, |app, _| app.chat_list.scroll.bounds());
     vcx.simulate_mouse_move(
         list_bounds.center(),
         Option::<MouseButton>::None,
@@ -676,7 +671,7 @@ fn folder_switches_keep_focus_through_async_load_and_avoid_ghost_highlight(
         None,
         "mouse move must drop keyboard highlight even with screen reader active"
     );
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         app.message_ui.a11y.force_screen_reader = false;
     });
 
@@ -684,8 +679,8 @@ fn folder_switches_keep_focus_through_async_load_and_avoid_ghost_highlight(
     // leaving zero ghost highlight when a chat later arrives or on an unfocused folder switch.
     vcx.simulate_keystrokes("down");
     frames(vcx);
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let seq = AtomicU64::new(98_150);
             apply_json(
                 session,
@@ -697,10 +692,10 @@ fn folder_switches_keep_focus_through_async_load_and_avoid_ghost_highlight(
         cx.notify();
     });
     frames(vcx);
-    app.update_in(vcx, |_, window, cx| window.blur(cx));
+    app.act_in(vcx, |_, window, cx| window.blur(cx));
     frames(vcx);
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let seq = AtomicU64::new(98_200);
             apply_json(
                 session,
@@ -713,17 +708,17 @@ fn folder_switches_keep_focus_through_async_load_and_avoid_ghost_highlight(
     });
     frames(vcx);
     assert!(
-        !app.read_with(vcx, |app, _| app.chat_list.keys.has_list_selection()),
+        !app.peek(vcx, |app, _| app.chat_list.keys.has_list_selection()),
         "blurring an empty loading view before rows arrive must leave zero ghost nav_fill"
     );
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         window.blur(cx);
         app.open_folder_tab(None, cx);
     });
     frames(vcx);
     assert!(
-        !app.read_with(vcx, |app, _| app.chat_list.keys.has_list_selection()),
+        !app.peek(vcx, |app, _| app.chat_list.keys.has_list_selection()),
         "unfocused folder switch must leave no ghost nav_fill"
     );
 }
@@ -734,8 +729,8 @@ fn accesskit_actions_focus_scroll_and_click_drive_chat_and_archive_rows(cx: &mut
     let (app, mut vcx) = open_demo(cx, "ready-chats", 1100., 800.);
     let vcx = &mut vcx;
     seed_archived_chat(&app, vcx, 9902);
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             crate::ui::demo::add_stress_chats(session, 20);
         }
         app.notify_sidebar(cx);
@@ -769,7 +764,7 @@ fn accesskit_actions_focus_scroll_and_click_drive_chat_and_archive_rows(cx: &mut
 
     // `Action::ScrollIntoView` scrolls a partially clipped row back into view
     // without changing keyboard highlight.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         let mut offset = app.chat_list.scroll.offset();
         offset.y = px(-24.);
         app.chat_list.scroll.set_offset(offset);
@@ -777,7 +772,7 @@ fn accesskit_actions_focus_scroll_and_click_drive_chat_and_archive_rows(cx: &mut
         cx.notify();
     });
     frames(vcx);
-    let offset_before = app.read_with(vcx, |app, _| app.chat_list.scroll.offset().y);
+    let offset_before = app.peek(vcx, |app, _| app.chat_list.scroll.offset().y);
     assert!(
         offset_before <= px(-20.),
         "list must be scrolled down before ScrollIntoView check, got {offset_before:?}"
@@ -788,23 +783,24 @@ fn accesskit_actions_focus_scroll_and_click_drive_chat_and_archive_rows(cx: &mut
         window.simulate_a11y_action(top_archive.id, AccessibleAction::ScrollIntoView, None, cx);
     });
     frames(vcx);
-    let offset_after = app.read_with(vcx, |app, _| app.chat_list.scroll.offset().y);
+    let offset_after = app.peek(vcx, |app, _| app.chat_list.scroll.offset().y);
     assert!(
         offset_after > offset_before,
         "ScrollIntoView must scroll clipped top row back into view (before={offset_before:?}, after={offset_after:?})"
     );
-    assert!(app.read_with(vcx, |app, _| {
+    assert!(app.peek(vcx, |app, _| {
         app.chat_list.keys.list_highlighted(ListRow::Chat(target))
     }));
 
     // `Action::Click` opens the chat in normal mode, even when a separate chat
     // window's slot is currently swapped into `QuillApp` (`windows.scope == Some(...)`).
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_chat_in_new_window(ids[2], window, cx);
     });
     vcx.run_until_parked();
     assert!(
-        app.update(vcx, |app, _| app.set_window_scope(Some(ids[2]))),
+        app.act(vcx, |app, _| app
+            .set_window_scope(app.window_at(Some(ids[2])))),
         "separate chat window slot must be active before AccessKit Click arrives on main window"
     );
     let target_click_node = node_by_tag(&scrolled_tree, &target_tag);
@@ -813,13 +809,13 @@ fn accesskit_actions_focus_scroll_and_click_drive_chat_and_archive_rows(cx: &mut
     });
     frames(vcx);
     assert_eq!(
-        app.update(vcx, |app, cx| app
-            .in_window_scope(None, cx, |app, _| app.open_chat_id())
+        app.act(vcx, |app, cx| app
+            .in_window_scope(app.window_at(None), cx, |app, _| app.open_chat_id())
             .flatten()),
         Some(target)
     );
-    app.update(vcx, |app, _| {
-        app.set_window_scope(None);
+    app.act(vcx, |app, _| {
+        app.set_window_scope(app.window_at(None));
     });
 
     // Direct AccessKit row actions must be blocked while an overlay (e.g. Settings)
@@ -827,7 +823,7 @@ fn accesskit_actions_focus_scroll_and_click_drive_chat_and_archive_rows(cx: &mut
     let before_overlay_tree = draw_a11y_tree(vcx);
     let first_tag = quill::agent::ui_driver::redact::chat_tag(ids[0].0);
     let first_node_id = node_by_tag(&before_overlay_tree, &first_tag).id;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_settings(None, cx);
         cx.notify();
     });
@@ -838,7 +834,7 @@ fn accesskit_actions_focus_scroll_and_click_drive_chat_and_archive_rows(cx: &mut
     });
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| app.open_chat_id()),
+        app.peek(vcx, |app, _| app.open_chat_id()),
         Some(target),
         "AccessKit Click must not open a chat behind Settings"
     );
@@ -846,7 +842,7 @@ fn accesskit_actions_focus_scroll_and_click_drive_chat_and_archive_rows(cx: &mut
         !vcx.update(|window, cx| app.read(cx).chat_list.focus_chat_list.is_focused(window)),
         "AccessKit Focus must not steal focus from Settings"
     );
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.close_settings();
         cx.notify();
     });
@@ -854,7 +850,7 @@ fn accesskit_actions_focus_scroll_and_click_drive_chat_and_archive_rows(cx: &mut
 
     // In multi-select mode, `Action::Click` toggles the chat's checkbox instead of opening,
     // while `Action::Click` on `Archive` still opens the archive folder.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.toggle_chat_selected(ids[0], cx);
         app.notify_sidebar(cx);
         cx.notify();
@@ -866,7 +862,7 @@ fn accesskit_actions_focus_scroll_and_click_drive_chat_and_archive_rows(cx: &mut
         window.simulate_a11y_action(multi_target.id, AccessibleAction::Click, None, cx);
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.chat_list.selected.contains(&target.0)));
+    assert!(app.peek(vcx, |app, _| app.chat_list.selected.contains(&target.0)));
 
     let archive_node = node_by_tag(&multi_tree, quill::agent::ui_driver::redact::ARCHIVE);
     vcx.update(|window, cx| {
@@ -874,7 +870,7 @@ fn accesskit_actions_focus_scroll_and_click_drive_chat_and_archive_rows(cx: &mut
     });
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| app.chat_list.view.filter()),
+        app.peek(vcx, |app, _| app.chat_list.view.filter()),
         ChatListFilter::Archived
     );
 
@@ -882,7 +878,7 @@ fn accesskit_actions_focus_scroll_and_click_drive_chat_and_archive_rows(cx: &mut
     let archived_tree = draw_a11y_tree(vcx);
     let archived_tag = quill::agent::ui_driver::redact::chat_tag(9902);
     let archived_node_id = node_by_tag(&archived_tree, &archived_tag).id;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.account.passcode.enabled = true;
         app.lock_by_passcode(cx);
     });
@@ -891,7 +887,7 @@ fn accesskit_actions_focus_scroll_and_click_drive_chat_and_archive_rows(cx: &mut
     });
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| app.open_chat_id()),
+        app.peek(vcx, |app, _| app.open_chat_id()),
         Some(target),
         "AccessKit Click must be ignored while passcode-locked"
     );
@@ -904,7 +900,7 @@ fn shortcuts_space_context_menu_forum_items_and_multiselect_escape(cx: &mut Test
     let vcx = &mut vcx;
 
     // Focus `#chat-rows` and highlight forum chat 71 ("Dev Forum", unread topic 6 "Off topic").
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.focus_chat_list(window, cx);
         app.select_list_row(ListRow::Chat(ChatId(71)));
         app.notify_sidebar(cx);
@@ -915,12 +911,12 @@ fn shortcuts_space_context_menu_forum_items_and_multiselect_escape(cx: &mut Test
     // exposing `Open topic Off topic` without inner row tab stops.
     vcx.simulate_keystrokes("shift-f10");
     frames(vcx);
-    let menu_anchor = app.read_with(vcx, |app, _| {
+    let menu_anchor = app.peek(vcx, |app, _| {
         let menu = app.message_ui.menu.row().expect("chat 71 row menu opened");
         assert_eq!(menu.chat_id, ChatId(71));
         menu.position
     });
-    let viewport = app.read_with(vcx, |app, _| app.chat_list.scroll.bounds());
+    let viewport = app.peek(vcx, |app, _| app.chat_list.scroll.bounds());
     assert!(
         menu_anchor.y >= viewport.top() && menu_anchor.y <= viewport.bottom(),
         "row context menu anchor {menu_anchor:?} must lie inside list viewport {viewport:?}"
@@ -936,10 +932,10 @@ fn shortcuts_space_context_menu_forum_items_and_multiselect_escape(cx: &mut Test
         window.simulate_a11y_action(open_topic.id, AccessibleAction::Click, None, cx);
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| !app.context_menu_open()));
+    assert!(app.peek(vcx, |app, _| !app.context_menu_open()));
     assert_eq!(
-        app.read_with(vcx, |app, _| {
-            app.session()
+        app.peek(vcx, |app, _| {
+            app.main_session()
                 .map(|s| (s.open_chat_id(), s.open_forum_topic()))
         }),
         Some((Some(ChatId(71)), Some(6))),
@@ -947,7 +943,7 @@ fn shortcuts_space_context_menu_forum_items_and_multiselect_escape(cx: &mut Test
     );
 
     // Reopening chat 71's menu now omits `Open topic Off topic` (`already_open`).
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.focus_chat_list(window, cx);
         app.select_list_row(ListRow::Chat(ChatId(71)));
         app.notify_sidebar(cx);
@@ -964,11 +960,11 @@ fn shortcuts_space_context_menu_forum_items_and_multiselect_escape(cx: &mut Test
     );
     vcx.simulate_keystrokes("escape");
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| !app.context_menu_open()));
+    assert!(app.peek(vcx, |app, _| !app.context_menu_open()));
 
     // `Shift+F10` on failed-topics forum chat 73 exposes `Retry loading topics`.
-    app.update_in(vcx, |app, window, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, window, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.threads.forum_topics.fail(73, "failed");
         }
         app.focus_chat_list(window, cx);
@@ -991,7 +987,7 @@ fn shortcuts_space_context_menu_forum_items_and_multiselect_escape(cx: &mut Test
 
     // Multi-select mode: `Space` toggles the highlighted chat, `Shift+F10` is
     // inactive (no menu opens), and `Escape` exits multi-select while preserving focus.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.toggle_chat_selected(ChatId(71), cx);
         app.focus_chat_list(window, cx);
         app.select_list_row(ListRow::Chat(ChatId(72)));
@@ -1002,15 +998,15 @@ fn shortcuts_space_context_menu_forum_items_and_multiselect_escape(cx: &mut Test
 
     vcx.simulate_keystrokes("space");
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.chat_list.selected.contains(&72)));
+    assert!(app.peek(vcx, |app, _| app.chat_list.selected.contains(&72)));
     vcx.simulate_keystrokes("space");
     frames(vcx);
-    assert!(!app.read_with(vcx, |app, _| app.chat_list.selected.contains(&72)));
+    assert!(!app.peek(vcx, |app, _| app.chat_list.selected.contains(&72)));
 
     vcx.simulate_keystrokes("shift-f10");
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| !app.context_menu_open()),
+        app.peek(vcx, |app, _| !app.context_menu_open()),
         "Shift+F10 must be inactive in multi-select"
     );
     vcx.simulate_keystrokes(crate::ui::chat_list_keys::OPEN_NEW_WINDOW_CHORD);
@@ -1024,7 +1020,7 @@ fn shortcuts_space_context_menu_forum_items_and_multiselect_escape(cx: &mut Test
     // `Escape` from `#chat-rows` exits multi-select and keeps focus on `focus_chat_list`.
     vcx.simulate_keystrokes("escape");
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| !app.selecting_chats()));
+    assert!(app.peek(vcx, |app, _| !app.selecting_chats()));
     assert!(vcx.update(|window, cx| app.read(cx).chat_list.focus_chat_list.is_focused(window)));
 
     // `Cmd/Ctrl+Enter` in normal mode opens the highlighted chat in a new window.
@@ -1037,7 +1033,7 @@ fn shortcuts_space_context_menu_forum_items_and_multiselect_escape(cx: &mut Test
     );
 
     // `Escape` from composer exits multi-select while keeping focus in composer.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(ChatId(71), window, cx);
         app.toggle_chat_selected(ChatId(71), cx);
         app.composer.update(cx, |input, cx| input.focus(window, cx));
@@ -1046,7 +1042,7 @@ fn shortcuts_space_context_menu_forum_items_and_multiselect_escape(cx: &mut Test
     frames(vcx);
     vcx.simulate_keystrokes("escape");
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| !app.selecting_chats()));
+    assert!(app.peek(vcx, |app, _| !app.selecting_chats()));
     assert!(vcx.update(|window, cx| {
         app.read(cx)
             .composer
@@ -1070,9 +1066,9 @@ fn select_bar_proxy_shield_and_suggestion_body_accessibility(cx: &mut TestAppCon
     // 2. `proxy-shield`: `Proxy settings` label with live status in `description` (no duplication).
     // 3. `suggestion-body`: clickable suggestion (`ACTION_PASSWORD`) exposes a leaf
     //    `Role::Button` with `title` + `aria_description(about)`.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.toggle_chat_selected(first, cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             let mut socks = ProxyDraft::empty(ProxyKind::Socks5);
             socks.server = "127.0.0.1".into();
             socks.port = 1080;
@@ -1162,9 +1158,9 @@ fn select_bar_proxy_shield_and_suggestion_body_accessibility(cx: &mut TestAppCon
     // description, and `suggestion-body` must NOT be a button wrapper around `Yes`/`No` —
     // instead it exposes a non-focusable labeled `Role::Group` with `Role::Label` (`value`)
     // title/about children alongside the `Yes`/`No` buttons.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.toggle_chat_selected(second, cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.connection = ConnectionState::ConnectingToProxy;
             session.chat_list.suggestions = Default::default();
             session.chat_list.suggestions.add_action(ACTION_PHONE);
@@ -1284,7 +1280,7 @@ fn select_bar_proxy_shield_and_suggestion_body_accessibility(cx: &mut TestAppCon
     // Activating an inline `#select-bar` button while focus is in the sidebar
     // exits multi-select and returns focus to `#chat-rows` instead of letting
     // `keyboard_home` bounce focus to `composer`.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(first, window, cx);
         if !app.selecting_chats() {
             app.toggle_chat_selected(first, cx);
@@ -1328,7 +1324,7 @@ fn select_bar_proxy_shield_and_suggestion_body_accessibility(cx: &mut TestAppCon
     });
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| !app.selecting_chats()),
+        app.peek(vcx, |app, _| !app.selecting_chats()),
         "inline Mute action must exit multi-select"
     );
     assert!(
@@ -1379,7 +1375,7 @@ fn select_bar_overflow_and_cancel_focus_restore(cx: &mut TestAppContext) {
     };
 
     // 1. Overflow `Select unread` staying in multi-select restores focus to `select-more`.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(first, window, cx);
         app.toggle_chat_selected(first, cx);
         app.focus_chat_list(window, cx);
@@ -1403,7 +1399,7 @@ fn select_bar_overflow_and_cancel_focus_restore(cx: &mut TestAppContext) {
     });
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.selecting_chats()),
+        app.peek(vcx, |app, _| app.selecting_chats()),
         "Select unread must keep multi-select active when a listed chat is selected"
     );
     assert_eq!(
@@ -1441,8 +1437,8 @@ fn select_bar_overflow_and_cancel_focus_restore(cx: &mut TestAppContext) {
     // 3. Keyboard-opened overflow action exiting multi-select returns focus to `#chat-rows`.
     //    Replace `selected` with an unlisted id (`i64::MAX`) without redrawing so `Select unread`
     //    exits multi-select while the popup is open.
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             for chat in session.chats.values_mut() {
                 chat.unread_count = 0;
                 chat.is_marked_as_unread = false;
@@ -1461,7 +1457,7 @@ fn select_bar_overflow_and_cancel_focus_restore(cx: &mut TestAppContext) {
         .iter()
         .find(|n| n.role == Role::MenuItem && n.label.as_deref() == Some("Select unread"))
         .expect("Select unread item in open overflow menu");
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         app.chat_list.selected.clear();
         app.chat_list.selected.insert(i64::MAX);
     });
@@ -1470,7 +1466,7 @@ fn select_bar_overflow_and_cancel_focus_restore(cx: &mut TestAppContext) {
     });
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| !app.selecting_chats()),
+        app.peek(vcx, |app, _| !app.selecting_chats()),
         "Select unread with no listed selection or unread chats must exit multi-select"
     );
     assert!(
@@ -1480,7 +1476,7 @@ fn select_bar_overflow_and_cancel_focus_restore(cx: &mut TestAppContext) {
 
     // 4. Mouse-clicking `select-more` while focus is in `composer` must preserve
     //    `composer` focus even when the overflow action exits multi-select.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.chat_list.selected.clear();
         app.chat_list.selected.insert(first.0);
         app.composer.update(cx, |input, cx| input.focus(window, cx));
@@ -1500,7 +1496,7 @@ fn select_bar_overflow_and_cancel_focus_restore(cx: &mut TestAppContext) {
         .iter()
         .find(|n| n.role == Role::MenuItem && n.label.as_deref() == Some("Select unread"))
         .expect("Select unread item after mouse-clicking select-more");
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         app.chat_list.selected.clear();
         app.chat_list.selected.insert(i64::MAX);
     });
@@ -1509,7 +1505,7 @@ fn select_bar_overflow_and_cancel_focus_restore(cx: &mut TestAppContext) {
     });
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| !app.selecting_chats()),
+        app.peek(vcx, |app, _| !app.selecting_chats()),
         "mouse overflow action must exit multi-select"
     );
     assert!(
@@ -1524,7 +1520,7 @@ fn select_bar_overflow_and_cancel_focus_restore(cx: &mut TestAppContext) {
     );
 
     // 5. `select-cancel` (`Exit selection`) returns sidebar focus to `#chat-rows`.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.toggle_chat_selected(first, cx);
         app.notify_sidebar(cx);
         cx.notify();
@@ -1549,7 +1545,7 @@ fn select_bar_overflow_and_cancel_focus_restore(cx: &mut TestAppContext) {
     });
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| !app.selecting_chats()),
+        app.peek(vcx, |app, _| !app.selecting_chats()),
         "select-cancel must exit multi-select"
     );
     assert!(
@@ -1566,11 +1562,11 @@ fn hidden_sidebar_focus_sidebar_toggle_peek_and_drawer_focus_trap(cx: &mut TestA
     // and peeking stays open while keyboard-focused inside `focus_sidebar`.
     let (app, mut vcx) = open_demo(cx, "ready-chats", 1100., 800.);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer.update(cx, |input, cx| input.focus(window, cx));
     });
     vcx.simulate_keystrokes(SIDEBAR_CHORD);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.frame
             .sidebar
             .advance(SLIDE_DURATION + Duration::from_millis(60));
@@ -1580,7 +1576,7 @@ fn hidden_sidebar_focus_sidebar_toggle_peek_and_drawer_focus_trap(cx: &mut TestA
 
     // `FocusSidebar` must be ignored while Settings (or another overlay) is open,
     // leaving the hidden sidebar untouched and not stealing focus.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_settings(None, cx);
         cx.notify();
     });
@@ -1588,14 +1584,14 @@ fn hidden_sidebar_focus_sidebar_toggle_peek_and_drawer_focus_trap(cx: &mut TestA
     vcx.simulate_keystrokes(FOCUS_SIDEBAR_CHORD);
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.frame.sidebar.hidden()),
+        app.peek(vcx, |app, _| app.frame.sidebar.hidden()),
         "FocusSidebar must not un-hide the sidebar while Settings is open"
     );
     assert!(
         !vcx.update(|window, cx| app.read(cx).chat_list.focus_chat_list.is_focused(window)),
         "FocusSidebar must not steal focus from Settings"
     );
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.close_settings();
         cx.notify();
     });
@@ -1615,14 +1611,14 @@ fn hidden_sidebar_focus_sidebar_toggle_peek_and_drawer_focus_trap(cx: &mut TestA
     );
 
     // Hide again -> returns focus to composer.
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.frame
             .sidebar
             .advance(SLIDE_DURATION + Duration::from_millis(60));
     });
     frames(vcx);
     vcx.simulate_keystrokes(SIDEBAR_CHORD);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.frame
             .sidebar
             .advance(SLIDE_DURATION + Duration::from_millis(60));
@@ -1643,7 +1639,7 @@ fn hidden_sidebar_focus_sidebar_toggle_peek_and_drawer_focus_trap(cx: &mut TestA
         Option::<MouseButton>::None,
         Modifiers::default(),
     );
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.frame
             .sidebar
             .advance(SLIDE_DURATION + Duration::from_millis(60));
@@ -1658,7 +1654,7 @@ fn hidden_sidebar_focus_sidebar_toggle_peek_and_drawer_focus_trap(cx: &mut TestA
         Modifiers::default(),
     );
     frames(vcx);
-    app.update(vcx, |app, _| app.frame.sidebar.advance(LEAVE_GRACE));
+    app.act(vcx, |app, _| app.frame.sidebar.advance(LEAVE_GRACE));
     vcx.executor()
         .advance_clock(LEAVE_GRACE + Duration::from_millis(20));
     frames(vcx);

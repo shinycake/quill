@@ -165,9 +165,9 @@ impl QuillApp {
     }
 
     pub(crate) fn stream_volume_shown(&self, call_id: Option<i32>) -> bool {
-        match self.live.as_ref() {
+        match self.main_client() {
             Some(live) => call_id.is_some_and(|id| live.driver.stream_has_volume(id)),
-            None => self.demo_session.is_some(),
+            None => self.main_demo().is_some(),
         }
     }
 
@@ -207,7 +207,7 @@ impl QuillApp {
         });
         // The slider belongs to the window that built it: its events act
         // on that window's viewer player.
-        let scope = self.windows.scope;
+        let scope = self.windows.in_place;
         cx.subscribe(&slider, move |this, _, event: &SliderEvent, cx| {
             let (value, dragging) = match event {
                 SliderEvent::Change(value) => (value.end(), true),
@@ -253,7 +253,7 @@ impl QuillApp {
             return false;
         }
         let call_id = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.story_stream.as_ref())
             .map(|call| call.id);
         self.step_stream_volume(step, call_id, cx)

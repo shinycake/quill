@@ -36,7 +36,7 @@ impl QuillApp {
         selected: MessageSender,
         cx: &mut Context<QuillApp>,
     ) -> AnyElement {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return div().into_any_element();
         };
         let me = session.my_user_id;

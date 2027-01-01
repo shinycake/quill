@@ -36,7 +36,7 @@ impl QuillApp {
             .is_some_and(|editor| {
                 editor
                     .submit
-                    .is_sending(self.session().map(|session| &session.requests))
+                    .is_sending(self.window_session().map(|session| &session.requests))
             })
     }
 
@@ -70,7 +70,7 @@ impl QuillApp {
         }
         self.admin.forum_manage_dialog = Some(ForumManageDialog::new(window, cx, chat_id));
         self.open_box(DialogKind::ForumManage);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.refresh_forum_topics(chat_id);
         }
         cx.notify();
@@ -127,7 +127,7 @@ impl QuillApp {
             return;
         };
         let topics = self
-            .session()
+            .window_session()
             .map(|s| s.ordered_forum_topics(chat_id))
             .unwrap_or_default();
         // A save is on its way: its answer lands in this editor, so a new
@@ -151,7 +151,7 @@ impl QuillApp {
                 0,
             ),
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.load_forum_topic_icons();
             // The list may be cached already: its thumbnails come now
             // (a list still loading downloads them when it lands).
@@ -232,7 +232,7 @@ impl QuillApp {
             return;
         }
         let general = editor.target.is_some_and(|id| {
-            self.session().is_some_and(|s| {
+            self.window_session().is_some_and(|s| {
                 s.threads
                     .forum_topics
                     .get(&chat_id.0)
@@ -245,11 +245,11 @@ impl QuillApp {
         });
         if editor
             .submit
-            .is_sending(self.session().map(|session| &session.requests))
+            .is_sending(self.window_session().map(|session| &session.requests))
         {
             return;
         }
-        let sent = match self.live.as_mut() {
+        let sent = match self.window_client_mut() {
             Some(live) => {
                 let result = match editor.target {
                     None => live.driver.create_forum_topic_with_icon(
@@ -298,7 +298,7 @@ impl QuillApp {
     /// The topic editor leaves its Sending stage on TDLib's answer.
     pub(in crate::ui) fn settle_topic_editor(&mut self, cx: &mut Context<Self>) {
         self.settle_closed_topic_sends(cx);
-        let requests = self.session().map(|session| &session.requests);
+        let requests = self.window_session().map(|session| &session.requests);
         let Some((view, target)) = self
             .admin
             .forum_manage_dialog
@@ -354,7 +354,7 @@ impl QuillApp {
             );
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = match action {
                 ForumTopicAction::Close => live
                     .driver
@@ -446,7 +446,7 @@ impl QuillApp {
             Some(editor) => this.topic_editor_body(&editor, cx),
             None => {
                 let topics: Vec<ForumTopic> = this
-                    .session()
+                    .window_session()
                     .map(|session| session.ordered_forum_topics(chat_id))
                     .unwrap_or_default();
                 let mut list = div()
@@ -487,7 +487,7 @@ impl QuillApp {
         let Some(dialog) = self.admin.forum_manage_dialog.as_ref() else {
             return div().into_any_element();
         };
-        let session = self.session();
+        let session = self.window_session();
         let name = dialog.name_input.read(cx).value().to_string();
         let roots = self.media_display_roots();
         let sticker_for = |id: i64| {

@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::scroll::ScrollbarMode;
 use gpui_kit::component::{Root, Theme, WindowExt as _};
 use gpui_kit::test::TestWindowExt as _;
@@ -339,7 +340,7 @@ fn dress(
     height: f32,
 ) {
     vcx.simulate_resize(size(px(width), px(height)));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |a| {
             a.layout = layout;
             a.density = density;
@@ -383,7 +384,7 @@ fn the_forward_box(cx: &mut TestAppContext) {
         let vcx = &mut vcx;
         dress(&app, vcx, look, 600.);
         let case = format!("{look:?}");
-        let first = app.read_with(vcx, |app, _| {
+        let first = app.peek(vcx, |app, _| {
             app.chooser_rows("").first().expect("a chat").id.0
         });
         let row = leak(format!("chooser-row-{first}"));
@@ -408,12 +409,12 @@ fn the_country_box(cx: &mut TestAppContext) {
         let (app, mut vcx) = open(cx, "ready-country-payment");
         let vcx = &mut vcx;
         dress(&app, vcx, look, 800.);
-        app.update_in(vcx, |app, window, cx| {
+        app.act_in(vcx, |app, window, cx| {
             app.open_country_box(CountryHost::Payment, window, cx)
         });
         frames(vcx);
         let case = format!("{look:?}");
-        let first = app.read_with(vcx, |app, _| {
+        let first = app.peek(vcx, |app, _| {
             let countries = app.country_box_countries();
             quill::phone::search_countries(&countries, "")
                 .first()
@@ -445,7 +446,7 @@ fn the_sticker_panel(cx: &mut TestAppContext) {
         let (app, mut vcx) = open(cx, "ready-stickers");
         let vcx = &mut vcx;
         dress(&app, vcx, look, 800.);
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.open_media_panel(crate::ui::media_panel::PanelTab::Emoji, cx)
         });
         frames(vcx);
@@ -468,7 +469,7 @@ fn the_sticker_panel(cx: &mut TestAppContext) {
             "{case}: {before:?} {after:?}"
         );
         assert!(
-            app.read_with(vcx, |app, _| app.pickers.media_panel.is_open()),
+            app.peek(vcx, |app, _| app.pickers.media_panel.is_open()),
             "{case}: the panel stays"
         );
     }
@@ -482,9 +483,9 @@ fn the_chat_lists_selection_still_scrolls_into_view(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, "ready-forward-box");
     let vcx = &mut vcx;
     vcx.update(|window, cx| window.close_all_dialogs(cx));
-    app.update_in(vcx, |app, window, cx| app.close_forward_picker(window, cx));
+    app.act_in(vcx, |app, window, cx| app.close_forward_picker(window, cx));
     dress(&app, vcx, LOOKS[0], 300.);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         window.focus(&app.chat_list.focus_chat_list.clone(), cx)
     });
     frames(vcx);
@@ -606,8 +607,8 @@ fn the_contacts_letters_keep_their_edge(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, "ready-chat-row-marks");
     let vcx = &mut vcx;
     vcx.simulate_resize(size(px(1100.), px(360.)));
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let ids: Vec<i64> = (9001..9015).collect();
             for (n, (id, letter)) in ids.iter().zip('A'..).enumerate() {
                 let json = format!(

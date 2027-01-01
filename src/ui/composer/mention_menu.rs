@@ -18,7 +18,7 @@ impl QuillApp {
         if self.chat_ui.mention_dismissed.as_deref() == Some(text.as_str()) {
             return Vec::new();
         }
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return Vec::new();
         };
         // A lone "@" in an empty message offers the recent inline bots
@@ -92,7 +92,7 @@ impl QuillApp {
         {
             self.chat_ui.mention_dismissed = None;
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         let before = live
@@ -127,7 +127,7 @@ impl QuillApp {
     /// Drop the suggestions. True when they were showing.
     pub(in crate::ui) fn close_mention_menu(&mut self, cx: &mut Context<Self>) -> bool {
         let showing = !self.mention_menu_items(cx).is_empty();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.end_mention_search();
         }
         if showing {
@@ -176,7 +176,7 @@ impl QuillApp {
         // A user without a username becomes a mention tag over their first
         // name (codex:composer-input), sent as a mention-name entity.
         let first = self
-            .session()
+            .window_session()
             .and_then(|s| s.user(user_id))
             .map(|user| user.first_name.clone())
             .unwrap_or_default();
@@ -184,7 +184,7 @@ impl QuillApp {
         self.insert_composer_mention(user_id, &shown, &username, window, cx);
         self.composer
             .update(cx, |input, cx| input.focus(window, cx));
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.end_mention_search();
         }
         let completed = self.composer.read(cx).value().to_string();

@@ -118,13 +118,13 @@ impl QuillApp {
     pub(super) fn user_matches(&self, user_id: i64, query: &str) -> bool {
         query.trim().is_empty()
             || self
-                .session()
+                .window_session()
                 .and_then(|session| session.user(user_id))
                 .is_some_and(|user| person_matches(&user.display_name(), &user.username, query))
     }
 
     pub(super) fn chat_is_basic_group(&self, chat_id: ChatId) -> bool {
-        self.session()
+        self.window_session()
             .and_then(|session| session.chats.get(&chat_id.0))
             .is_some_and(|chat| matches!(chat.kind, ChatKind::BasicGroup { .. }))
     }
@@ -188,12 +188,12 @@ impl QuillApp {
             return;
         };
         let basic = self.chat_is_basic_group(chat);
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         if basic {
             if session.groups.basic_members_are_stale(chat.0)
-                && let Some(live) = self.live.as_mut()
+                && let Some(live) = self.window_client_mut()
             {
                 let _ = live.driver.fetch_basic_group_members(chat);
             }
@@ -233,7 +233,7 @@ impl QuillApp {
         if self.chat_is_basic_group(chat) {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live
                 .driver
                 .refresh_supergroup_members(chat, MemberListFilter::Search, query);
@@ -275,7 +275,9 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let selected = self.session().and_then(|session| session.open_chat_id());
+        let selected = self
+            .window_session()
+            .and_then(|session| session.open_chat_id());
         self.open_avatar_profile(MessageSender::User { user_id }, window, cx);
         // In a chat window the profile opens in the main one and covers
         // nothing here.

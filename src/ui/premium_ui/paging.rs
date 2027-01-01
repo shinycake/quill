@@ -10,10 +10,10 @@ use gpui_kit::*;
 impl QuillApp {
     pub(super) fn stars_more(&mut self, cx: &mut Context<Self>, scrolled: bool) {
         // Paging needs a live connection; a demo session has nothing to ask.
-        if self.live.is_none() {
+        if self.window_client().is_none() {
             return;
         }
-        let Some(hub) = self.session().map(|s| &s.payments.hub) else {
+        let Some(hub) = self.window_session().map(|s| &s.payments.hub) else {
             return;
         };
         if !hub.stars.is_open()
@@ -31,7 +31,7 @@ impl QuillApp {
         {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.fetch_more_star_transactions();
         }
         cx.notify();
@@ -39,10 +39,10 @@ impl QuillApp {
 
     pub(super) fn gifts_more(&mut self, cx: &mut Context<Self>, scrolled: bool) {
         // Paging needs a live connection; a demo session has nothing to ask.
-        if self.live.is_none() {
+        if self.window_client().is_none() {
             return;
         }
-        let Some(hub) = self.session().map(|s| &s.payments.hub) else {
+        let Some(hub) = self.window_session().map(|s| &s.payments.hub) else {
             return;
         };
         if !hub.received.is_open()
@@ -60,7 +60,7 @@ impl QuillApp {
         {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.fetch_more_received_gifts();
         }
         cx.notify();
@@ -68,10 +68,10 @@ impl QuillApp {
 
     pub(super) fn grams_more(&mut self, cx: &mut Context<Self>, scrolled: bool) {
         // Paging needs a live connection; a demo session has nothing to ask.
-        if self.live.is_none() {
+        if self.window_client().is_none() {
             return;
         }
-        let Some(grams) = self.session().map(|s| &s.payments.hub.grams) else {
+        let Some(grams) = self.window_session().map(|s| &s.payments.hub.grams) else {
             return;
         };
         if !grams.is_open()
@@ -86,7 +86,7 @@ impl QuillApp {
         {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.fetch_more_grams();
         }
         cx.notify();

@@ -13,6 +13,7 @@ use crate::ui::dialogs::local_storage::StorageClear;
 use crate::ui::notification_settings::SoundPickerTarget;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -79,11 +80,11 @@ impl Ui {
     }
 
     fn read<T>(&mut self, read: impl FnOnce(&QuillApp) -> T) -> T {
-        self.app.read_with(&self.vcx, |app, _| read(app))
+        self.app.peek(&self.vcx, |app, _| read(app))
     }
 
     fn set(&mut self, write: impl FnOnce(&mut QuillApp, &mut gpui_kit::Context<QuillApp>)) {
-        self.app.update(&mut self.vcx, |app, cx| {
+        self.app.act(&mut self.vcx, |app, cx| {
             write(app, cx);
             cx.notify();
         });
@@ -103,7 +104,7 @@ impl Ui {
     }
 
     fn open_data(&mut self) {
-        self.app.update_in(&mut self.vcx, |app, window, cx| {
+        self.app.act_in(&mut self.vcx, |app, window, cx| {
             app.demo_ready_storage_usage(window, cx)
         });
         self.frames();
@@ -111,7 +112,7 @@ impl Ui {
 
     fn saved(&mut self) -> String {
         self.read(|app| {
-            app.session()
+            app.main_session()
                 .map(|s| format!("{:?}", s.settings.media_prefs))
                 .unwrap_or_default()
         })
@@ -253,7 +254,7 @@ const VIEWS: &[Case] = &[
         name: "delete wallpaper question",
         open: |ui| {
             ui.set(|app, _| {
-                let session = app.demo_session.as_mut().expect("demo session");
+                let session = app.clients.main_demo_mut().expect("demo session");
                 for dark in [false, true] {
                     session
                         .chats_state
@@ -470,7 +471,7 @@ fn going_back_discards_the_edits_as_cancel_does(cx: &mut TestAppContext) {
 fn escape_from_the_search_field(cx: &mut TestAppContext, width: f32) {
     let mut ui = Ui::new(cx, width);
     download_box(&mut ui);
-    ui.app.update_in(&mut ui.vcx, |app, window, cx| {
+    ui.app.act_in(&mut ui.vcx, |app, window, cx| {
         app.focus_settings_search(Some("notif"), window, cx)
     });
     ui.frames();
@@ -497,7 +498,7 @@ fn escape_clears_unfocused_results_first(cx: &mut TestAppContext) {
             let name = format!("{} at {width}", case.name);
             let mut ui = Ui::new(cx, width);
             (case.open)(&mut ui);
-            ui.app.update_in(&mut ui.vcx, |app, window, cx| {
+            ui.app.act_in(&mut ui.vcx, |app, window, cx| {
                 app.focus_settings_search(Some("notif"), window, cx);
                 let focus = app.settings.focus.clone();
                 window.focus(&focus, cx);
@@ -513,7 +514,7 @@ fn escape_clears_unfocused_results_first(cx: &mut TestAppContext) {
 
 fn query(ui: &mut Ui) -> String {
     ui.app
-        .read_with(&ui.vcx, |app, cx| app.settings.search.query(cx))
+        .peek(&ui.vcx, |app, cx| app.settings.search.query(cx))
 }
 
 /// A view inside the page leaves typing to the search.
@@ -521,7 +522,7 @@ fn query(ui: &mut Ui) -> String {
 fn typing_searches_while_the_block_picker_is_open(cx: &mut TestAppContext) {
     let mut ui = Ui::new(cx, WIDE);
     (VIEWS[3].open)(&mut ui);
-    ui.app.update_in(&mut ui.vcx, |app, window, cx| {
+    ui.app.act_in(&mut ui.vcx, |app, window, cx| {
         let focus = app.settings.focus.clone();
         window.focus(&focus, cx);
     });
@@ -574,8 +575,8 @@ fn escape_closes_an_open_menu_first(cx: &mut TestAppContext) {
     for width in [WIDE, NARROW] {
         let mut ui = Ui::new(cx, width);
         ui.set(|app, _| {
-            app.demo_session
-                .as_mut()
+            app.clients
+                .main_demo_mut()
                 .expect("demo session")
                 .settings
                 .scope_notification_settings
@@ -590,7 +591,7 @@ fn escape_closes_an_open_menu_first(cx: &mut TestAppContext) {
 /// Focus a kit field of the Appearance page and open it with Enter.
 fn open_field(ui: &mut Ui, focus: fn(&QuillApp, &gpui_kit::App) -> gpui_kit::FocusHandle) {
     ui.open_page(Page::Appearance);
-    let focus = ui.app.read_with(&ui.vcx, focus);
+    let focus = ui.app.peek(&ui.vcx, focus);
     ui.vcx.update(|window, cx| window.focus(&focus, cx));
     ui.frames();
     assert!(!popup_open(ui), "closed, it does not take Escape");

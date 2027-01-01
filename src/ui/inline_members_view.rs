@@ -58,7 +58,7 @@ impl QuillApp {
         shape: GroupShape,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat_id = shape.chat;
         let view = self.inline_members_view(shape);
         if matches!(view.stage, MembersFetchView::Failed(_))
@@ -184,7 +184,7 @@ impl QuillApp {
             stage: MembersFetchView::Fetching,
             admins_only: false,
         };
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return empty;
         };
         let filter = self.inline_members_filter(shape);
@@ -278,7 +278,7 @@ impl QuillApp {
         roots: &[std::path::PathBuf],
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let photo = row.user_id.and_then(|id| {
             session
                 .and_then(|s| s.user_photo_path(id))
@@ -367,7 +367,7 @@ impl QuillApp {
 
 /// The group's member count from `supergroupFullInfo`, when known.
 fn target_member_count(app: &QuillApp, chat_id: quill::ids::ChatId) -> Option<i32> {
-    let session = app.session()?;
+    let session = app.window_session()?;
     match session.chats.get(&chat_id.0)?.kind {
         ChatKind::Supergroup { supergroup_id, .. } => session
             .groups

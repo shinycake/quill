@@ -6,6 +6,7 @@
 use super::tests::{grant, new_app, read_tree, settle, turn_on};
 use crate::ui::agent_state::TEST_LOCK;
 use crate::ui::app::QuillApp;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
 use quill::agent::activity;
 use quill::agent::grants::{self, Scope};
@@ -65,11 +66,11 @@ fn text_of(tree: &UiTree) -> String {
 /// in chats 11 (granted) and 12 (not), a finished download of a file no
 /// loaded message carries, and the spent public-posts quota.
 fn show_search_tab(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, tab: SearchTab) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         if !app.search_is_open() {
             app.open_search_ui(window, cx);
         }
-        let Some(session) = app.demo_session.as_mut() else {
+        let Some(session) = app.clients.main_demo_mut() else {
             panic!("the demo session");
         };
         let search = &mut session.search.search;
@@ -111,7 +112,7 @@ fn list_parts_hide_rows_of_ungranted_chats_and_untagged_rows(cx: &mut TestAppCon
     settle(vcx);
 
     // The reply chooser lists every destination, server search included.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.chat_ui
             .set_reply(Some(ComposerReplyTo::new(ChatId(11), MessageId(101))));
         app.chat_ui
@@ -133,7 +134,7 @@ fn list_parts_hide_rows_of_ungranted_chats_and_untagged_rows(cx: &mut TestAppCon
         !text.contains(tr(keys::REPLY_IN_CHATS_LIST)),
         "a heading inside the list is cut with the rows:\n{text}"
     );
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.close_reply_panels(window, cx);
         app.chat_ui.set_reply(None);
     });

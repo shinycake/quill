@@ -12,6 +12,7 @@ use super::chat_window::AskWaits;
 use super::links_state::{PendingOpen, QueuedLink, ResolvedLink, ResolvedStep};
 use super::shell::{DialogKind, QuillShell};
 use super::*;
+use crate::ui::chat_window::WindowKey;
 use crate::ui::recording_leave::MoveTo;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::component::button::*;
@@ -70,7 +71,7 @@ impl QuillApp {
         self.tick_media_seek(cx);
         // A link clicked in an account that left the screen goes with it:
         // it names that account's chats, bots and posts.
-        let on_screen = self.session().map(|session| session.account.clone());
+        let on_screen = self.window_session().map(|session| session.account.clone());
         if self
             .pending_deep_link
             .as_ref()
@@ -87,12 +88,11 @@ impl QuillApp {
         {
             // Its box belongs to the window the link was clicked in, not
             // to the main window this poll runs in.
-            self.as_asked_by(queued.window, |this| {
-                this.handle_proxy_link(&queued.link, cx)
-            });
+            let asker = queued.window.unwrap_or_else(|| self.windows.main());
+            self.as_asked_by(asker, |this| this.handle_proxy_link(&queued.link, cx));
             return;
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) else {
             return;
         };
         if !matches!(live.driver.session.auth, AuthorizationState::Ready) {
@@ -136,7 +136,7 @@ impl QuillApp {
             live.driver
                 .session
                 .chats_state
-                .set_deep_link_window(queued.window);
+                .set_deep_link_window(queued.window.and_then(WindowKey::chat));
             live.driver
                 .session
                 .chats_state
@@ -161,11 +161,14 @@ impl QuillApp {
             stage,
             from_agent,
             from_outside,
-            window: from_window,
+            window: asked_in,
         }) = live.driver.session.chats_state.take_deep_link_step()
         else {
             return;
         };
+        let from_window = asked_in
+            .and_then(|chat| self.screen.windows.window_of(chat))
+            .unwrap_or_else(|| self.screen.windows.main());
         match stage {
             // `take_deep_link_step` leaves a request in flight in place.
             DeepLinkState::ResolvingInfo { .. }
@@ -189,7 +192,7 @@ impl QuillApp {
                         live.driver
                             .session
                             .chats_state
-                            .set_deep_link_window(from_window);
+                            .set_deep_link_window(asked_in);
                     }
                     // Unknown link: TDLib's info text is the confirmation
                     // copy written for exactly this case.
@@ -258,27 +261,29 @@ impl QuillApp {
                 live.driver
                     .session
                     .chats_state
-                    .set_deep_link_window(from_window);
+                    .set_deep_link_window(asked_in);
             }
         }
         cx.notify();
     }
 
-    /// The window whose frame runs the resolved link waiting for render
-    /// (`None`: the main window), and whose boxes it opens: the window it
+    /// The window whose frame runs the resolved link waiting for render,
+    /// and whose boxes it opens: the window it
     /// was clicked in, which is on screen (a chat with a window of its
     /// own goes there through the router); the main window for what opens
     /// in it, a chat with no window of its own or a settings page.
-    pub(in crate::ui) fn resolved_link_frame(&self) -> Option<ChatId> {
-        let resolved = self.links.resolved.as_ref()?;
+    pub(in crate::ui) fn resolved_link_frame(&self) -> WindowKey {
+        let Some(resolved) = self.links.resolved.as_ref() else {
+            return self.windows.main();
+        };
         let in_main = match &resolved.step {
             ResolvedStep::Open(open) => !self.windows.has_window(open.chat_id),
             ResolvedStep::Ui(ui) => super::deep_link_routes::opens_in_main_window(ui),
         };
         if in_main {
-            return None;
+            return self.windows.main();
         }
-        resolved.window.filter(|chat| self.windows.has(*chat))
+        self.windows.or_main(resolved.window)
     }
 
     /// A resolved link waits for the frame of [`Self::resolved_link_frame`].
@@ -288,14 +293,14 @@ impl QuillApp {
     pub(in crate::ui) fn hold_resolved_link(
         &mut self,
         step: ResolvedStep,
-        from_window: Option<ChatId>,
+        from_window: WindowKey,
         cx: &mut Context<Self>,
     ) {
         self.links.resolved = Some(ResolvedLink {
             window: from_window,
             step,
         });
-        if from_window.is_some() && self.resolved_link_frame().is_none() {
+        if !from_window.is_main() && self.resolved_link_frame().is_main() {
             self.raise_main_window_later(cx);
         }
     }
@@ -310,7 +315,7 @@ impl QuillApp {
             return;
         }
         let frame = self.resolved_link_frame();
-        if frame != self.windows.scope {
+        if frame != self.windows.here() {
             return;
         }
         let Some(resolved) = self.links.resolved.take() else {
@@ -336,8 +341,8 @@ impl QuillApp {
     pub(super) fn queue_deep_link(&mut self, link: String) {
         self.pending_deep_link = Some(QueuedLink {
             link,
-            account: self.session().map(|session| session.account.clone()),
-            window: self.asking_window().flatten(),
+            account: self.window_session().map(|session| session.account.clone()),
+            window: Some(self.asking_or_main()),
             by_agent: guard::injecting(),
         });
         quill::wake::UPDATES.poke();
@@ -351,8 +356,8 @@ impl QuillApp {
     /// bare `driver.resolve_deep_link` elsewhere in src/ui (round 18 B #8).
     /// `None` without a live session, else whether the request went out.
     pub(in crate::ui) fn resolve_deep_link_here(&mut self, action: DeepLinkAction) -> Option<bool> {
-        let window = self.asking_window().flatten();
-        let live = self.live.as_mut()?;
+        let window = self.asking_or_main().chat();
+        let live = self.window_client_mut()?;
         let sent = live.driver.resolve_deep_link(action).is_ok();
         if sent {
             live.driver.session.chats_state.set_deep_link_window(window);
@@ -507,7 +512,7 @@ impl QuillApp {
                     }
                     let _ = self.route_chat_open(routed, cx);
                     if matches!(action, DeepLinkAction::ShareDraft { .. }) {
-                        self.in_window_scope(Some(chat_id), cx, |app, cx| {
+                        self.in_chat_window(chat_id, cx, |app, cx| {
                             app.attach_shared_qr_card(chat_id, cx);
                         });
                     }
@@ -516,7 +521,7 @@ impl QuillApp {
                     let _ = self.route_chat_open(routed, cx);
                     // Its thread and media timestamp are that window's,
                     // not the asking frame's.
-                    self.in_window_scope(Some(chat_id), cx, |app, cx| {
+                    self.in_chat_window(chat_id, cx, |app, cx| {
                         app.finish_typed_link(chat_id, action, window, cx);
                     });
                 }
@@ -533,7 +538,7 @@ impl QuillApp {
             HistoryOpen::Message(_) => HistoryOpen::Default,
             open => open,
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             let opened = live
                 .driver
                 .select_search_chat_open(chat_id, open, text, reply, now_ms)
@@ -598,9 +603,9 @@ impl QuillApp {
             cx.notify();
             return;
         };
-        let from = self.asking_window().flatten();
+        let from = self.asking_or_main().chat();
         let mut refused = false;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             refused = live.driver.confirm_deep_link_invite(request).is_err()
                 && matches!(
                     live.driver.session.chats_state.deep_link_stage(),
@@ -622,7 +627,7 @@ impl QuillApp {
 
     fn cancel_deep_link_invite(&mut self, cx: &mut Context<Self>) {
         if let Some(request) = self.links.invite_box.take()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             live.driver
                 .session
@@ -644,7 +649,7 @@ impl QuillApp {
             });
         app.update(cx, |this, cx| {
             let (title, count, request, channel) = match this
-                .session()
+                .window_session()
                 .and_then(|session| session.chats_state.deep_link_stage())
             {
                 Some(DeepLinkState::InvitePreview {
@@ -721,7 +726,7 @@ impl QuillApp {
     pub(in crate::ui) fn show_deep_link_info(
         &mut self,
         text: String,
-        window: Option<quill::ids::ChatId>,
+        window: WindowKey,
         cx: &mut Context<Self>,
     ) {
         let shown = self
@@ -730,7 +735,7 @@ impl QuillApp {
             })
             .is_some();
         if !shown {
-            self.in_window_scope(None, cx, |this, _| {
+            self.in_window_scope(self.windows.main(), cx, |this, _| {
                 this.message_ui.deep_link_info = Some(text);
             });
         }

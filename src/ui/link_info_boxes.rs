@@ -111,10 +111,7 @@ pub(super) fn gift_code_open_button(
 
 impl QuillApp {
     fn link_info_session_mut(&mut self) -> Option<&mut Session> {
-        match self.live.as_mut() {
-            Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
-        }
+        self.window_session_mut()
     }
 
     /// `giftcode` link: open the box and check the code. Nothing is applied.
@@ -123,13 +120,13 @@ impl QuillApp {
         // (nor queued), the box shows the apply and its answer, and a note
         // says the link was left.
         let applying = self
-            .session()
+            .window_session()
             .and_then(|session| session.payments.gift_code.as_ref())
             .is_some_and(|lookup| lookup.applying());
         if applying {
             self.set_note(StatusNote::info(tr(keys::Q_REST_WAIT_FOR_THE_CURRENT_GIFT)));
         } else {
-            match self.live.as_mut() {
+            match self.window_client_mut() {
                 Some(live) => {
                     if live.driver.request_gift_code_info(&code).is_err() {
                         self.set_note(StatusNote::error(tr(keys::Q_REST_COULD_NOT_CHECK_THE_GIFT)));
@@ -146,7 +143,7 @@ impl QuillApp {
 
     /// `setlanguage` link: look the pack up and show it.
     pub(super) fn open_language_pack_link(&mut self, id: String, cx: &mut Context<Self>) {
-        match self.live.as_mut() {
+        match self.window_client_mut() {
             Some(live) => {
                 if live.driver.request_language_pack_info(&id).is_err() {
                     self.set_note(StatusNote::error(tr(keys::Q_REST_COULD_NOT_LOOK_UP_THE)));
@@ -187,7 +184,7 @@ impl QuillApp {
 
     /// The Apply button: the only place that sends `applyPremiumGiftCode`.
     fn apply_gift_code_clicked(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live.driver.apply_gift_code().is_err()
         {
             self.set_note(StatusNote::error(tr(keys::Q_REST_COULD_NOT_USE_THE_GIFT)));
@@ -308,7 +305,7 @@ impl QuillApp {
                 this.close_gift_code_box(cx);
             });
         app.update(cx, |this, cx| {
-            let session = this.session();
+            let session = this.window_session();
             let lookup = session.and_then(|s| s.payments.gift_code.clone());
             let Some(lookup) = lookup else {
                 return dialog
@@ -413,7 +410,7 @@ impl QuillApp {
     /// Apply Language: switch to the linked pack and close the box.
     fn apply_language_link(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let info = self
-            .session()
+            .window_session()
             .and_then(|s| s.settings.language_link.as_ref())
             .and_then(|lookup| lookup.info().cloned());
         self.close_language_box(cx);
@@ -435,7 +432,7 @@ impl QuillApp {
             });
         app.update(cx, |this, cx| {
             let lookup = this
-                .session()
+                .window_session()
                 .and_then(|s| s.settings.language_link.clone());
             let Some(lookup) = lookup else {
                 return dialog
@@ -493,7 +490,7 @@ crate::ui::shell::register_dialogs! {
     /// `giftcode` link: code details and the Use Link button.
     GiftCodeLink => DialogSpec::new(
         2910,
-        |app| app.session().is_some_and(|s| s.payments.gift_code.is_some()),
+        |app| app.window_session().is_some_and(|s| s.payments.gift_code.is_some()),
         QuillApp::build_gift_code_dialog,
     )
     .close(|app, _, cx| app.close_gift_code_box(cx)),
@@ -501,7 +498,7 @@ crate::ui::shell::register_dialogs! {
     /// `setlanguage` link: the pack's details and Apply Language.
     LanguageLink => DialogSpec::new(
         2920,
-        |app| app.session().is_some_and(|s| s.settings.language_link.is_some()),
+        |app| app.window_session().is_some_and(|s| s.settings.language_link.is_some()),
         QuillApp::build_language_link_dialog,
     )
     .close(|app, _, cx| app.close_language_box(cx)),

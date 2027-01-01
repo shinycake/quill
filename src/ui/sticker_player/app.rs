@@ -3,6 +3,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::super::app::QuillApp;
+use super::super::chat_window::{OsWindow, WindowKey};
 use super::{
     CLOSE_SLACK, ClipSpec, HeadId, Leaving, Part, Place, StickerView, Upkeep, display_of, edge_for,
 };
@@ -106,11 +107,10 @@ impl ViewAsk {
         Self { tint, ..self }
     }
 
-    /// Its clip at the size its box has in `window` (`None`: the main
-    /// window), on the frame grid for that window's display. A WebM clip
+    /// Its clip at the size its box has in `window`, on the frame grid for that window's display. A WebM clip
     /// keeps its own frames, and a view capped at 60 frames a second never
     /// steps finer.
-    pub(in crate::ui) fn key(&self, window: Option<ChatId>) -> ClipKey {
+    pub(in crate::ui) fn key(&self, window: OsWindow) -> ClipKey {
         let display = display_of(window);
         let hz = if self.format == StickerFormat::Webm || self.max_fps <= 60 {
             grid_hz(0.0)
@@ -143,7 +143,7 @@ impl QuillApp {
         self.players.emoji_plays.get_mut().value_mut().clear();
     }
 
-    /// `window` let go of `chat` (`None`: the main window), or of all of it
+    /// `window` let go of `chat`, or of all of it
     /// (`what`): another chat opens there, the chat moves to a window of its
     /// own, or the window closes. Its stickers and lone emoji play from the
     /// start when the chat shows again (tdesktop clears the played set when
@@ -155,12 +155,12 @@ impl QuillApp {
     /// chat list's emoji on every chat switch.
     pub(in crate::ui) fn leave_sticker_chat(
         &mut self,
-        window: Option<ChatId>,
+        window: WindowKey,
         chat: Option<ChatId>,
         what: Leaving,
         cx: &mut Context<QuillApp>,
     ) {
-        let frames = self.players.stickers.leave(window, what);
+        let frames = self.players.stickers.leave(window.os(), what);
         // Lone emoji plays are kept by chat, which may still show in
         // another window.
         if let Some(chat) = chat
@@ -182,7 +182,7 @@ impl QuillApp {
 
     /// Whether looping is on (Settings → Chat → "Loop animated stickers").
     fn loop_stickers(&self) -> bool {
-        self.session()
+        self.window_session()
             .is_none_or(|s| s.settings.media_prefs.loop_animated_stickers)
     }
 
@@ -203,7 +203,7 @@ impl QuillApp {
         file: FileId,
         cx: &mut Context<QuillApp>,
     ) -> Option<std::path::PathBuf> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let path = session
             .media
             .files
@@ -216,7 +216,7 @@ impl QuillApp {
         {
             // Asked for after this frame: rendering borrows the app.
             self.defer_screen(cx, move |this, _| {
-                if let Some(live) = this.live.as_mut() {
+                if let Some(live) = this.window_client_mut() {
                     let _ = live.driver.download_file(file, 1);
                 }
             });
@@ -270,7 +270,7 @@ impl QuillApp {
         }
         let path = self.sticker_file(ask.file, cx)?;
         self.ensure_sticker_pump(cx);
-        let key = ask.key(self.windows.scope);
+        let key = ask.key(self.windows.here().os());
         let spec = ClipSpec {
             file: ask.file,
             format: ask.format,
@@ -282,7 +282,7 @@ impl QuillApp {
         };
         let edge = key.edge;
         let player = &self.players.stickers;
-        let ready = player.prepare(&spec, edge, Place::of(ask.head, self.windows.scope));
+        let ready = player.prepare(&spec, edge, Place::of(ask.head, self.windows.here().os()));
         self.ensure_sticker_closer(cx);
         if !ready {
             return None;
@@ -295,7 +295,7 @@ impl QuillApp {
             edge,
             max_fps: ask.max_fps,
             active: self.frame.window_active.get() || super::super::frame_clock::assume_active(),
-            window: self.windows.scope,
+            window: self.windows.here().os(),
         })
     }
 
@@ -308,7 +308,7 @@ impl QuillApp {
             && !self
                 .players
                 .stickers
-                .failed_key(&ask.key(self.windows.scope))
+                .failed_key(&ask.key(self.windows.here().os()))
     }
 
     /// Where `file` is for a clip to open, downloading it when missing.
@@ -330,7 +330,7 @@ impl QuillApp {
         if !self
             .players
             .stickers
-            .has_clip_like(&ask.key(self.windows.scope))
+            .has_clip_like(&ask.key(self.windows.here().os()))
         {
             return None;
         }
@@ -342,7 +342,7 @@ impl QuillApp {
     pub(in crate::ui) fn sticker_failed(&self, ask: ViewAsk) -> bool {
         self.players
             .stickers
-            .failed_key(&ask.key(self.windows.scope))
+            .failed_key(&ask.key(self.windows.here().os()))
     }
 
     /// A window starts a frame, before anything in it renders (`None`: the
@@ -548,7 +548,7 @@ impl QuillApp {
         if power_saving::on(power_saving::Flag::EmojiChat) {
             return out;
         }
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return out;
         };
         let wanted: Vec<_> = text
@@ -671,7 +671,7 @@ impl QuillApp {
         }
         use quill::text::TextEntityKind;
         let mut out = PreviewEmoji::default();
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return out;
         };
         let roots = self.media_display_roots();
@@ -720,7 +720,7 @@ impl QuillApp {
     ) -> HashMap<i64, ImageSource> {
         use quill::text::TextEntityKind;
         let mut out = HashMap::new();
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return out;
         };
         let roots = self.media_display_roots();

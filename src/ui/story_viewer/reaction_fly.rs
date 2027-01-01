@@ -168,7 +168,7 @@ impl QuillApp {
         if !moving(cx) {
             return self.story_picker_still(kind, cx);
         }
-        let session = self.session()?;
+        let session = self.window_session()?;
         let mut selecting = false;
         let view = match kind {
             StoryAvailableReactionKind::Emoji(emoji) => {
@@ -309,7 +309,7 @@ impl QuillApp {
         // first frame until then: a head starts with its first draw.
         let around = match &flight.choice {
             ReactionChoice::Emoji(emoji) => self
-                .session()
+                .window_session()
                 .and_then(|s| s.stickers.reaction_art.stickers(emoji))
                 .and_then(|stickers| stickers.around.clone()),
             ReactionChoice::CustomEmoji(_) => None,

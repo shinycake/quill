@@ -252,7 +252,7 @@ impl QuillApp {
             state.startup = Startup::Done;
             return;
         };
-        let demo = self.demo_session.is_some();
+        let demo = self.main_demo().is_some();
         let load = cx.background_spawn(async move {
             if demo {
                 demo_install(&root);

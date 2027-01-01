@@ -4,6 +4,7 @@
 
 use crate::ui::app::QuillApp;
 use crate::ui::history::demo_chat::{A, frames, open, select};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
     Entity, Modifiers, Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase,
@@ -19,7 +20,7 @@ fn has_buttons(vcx: &mut VisualTestContext, id: i64) -> bool {
 }
 
 fn center(app: &Entity<QuillApp>, vcx: &VisualTestContext, id: i64) -> Point<Pixels> {
-    app.read_with(vcx, |app, _| app.history.painted_row_center(MessageId(id)))
+    app.peek(vcx, |app, _| app.history.painted_row_center(MessageId(id)))
 }
 
 fn hover(vcx: &mut VisualTestContext, at: Point<Pixels>) {

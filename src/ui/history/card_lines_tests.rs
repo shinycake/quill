@@ -6,6 +6,7 @@ use super::reaction_chip_tests::{bounds, frames, only, open, settle};
 use crate::ui::app::QuillApp;
 use crate::ui::paragraph_cache;
 use crate::ui::selectable_text::selected_message_text;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::base::TextSelection;
 use gpui_kit::{
     Bounds, Entity, LongPressEvent, Modifiers, MouseButton, Pixels, Point, TestAppContext,
@@ -67,10 +68,10 @@ fn preview(title: &str, description: &str, large: bool) -> MessageContent {
 
 fn show(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, content: MessageContent) {
     only(app, vcx, &[ID.0]);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let message = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|session| session.histories.get_mut(&CHAT.0))
             .and_then(|history| history.messages.get_mut(&ID.0))
             .expect("the demo message");
@@ -243,7 +244,7 @@ fn a_cut_fills_the_paragraph_cache_with_nothing_but_what_is_drawn(cx: &mut TestA
 #[gpui_kit::test]
 fn the_largest_font_in_a_narrow_window_stays_within_five_lines(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.set_appearance(cx, |a| a.font_size_px = quill::settings::FONT_SIZE_MAX);
     });
     vcx.simulate_resize(size(px(640.), px(900.)));

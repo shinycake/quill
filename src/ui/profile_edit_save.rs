@@ -74,7 +74,7 @@ impl ProfileFields {
 impl QuillApp {
     /// The bio limit: TDLib's `bio_length_max` option.
     pub(super) fn profile_bio_limit(&self) -> usize {
-        self.session()
+        self.window_session()
             .map_or(DEFAULT_BIO_LENGTH_MAX, |s| s.users_state.bio_length_max)
     }
 
@@ -96,7 +96,7 @@ impl QuillApp {
         if !self.profile_form_can_save(cx) {
             return;
         }
-        let requests = self.session().map(|session| &session.requests);
+        let requests = self.window_session().map(|session| &session.requests);
         let Some(dialog) = &self.dialogs.edit_profile_dialog else {
             return;
         };
@@ -104,7 +104,7 @@ impl QuillApp {
             return;
         }
         let edits = dialog.initial.edits_to(&dialog.current_fields(cx));
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_DEMO_MODE_PROFILE_EDITS_NEED,
             )));
@@ -140,7 +140,7 @@ impl QuillApp {
 
     /// The edit profile box leaves its Sending stage on TDLib's answer.
     pub(in crate::ui) fn settle_edit_profile_save(&mut self, cx: &mut Context<Self>) {
-        let requests = self.session().map(|session| &session.requests);
+        let requests = self.window_session().map(|session| &session.requests);
         let Some(view) = self
             .dialogs
             .edit_profile_dialog

@@ -30,7 +30,7 @@ crate::ui::shell::register_dialogs! {
     GramsWithdraw => DialogSpec::new(
         3804,
         |app| {
-            app.session().is_some_and(|s| {
+            app.window_session().is_some_and(|s| {
                 s.payments.hub.grams.is_open()
                     && s.payments
                         .hub
@@ -58,7 +58,12 @@ pub(super) fn collect_button(cx: &mut Context<QuillApp>) -> Button {
 
 impl QuillApp {
     fn grams_withdraw(&self) -> Option<GramWithdraw> {
-        self.session()?.payments.hub.grams.withdraw().cloned()
+        self.window_session()?
+            .payments
+            .hub
+            .grams
+            .withdraw()
+            .cloned()
     }
 
     fn clear_grams_withdraw_password(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -70,7 +75,7 @@ impl QuillApp {
     /// Collect: the password box (or the security check). Nothing is
     /// requested from Fragment until the password is submitted.
     pub(in crate::ui) fn start_grams_withdraw(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if live.driver.start_gram_withdrawal().is_err() {
                 self.set_note(StatusNote::error(tr(keys::Q_MONEY_COULD_NOT_OPEN_FRAGMENT)));
             }
@@ -96,8 +101,7 @@ impl QuillApp {
         }
         let password = input.read(cx).value().to_string();
         let sent = self
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.submit_gram_withdrawal(&password));
         drop(password);
         input.update(cx, |input, cx| input.set_value("", window, cx));
@@ -124,7 +128,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.cancel_gram_withdrawal();
         } else if let Some(grams) = self.grams_mut() {
             grams.cancel_withdraw();
@@ -196,7 +200,8 @@ impl QuillApp {
             });
         app.update(cx, |this, cx| {
             let dialog = dialog.overlay(true).w(px(420.));
-            let (Some(session), Some(withdraw)) = (this.session(), this.grams_withdraw()) else {
+            let (Some(session), Some(withdraw)) = (this.window_session(), this.grams_withdraw())
+            else {
                 return dialog.on_close(on_close);
             };
             let (title, (body, footer)) = match withdraw.clone() {

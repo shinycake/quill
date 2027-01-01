@@ -2,6 +2,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -30,8 +31,8 @@ fn open(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     });
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update(&mut vcx, |app, _| {
-        let Some(session) = app.demo_session.as_mut() else {
+    app.act(&mut vcx, |app, _| {
+        let Some(session) = app.clients.main_demo_mut() else {
             return;
         };
         session.restore_psa_about(Default::default(), quill::clock::Instant::now());
@@ -61,8 +62,8 @@ fn open(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn open_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: i64) {
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open_chat(ChatId(id));
         }
         cx.notify();
@@ -93,8 +94,8 @@ fn the_box_goes_when_the_chat_leaves_the_window(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     open_chat(&app, vcx, 91);
     assert!(shown(vcx));
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.leave_open_chat();
         }
         cx.notify();

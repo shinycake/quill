@@ -226,12 +226,12 @@ impl QuillApp {
         let chat = self.viewed_chat();
         // `Some(request)`: the request now out; `Some(None)` is a send that
         // had nothing to wait for; `None`, one that could not be sent.
-        let sent: Option<Option<RequestId>> = if let Some(live) = self.live.as_mut() {
+        let sent: Option<Option<RequestId>> = if let Some(live) = self.window_client_mut() {
             match &wanted {
                 GifWanted::Saved => live.driver.show_saved_gifs().ok(),
                 GifWanted::Search(query) => live.driver.search_gifs(query, chat).ok(),
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             match &wanted {
                 GifWanted::Saved => session.stickers.gifs.search_left(),
                 GifWanted::Search(query) => {
@@ -259,12 +259,12 @@ impl QuillApp {
             },
             Some(None) => GifTab::Asked { wanted, round },
             None => {
-                if matches!(wanted, GifWanted::Search(_)) && self.live.is_some() {
+                if matches!(wanted, GifWanted::Search(_)) && self.window_client().is_some() {
                     self.set_note(StatusNote::error(tr(keys::Q_MISC_COULD_NOT_SEARCH_GIFS)));
                 }
                 // A request that cannot be sent leaves the window on what
                 // the list holds, so nothing asks again every frame.
-                match self.session().map(|session| &session.stickers.gifs) {
+                match self.window_session().map(|session| &session.stickers.gifs) {
                     Some(panel) => GifTab::Wants(GifWanted::shown(panel)),
                     None => GifTab::Asked { wanted, round },
                 }
@@ -285,7 +285,7 @@ impl QuillApp {
             return;
         };
         let waits = self
-            .session()
+            .window_session()
             .is_some_and(|session| session.requests.get(*request).is_some());
         if !waits {
             let (wanted, round) = (wanted.clone(), *round);
@@ -332,7 +332,7 @@ impl QuillApp {
         if matches!(self.pickers.gif_tab, GifTab::Typing { .. }) {
             return;
         }
-        let Some(panel) = self.session().map(|session| &session.stickers.gifs) else {
+        let Some(panel) = self.window_session().map(|session| &session.stickers.gifs) else {
             return;
         };
         let ask = match self.gif_shown(panel) {
@@ -361,7 +361,7 @@ impl QuillApp {
             self.follow_gif_wanted(cx);
             return;
         }
-        let Some(panel) = self.session().map(|session| &session.stickers.gifs) else {
+        let Some(panel) = self.window_session().map(|session| &session.stickers.gifs) else {
             return;
         };
         let wanted = self.pickers.gif_tab.wanted().clone();
@@ -413,7 +413,7 @@ impl QuillApp {
     /// tdesktop pages the search once the scroll position gets within one
     /// viewport of the end (`GifsListWidget::checkLoadMore`).
     fn load_more_gifs_if_needed(&mut self) {
-        let Some(panel) = self.session().map(|session| &session.stickers.gifs) else {
+        let Some(panel) = self.window_session().map(|session| &session.stickers.gifs) else {
             return;
         };
         if !matches!(self.gif_shown(panel), GifShown::Live) {
@@ -432,7 +432,7 @@ impl QuillApp {
         ) {
             return;
         }
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live.driver.more_gif_search_results().is_err()
         {
             self.set_note(StatusNote::error(tr(keys::Q_MISC_COULD_NOT_LOAD_MORE_GIFS)));
@@ -440,7 +440,7 @@ impl QuillApp {
     }
 
     fn save_gif_pick(&mut self, file_id: FileId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.set_gif_saved(file_id, true) {
@@ -457,10 +457,10 @@ impl QuillApp {
         // Clips whose tiles do not render in this pass stop.
         self.players
             .inline_videos
-            .begin_panel_render(self.windows.scope, Panel::Gifs);
+            .begin_panel_render(self.windows.here().os(), Panel::Gifs);
         let no_panel = GifPanel::default();
         let panel = self
-            .session()
+            .window_session()
             .map_or(&no_panel, |session| &session.stickers.gifs);
         let loading = self.gifs_loading(panel);
         let muted = cx.theme().muted_foreground;
@@ -569,7 +569,7 @@ impl QuillApp {
         let mosaic = layout_gifs(animations, self.gif_grid_width());
         let roots = self.media_display_roots();
         let pending = self
-            .session()
+            .window_session()
             .is_some_and(|session| session.gif_save_in_flight());
         let mut grid = div().flex().flex_col().pb(px(GIF_GRID_PADDING as f32));
         for row in &mosaic.rows {

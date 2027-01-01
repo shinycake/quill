@@ -81,7 +81,7 @@ impl QuillApp {
                         if input.read(cx).value() != text.as_str() {
                             return;
                         }
-                        if let Some(live) = this.live.as_mut() {
+                        if let Some(live) = this.window_client_mut() {
                             let _ = live.driver.lookup_business_bot(&text);
                         }
                         if let Some(bot) = this.business_mut().and_then(|d| d.screen.chatbot_mut())
@@ -98,7 +98,7 @@ impl QuillApp {
                 cx.notify();
             },
         );
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.ensure_connected_bot();
             let _ = live.driver.lookup_business_bot("");
         }
@@ -117,13 +117,13 @@ impl QuillApp {
     }
 
     fn server_bot(&self) -> Option<Option<ConnectedBot>> {
-        self.session()
+        self.window_session()
             .and_then(|s| s.settings.business_extra.connected_bot.data().cloned())
     }
 
     /// Why the connected bot did not load, while its request is failed.
     pub(super) fn business_bot_error(&self) -> Option<String> {
-        self.session().and_then(|s| {
+        self.window_session().and_then(|s| {
             s.settings
                 .business_extra
                 .connected_bot
@@ -143,8 +143,7 @@ impl QuillApp {
     /// What TDLib reported for the connected bot (`Some(None)`: none), or
     /// `None` while it has not.
     fn reported_bot(&self) -> Option<Option<ConnectedBot>> {
-        self.server_bot()
-            .or_else(|| self.live.is_none().then_some(None))
+        self.server_bot().or_else(|| self.in_demo().then_some(None))
     }
 
     /// Frame upkeep of the open Chatbots screen: while its draft waits for
@@ -160,7 +159,7 @@ impl QuillApp {
         if !waiting {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.ensure_connected_bot();
         }
         let Some(server) = self.reported_bot() else {
@@ -173,13 +172,13 @@ impl QuillApp {
     }
 
     fn business_bot_usable(&self, user_id: i64) -> bool {
-        self.session()
+        self.window_session()
             .and_then(|s| s.users.get(&user_id))
             .is_some_and(|u| u.is_bot && u.can_connect_to_business)
     }
 
     fn business_bot_name(&self, user_id: i64) -> (String, String) {
-        self.session()
+        self.window_session()
             .and_then(|s| s.users.get(&user_id))
             .map_or_else(
                 || {
@@ -197,7 +196,10 @@ impl QuillApp {
         username: &Entity<gpui_kit::component::input::InputState>,
         cx: &App,
     ) -> FoundView {
-        let Some(lookup) = self.session().map(|s| &s.settings.business_extra.lookup) else {
+        let Some(lookup) = self
+            .window_session()
+            .map(|s| &s.settings.business_extra.lookup)
+        else {
             return FoundView::Nothing;
         };
         let text = username.read(cx).value().to_string();
@@ -226,7 +228,7 @@ impl QuillApp {
             return FoundView::Failed(error.to_string());
         }
         let exact_bot = exact
-            .and_then(|id| self.session()?.users.get(&id))
+            .and_then(|id| self.window_session()?.users.get(&id))
             .is_some_and(|u| u.is_bot);
         if exact_bot {
             FoundView::Unsupported
@@ -257,7 +259,7 @@ impl QuillApp {
             let input = bot.username.clone();
             input.update(cx, |input, cx| input.set_value("", window, cx));
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.lookup_business_bot("");
         }
         cx.notify();
@@ -422,7 +424,7 @@ impl QuillApp {
                                 .label(tr(keys::Q_CHAT_RETRY))
                                 .small()
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    if let Some(live) = this.live.as_mut() {
+                                    if let Some(live) = this.window_client_mut() {
                                         let _ = live.driver.retry_connected_bot();
                                     }
                                     cx.notify();
@@ -582,7 +584,7 @@ impl QuillApp {
                                         .small()
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             let text = input.read(cx).value().to_string();
-                                            if let Some(live) = this.live.as_mut() {
+                                            if let Some(live) = this.window_client_mut() {
                                                 let _ = live.driver.lookup_business_bot(&text);
                                             }
                                             cx.notify();

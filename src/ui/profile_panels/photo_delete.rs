@@ -14,7 +14,7 @@ impl QuillApp {
         let Some((delete, revoke)) = self.dialogs.photo_delete.take() else {
             return;
         };
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_PROFILE_PHOTO_CHANGES_NEED_A,
             )));

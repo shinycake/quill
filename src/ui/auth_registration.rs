@@ -84,7 +84,7 @@ impl QuillApp {
     }
 
     fn submit_registration(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.live.is_none() {
+        if self.main_client().is_none() {
             return;
         }
         let mut first = self

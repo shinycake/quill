@@ -64,7 +64,7 @@ impl QuillApp {
     ) -> Option<AnyElement> {
         let open = self.ai_compose.open.as_ref()?;
         let chat_id = open.conversation.chat_id;
-        let session = self.session()?;
+        let session = self.window_session()?;
         if chat_is_secret(session, chat_id) {
             return None;
         }
@@ -123,7 +123,7 @@ impl QuillApp {
                                 .accessibility_label(tr(keys::AI_COMPOSE_CHAT_STYLE_TITLE))
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     let is_premium =
-                                        this.session().is_some_and(Session::my_is_premium);
+                                        this.window_session().is_some_and(Session::my_is_premium);
                                     if toggle_target.is_some() && !is_premium {
                                         this.close_ai_compose(cx);
                                         this.close_kit_dialog_if_done(
@@ -160,7 +160,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         if self
-            .session()
+            .window_session()
             .is_some_and(|session| chat_is_secret(session, chat_id))
         {
             self.set_note(StatusNote::info(tr(keys::Q_CHAT_AI_TOOLS_UNAVAILABLE_HERE)));
@@ -168,7 +168,7 @@ impl QuillApp {
             return;
         }
         let normalized = params.and_then(TextCompositionParameters::normalized);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match live
                 .driver
                 .set_chat_text_composition_parameters(chat_id, normalized.as_ref())
@@ -180,7 +180,7 @@ impl QuillApp {
                     self.set_note(StatusNote::error(tr(keys::AI_COMPOSE_ERROR)));
                 }
             }
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.window_demo_mut() {
             demo.messages
                 .ai_compose
                 .apply_chat_params_update(chat_id.0, normalized);
@@ -195,7 +195,7 @@ impl QuillApp {
         let Some((chat_id, next)) = self.ai_compose.open.as_ref().and_then(|open| {
             let chat_id = open.conversation.chat_id;
             let current = self
-                .session()?
+                .window_session()?
                 .messages
                 .ai_compose
                 .chat_text_composition_parameters(chat_id)?;
@@ -222,7 +222,7 @@ impl QuillApp {
         });
         let Some(outcome) = answer else {
             let lost = self
-                .session()
+                .window_session()
                 .is_some_and(|session| session.requests.get(request).is_none());
             if lost {
                 self.ai_compose.chat_params_write = None;
@@ -319,7 +319,7 @@ impl QuillApp {
             return None;
         }
         let chat_id = self.open_chat_id()?;
-        let session = self.session()?;
+        let session = self.window_session()?;
         if chat_is_secret(session, chat_id) {
             return None;
         }
@@ -368,14 +368,14 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         if self
-            .session()
+            .window_session()
             .is_some_and(|session| chat_is_secret(session, chat_id))
         {
             self.set_note(StatusNote::info(tr(keys::Q_CHAT_AI_TOOLS_UNAVAILABLE_HERE)));
             cx.notify();
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match live
                 .driver
                 .fix_recognized_text_with_ai(chat_id, message_id, &original)

@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::widgets_state::Consent;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
@@ -58,7 +59,7 @@ fn dialog(shell: &Entity<QuillShell>, vcx: &mut VisualTestContext) -> Option<Dia
 
 /// Widgets that ever started: an entry exists only once a pass noted one.
 fn noted(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> usize {
-    app.read_with(&*vcx, |app, _| app.widgets.entries.len())
+    app.peek(&*vcx, |app, _| app.widgets.entries.len())
 }
 
 #[gpui_kit::test]
@@ -80,20 +81,20 @@ fn widgets_run_only_after_the_warning_is_accepted(cx: &mut TestAppContext) {
     assert_eq!(dialog(&shell, &mut vcx), Some(DialogKind::WidgetConsent));
 
     // The confirm does nothing while "I understand" is clear.
-    app.update(&mut vcx, |app, cx| app.allow_widgets(cx));
+    app.act(&mut vcx, |app, cx| app.allow_widgets(cx));
     frames(&mut vcx);
-    assert!(app.read_with(&vcx, |app, _| !app.widgets_allowed()));
+    assert!(app.peek(&vcx, |app, _| !app.widgets_allowed()));
     assert_eq!(dialog(&shell, &mut vcx), Some(DialogKind::WidgetConsent));
 
     click(&mut vcx, "widget-consent-understand");
     assert_eq!(
-        app.read_with(&vcx, |app, _| app.widgets.consent),
+        app.peek(&vcx, |app, _| app.widgets.consent),
         Consent::Understood
     );
     // One update, which draws no frame until it ends: a frame with widgets
     // on starts their runtimes. Such a thread outlives the test, and crashes
     // when the process exits under it.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.allow_widgets(cx);
         assert!(app.widgets_allowed());
         assert_eq!(
@@ -121,15 +122,12 @@ fn cancel_leaves_widgets_off(cx: &mut TestAppContext) {
     click(&mut vcx, "widget-consent-understand");
     click(&mut vcx, "widget-consent-cancel");
     assert_eq!(dialog(&shell, &mut vcx), None);
-    assert!(app.read_with(&vcx, |app, _| !app.widgets_allowed()));
+    assert!(app.peek(&vcx, |app, _| !app.widgets_allowed()));
     assert!(find(&mut vcx, "widgets-off-card"));
     assert_eq!(noted(&app, &mut vcx), 0);
     // Opened again, the box starts clear.
     click(&mut vcx, "widgets-off-turn-on");
-    assert_eq!(
-        app.read_with(&vcx, |app, _| app.widgets.consent),
-        Consent::Open
-    );
+    assert_eq!(app.peek(&vcx, |app, _| app.widgets.consent), Consent::Open);
 }
 
 #[gpui_kit::test]
@@ -143,11 +141,11 @@ fn turning_widgets_off_stops_every_widget(cx: &mut TestAppContext) {
         chat_id: ChatId(11),
         message_id: MessageId(5),
     };
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.set_chat_prefs(cx, |prefs| prefs.message_widgets = Permission::On);
         let mut entry = WidgetEntry::new(Stored::default(), 120.);
         entry.presence.show(
-            None,
+            app.window_at(None),
             Showing {
                 width: 300.,
                 view: None,

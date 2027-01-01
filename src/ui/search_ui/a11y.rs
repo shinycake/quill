@@ -254,7 +254,7 @@ impl QuillApp {
                 let expanding = !self.search_ui.channels_expanded;
                 self.search_ui.channels_expanded = expanding;
                 let next_highlight = if expanding {
-                    self.session()
+                    self.window_session()
                         .and_then(|s| {
                             super::tab_results::joined_channel_ids(s)
                                 .get(super::tab_results::COLLAPSED_CHANNELS)
@@ -287,7 +287,7 @@ impl QuillApp {
             }
             SearchRow::StorySearchGo => {
                 let tag = self
-                    .session()
+                    .window_session()
                     .and_then(|s| quill::state::story_search_tag(&s.search.search.query))
                     .or_else(|| {
                         quill::state::story_search_tag(&self.search_ui.input.read(cx).value())
@@ -344,7 +344,7 @@ impl QuillApp {
                 });
             }
             InputEvent::Blur => {
-                self.in_window_scope(None, cx, |this, _| {
+                self.in_window_scope(self.windows.main(), cx, |this, _| {
                     this.chat_list.keys.clear_search_initial_focus();
                     if !this.context_menu_open() {
                         this.chat_list.keys.set_search_keyboard(None);
@@ -403,7 +403,7 @@ impl QuillApp {
             ($field:expr, $cx:expr => $($action:ty),+ $(,)?) => {{
                 let mut f = $field;
                 $(
-                    f = f.capture_action($cx.listener(|this, _: &$action, window, cx| {
+                    f = f.capture_action(self.window_listener($cx, |this, _: &$action, window, cx| {
                         if !this.sidebar_overlay_blocked(window, cx) {
                             this.return_search_focus_to_input(cx);
                         }
@@ -414,7 +414,8 @@ impl QuillApp {
         }
         let field = field
             // Before the field, which opens its own menu at the caret.
-            .capture_action(cx.listener(
+            .capture_action(self.window_listener(
+                cx,
                 |this, _: &gpui_kit::component::menu::ShowContextMenu, window, cx| {
                     if this.open_highlighted_search_context_menu(window, cx) {
                         cx.stop_propagation();
@@ -512,11 +513,11 @@ impl QuillApp {
         }
         self.open_search_ui(window, cx);
         if let Some(row) = self
-            .session()
+            .window_session()
             .and_then(super::search_results::first_empty_search_row)
         {
             self.chat_list.keys.set_search_keyboard(Some(row));
-        } else if let Some(session) = self.session() {
+        } else if let Some(session) = self.window_session() {
             let mut requests = Vec::new();
             if let Some(id) = session.search.search.chats_request() {
                 requests.push(id);
@@ -742,7 +743,7 @@ impl QuillApp {
                 cx.notify();
             }
             Some(row @ SearchRow::Chat(chat_id))
-                if self.session().is_some_and(|s| {
+                if self.window_session().is_some_and(|s| {
                     s.search.search.is_recents()
                         && SearchTab::of(&s.search.search.filters) == SearchTab::Chats
                 }) =>
@@ -823,7 +824,7 @@ impl QuillApp {
         let neighbor = if move_keyboard {
             let items: Vec<ChatId> = match kind {
                 SearchRemovableKind::Recent => self
-                    .session()
+                    .window_session()
                     .filter(|s| {
                         s.search.search.is_recents()
                             && SearchTab::of(&s.search.search.filters) == SearchTab::Chats
@@ -831,7 +832,7 @@ impl QuillApp {
                     .map(|s| s.search.search.merged_chat_ids())
                     .unwrap_or_default(),
                 SearchRemovableKind::Top => self
-                    .session()
+                    .window_session()
                     .map(|s| {
                         quill::top_people::top_people(s)
                             .into_iter()
@@ -920,7 +921,7 @@ impl QuillApp {
         preview: &str,
         saved: bool,
     ) -> String {
-        let session = self.session();
+        let session = self.window_session();
         let chat = session.and_then(|s| s.chats.get(&chat_id.0));
         let is_bot = !saved
             && chat.is_some_and(|chat| {
@@ -984,7 +985,9 @@ impl QuillApp {
         chat_title: &str,
         date: i32,
     ) -> String {
-        let saved = self.session().is_some_and(|s| s.is_saved_messages(chat_id));
+        let saved = self
+            .window_session()
+            .is_some_and(|s| s.is_saved_messages(chat_id));
         let date_audio = quill::local_time::list_audio_stamp(date);
         format_search_media_label(kind, label, chat_title, saved, date_audio.as_deref())
     }

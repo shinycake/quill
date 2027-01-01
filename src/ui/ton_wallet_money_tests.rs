@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
@@ -78,7 +79,7 @@ fn transfer(id: &str, amount: i64) -> WalletTx {
 
 /// Turns the wallet on with a balance, a rate, two transfers and an NFT.
 fn seed_wallet(app: &mut QuillApp) {
-    let session = app.demo_session.as_mut().expect("demo session");
+    let session = app.clients.main_demo_mut().expect("demo session");
     let wallet = &mut session.ton_wallet;
     wallet.set_can_use(true);
     wallet.ton_usd_rate = Some(3.0);
@@ -93,8 +94,8 @@ fn seed_wallet(app: &mut QuillApp) {
 /// What the open Money page shows: two transfers and an NFT.
 fn seed_money_lists(app: &mut QuillApp) {
     let Some(money) = app
-        .demo_session
-        .as_mut()
+        .clients
+        .main_demo_mut()
         .and_then(|session| session.ton_wallet.money.as_mut())
     else {
         return;
@@ -118,19 +119,18 @@ fn seed_money_lists(app: &mut QuillApp) {
 fn money_page_shows_balance_history_and_collectibles(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         // Off: opening does nothing and Settings has no Money row.
         app.open_money(cx);
-        assert!(!app.demo_session.as_ref().unwrap().ton_wallet.money_open());
+        assert!(!app.main_demo().unwrap().ton_wallet.money_open());
         seed_wallet(app);
         app.open_money(cx);
         seed_money_lists(app);
     });
     frames(vcx);
     assert!(find(vcx, "money-balance"));
-    let fiat = app.read_with(vcx, |app, _| {
-        app.demo_session
-            .as_ref()
+    let fiat = app.peek(vcx, |app, _| {
+        app.main_demo()
             .unwrap()
             .ton_wallet
             .fiat_text(12_500_000_000)
@@ -147,7 +147,7 @@ fn money_page_shows_balance_history_and_collectibles(cx: &mut TestAppContext) {
     );
     assert!(!find(vcx, "money-tx-comment"));
 
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.money_back(cx);
         app.set_money_tab(quill::ton_wallet::MoneyTab::Collectibles, cx);
     });
@@ -157,7 +157,7 @@ fn money_page_shows_balance_history_and_collectibles(cx: &mut TestAppContext) {
     assert!(find(vcx, "money-nft-details"));
 
     // Turning the option off closes the page and hides everything.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.ton_wallet_mut().unwrap().set_can_use(false);
         cx.notify();
     });
@@ -170,8 +170,8 @@ fn profile_shows_the_wallet_address_and_copies_it(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let user_id = 4_242;
-    app.update_in(vcx, |app, window, cx| {
-        let session = app.demo_session.as_mut().unwrap();
+    app.act_in(vcx, |app, window, cx| {
+        let session = app.clients.main_demo_mut().unwrap();
         session.users.insert(
             user_id,
             quill::telegram::envelope::ParsedUser {
@@ -193,7 +193,7 @@ fn profile_shows_the_wallet_address_and_copies_it(cx: &mut TestAppContext) {
         "hidden while the option is off"
     );
 
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.ton_wallet_mut().unwrap().can_use = true;
         cx.notify();
     });
@@ -209,11 +209,11 @@ fn a_transfer_card_opens_the_transaction_and_the_first_grams_hint(cx: &mut TestA
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let row = 90_000_000_011;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         seed_wallet(app);
         app.open_money(cx);
         seed_money_lists(app);
-        let session = app.demo_session.as_mut().unwrap();
+        let session = app.clients.main_demo_mut().unwrap();
         session
             .chat_list
             .suggestions
@@ -247,15 +247,14 @@ fn a_transfer_card_opens_the_transaction_and_the_first_grams_hint(cx: &mut TestA
     frames(vcx);
     // The Money page is up over the chat, so the card is not clicked: the
     // card's own handler runs.
-    app.update_in(vcx, |app, _, cx| app.open_transfer_details("t1", cx));
+    app.act_in(vcx, |app, _, cx| app.open_transfer_details("t1", cx));
     frames(vcx);
     assert!(find(vcx, "money-first-grams"), "first incoming transfer");
     click(vcx, "money-hint-got-it");
     assert!(!find(vcx, "money-first-grams"));
     assert!(find(vcx, "money-tx-details"), "the transaction stays open");
-    let suggested = app.read_with(vcx, |app, _| {
-        app.demo_session
-            .as_ref()
+    let suggested = app.peek(vcx, |app, _| {
+        app.main_demo()
             .unwrap()
             .chat_list
             .suggestions

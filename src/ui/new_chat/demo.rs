@@ -65,7 +65,7 @@ pub(super) const LINK: &str = "quillnotes";
 
 impl QuillApp {
     fn demo_ingest(&mut self, updates: &[String]) {
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
@@ -89,7 +89,7 @@ impl QuillApp {
             .collect();
         self.demo_ingest(&updates);
         let ids: Vec<i64> = CONTACTS.iter().map(|(id, ..)| *id).collect();
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.main_demo_mut() {
             session.users_state.contacts = quill::state::fetch::Fetch::Ready(ids.clone());
         }
         ids.into_iter().take(picked).collect()
@@ -135,7 +135,7 @@ impl QuillApp {
             dialog.stage = NewChatStage::Members;
             dialog.selected_users = picks;
         }
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.main_demo_mut() {
             session.groups.supergroup_size_max = 200_000;
         }
         cx.notify();
@@ -171,7 +171,7 @@ impl QuillApp {
                 r#"{{"@type":"updateNewChat","chat":{{"id":{NEW_CHANNEL},"title":"Quill Notes","type":{{"@type":"chatTypeSupergroup","supergroup_id":{NEW_CHANNEL},"is_channel":true}},"unread_count":0,"can_be_deleted_for_all_users":true}}}}"#
             ),
         ]);
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.main_demo_mut() {
             session.groups.new_chats.creations.insert(
                 CREATE_REQUEST,
                 NewChatCreation::settled(CreationOutcome::Created(ChatId(NEW_CHANNEL))),
@@ -201,7 +201,7 @@ impl QuillApp {
     fn demo_new_channel_private(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.demo_channel_created(window, cx);
         self.choose_group_public(false, cx);
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.main_demo_mut() {
             session.groups.invite_links.insert(
                 NEW_CHANNEL,
                 quill::state::InviteLinkFetch::Loaded(quill::state::InviteLinkList {

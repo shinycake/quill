@@ -13,7 +13,7 @@ const CLOSE_SLOT: f32 = 8. + 24.;
 
 impl QuillApp {
     pub(in crate::ui) fn chat_search_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let session = self.session();
+        let session = self.window_session();
         let status = session
             .map(|s| s.search.chat_search.status())
             .unwrap_or(SearchStateView::Closed);
@@ -252,7 +252,7 @@ impl QuillApp {
                             sender_label.is_some() || picker_open,
                             |this, window, cx| {
                                 if this
-                                    .session()
+                                    .window_session()
                                     .is_some_and(|s| s.search.chat_search.sender().is_some())
                                 {
                                     this.chat_search_pick_sender(None, window, cx);
@@ -321,7 +321,7 @@ impl QuillApp {
         if !self.search_is_open() {
             self.chat_list.leave_rows();
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match live.driver.set_search_query(query) {
                 Ok(SearchQueryOutcome::Sent(_)) => {
                     self.chat_list.keys.clear_search_layout();
@@ -339,7 +339,7 @@ impl QuillApp {
                 Ok(SearchQueryOutcome::Unchanged) => {}
                 Err(_) => self.set_note(StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_SEARCH))),
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             let trimmed = query.trim();
             if session.search.search.is_open()
                 && session.search.search.query == trimmed
@@ -362,7 +362,7 @@ impl QuillApp {
         self.search_ui.debounce.global = self.spawn_screen(cx, async move |this, cx| {
             cx.background_executor().timer(SEARCH_DEBOUNCE).await;
             this.update(cx, |this, cx| {
-                if let Some(live) = this.live.as_mut() {
+                if let Some(live) = this.window_client_mut() {
                     match live.driver.commit_debounced_search(token) {
                         Ok(Some(_)) => {
                             this.set_note(StatusNote::silent(tr(keys::Q_CHAT_SEARCHING_2)))
@@ -387,7 +387,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.in_window_scope(None, cx, |this, cx| {
+        self.in_window_scope(self.windows.main(), cx, |this, cx| {
             this.activate_first_search_result_in_main(window, cx)
         });
     }
@@ -426,7 +426,7 @@ impl QuillApp {
             self.open_search_row(row, window, cx);
             return;
         }
-        let fallback = self.session().and_then(|session| {
+        let fallback = self.window_session().and_then(|session| {
             let search = &session.search.search;
             let tab = SearchTab::of(&search.filters);
             let vis = super::a11y::search_tab_visibility(tab, &search.query);
@@ -466,13 +466,13 @@ impl QuillApp {
             return;
         }
         if self
-            .session()
+            .window_session()
             .is_some_and(|s| s.is_saved_messages(chat_id) && !s.chats.contains_key(&chat_id.0))
         {
             self.chat_list.keys.clear_search();
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.window_client_mut() {
                 live.driver.close_search();
-            } else if let Some(session) = self.demo_session.as_mut() {
+            } else if let Some(session) = self.window_demo_mut() {
                 session.close_search();
             }
             self.search_ui
@@ -496,7 +496,7 @@ impl QuillApp {
         }
         let (text, reply, now_ms) = self.leaving_draft_parts(cx);
         let open = self.chat_open_at(chat_id, None);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let opened = live
                 .driver
                 .select_search_chat_open(chat_id, open, text, reply, now_ms);
@@ -513,7 +513,7 @@ impl QuillApp {
                 cx.notify();
                 return;
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             if let Some(prev) = session.open_chat_id()
                 && prev != chat_id
             {
@@ -560,7 +560,7 @@ impl QuillApp {
         let (text, reply, now_ms) = self.leaving_draft_parts(cx);
         // The found message wins over the chat's saved scroll position.
         let _ = self.chat_open_at(chat_id, Some(message_id));
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let opened = live
                 .driver
                 .select_search_message(chat_id, message_id, text, reply, now_ms);
@@ -575,7 +575,7 @@ impl QuillApp {
                 cx.notify();
                 return;
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             if let Some(prev) = session.open_chat_id()
                 && prev != chat_id
             {
@@ -748,7 +748,7 @@ impl QuillApp {
         &self,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let selected = session.search.search.community_filter;
         let mut communities: Vec<(i64, String)> = session
             .groups
@@ -816,7 +816,7 @@ impl QuillApp {
     /// narrowing of the tab: chat type (tdesktop `lng_search_filter_*`),
     /// archive and date window.
     pub(in crate::ui) fn search_filter_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let filters = session.search.search.filters;
         let tab = SearchTab::of(&filters);
         let query = session.search.search.query.trim().to_string();
@@ -885,7 +885,7 @@ impl QuillApp {
         picker: &FromPicker,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let session = self.session();
+        let session = self.window_session();
         let mut list = div()
             .id("chat-search-from-list")
             .flex()

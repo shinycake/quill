@@ -6,6 +6,7 @@ use super::reorder::TileDrag;
 use crate::ui::app::QuillApp;
 use crate::ui::send_box_tests::{fixture, new_app_sized, own_paid_channel, tray};
 use crate::ui::task_rig_tests::{CHANNEL, Live};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
     Entity, ImgResourceLoader, Modifiers, MouseButton, Pixels, Point, Resource, TestAppContext,
@@ -39,7 +40,7 @@ fn open_box(
 ) -> (Entity<QuillApp>, VisualTestContext) {
     let (app, mut vcx) = new_app_sized(cx, 1100.);
     vcx.update(|window, _| window.activate_window());
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         tray(app, files);
         app.check_tray_videos(cx);
         cx.notify();
@@ -49,7 +50,7 @@ fn open_box(
 }
 
 fn names(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<String> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.pending_attachments()
             .iter()
             .map(|file| file.file_name.clone())
@@ -58,11 +59,11 @@ fn names(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<String> {
 }
 
 fn tray_now(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<ComposerAttachment> {
-    app.read_with(vcx, |app, _| app.pending_attachments().to_vec())
+    app.peek(vcx, |app, _| app.pending_attachments().to_vec())
 }
 
 fn idle(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         matches!(app.composer_ui.send_box.tile_drag, TileDrag::Idle)
     })
 }
@@ -185,7 +186,7 @@ fn a_release_outside_every_tile_moves_nothing(cx: &mut TestAppContext) {
 fn each_entry_keeps_its_own_choices(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_box(cx, &[P1, CLIP, P2]);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.update_pending_attachment(0, |photo| photo.spoiler = true);
         app.update_pending_attachment(1, |video| {
             video.extras.cover = Some(fixture("demo-thumb.png"));
@@ -200,14 +201,14 @@ fn each_entry_keeps_its_own_choices(cx: &mut TestAppContext) {
     let mut expected = before.clone();
     expected.rotate_right(1);
     assert_eq!(after, expected, "whole entries moved");
-    assert!(app.read_with(vcx, |app, _| app.tray_hd_photos()));
+    assert!(app.peek(vcx, |app, _| app.tray_hd_photos()));
 }
 
 #[gpui_kit::test]
 fn one_file_attached_twice_moves_the_tile_that_was_dragged(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_box(cx, &[P1, P2, P1]);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.update_pending_attachment(2, |photo| photo.spoiler = true);
         cx.notify();
     });
@@ -229,7 +230,7 @@ fn a_drag_crosses_messages_files_and_separate_sends(cx: &mut TestAppContext) {
     assert_eq!(names(&app, vcx), ["p2.jpg", "p1.jpg", "demo-notes.txt"]);
 
     // Separate messages: a tile is a message, and they trade the same way.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         tray(app, &[P1, P2]);
         app.set_send_card_grouped(false, cx);
         cx.notify();
@@ -241,7 +242,7 @@ fn a_drag_crosses_messages_files_and_separate_sends(cx: &mut TestAppContext) {
     // Eleven pictures are two albums; the last one is its own.
     let mut many = vec![P1; 10];
     many.push(P2);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.set_send_card_grouped(true, cx);
         tray(app, &many);
         cx.notify();
@@ -302,7 +303,7 @@ fn carries_nothing(
 fn cover_edit_and_remove_click_and_never_start_a_drag(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_box(cx, &[]);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         own_paid_channel(app, true);
         app.sync_chat_ui(cx);
         tray(app, &[CLIP, P1]);
@@ -333,7 +334,7 @@ fn cover_edit_and_remove_click_and_never_start_a_drag(cx: &mut TestAppContext) {
     let edit = point(tile.right() - px(17. + 22. * 2.), tile.top() + px(17.));
     vcx.simulate_click(edit, Modifiers::none());
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.viewer.photo_editor.is_some()));
+    assert!(app.peek(vcx, |app, _| app.viewer.photo_editor.is_some()));
 }
 
 #[gpui_kit::test]
@@ -410,7 +411,7 @@ fn a_change_under_the_drag_ends_it(cx: &mut TestAppContext) {
         let vcx = &mut vcx;
         let to = body(vcx, 1);
         lift(vcx, 0, to);
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             change(app, cx);
             cx.notify();
         });
@@ -438,9 +439,9 @@ fn another_chat_or_a_blurred_window_ends_the_drag(cx: &mut TestAppContext) {
     vcx.update(|window, _| window.activate_window());
     frames(vcx);
     lift(vcx, 0, to);
-    app.update_in(vcx, |app, _, cx| {
-        app.demo_session
-            .as_mut()
+    app.act_in(vcx, |app, _, cx| {
+        app.clients
+            .main_demo_mut()
             .expect("demo")
             .open_chat(quill::ids::ChatId(13));
         app.sync_chat_ui(cx);
@@ -493,7 +494,7 @@ fn the_carried_tile_shrinks_about_its_middle(cx: &mut TestAppContext) {
 fn a_video_with_no_frame_is_carried_as_an_icon(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_box(cx, &[]);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         // Its frame is never read: nothing has checked the tray's videos.
         tray(app, &[CLIP, P1]);
         cx.notify();
@@ -531,12 +532,12 @@ fn locking_takes_the_carried_picture_off_the_screen(cx: &mut TestAppContext) {
     let to = body(vcx, 1);
     lift(vcx, 0, to);
     assert!(vcx.debug_bounds("send-card-ghost").is_some());
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.account.passcode.enabled = true;
         app.lock_by_passcode(cx);
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.account.passcode.is_locked()));
+    assert!(app.peek(vcx, |app, _| app.account.passcode.is_locked()));
     assert!(idle(&app, vcx));
     assert!(vcx.debug_bounds("send-card-ghost").is_none());
     release(vcx, to);
@@ -563,7 +564,7 @@ fn sent_album(rig: &mut Live) -> Vec<String> {
 fn telegram_is_sent_the_album_in_the_dragged_order(cx: &mut TestAppContext) {
     let mut rig = Live::new(cx);
     rig.open(CHANNEL);
-    rig.app.update(&mut rig.vcx, |app, cx| {
+    rig.app.act(&mut rig.vcx, |app, cx| {
         tray(app, &[P1, P2, P3]);
         app.check_tray_videos(cx);
         cx.notify();
@@ -593,7 +594,7 @@ fn dragging_works_in_every_appearance(cx: &mut TestAppContext) {
         let (dark, floating, glass) = (bits & 1 != 0, bits & 2 != 0, bits & 4 != 0);
         let (compact, wide) = (bits & 8 != 0, bits & 16 != 0);
         vcx.simulate_resize(size(px(if wide { 1700. } else { 800. }), px(900.)));
-        app.update_in(vcx, |app, _, cx| {
+        app.act_in(vcx, |app, _, cx| {
             tray(app, &[P1, P2]);
             app.appearance.theme = if dark {
                 ThemeChoice::Dark

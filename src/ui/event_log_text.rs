@@ -26,7 +26,7 @@ impl QuillApp {
             let actor = self.group_call_participant_name(&event.member_id);
             let photo = match &event.member_id {
                 MessageSender::User { user_id } => self
-                    .session()
+                    .window_session()
                     .and_then(|session| session.user_photo_path(*user_id))
                     .map(std::path::PathBuf::from),
                 MessageSender::Chat { .. } => None,

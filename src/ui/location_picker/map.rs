@@ -79,7 +79,7 @@ fn tile_images(
 
 impl QuillApp {
     fn location_view(&self) -> Option<MapView> {
-        self.session()?
+        self.window_session()?
             .location
             .picker()
             .map(|picker| picker.view())
@@ -127,7 +127,7 @@ impl QuillApp {
             return;
         }
         if self
-            .session()
+            .window_session()
             .and_then(|session| session.location.picker())
             .is_some_and(|picker| picker.is_moving())
             && let Some(view) = self.location_view()
@@ -150,7 +150,7 @@ impl QuillApp {
     }
 
     pub(super) fn location_map(&self, height: f32, cx: &mut Context<Self>) -> AnyElement {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return div().into_any_element();
         };
         let Some(picker) = session.location.picker() else {

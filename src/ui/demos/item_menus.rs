@@ -25,7 +25,7 @@ impl QuillApp {
     fn demo_item_menus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use std::sync::atomic::Ordering;
         let mode = std::env::var("QUILL_DEMO_ITEMS").unwrap_or_else(|_| "poll".into());
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_item_menus(session, &self.demo_ui.sink, &self.demo_ui.seq);
             session.open_chat(if mode == "author" { CHANNEL } else { GROUP });

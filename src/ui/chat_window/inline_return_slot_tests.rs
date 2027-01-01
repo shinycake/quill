@@ -3,6 +3,7 @@
 //! (sweep 10-119): the start is never sent into a chat opened later.
 
 use super::super::tests::{OPEN, OTHER, new_app};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::TestAppContext;
 use quill::ids::ChatId;
 
@@ -14,8 +15,8 @@ fn waiting_in_window(
     cx: &mut TestAppContext,
 ) -> bool {
     h.app
-        .update(cx, |app, cx| {
-            app.in_window_scope(Some(chat), cx, |app, _| {
+        .act(cx, |app, cx| {
+            app.in_window_scope(app.window_at(Some(chat)), cx, |app, _| {
                 app.composer_ui.inline_return.is_some()
             })
         })
@@ -26,8 +27,8 @@ fn waiting_in_window(
 fn a_link_ending_elsewhere_ends_a_chat_windows_round_trip(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let _chat_window = h.open_in_new_window(OTHER, cx);
-    h.app.update(cx, |app, cx| {
-        app.in_window_scope(Some(OTHER), cx, |app, _| {
+    h.app.act(cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
             app.begin_inline_return(BOT, "somebot", "param");
         });
     });
@@ -36,12 +37,12 @@ fn a_link_ending_elsewhere_ends_a_chat_windows_round_trip(cx: &mut TestAppContex
         "the window waits for the bot"
     );
     // The bot's own chat keeps it waiting.
-    h.app.update(cx, |app, _| {
+    h.app.act(cx, |app, _| {
         app.cancel_inline_opening_unless_chat(ChatId(BOT));
     });
     assert!(waiting_in_window(&h, OTHER, cx));
     // Another link that ended in a different chat, from the main window.
-    h.app.update(cx, |app, _| {
+    h.app.act(cx, |app, _| {
         app.cancel_inline_opening_unless_chat(OPEN);
     });
     assert!(
@@ -54,11 +55,11 @@ fn a_link_ending_elsewhere_ends_a_chat_windows_round_trip(cx: &mut TestAppContex
 fn a_failed_lookup_ends_a_chat_windows_round_trip(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let _chat_window = h.open_in_new_window(OTHER, cx);
-    h.app.update(cx, |app, cx| {
-        app.in_window_scope(Some(OTHER), cx, |app, _| {
+    h.app.act(cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
             app.begin_inline_return(BOT, "somebot", "param");
         });
     });
-    h.app.update(cx, |app, _| app.cancel_inline_opening());
+    h.app.act(cx, |app, _| app.cancel_inline_opening());
     assert!(!waiting_in_window(&h, OTHER, cx));
 }

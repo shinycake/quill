@@ -58,9 +58,9 @@ impl QuillApp {
             return;
         }
         let no_files = quill::state::FileMap::default();
-        let files = self.session().map_or(&no_files, |s| &s.media.files);
+        let files = self.window_session().map_or(&no_files, |s| &s.media.files);
         let roots = self.media_display_roots();
-        let saves = self.session().map(|s| &s.media.folder_saves);
+        let saves = self.window_session().map(|s| &s.media.folder_saves);
         let path = viewer_display_path_or_saved(&item, files, saves, &roots);
         let Some(path) = path else {
             self.viewer.reorient.cancel();
@@ -164,7 +164,7 @@ impl QuillApp {
             self.drop_missing_original(play);
         }
         let no_files = quill::state::FileMap::default();
-        let files = self.session().map_or(&no_files, |s| &s.media.files);
+        let files = self.window_session().map_or(&no_files, |s| &s.media.files);
         let path = match item.kind {
             MediaViewerKind::Photo if item.is_video_photo() => item
                 .play_file_id
@@ -264,7 +264,7 @@ impl QuillApp {
     /// message may be deleted (same gate as the message menu).
     pub(in crate::ui) fn viewer_delete_confirm(&self) -> Option<quill::composer::DeleteConfirm> {
         let item = self.viewer.state.current()?;
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat_id = item.chat_id;
         let message = session.loaded_message(chat_id, item.message_id)?;
         let mut confirm = quill::composer::DeleteConfirm::for_message(
@@ -323,7 +323,7 @@ impl QuillApp {
         }
         let shown = self.viewer_item_key();
         let mut viewer = std::mem::take(&mut self.viewer.state);
-        let changed = match self.session() {
+        let changed = match self.window_session() {
             Some(session) => viewer.retain(|item| {
                 session
                     .histories
@@ -363,9 +363,9 @@ impl QuillApp {
             return;
         }
         let no_files = quill::state::FileMap::default();
-        let files = self.session().map_or(&no_files, |s| &s.media.files);
+        let files = self.window_session().map_or(&no_files, |s| &s.media.files);
         let roots = self.media_display_roots();
-        let saves = self.session().map(|s| &s.media.folder_saves);
+        let saves = self.window_session().map(|s| &s.media.folder_saves);
         let orientation = self.viewer.reorient.orientation();
         let full = full_size_only(&item);
         let Some(path) = viewer_display_path_or_saved(&full, files, saves, &roots) else {
@@ -462,7 +462,7 @@ impl QuillApp {
     /// chat's).
     pub(in crate::ui) fn viewer_can_view_all(&self) -> bool {
         self.viewer.state.source() == ViewerSource::Chat
-            && self.windows.scope.is_none()
+            && !self.windows.in_window()
             && self
                 .viewer
                 .state
@@ -486,7 +486,7 @@ impl QuillApp {
     /// the photo and "today at 14:05" (tdesktop's viewer header). Profile
     /// photos carry no message, so they show neither.
     pub(super) fn viewer_sender_line(&self, item: &MediaViewerItem) -> Option<(String, String)> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let message = session.loaded_message(item.chat_id, item.message_id)?;
         let name = match message.sender {
             Some(quill::telegram::envelope::MessageSender::User { user_id }) => {
@@ -518,7 +518,7 @@ impl QuillApp {
         &self,
         item: &MediaViewerItem,
     ) -> Option<quill::viewer_extras::SenderProfile> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let message = session.loaded_message(item.chat_id, item.message_id)?;
         let sender_chat = match message.sender {
             Some(quill::telegram::envelope::MessageSender::Chat { chat_id }) => {
@@ -677,7 +677,7 @@ impl QuillApp {
         };
         // The set is not known yet; the box is this window's alone.
         self.claim_sticker_set_box(None, cx);
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live.driver.fetch_attached_sticker_sets(file_id).is_err()
         {
             self.close_sticker_set_dialog(cx);
@@ -727,7 +727,7 @@ impl QuillApp {
         {
             return false;
         }
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         // Shared Media pages past the loaded history are sent messages.
@@ -762,7 +762,7 @@ impl QuillApp {
         };
         let Some(album_id) = album_id else { return };
         let can_pin = self
-            .session()
+            .window_session()
             .and_then(|s| s.chats.get(&chat_id.0))
             .is_some_and(|chat| chat.can_pin_messages());
         if !can_pin {
@@ -786,7 +786,7 @@ impl QuillApp {
             .filter(|id| history.iter().any(|m| m.id == **id && m.is_pinned))
             .copied()
             .collect();
-        if self.demo_session.is_some() {
+        if self.main_demo().is_some() {
             // Demo: toggle only the messages whose pin state must change.
             let pin_target = pinned.is_empty();
             for id in &ids {
@@ -799,7 +799,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::silent(tr(keys::Q_AV_NO_LIVE_CONNECTION)));
             cx.notify();
             return;
@@ -841,7 +841,7 @@ impl QuillApp {
     /// item (`None` when the message is not in an album).
     pub(in crate::ui) fn viewer_album_id(&self, message_id: MessageId) -> Option<i64> {
         let item = self.viewer.state.current()?;
-        self.session()?
+        self.window_session()?
             .loaded_message(item.chat_id, message_id)
             .and_then(|m| (m.media_album_id != 0).then_some(m.media_album_id))
     }

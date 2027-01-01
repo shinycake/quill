@@ -21,6 +21,7 @@ use super::playback_state::SeekSite;
 use super::playlist_source::PlaylistSource;
 use super::pressable::PressableDiv;
 use super::*;
+use crate::ui::chat_window::WindowKey;
 use crate::ui::chrome::bars::BarLine;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
@@ -50,7 +51,7 @@ pub(super) struct PlayerBarState {
     /// keeps the geometry of its last paint and maps a press through it,
     /// so one slider drawn in two windows sought with the other window's
     /// layout (docs/decisions/lock-field-per-window.md, "Rejected").
-    pub(super) sliders: std::collections::HashMap<Option<ChatId>, Entity<SliderState>>,
+    pub(super) sliders: std::collections::HashMap<WindowKey, Entity<SliderState>>,
     pub(super) repeat: RepeatMode,
     pub(super) order: OrderMode,
     pub(super) shuffle: ShuffleState,
@@ -106,11 +107,11 @@ impl QuillApp {
         kind: PlaybackKind,
     ) -> TrackMeta {
         let message = self
-            .session()
+            .main_session()
             .and_then(|session| session.loaded_message(chat, id).map(|m| (session, m)));
         // A saved-music track has no message: its id is the negated file id.
         if id.0 < 0
-            && let Some(track) = self.session().and_then(|session| {
+            && let Some(track) = self.main_session().and_then(|session| {
                 session
                     .media
                     .playlists
@@ -168,11 +169,11 @@ impl QuillApp {
     /// set with it); called when a track starts. Existing per-window sliders
     /// keep their entities and update their max/value on next draw.
     pub(super) fn note_track_started(&mut self, cx: &mut Context<Self>) {
-        let open: Vec<ChatId> = self.windows.open_windows().map(|(chat, _)| chat).collect();
+        let windows = self.every_window();
         self.playback
             .player
             .sliders
-            .retain(|window, _| window.is_none_or(|chat| open.contains(&chat)));
+            .retain(|window, _| windows.contains(window));
         cx.notify();
     }
 
@@ -183,7 +184,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<SliderState> {
-        let scope = self.windows.scope;
+        let scope = self.windows.here();
         let duration = self.playback.track_duration().map_or(0.1, |d| d.max(0.1));
         let offset = self.active_position_secs().unwrap_or(0.0);
         let max = duration as f32;
@@ -205,11 +206,11 @@ impl QuillApp {
             }
             return slider;
         }
-        let open: Vec<ChatId> = self.windows.open_windows().map(|(chat, _)| chat).collect();
+        let windows = self.every_window();
         self.playback
             .player
             .sliders
-            .retain(|window, _| window.is_none_or(|chat| open.contains(&chat)));
+            .retain(|window, _| windows.contains(window));
         let slider = cx.new(|_| {
             SliderState::new()
                 .label(tr(keys::Q_AV_PLAYBACK_POSITION))
@@ -282,7 +283,7 @@ impl QuillApp {
     /// The user whose saved music holds the active track.
     pub(super) fn saved_track_owner(&self) -> Option<i64> {
         let id = self.active_playback_id()?;
-        self.session()?
+        self.main_session()?
             .media
             .playlists
             .iter()
@@ -348,7 +349,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let content = self
-            .session()
+            .main_session()
             .and_then(|s| s.loaded_message(chat, id).map(|m| m.content.clone()));
         match content {
             Some(MessageContent::VoiceNote(v)) => self.voice_playback_from(
@@ -416,7 +417,7 @@ impl QuillApp {
         if self.playing_saved_track() {
             return;
         }
-        let deleted = self.session().is_some_and(|session| {
+        let deleted = self.main_session().is_some_and(|session| {
             !session.chats.contains_key(&key.chat.0)
                 || session
                     .histories

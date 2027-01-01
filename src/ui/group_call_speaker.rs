@@ -49,8 +49,7 @@ impl QuillApp {
         now: Instant,
     ) -> RowSpeaker {
         let look = self
-            .live
-            .as_ref()
+            .main_client()
             .filter(|_| can_sound(p))
             .map(|live| live.driver.group_call_speaker(p.audio_source_id, now))
             .unwrap_or_default();
@@ -89,8 +88,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let sounding = self
-            .live
-            .as_ref()
+            .main_client()
             .is_some_and(|live| live.driver.group_call_levels_sounding(now));
         if sounding && !quill::power_saving::on(quill::power_saving::Flag::Calls) {
             self.request_window_view_tick(view, window, 30, cx);
@@ -219,7 +217,7 @@ pub(super) fn muted_speech_hint(
 impl QuillApp {
     /// The hint's close button: it does not come back in this call.
     pub(super) fn dismiss_group_call_muted_hint(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.main_client_mut()
             && live.driver.dismiss_group_call_muted_speech_hint()
         {
             cx.notify();
@@ -232,8 +230,7 @@ impl QuillApp {
     pub(super) fn group_call_muted_hint_shown(&self) -> bool {
         self.ptt_hint().is_none()
             && self
-                .live
-                .as_ref()
+                .main_client()
                 .is_some_and(|live| live.driver.group_call_muted_speech_hint())
     }
 }

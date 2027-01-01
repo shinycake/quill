@@ -8,6 +8,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AnyWindowHandle, AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::ids::{ChatId, MessageId};
@@ -75,8 +76,8 @@ fn chat_window_with_clip(
     local: bool,
 ) -> AnyWindowHandle {
     vcx.update(|window, _| window.activate_window());
-    app.update(vcx, |app, _| {
-        let Some(session) = app.demo_session.as_mut() else {
+    app.act(vcx, |app, _| {
+        let Some(session) = app.clients.main_demo_mut() else {
             panic!("the demo session");
         };
         app.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
@@ -106,11 +107,11 @@ fn chat_window_with_clip(
         }
     });
     settle(vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_chat_window_at(CHAT, None, window, cx)
     });
     vcx.run_until_parked();
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(OTHER, window, cx)
     });
     settle(vcx);
@@ -123,8 +124,8 @@ fn chat_window_with_clip(
 
 /// Open the clip in the chat window's viewer.
 fn open_in_chat_window(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
-        app.in_window_scope(Some(CHAT), cx, |app, cx| {
+    app.act(vcx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(CHAT)), cx, |app, cx| {
             app.open_media_viewer(CHAT, CLIP, cx);
         })
         .expect("the chat window's scope");
@@ -146,15 +147,15 @@ fn a_chat_windows_hold_ends_when_it_goes_to_the_background(cx: &mut TestAppConte
     wcx.run_until_parked();
     open_in_chat_window(&app, vcx);
     let boosted = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.update(vcx, |app, cx| {
-            app.in_window_scope(Some(CHAT), cx, |app, _| {
+        app.act(vcx, |app, cx| {
+            app.in_window_scope(app.window_at(Some(CHAT)), cx, |app, _| {
                 app.viewer.controls.boost.is_active()
             })
             .expect("the chat window's scope")
         })
     };
-    app.update(vcx, |app, cx| {
-        app.in_window_scope(Some(CHAT), cx, |app, cx| {
+    app.act(vcx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(CHAT)), cx, |app, cx| {
             assert!(
                 app.viewer.clip.player().is_some(),
                 "the clip plays in its window"
@@ -191,11 +192,11 @@ fn the_main_viewer_playing_leaves_a_chat_windows_parked_clip(cx: &mut TestAppCon
     let _chat_window = chat_window_with_clip(&app, vcx, false);
     open_in_chat_window(&app, vcx);
     let parked = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.playback
                 .intent
                 .as_ref()
-                .map(|intent| intent.target.window())
+                .map(|intent| intent.target.window().and_then(|window| window.chat()))
         })
     };
     assert_eq!(
@@ -205,8 +206,8 @@ fn the_main_viewer_playing_leaves_a_chat_windows_parked_clip(cx: &mut TestAppCon
     );
 
     const GIF: (i64, i32) = (9301, 9302);
-    app.update(vcx, |app, cx| {
-        let Some(session) = app.demo_session.as_mut() else {
+    app.act(vcx, |app, cx| {
+        let Some(session) = app.clients.main_demo_mut() else {
             panic!("the demo session");
         };
         app.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
@@ -221,7 +222,7 @@ fn the_main_viewer_playing_leaves_a_chat_windows_parked_clip(cx: &mut TestAppCon
     });
     settle(vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.viewer.clip.player().is_some()),
+        app.peek(vcx, |app, _| app.viewer.clip.player().is_some()),
         "the main window's GIF plays"
     );
     assert_eq!(

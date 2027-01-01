@@ -87,7 +87,7 @@ impl StreamPictureParts {
 impl QuillApp {
     /// The stream's feed: the driver's, or a demo fixture's.
     pub(crate) fn stream_sink(&self, chat_id: i64) -> Option<LiveSink> {
-        match self.live.as_ref() {
+        match self.main_client() {
             Some(live) => live.driver.live_sink(LiveKey::Stream { chat_id }),
             None => self
                 .group_call
@@ -105,12 +105,12 @@ impl QuillApp {
         let (chat_id, name) = facts.chat?;
         let sink = self.stream_sink(chat_id);
         let has_photo = self
-            .session()
+            .main_session()
             .and_then(|s| s.chat_photo_path(quill::ids::ChatId(chat_id)))
             .is_some();
         let idle = !facts.joined || facts.stream == StreamState::NoStream;
         let failure: Option<String> = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             // The stream's own connect failed: the error is shared with
             // later failures (a screen share, a video subscribe) once the
@@ -139,7 +139,7 @@ impl QuillApp {
     /// Retry always rejoins (never a second join on a joined call).
     pub(crate) fn retry_stream(&mut self, cx: &mut Context<Self>) {
         let joined = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .is_some_and(|call| call.is_joined);
         if joined {
@@ -193,7 +193,9 @@ impl Render for StreamPictureView {
         let Some(owner) = self.owner.upgrade() else {
             return frame;
         };
-        let Some(parts) = owner.update(cx, |app, cx| app.stream_picture_parts(cx)) else {
+        let Some(parts) = owner.update(cx, |app, cx| {
+            app.in_helper_window(cx, |app, cx| app.stream_picture_parts(cx))
+        }) else {
             return frame;
         };
         let drawn = parts
@@ -218,13 +220,17 @@ impl Render for StreamPictureView {
             wide: true,
             on_leave: Some(Rc::new(move |window, cx| {
                 let _ = leave_owner.update(cx, |app, cx| {
-                    if let Some(facts) = app.group_call_stream_facts() {
-                        app.stream_leave_clicked(&facts, window, cx);
-                    }
+                    app.in_helper_window(cx, |app, cx| {
+                        if let Some(facts) = app.group_call_stream_facts() {
+                            app.stream_leave_clicked(&facts, window, cx);
+                        }
+                    })
                 });
             })),
             on_retry: Some(Rc::new(move |_, cx| {
-                let _ = retry_owner.update(cx, |app, cx| app.retry_stream(cx));
+                let _ = retry_owner.update(cx, |app, cx| {
+                    app.in_helper_window(cx, |app, cx| app.retry_stream(cx))
+                });
             })),
             detail: parts
                 .failure()
@@ -241,7 +247,7 @@ impl Render for StreamPictureView {
             let chat_id = parts.chat_id;
             Rc::new(move |width, cx: &mut App| {
                 let _ = owner.update(cx, |app, _| {
-                    if let Some(live) = app.live.as_mut() {
+                    if let Some(live) = app.main_client_mut() {
                         live.driver.report_stream_tile_width(chat_id, width);
                     }
                 });

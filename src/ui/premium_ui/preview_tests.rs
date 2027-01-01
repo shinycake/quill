@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -26,8 +27,8 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     });
     let app = slot.borrow().clone().expect("app view");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update(&mut vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(&mut vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session
             .payments
             .hub
@@ -58,14 +59,14 @@ fn open(
     vcx: &mut VisualTestContext,
     run: impl FnOnce(&mut QuillApp, &mut gpui_kit::Context<QuillApp>),
 ) {
-    app.update(vcx, |app, cx| run(app, cx));
+    app.act(vcx, |app, cx| run(app, cx));
     frames(vcx);
 }
 
 /// The page of the open Premium dialog and the ref it was opened with.
 fn premium(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<(PromoPage, String)> {
-    app.read_with(vcx, |app, _| {
-        let hub = &app.session()?.payments.hub;
+    app.peek(vcx, |app, _| {
+        let hub = &app.main_session()?.payments.hub;
         hub.premium_open()
             .then(|| (hub.promo_page(), hub.premium_ref().to_string()))
     })
@@ -173,8 +174,8 @@ fn the_limits_feature_and_refs_open_the_right_page(cx: &mut TestAppContext) {
 fn a_refused_hide_ads_opens_the_no_ads_preview(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let chat_id = session.open_chat_id().unwrap_or(quill::ids::ChatId(1));
         session.payments.hub.promo_request = Some(quill::premium_hub::PromoRequest {
             feature: PremiumFeature::DisabledAds.into(),
@@ -187,8 +188,8 @@ fn a_refused_hide_ads_opens_the_no_ads_preview(cx: &mut TestAppContext) {
         premium(&app, vcx).map(|(page, _)| page),
         Some(preview(PremiumFeature::DisabledAds, PreviewOpen::Box))
     );
-    let pending = app.read_with(vcx, |app, _| {
-        app.session()
+    let pending = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.payments.hub.promo_request)
             .is_some()
     });
@@ -202,8 +203,8 @@ fn a_pending_preview_request_goes_with_the_account_on_screen(cx: &mut TestAppCon
     use crate::ui::on_screen::Farewell;
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(vcx, |app, window, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let chat_id = session.open_chat_id().unwrap_or(quill::ids::ChatId(1));
         session.payments.hub.promo_request = Some(quill::premium_hub::PromoRequest {
             feature: PremiumFeature::DisabledAds.into(),
@@ -211,7 +212,7 @@ fn a_pending_preview_request_goes_with_the_account_on_screen(cx: &mut TestAppCon
         });
         crate::ui::payments_state::PaymentUi::farewell(app, window, cx);
         assert!(
-            app.session()
+            app.main_session()
                 .is_some_and(|s| s.payments.hub.promo_request.is_none()),
             "the request does not wait for the account to come back"
         );

@@ -7,6 +7,7 @@ use super::options::Quality;
 use super::tiles::{EditKind, TileAction, TileControls};
 use crate::ui::app::QuillApp;
 use crate::ui::send_box_tests::{fixture, new_app_sized, own_paid_channel, tray};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -38,7 +39,7 @@ fn show_tray(
     vcx: &mut VisualTestContext,
     files: &[(&str, AttachmentKind)],
 ) {
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         tray(app, files);
         // The reads a pick, a paste or a drop starts; a Send waits for them.
         app.check_tray_videos(cx);
@@ -63,25 +64,27 @@ fn boxed(vcx: &mut VisualTestContext) -> bool {
 }
 
 fn files(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> usize {
-    app.read_with(vcx, |app, _| app.pending_attachments().len())
+    app.peek(vcx, |app, _| app.pending_attachments().len())
 }
 
 fn text(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> String {
-    app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string())
+    app.peek(vcx, |app, cx| app.composer.read(cx).value().to_string())
 }
 
 fn field_focused(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer.read(cx).focus_handle(cx).is_focused(window)
     })
 }
 
 fn open_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<ChatId> {
-    app.read_with(vcx, |app, _| app.session().and_then(|s| s.open_chat_id()))
+    app.peek(vcx, |app, _| {
+        app.main_session().and_then(|s| s.open_chat_id())
+    })
 }
 
 fn type_draft(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, draft: &str) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer.update(cx, |input, cx| input.focus(window, cx));
     });
     vcx.simulate_input(draft);
@@ -102,15 +105,15 @@ fn the_box_shows_while_the_open_chat_holds_files(cx: &mut TestAppContext) {
     let home = open_chat(&app, vcx).expect("a chat is open");
     let other = ChatId(13);
     assert_ne!(home, other);
-    app.update_in(vcx, |app, _, cx| {
-        app.demo_session.as_mut().expect("demo").open_chat(other);
+    app.act_in(vcx, |app, _, cx| {
+        app.clients.main_demo_mut().expect("demo").open_chat(other);
         app.sync_chat_ui(cx);
         cx.notify();
     });
     frames(vcx);
     assert!(!boxed(vcx), "the other chat holds no files");
-    app.update_in(vcx, |app, _, cx| {
-        app.demo_session.as_mut().expect("demo").open_chat(home);
+    app.act_in(vcx, |app, _, cx| {
+        app.clients.main_demo_mut().expect("demo").open_chat(home);
         app.sync_chat_ui(cx);
         cx.notify();
     });
@@ -119,7 +122,7 @@ fn the_box_shows_while_the_open_chat_holds_files(cx: &mut TestAppContext) {
     assert_eq!(files(&app, vcx), 2);
 
     // The last file removed closes it.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.remove_attachment(0, cx);
         app.remove_attachment(0, cx);
     });
@@ -171,8 +174,8 @@ fn enter_in_the_caption_sends_and_leaves_the_composer_clean(cx: &mut TestAppCont
     vcx.simulate_input("two of them");
     frames(vcx);
     let sent = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| -> usize {
-        app.read_with(vcx, |app, _| {
-            app.session().map_or(0, |session| {
+        app.peek(vcx, |app, _| {
+            app.main_session().map_or(0, |session| {
                 let chat = session.open_chat_id().map_or(0, |chat| chat.0);
                 session
                     .histories
@@ -197,7 +200,7 @@ fn the_send_button_sends_and_its_arrow_opens_the_send_menu(cx: &mut TestAppConte
     let vcx = &mut vcx;
     show_tray(&app, vcx, &[PHOTO]);
     let menu_open = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| -> bool {
-        app.read_with(vcx, |app, _| app.composer_ui.send_menu.open.is_some())
+        app.peek(vcx, |app, _| app.composer_ui.send_menu.open.is_some())
     };
     click(vcx, "send-box-send-options");
     assert!(menu_open(&app, vcx), "send without sound and Schedule");
@@ -269,7 +272,7 @@ fn a_paste_a_drop_and_add_put_more_files_in_the_box(cx: &mut TestAppContext) {
     click(vcx, "send-box-add");
     assert_eq!(files(&app, vcx), 5);
     assert!(boxed(vcx));
-    let paths: Vec<_> = app.read_with(vcx, |app, _| {
+    let paths: Vec<_> = app.peek(vcx, |app, _| {
         app.pending_attachments()
             .iter()
             .filter(|file| file.path.to_string_lossy().contains("quill-paste-"))
@@ -312,7 +315,7 @@ fn a_tile_button_does_its_own_thing_and_no_more(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     show_tray(&app, vcx, &[PHOTO]);
     let hidden = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.pending_attachments().first().map(|photo| photo.spoiler)
         })
     };
@@ -331,14 +334,14 @@ fn the_emoji_panel_opens_over_the_box_and_closes_alone(cx: &mut TestAppContext) 
     let vcx = &mut vcx;
     show_tray(&app, vcx, &[PHOTO]);
     let shown = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| -> bool {
-        app.read_with(vcx, |app, _| app.send_box_emoji_shown())
+        app.peek(vcx, |app, _| app.send_box_emoji_shown())
     };
     click(vcx, "send-box-emoji");
     assert!(shown(&app, vcx));
     let panel = part(vcx, "send-box-emoji-panel");
     assert!(panel.size.height > px(100.), "{panel:?}");
     assert!(
-        !app.read_with(vcx, |app, _| app.media_panel_over_composer()),
+        !app.peek(vcx, |app, _| app.media_panel_over_composer()),
         "the box hosts it, not the composer"
     );
 
@@ -362,12 +365,12 @@ fn the_emoji_panel_opens_over_the_box_and_closes_alone(cx: &mut TestAppContext) 
 
     // Sent with the panel open: it does not stay behind over the composer.
     click(vcx, "send-box-emoji");
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.submit_composer(String::new(), Default::default(), window, cx);
     });
     frames(vcx);
     assert!(!boxed(vcx));
-    assert!(!app.read_with(vcx, |app, _| app.media_panel_open()));
+    assert!(!app.peek(vcx, |app, _| app.media_panel_open()));
 }
 
 #[gpui_kit::test]
@@ -375,14 +378,14 @@ fn the_photo_editor_takes_the_window_and_the_box_comes_back(cx: &mut TestAppCont
     let (app, mut vcx) = open_app(cx);
     let vcx = &mut vcx;
     show_tray(&app, vcx, &[PHOTO, PHOTO]);
-    app.update_in(vcx, |app, _, cx| app.open_photo_editor(0, cx));
+    app.act_in(vcx, |app, _, cx| app.open_photo_editor(0, cx));
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.viewer.photo_editor.is_some(), "the editor opened");
         assert!(!app.send_box_shown(), "the box steps aside");
     });
     assert!(!boxed(vcx));
-    app.update_in(vcx, |app, _, cx| app.close_photo_editor(cx));
+    app.act_in(vcx, |app, _, cx| app.close_photo_editor(cx));
     frames(vcx);
     assert!(boxed(vcx), "back with its files");
     assert_eq!(files(&app, vcx), 2);
@@ -393,7 +396,7 @@ fn the_photo_editor_takes_the_window_and_the_box_comes_back(cx: &mut TestAppCont
 fn pictures_sent_separately_stand_side_by_side(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         tray(app, &[PHOTO, PHOTO]);
         app.set_send_card_grouped(false, cx);
     });
@@ -410,7 +413,7 @@ fn pictures_sent_separately_stand_side_by_side(cx: &mut TestAppContext) {
     assert!(first.left() >= previews.left() && second.right() <= previews.right());
 
     // A picture as wide as the mosaic's room fits the box too.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         tray(app, &[("demo-gif-still-wide.jpg", AttachmentKind::Photo)]);
         // Its size is read off the UI thread, as after a pick.
         app.check_tray_videos(cx);
@@ -462,7 +465,7 @@ fn a_short_window_shrinks_the_previews_and_keeps_every_option_in_view(cx: &mut T
     image::RgbaImage::from_pixel(40, 200, image::Rgba([9, 9, 9, 255]))
         .save(&tall)
         .expect("picture");
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         let photo = ComposerAttachment::pick(&tall, AttachmentKind::Photo).expect("picture");
         app.update_pending_attachments(|tray| *tray = vec![photo])
             .expect("an open chat");
@@ -511,7 +514,7 @@ fn a_tile_offers_what_its_file_and_chat_allow(cx: &mut TestAppContext) {
         let file = app.pending_attachments().get(index).expect("a file");
         app.send_card_tile_actions(file)
     };
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         tray(app, &[PHOTO, ("demo-notes.txt", AttachmentKind::Document)]);
         assert_eq!(
             actions(app, 0),
@@ -575,7 +578,7 @@ fn quality_is_one_choice_of_three_and_files_keep_the_way_back(cx: &mut TestAppCo
     let (app, mut vcx) = open_app(cx);
     let vcx = &mut vcx;
     let all = [Quality::Compressed, Quality::Hd, Quality::File];
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         tray(app, &[("demo-notes.txt", AttachmentKind::Document)]);
         assert_eq!(app.send_card_quality(), None, "a file has no quality");
 
@@ -604,7 +607,7 @@ fn quality_is_one_choice_of_three_and_files_keep_the_way_back(cx: &mut TestAppCo
         );
     });
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert_eq!(
             app.send_card_quality(),
             Some((Quality::Compressed, &all[..]))
@@ -643,7 +646,7 @@ fn quality_is_one_choice_of_three_and_files_keep_the_way_back(cx: &mut TestAppCo
 fn album_or_separately_is_set_not_flipped(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         tray(app, &[PHOTO, PHOTO]);
         app.set_send_card_grouped(false, cx);
         assert!(!app.composer_group_media_effective());

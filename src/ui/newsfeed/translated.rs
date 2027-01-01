@@ -45,7 +45,10 @@ impl QuillApp {
         let source = post_body_source(messages).filter(|_| recommendation.is_some());
         let shown = source.and_then(|(message, text, _)| {
             let key = (message.chat_id.0, message.id.0);
-            Some((key, self.session()?.newsfeed.post_translation(key, text)))
+            Some((
+                key,
+                self.main_session()?.newsfeed.post_translation(key, text),
+            ))
         });
         let (stage, key) = match shown {
             None => (BodyStage::Original, (0, 0)),
@@ -135,7 +138,7 @@ impl QuillApp {
     /// Asks for the translations the recommended posts drawn still need,
     /// in their order: one batch, the next when it is answered.
     pub(super) fn translate_newsfeed_posts(&mut self, shown: &[ParsedMessage]) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.main_client_mut() else {
             return;
         };
         if !live.driver.session.newsfeed.translation_rules().is_on() {

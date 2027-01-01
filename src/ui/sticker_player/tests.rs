@@ -28,7 +28,10 @@ const FPS: f64 = 30.0;
 
 fn chat_frame(player: &Player, chat: ChatId) {
     player.frame_starts();
-    begin_chat_frame(chat, WindowDraw::Whole);
+    begin_chat_frame(
+        crate::ui::chat_window::OsWindow::for_tests(chat),
+        WindowDraw::Whole,
+    );
 }
 
 /// A player whose file 7 has `count` frames, frame `i` filled with `i`.
@@ -53,7 +56,10 @@ fn player(count: u8) -> (Player, ClipSpec) {
         hz: 60,
     };
     // Opens it; its first frame is drawn without anyone asking.
-    let main = Place::of(head("open"), None);
+    let main = Place::of(
+        head("open"),
+        crate::ui::chat_window::OsWindow::for_tests(None),
+    );
     assert!(!player.prepare(&spec, EDGE, main));
     player.settle();
     assert!(player.prepare(&spec, EDGE, main));
@@ -64,7 +70,15 @@ fn player(count: u8) -> (Player, ClipSpec) {
 /// what it asked for.
 fn shown(player: &Player, spec: &ClipSpec, head: HeadId, mode: PlayMode, at: Instant) -> u8 {
     let image = player
-        .frame(spec, head, mode, EDGE, false, None, at)
+        .frame(
+            spec,
+            head,
+            mode,
+            EDGE,
+            false,
+            crate::ui::chat_window::OsWindow::for_tests(None),
+            at,
+        )
         .expect("a frame");
     let first = image
         .as_bytes(0)
@@ -125,7 +139,15 @@ fn a_frame_not_drawn_in_time_keeps_the_last_one_up_and_counts_as_late() {
     assert_eq!(shown(&player, &spec, head, PlayMode::Loop, t0), 0);
     // Frame 5 was never asked for (the head jumped past the frames ahead).
     let image = player
-        .frame(&spec, head, PlayMode::Loop, EDGE, false, None, t0 + ms(167))
+        .frame(
+            &spec,
+            head,
+            PlayMode::Loop,
+            EDGE,
+            false,
+            crate::ui::chat_window::OsWindow::for_tests(None),
+            t0 + ms(167),
+        )
         .and_then(|image| image.as_bytes(0).and_then(|b| b.first().copied()));
     assert!(
         image.is_some_and(|fill| fill < 5),
@@ -148,7 +170,15 @@ fn every_frame_a_late_head_showed_leaves_once_the_clip_stops() {
     for step in 0..24 {
         let at = t0 + ms(167) * step;
         let image = player
-            .frame(&spec, head, PlayMode::Loop, EDGE, false, None, at)
+            .frame(
+                &spec,
+                head,
+                PlayMode::Loop,
+                EDGE,
+                false,
+                crate::ui::chat_window::OsWindow::for_tests(None),
+                at,
+            )
             .expect("a frame");
         showed.push((image.id, Arc::downgrade(&image)));
         player.settle();
@@ -182,10 +212,18 @@ fn a_clip_is_drawn_at_its_box_times_the_scale_factor() {
         hz: 60.0,
         id: None,
     };
-    set_display(window, on(2.0));
-    assert_eq!(ask.key(window).edge, edge_for(44.0));
-    set_display(window, on(1.0));
-    assert_eq!(ask.key(window).edge, edge_for(22.0));
+    set_display(crate::ui::chat_window::OsWindow::for_tests(window), on(2.0));
+    assert_eq!(
+        ask.key(crate::ui::chat_window::OsWindow::for_tests(window))
+            .edge,
+        edge_for(44.0)
+    );
+    set_display(crate::ui::chat_window::OsWindow::for_tests(window), on(1.0));
+    assert_eq!(
+        ask.key(crate::ui::chat_window::OsWindow::for_tests(window))
+            .edge,
+        edge_for(22.0)
+    );
 }
 
 #[test]
@@ -198,18 +236,32 @@ fn each_window_plays_for_its_own_display() {
         PlayMode::Loop,
         112.0,
     );
-    let before = display_of(main);
+    let before = display_of(crate::ui::chat_window::OsWindow::for_tests(main));
     let at = |hz| WindowDisplay {
         scale: 2.0,
         hz,
         id: None,
     };
-    set_display(chat, at(120.0));
-    set_display(main, at(60.0));
-    assert_eq!((ask.key(main).hz, ask.key(chat).hz), (60, 120));
-    assert!(!super::high_rate(main, true));
-    assert!(super::high_rate(chat, true));
-    set_display(main, before);
+    set_display(crate::ui::chat_window::OsWindow::for_tests(chat), at(120.0));
+    set_display(crate::ui::chat_window::OsWindow::for_tests(main), at(60.0));
+    assert_eq!(
+        (
+            ask.key(crate::ui::chat_window::OsWindow::for_tests(main))
+                .hz,
+            ask.key(crate::ui::chat_window::OsWindow::for_tests(chat))
+                .hz
+        ),
+        (60, 120)
+    );
+    assert!(!super::high_rate(
+        crate::ui::chat_window::OsWindow::for_tests(main),
+        true
+    ));
+    assert!(super::high_rate(
+        crate::ui::chat_window::OsWindow::for_tests(chat),
+        true
+    ));
+    set_display(crate::ui::chat_window::OsWindow::for_tests(main), before);
 }
 
 /// The emoji panel closed over a chat of text: no view draws its clips any
@@ -221,7 +273,15 @@ fn a_clip_no_view_draws_closes_with_nothing_drawing() {
     let t0 = Instant::now();
     begin_frame();
     let image = player
-        .frame(&spec, head("panel"), PlayMode::Loop, EDGE, false, None, t0)
+        .frame(
+            &spec,
+            head("panel"),
+            PlayMode::Loop,
+            EDGE,
+            false,
+            crate::ui::chat_window::OsWindow::for_tests(None),
+            t0,
+        )
         .expect("a frame");
     let shown = Arc::downgrade(&image);
     drop(image);
@@ -255,7 +315,15 @@ fn a_clip_whose_frame_is_on_screen_stays_open() {
     let t0 = Instant::now();
     begin_frame();
     let rest = PlayMode::Once(Rest::First);
-    let _ = player.frame(&spec, head("rest"), rest, EDGE, false, None, t0);
+    let _ = player.frame(
+        &spec,
+        head("rest"),
+        rest,
+        EDGE,
+        false,
+        crate::ui::chat_window::OsWindow::for_tests(None),
+        t0,
+    );
     player.settle();
     let closed = player.close_stale(t0 + ms(60_000));
     assert_eq!((closed.clips, closed.next), (0, None), "on screen");
@@ -273,7 +341,15 @@ fn a_clip_waits_its_full_time_from_the_frame_that_left_it_out() {
     let (player, spec) = player(4);
     let t0 = player.now();
     begin_frame();
-    let _ = player.frame(&spec, head("left"), PlayMode::Loop, EDGE, false, None, t0);
+    let _ = player.frame(
+        &spec,
+        head("left"),
+        PlayMode::Loop,
+        EDGE,
+        false,
+        crate::ui::chat_window::OsWindow::for_tests(None),
+        t0,
+    );
     player.settle();
     assert!(player.close_stale(t0).open);
     let mut next_frame = player.next_frame();
@@ -296,16 +372,48 @@ fn painting_a_view_closes_no_clip_the_frame_has_not_painted_yet() {
     let rest = PlayMode::Once(Rest::First);
     let t0 = Instant::now();
     begin_frame();
-    let _ = player.frame(&spec, head("a"), rest, EDGE, false, None, t0);
-    let _ = player.frame(&spec, head("b"), rest, EDGE * 2, false, None, t0);
+    let _ = player.frame(
+        &spec,
+        head("a"),
+        rest,
+        EDGE,
+        false,
+        crate::ui::chat_window::OsWindow::for_tests(None),
+        t0,
+    );
+    let _ = player.frame(
+        &spec,
+        head("b"),
+        rest,
+        EDGE * 2,
+        false,
+        crate::ui::chat_window::OsWindow::for_tests(None),
+        t0,
+    );
     player.settle();
-    let _ = player.frame(&spec, head("b"), rest, EDGE * 2, false, None, t0);
+    let _ = player.frame(
+        &spec,
+        head("b"),
+        rest,
+        EDGE * 2,
+        false,
+        crate::ui::chat_window::OsWindow::for_tests(None),
+        t0,
+    );
     let first = player.first_frames();
     assert_eq!(first.iter().flatten().count(), 2, "both show a frame");
     // Nothing drew for a minute; the next frame paints `a` first.
     begin_frame();
     let later = t0 + ms(60_000);
-    let _ = player.frame(&spec, head("a"), rest, EDGE, false, None, later);
+    let _ = player.frame(
+        &spec,
+        head("a"),
+        rest,
+        EDGE,
+        false,
+        crate::ui::chat_window::OsWindow::for_tests(None),
+        later,
+    );
     assert_eq!(player.first_frames(), first, "`b` is still open");
 }
 
@@ -317,7 +425,15 @@ fn each_window_judges_the_clips_it_drew_by_its_own_frames() {
     let (chat, rest) = (ChatId(11), PlayMode::Once(Rest::First));
     let t0 = Instant::now();
     chat_frame(&player, chat);
-    let _ = player.frame(&spec, head("chat"), rest, EDGE, false, Some(chat), t0);
+    let _ = player.frame(
+        &spec,
+        head("chat"),
+        rest,
+        EDGE,
+        false,
+        crate::ui::chat_window::OsWindow::for_tests(Some(chat)),
+        t0,
+    );
     player.settle();
     // The main window draws on: the chat window still shows it.
     begin_frame();
@@ -335,8 +451,16 @@ fn each_window_judges_the_clips_it_drew_by_its_own_frames() {
     assert_eq!(player.close_stale(t0 + ms(65_000)).clips, 1);
     // Drawn in a window that then closed: nothing shows it.
     chat_frame(&player, chat);
-    let _ = player.frame(&spec, head("chat"), rest, EDGE, false, Some(chat), t0);
-    player.window_closed(chat);
+    let _ = player.frame(
+        &spec,
+        head("chat"),
+        rest,
+        EDGE,
+        false,
+        crate::ui::chat_window::OsWindow::for_tests(Some(chat)),
+        t0,
+    );
+    player.window_closed(crate::ui::chat_window::OsWindow::for_tests(chat));
     let closed = player.close_stale(t0 + ms(1_000));
     assert_eq!((closed.clips, closed.next), (0, Some(ms(4_000))));
 }
@@ -350,19 +474,39 @@ fn a_clip_in_a_chat_windows_replaying_slice_stays_open() {
     let _cache = BoundedImageCache::new(scope);
     let t0 = Instant::now();
     chat_frame(&player, chat);
-    slice_rendered(slice, Some(chat));
-    let _ = player.frame(&spec, head("chat"), rest, EDGE, false, Some(chat), t0);
+    slice_rendered(
+        slice,
+        crate::ui::chat_window::OsWindow::for_tests(Some(chat)),
+    );
+    let _ = player.frame(
+        &spec,
+        head("chat"),
+        rest,
+        EDGE,
+        false,
+        crate::ui::chat_window::OsWindow::for_tests(Some(chat)),
+        t0,
+    );
     player.settle();
     for _ in 0..3 {
         chat_frame(&player, chat);
-        slice_shown(slice, Some(chat));
+        slice_shown(
+            slice,
+            crate::ui::chat_window::OsWindow::for_tests(Some(chat)),
+        );
     }
     let closed = player.close_stale(t0 + ms(60_000));
     assert_eq!((closed.clips, closed.next), (0, None), "it replays");
     chat_frame(&player, chat);
-    slice_rendered(slice, Some(chat));
+    slice_rendered(
+        slice,
+        crate::ui::chat_window::OsWindow::for_tests(Some(chat)),
+    );
     chat_frame(&player, chat);
-    slice_shown(slice, Some(chat));
+    slice_shown(
+        slice,
+        crate::ui::chat_window::OsWindow::for_tests(Some(chat)),
+    );
     let closed = player.close_stale(t0 + ms(60_000));
     assert_eq!((closed.clips, closed.next), (0, Some(CLOSE_AFTER)));
 }
@@ -417,7 +561,7 @@ fn a_head_outlives_a_quiet_window_that_still_shows_it() {
         PlayMode::Loop,
         EDGE,
         false,
-        Some(chat),
+        crate::ui::chat_window::OsWindow::for_tests(Some(chat)),
         t1,
     );
     let _ = player.close_stale(t1);
@@ -471,16 +615,31 @@ fn a_window_leaving_its_chat_keeps_what_another_window_uses() {
     ];
     for _ in 0..2 {
         for (head, edge, window) in views {
-            let _ = player.frame(&spec, head, once, edge, false, window, t0);
+            let _ = player.frame(
+                &spec,
+                head,
+                once,
+                edge,
+                false,
+                crate::ui::chat_window::OsWindow::for_tests(window),
+                t0,
+            );
         }
         player.settle();
     }
-    let _ = player.prepare(&spec, EDGE * 3, Place::of(own, Some(chat)));
+    let _ = player.prepare(
+        &spec,
+        EDGE * 3,
+        Place::of(own, crate::ui::chat_window::OsWindow::for_tests(Some(chat))),
+    );
     player.settle();
     let first = player.first_frames();
     assert_eq!(player.engine().stats().clips, 3);
 
-    let frames = player.leave(None, Leaving::Chat);
+    let frames = player.leave(
+        crate::ui::chat_window::OsWindow::for_tests(None),
+        Leaving::Chat,
+    );
     assert!(!frames.is_empty(), "the main window's own clip closed");
     assert_eq!(player.engine().stats().clips, 2, "the chat window's stay");
     let kept = player.first_frames();
@@ -498,7 +657,10 @@ fn a_window_leaving_its_chat_keeps_what_another_window_uses() {
     );
 
     // The chat window closes too: nothing is left.
-    let frames = player.leave(Some(chat), Leaving::Window);
+    let frames = player.leave(
+        crate::ui::chat_window::OsWindow::for_tests(Some(chat)),
+        Leaving::Window,
+    );
     assert!(!frames.is_empty());
     assert_eq!(player.engine().stats().clips, 0);
     assert_eq!(player.head_known(both, 7), None);
@@ -533,19 +695,34 @@ fn a_window_leaving_its_chat_keeps_the_rest_of_it() {
     // Each opened first, as views ask for their clips: none shows another
     // size's frame meanwhile.
     for (head, edge, window) in views {
-        let _ = player.prepare(&spec, edge, Place::of(head, window));
+        let _ = player.prepare(
+            &spec,
+            edge,
+            Place::of(head, crate::ui::chat_window::OsWindow::for_tests(window)),
+        );
     }
     player.settle();
     for _ in 0..2 {
         for (head, edge, window) in views {
-            let _ = player.frame(&spec, head, once, edge, false, window, t0);
+            let _ = player.frame(
+                &spec,
+                head,
+                once,
+                edge,
+                false,
+                crate::ui::chat_window::OsWindow::for_tests(window),
+                t0,
+            );
         }
         player.settle();
     }
     let first = player.first_frames();
     assert_eq!(player.engine().stats().clips, 4);
 
-    let frames = player.leave(None, Leaving::Chat);
+    let frames = player.leave(
+        crate::ui::chat_window::OsWindow::for_tests(None),
+        Leaving::Chat,
+    );
     assert!(!frames.is_empty(), "the chat's own clip closed");
     assert_eq!(player.engine().stats().clips, 3, "the rest stays open");
     let kept = player.first_frames();
@@ -571,9 +748,20 @@ fn a_window_leaving_its_chat_keeps_the_rest_of_it() {
     );
 
     // A chat window that closes lets go of its chrome too.
-    let _ = player.frame(&spec, window_list, once, EDGE * 4, false, Some(chat), t0);
+    let _ = player.frame(
+        &spec,
+        window_list,
+        once,
+        EDGE * 4,
+        false,
+        crate::ui::chat_window::OsWindow::for_tests(Some(chat)),
+        t0,
+    );
     player.settle();
-    let frames = player.leave(Some(chat), Leaving::Window);
+    let frames = player.leave(
+        crate::ui::chat_window::OsWindow::for_tests(Some(chat)),
+        Leaving::Window,
+    );
     assert!(!frames.is_empty());
     assert_eq!(player.engine().stats().clips, 0);
     assert_eq!(player.head_known(window_list, 7), None);
@@ -592,7 +780,7 @@ fn a_tick_draws_a_view_only_when_its_frame_changes() {
         edge: EDGE,
         max_fps: 120,
         active: false,
-        window: None,
+        window: crate::ui::chat_window::OsWindow::for_tests(None),
     };
     let refresh = ms(8);
     let t0 = player.now();
@@ -636,12 +824,15 @@ fn a_view_with_no_frame_up_never_lets_a_tick_pass() {
         edge: EDGE,
         max_fps: 120,
         active: false,
-        window: None,
+        window: crate::ui::chat_window::OsWindow::for_tests(None),
     };
     let draw = TickDraw::Within(ms(8));
     assert!(!view.plays_on(draw), "not open");
-    view.player
-        .prepare(&other, EDGE, Place::of(view.head, None));
+    view.player.prepare(
+        &other,
+        EDGE,
+        Place::of(view.head, crate::ui::chat_window::OsWindow::for_tests(None)),
+    );
     assert!(!view.plays_on(draw), "open, or opening, with no frame up");
 }
 
@@ -677,13 +868,16 @@ fn an_open_nobody_answers_stops_asking_for_ticks_after_the_give_up() {
         edge: EDGE,
         max_fps: 120,
         active: false,
-        window: None,
+        window: crate::ui::chat_window::OsWindow::for_tests(None),
     };
     let draw = TickDraw::Within(ms(8));
     // Only `skip` moves the clock, so the two sides of the limit are exact.
     view.player.freeze();
-    view.player
-        .prepare(&other, EDGE, Place::of(view.head, None));
+    view.player.prepare(
+        &other,
+        EDGE,
+        Place::of(view.head, crate::ui::chat_window::OsWindow::for_tests(None)),
+    );
     assert_eq!(
         view.fps(),
         OPENING_FPS,
@@ -719,18 +913,42 @@ fn a_clip_that_opens_after_the_give_up_still_plays() {
     let now = || player.now();
     assert!(
         player
-            .frame(&other, at_head, PlayMode::Loop, EDGE, false, None, now())
+            .frame(
+                &other,
+                at_head,
+                PlayMode::Loop,
+                EDGE,
+                false,
+                crate::ui::chat_window::OsWindow::for_tests(None),
+                now()
+            )
             .is_none(),
         "asked, not open"
     );
     player.skip(OPEN_GIVE_UP + ms(1));
     // Whether the engine has opened it by now is up to its worker; the
     // clip must not have been failed either way.
-    let _ = player.frame(&other, at_head, PlayMode::Loop, EDGE, false, None, now());
+    let _ = player.frame(
+        &other,
+        at_head,
+        PlayMode::Loop,
+        EDGE,
+        false,
+        crate::ui::chat_window::OsWindow::for_tests(None),
+        now(),
+    );
     player.settle();
     assert!(
         player
-            .frame(&other, at_head, PlayMode::Loop, EDGE, false, None, now())
+            .frame(
+                &other,
+                at_head,
+                PlayMode::Loop,
+                EDGE,
+                false,
+                crate::ui::chat_window::OsWindow::for_tests(None),
+                now()
+            )
             .is_some(),
         "the engine opened it: it shows"
     );
@@ -757,7 +975,15 @@ fn an_open_that_lands_after_the_give_up_is_reported_to_the_pump() {
     let now = || player.now();
     assert!(
         player
-            .frame(&other, at_head, PlayMode::Loop, EDGE, false, None, now())
+            .frame(
+                &other,
+                at_head,
+                PlayMode::Loop,
+                EDGE,
+                false,
+                crate::ui::chat_window::OsWindow::for_tests(None),
+                now()
+            )
             .is_none(),
         "asked, not open"
     );
@@ -768,7 +994,15 @@ fn an_open_that_lands_after_the_give_up_is_reported_to_the_pump() {
     assert!(!player.settle_opens(), "and not again");
     assert!(
         player
-            .frame(&other, at_head, PlayMode::Loop, EDGE, false, None, now())
+            .frame(
+                &other,
+                at_head,
+                PlayMode::Loop,
+                EDGE,
+                false,
+                crate::ui::chat_window::OsWindow::for_tests(None),
+                now()
+            )
             .is_some(),
         "the redraw shows the clip"
     );

@@ -10,6 +10,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::newsfeed_state::NewsfeedTab;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::base::input::bidi_paragraph::BidiParagraph;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
@@ -46,7 +47,7 @@ fn new_rtl_app(cx: &mut TestAppContext, tag: &str) -> (Entity<QuillApp>, VisualT
     });
     let app = slot.borrow().clone().expect("app view");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         app.chat_prefs.show_newsfeed = true;
         app.chat_prefs.newsfeed_hide_hint_shown = false;
         app.set_newsfeed_view_mode(NewsfeedViewMode::Collapsed);
@@ -231,8 +232,8 @@ fn collapsed_rtl_and_ltr_cards_align_and_clear_thumbnails(cx: &mut TestAppContex
     let syriac_text = "ܫܠܡܐ ܠܟܘܢ ܐܚܝ ܒܟܠ ܐܬܪ ܘܡܕܝܢܬܐ";
     let english_text = "Educational insights for informed decisions across global markets.";
 
-    app.update(&mut vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(&mut vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.newsfeed.availability.available = true;
         apply_json(
             session,
@@ -407,8 +408,8 @@ fn expanded_rtl_mixed_bidi_quotes_and_show_more_layout(cx: &mut TestAppContext) 
     ];
     let long_rtl = "שורה ארוכה בעברית לבדיקת כפתור הצג עוד בפיד החדשות. ".repeat(18);
 
-    app.update(&mut vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(&mut vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.newsfeed.availability.available = true;
         apply_json(
             session,
@@ -496,8 +497,8 @@ fn expanded_mixed_bidi_blockquote_fills_width_in_newsfeed(cx: &mut TestAppContex
         kind: TextEntityKind::BlockQuote,
     }];
 
-    app.update(&mut vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(&mut vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.newsfeed.availability.available = true;
         apply_json(
             session,

@@ -121,10 +121,10 @@ impl QuillApp {
         extra: i64,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.open_premium_limit(kind, extra);
             let _ = live.driver.ensure_premium_limit(kind);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.open_premium_limit(kind, extra);
         }
         cx.notify();
@@ -143,7 +143,7 @@ impl QuillApp {
         attachments: &[ComposerAttachment],
         cx: &mut Context<Self>,
     ) -> bool {
-        let premium = self.session().is_some_and(|s| s.my_is_premium());
+        let premium = self.window_session().is_some_and(|s| s.my_is_premium());
         let worst = attachments
             .iter()
             .filter_map(|att| std::fs::metadata(&att.path).ok())
@@ -182,7 +182,9 @@ impl QuillApp {
                 cx.notify();
             });
         app.update(cx, |this, cx| {
-            let Some((kind, extra)) = this.session().and_then(|s| s.payments.hub.limit_box())
+            let Some((kind, extra)) = this
+                .window_session()
+                .and_then(|s| s.payments.hub.limit_box())
             else {
                 return dialog
                     .overlay(true)
@@ -191,7 +193,7 @@ impl QuillApp {
                     )))
                     .on_close(on_close);
             };
-            let Some(view) = this.session().and_then(|s| view_of(s, kind, extra)) else {
+            let Some(view) = this.window_session().and_then(|s| view_of(s, kind, extra)) else {
                 return dialog
                     .overlay(true)
                     .title(crate::ui::shell::dialog_title(tr(
@@ -263,7 +265,7 @@ impl QuillApp {
 crate::ui::shell::register_dialogs! {
     PremiumLimit => DialogSpec::new(
         1310,
-        |app| app.session().is_some_and(|s| s.payments.hub.limit_box().is_some()),
+        |app| app.window_session().is_some_and(|s| s.payments.hub.limit_box().is_some()),
         QuillApp::build_premium_limit_dialog,
     )
     .close(|app, _, cx| { app.dismiss_premium_limit(); cx.notify(); }),

@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use crate::ui::status_note::NoteClick;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -40,7 +41,7 @@ fn frames(vcx: &mut VisualTestContext) {
 }
 
 fn hint_toast_up(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.connection
             .toasts
             .visible()
@@ -54,13 +55,13 @@ fn the_first_hide_links_to_the_switch_and_later_hides_stay_quiet(cx: &mut TestAp
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     frames(vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.chat_prefs.show_newsfeed = true;
         app.chat_prefs.newsfeed_hide_hint_shown = false;
         app.hide_newsfeed(cx);
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.chat_prefs.show_newsfeed);
         assert!(app.chat_prefs.newsfeed_hide_hint_shown);
     });
@@ -74,18 +75,18 @@ fn the_first_hide_links_to_the_switch_and_later_hides_stay_quiet(cx: &mut TestAp
     frames(vcx);
     assert!(!hint_toast_up(&app, vcx), "the link dismisses the toast");
     assert!(vcx.debug_bounds("settings-window").is_some());
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.settings.page(), Some(Page::Appearance));
         let arrival = app.settings.arrival.as_ref().expect("arrival");
         assert_eq!(arrival.target(), "appearance.show_newsfeed");
         assert!(arrival.landed_row().is_some(), "the switch's row was found");
     });
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_chat_prefs(cx, |c| c.show_newsfeed = true);
         app.hide_newsfeed(cx);
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| assert!(!app.chat_prefs.show_newsfeed));
+    app.peek(vcx, |app, _| assert!(!app.chat_prefs.show_newsfeed));
     assert!(!hint_toast_up(&app, vcx), "the hint shows once");
 }

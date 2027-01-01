@@ -15,6 +15,7 @@ use crate::ui::newsfeed_state::CompactInterestsDrawer;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use crate::ui::surface_reveal::{ActionBarShown, enable_test_motion, now_in};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::component::ThemeMode;
 use gpui_kit::test::TestWindowExt as _;
@@ -61,7 +62,7 @@ fn new_motion_app(
     });
     let app = slot.borrow().clone().expect("app view");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         app.frame.window_active.set(true);
     });
     step_frames(&mut vcx, 2);
@@ -89,15 +90,15 @@ fn sample_release() -> ReleaseInfo {
 }
 
 fn seed_pinned_for_open_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> ChatId {
-    let chat_id = app.read_with(vcx, |app, _| {
-        app.session()
+    let chat_id = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.open_chat_id())
             .expect("open chat")
     });
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::default());
         let seq = AtomicU64::new(60_000);
-        let session = app.demo_session.as_mut().expect("demo session");
+        let session = app.clients.main_demo_mut().expect("demo session");
         let extra = session.request(quill::state::RequestPurpose::GetPinnedMessages, Some(chat_id));
         session
             .messages
@@ -135,10 +136,10 @@ fn chat_search_bar_opens_reverses_settles_and_snaps_on_reduced_motion(cx: &mut T
 
     // Open in-chat search bar: starts sliding in and requests frames until settled.
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| app.open_chat_search_ui(window, cx));
+        app.act(cx, |app, cx| app.open_chat_search_ui(window, cx));
     });
     step_frames(vcx, 1);
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         let now = now_in(cx);
         let scope = app.open_chat_id().map_or(0, |c| c.0 as u64);
         let mut p = app.frame.surfaces.chat_search_bar.borrow_mut();
@@ -154,7 +155,7 @@ fn chat_search_bar_opens_reverses_settles_and_snaps_on_reduced_motion(cx: &mut T
     // Mid-flight at 80 ms: partially open.
     vcx.executor().advance_clock(ms(80));
     step_frames(vcx, 1);
-    let mid_shown = app.read_with(vcx, |app, cx| {
+    let mid_shown = app.peek(vcx, |app, cx| {
         let now = now_in(cx);
         let scope = app.open_chat_id().map_or(0, |c| c.0 as u64);
         let mut p = app.frame.surfaces.chat_search_bar.borrow_mut();
@@ -170,10 +171,10 @@ fn chat_search_bar_opens_reverses_settles_and_snaps_on_reduced_motion(cx: &mut T
 
     // Mid-flight close reversal: turns back cleanly without snapping.
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| app.close_chat_search_ui(window, cx));
+        app.act(cx, |app, cx| app.close_chat_search_ui(window, cx));
     });
     step_frames(vcx, 1);
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         let now = now_in(cx);
         let scope = app.open_chat_id().map_or(0, |c| c.0 as u64);
         let mut p = app.frame.surfaces.chat_search_bar.borrow_mut();
@@ -186,7 +187,7 @@ fn chat_search_bar_opens_reverses_settles_and_snaps_on_reduced_motion(cx: &mut T
     // After exit completes: gone with zero active motion / zero idle wakeups.
     vcx.executor().advance_clock(BAR_EXIT_DURATION + ms(40));
     step_frames(vcx, 2);
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         let now = now_in(cx);
         let scope = app.open_chat_id().map_or(0, |c| c.0 as u64);
         let mut p = app.frame.surfaces.chat_search_bar.borrow_mut();
@@ -197,10 +198,10 @@ fn chat_search_bar_opens_reverses_settles_and_snaps_on_reduced_motion(cx: &mut T
     // Reduced motion snaps immediately.
     vcx.update(|_, cx| cx.set_reduce_motion(true));
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| app.open_chat_search_ui(window, cx));
+        app.act(cx, |app, cx| app.open_chat_search_ui(window, cx));
     });
     step_frames(vcx, 1);
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         assert!(!ui_motion_enabled(cx));
         let now = now_in(cx);
         let p = app.frame.surfaces.chat_search_bar.borrow();
@@ -210,17 +211,17 @@ fn chat_search_bar_opens_reverses_settles_and_snaps_on_reduced_motion(cx: &mut T
     // Power saving also forces instant snap even when OS reduce-motion is off.
     vcx.update(|window, cx| {
         cx.set_reduce_motion(false);
-        app.update(cx, |app, cx| app.close_chat_search_ui(window, cx));
+        app.act(cx, |app, cx| app.close_chat_search_ui(window, cx));
     });
     vcx.executor().advance_clock(BAR_EXIT_DURATION + ms(20));
     step_frames(vcx, 2);
 
     quill::power_saving::set_force_all(true);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| app.open_chat_search_ui(window, cx));
+        app.act(cx, |app, cx| app.open_chat_search_ui(window, cx));
     });
     step_frames(vcx, 1);
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         assert!(!ui_motion_enabled(cx));
         let now = now_in(cx);
         let p = app.frame.surfaces.chat_search_bar.borrow();
@@ -250,19 +251,19 @@ fn action_bar_update_banner_and_connection_pill_animate_and_settle(cx: &mut Test
     // the action bar swaps and the update banner opens as the pill does.
     vcx.executor()
         .advance_clock(crate::ui::connection_pill::START_QUIET);
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.connection = ConnectionState::ConnectingToProxy;
         cx.notify();
     });
     step_frames(vcx, 1);
     vcx.executor()
         .advance_clock(crate::ui::connection_pill::DELAY);
-    let chat_id = app.read_with(vcx, |app, _| {
+    let chat_id = app.peek(vcx, |app, _| {
         app.open_chat_id().expect("open chat in ready-auto-spam")
     });
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.set_chat_action_bar(
             chat_id.0,
             Some(ChatActionBar::JoinRequest {
@@ -279,7 +280,7 @@ fn action_bar_update_banner_and_connection_pill_animate_and_settle(cx: &mut Test
     vcx.executor().advance_clock(ms(70));
     step_frames(vcx, 1);
 
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         let now = now_in(cx);
         assert!(app.frame.surfaces.action_bar.borrow().moving(now));
         assert!(app.frame.surfaces.update_banner.borrow().moving(now));
@@ -289,7 +290,7 @@ fn action_bar_update_banner_and_connection_pill_animate_and_settle(cx: &mut Test
     // Advance past enter duration -> all three settle cleanly to zero motion.
     vcx.executor().advance_clock(BAR_ENTER_DURATION + ms(80));
     step_frames(vcx, 2);
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         let now = now_in(cx);
         assert!(!app.frame.surfaces.action_bar.borrow().moving(now));
         assert!(!app.frame.surfaces.update_banner.borrow().moving(now));
@@ -301,21 +302,21 @@ fn action_bar_update_banner_and_connection_pill_animate_and_settle(cx: &mut Test
     });
 
     // Dismissing the update banner and the pill animates out cleanly and stops ticking.
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.connection = ConnectionState::Ready;
         app.preferences.update_state = UpdateState::Idle;
         cx.notify();
     });
     step_frames(vcx, 1);
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         let now = now_in(cx);
         assert!(app.frame.surfaces.update_banner.borrow().moving(now));
         assert!(app.frame.surfaces.connection_pill.borrow().moving(now));
     });
     vcx.executor().advance_clock(BAR_EXIT_DURATION + ms(60));
     step_frames(vcx, 2);
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         let now = now_in(cx);
         assert!(!app.frame.surfaces.update_banner.borrow().moving(now));
         assert!(!app.frame.surfaces.connection_pill.borrow().moving(now));
@@ -331,14 +332,14 @@ fn left_folder_rail_indicator_glides_reverses_and_respects_reduced_motion(cx: &m
     let vcx = &mut vcx;
     vcx.update(|_, cx| cx.set_reduce_motion(false));
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |a| {
             a.folder_tabs_view = FolderTabsView::Left;
         });
     });
     step_frames(vcx, 3);
 
-    let slots = app.read_with(vcx, |app, _| {
+    let slots = app.peek(vcx, |app, _| {
         app.folder_slots()
             .into_iter()
             .map(|s| s.kind)
@@ -346,7 +347,7 @@ fn left_folder_rail_indicator_glides_reverses_and_respects_reduced_motion(cx: &m
     });
     assert!(slots.len() >= 2, "expected >= 2 folder slots");
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.select_folder_slot(slots[0], cx);
     });
     step_frames(vcx, 2);
@@ -355,14 +356,14 @@ fn left_folder_rail_indicator_glides_reverses_and_respects_reduced_motion(cx: &m
     step_frames(vcx, 2);
 
     let start_bar = app
-        .read_with(vcx, |app, _| {
+        .peek(vcx, |app, _| {
             assert!(!app.folders.rail_indicator.is_moving());
             app.folders.rail_indicator.drawn_bounds()
         })
         .expect("initial rail indicator drawn");
 
     // Switch folder -> glides smoothly over RAIL_INDICATOR_DURATION.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.select_folder_slot(slots[1], cx);
     });
     step_frames(vcx, 1);
@@ -370,7 +371,7 @@ fn left_folder_rail_indicator_glides_reverses_and_respects_reduced_motion(cx: &m
     step_frames(vcx, 1);
 
     let mid_bar = app
-        .read_with(vcx, |app, _| {
+        .peek(vcx, |app, _| {
             assert!(app.folders.rail_indicator.is_moving());
             app.folders.rail_indicator.drawn_bounds()
         })
@@ -383,16 +384,16 @@ fn left_folder_rail_indicator_glides_reverses_and_respects_reduced_motion(cx: &m
     );
 
     // Reverse back to slot 0 mid-flight -> returns smoothly and drops to 0 fps when done.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.select_folder_slot(slots[0], cx);
     });
     step_frames(vcx, 1);
-    assert!(app.read_with(vcx, |app, _| app.folders.rail_indicator.is_moving()));
+    assert!(app.peek(vcx, |app, _| app.folders.rail_indicator.is_moving()));
     vcx.executor()
         .advance_clock(RAIL_INDICATOR_DURATION + ms(60));
     step_frames(vcx, 2);
     let back_bar = app
-        .read_with(vcx, |app, _| {
+        .peek(vcx, |app, _| {
             assert!(!app.folders.rail_indicator.is_moving());
             app.folders.rail_indicator.drawn_bounds()
         })
@@ -401,11 +402,11 @@ fn left_folder_rail_indicator_glides_reverses_and_respects_reduced_motion(cx: &m
 
     // Reduced motion snaps without running frames.
     vcx.update(|_, cx| cx.set_reduce_motion(true));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.select_folder_slot(slots[1], cx);
     });
     step_frames(vcx, 2);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.folders.rail_indicator.is_moving());
     });
 }
@@ -419,10 +420,10 @@ fn menus_and_reaction_grid_reveal_cleanly_in_classic_glass_and_floating(cx: &mut
     let vcx = &mut vcx;
     vcx.update(|_, cx| cx.set_reduce_motion(false));
 
-    let chat_id = app.read_with(vcx, |app, _| app.open_chat_id().expect("open chat in demo"));
+    let chat_id = app.peek(vcx, |app, _| app.open_chat_id().expect("open chat in demo"));
 
     // Classic layout menu uses non-snapshot fade/rise: zero snapshots created.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |a| {
             a.layout = LayoutStyle::Classic;
             a.material = Material::Solid;
@@ -431,7 +432,7 @@ fn menus_and_reaction_grid_reveal_cleanly_in_classic_glass_and_floating(cx: &mut
     });
     step_frames(vcx, 2);
     let before_classic = vcx.update(|window, _| window.live_snapshot_count());
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.message_ui
             .menu
             .open_row(ChatMenuState::at(chat_id, point(px(120.), px(220.))));
@@ -445,14 +446,14 @@ fn menus_and_reaction_grid_reveal_cleanly_in_classic_glass_and_floating(cx: &mut
     );
     vcx.executor().advance_clock(MENU_ENTER_DURATION + ms(40));
     step_frames(vcx, 2);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.message_ui.menu.close_menu();
         cx.notify();
     });
     step_frames(vcx, 1);
 
     // Floating + Glass menu preserves live Glass lenses with zero snapshots.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |a| {
             a.layout = LayoutStyle::Floating;
             a.material = Material::Glass;
@@ -461,7 +462,7 @@ fn menus_and_reaction_grid_reveal_cleanly_in_classic_glass_and_floating(cx: &mut
     });
     step_frames(vcx, 2);
     let before_glass = vcx.update(|window, _| window.live_snapshot_count());
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.message_ui
             .menu
             .open_row(ChatMenuState::at(chat_id, point(px(140.), px(220.))));
@@ -477,7 +478,7 @@ fn menus_and_reaction_grid_reveal_cleanly_in_classic_glass_and_floating(cx: &mut
     );
 
     // Floating + Solid non-glass menu pops via snapshot while active and frees it once settled.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.message_ui.menu.close_menu();
         app.set_appearance(cx, |a| {
             a.layout = LayoutStyle::Floating;
@@ -487,7 +488,7 @@ fn menus_and_reaction_grid_reveal_cleanly_in_classic_glass_and_floating(cx: &mut
     });
     step_frames(vcx, 2);
     let before_float = vcx.update(|window, _| window.live_snapshot_count());
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.message_ui
             .menu
             .open_row(ChatMenuState::at(chat_id, point(px(140.), px(220.))));
@@ -508,8 +509,8 @@ fn menus_and_reaction_grid_reveal_cleanly_in_classic_glass_and_floating(cx: &mut
 
     // Message menu reaction grid expand triggers RevealMotion and settles cleanly.
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act(cx, |app, cx| {
+            if let Some(session) = app.clients.main_demo_mut() {
                 crate::ui::demos::reaction_fixtures::seed_reaction_options(
                     session,
                     ChatId(11),
@@ -531,7 +532,7 @@ fn menus_and_reaction_grid_reveal_cleanly_in_classic_glass_and_floating(cx: &mut
         });
     });
     step_frames(vcx, 1);
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         let open = app.message_ui.menu.open().expect("open message menu");
         assert!(open.reactions_expanded);
         let sample = open.reactions_reveal.get().sample(true, now_in(cx));
@@ -539,7 +540,7 @@ fn menus_and_reaction_grid_reveal_cleanly_in_classic_glass_and_floating(cx: &mut
     });
     vcx.executor().advance_clock(MENU_ENTER_DURATION + ms(40));
     step_frames(vcx, 2);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let open = app.message_ui.menu.open().expect("open message menu");
         assert_eq!(open.reactions_reveal.get(), RevealMotion::Settled);
     });
@@ -555,15 +556,15 @@ fn jump_pulse_pinned_view_and_compact_interests_reveal(cx: &mut TestAppContext) 
     vcx.update(|_, cx| cx.set_reduce_motion(false));
 
     // 1. Jump-to-message pulse blooms, holds, fades out, and stays settled for same serial.
-    let target_msg = app.read_with(vcx, |app, _| {
+    let target_msg = app.peek(vcx, |app, _| {
         app.history
             .rows
             .iter()
             .find_map(|row| row.first_id())
             .unwrap_or(MessageId(101))
     });
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.search.chat_search.jump = ChatSearchJump::Ready {
             message_id: target_msg,
         };
@@ -573,7 +574,7 @@ fn jump_pulse_pinned_view_and_compact_interests_reveal(cx: &mut TestAppContext) 
     step_frames(vcx, 1);
     vcx.executor().advance_clock(ms(80));
     step_frames(vcx, 1);
-    let bloom_alpha = app.update(vcx, |app, cx| app.jump_highlight_alpha(cx));
+    let bloom_alpha = app.act(vcx, |app, cx| app.jump_highlight_alpha(cx));
     assert!(
         bloom_alpha.is_some_and(|a| a > 0.15 && a <= 0.24),
         "bloom_alpha={bloom_alpha:?}"
@@ -582,7 +583,7 @@ fn jump_pulse_pinned_view_and_compact_interests_reveal(cx: &mut TestAppContext) 
     vcx.executor()
         .advance_clock((PULSE_ARRIVE_DURATION + PULSE_HOLD_DURATION / 2).saturating_sub(ms(80)));
     step_frames(vcx, 1);
-    let hold_alpha = app.update(vcx, |app, cx| app.jump_highlight_alpha(cx));
+    let hold_alpha = app.act(vcx, |app, cx| app.jump_highlight_alpha(cx));
     assert!(
         hold_alpha.is_some_and(|a| (a - 0.24).abs() < 0.01),
         "hold_alpha={hold_alpha:?}"
@@ -591,24 +592,21 @@ fn jump_pulse_pinned_view_and_compact_interests_reveal(cx: &mut TestAppContext) 
     vcx.executor()
         .advance_clock(PULSE_HOLD_DURATION / 2 + PULSE_RELEASE_DURATION + ms(100));
     step_frames(vcx, 2);
-    let settled_alpha = app.update(vcx, |app, cx| app.jump_highlight_alpha(cx));
+    let settled_alpha = app.act(vcx, |app, cx| app.jump_highlight_alpha(cx));
     assert_eq!(settled_alpha, None, "pulse must finish cleanly");
     // Same jump serial rendered again must NOT re-trigger.
     step_frames(vcx, 2);
-    assert_eq!(
-        app.update(vcx, |app, cx| app.jump_highlight_alpha(cx)),
-        None
-    );
+    assert_eq!(app.act(vcx, |app, cx| app.jump_highlight_alpha(cx)), None);
 
     // Reduced motion jump uses zero-tick static highlight.
     vcx.update(|_, cx| cx.set_reduce_motion(true));
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.search.chat_search.jump_serial += 1;
         cx.notify();
     });
     step_frames(vcx, 1);
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         let mut h = app
             .history
             .highlight_fade
@@ -618,8 +616,8 @@ fn jump_pulse_pinned_view_and_compact_interests_reveal(cx: &mut TestAppContext) 
         assert!(sample.active && !sample.needs_tick && sample.intensity > 0.0);
     });
     vcx.update(|_, cx| cx.set_reduce_motion(false));
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.search.chat_search.jump = ChatSearchJump::None;
         cx.notify();
     });
@@ -627,25 +625,25 @@ fn jump_pulse_pinned_view_and_compact_interests_reveal(cx: &mut TestAppContext) 
 
     // 2. Pinned Messages view entrance reveal settles cleanly.
     let chat_id = seed_pinned_for_open_chat(&app, vcx);
-    app.update(vcx, |app, cx| app.open_pinned_messages_view(chat_id, cx));
+    app.act(vcx, |app, cx| app.open_pinned_messages_view(chat_id, cx));
     step_frames(vcx, 1);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let view = app.chat_ui.pinned_view.as_ref().expect("pinned view");
         assert!(matches!(view.reveal.get(), RevealMotion::Revealing { .. }));
     });
     vcx.executor().advance_clock(BAR_ENTER_DURATION + ms(40));
     step_frames(vcx, 2);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let view = app.chat_ui.pinned_view.as_ref().expect("pinned view");
         assert_eq!(view.reveal.get(), RevealMotion::Settled);
     });
-    app.update(vcx, |app, cx| app.close_pinned_messages_view(cx));
+    app.act(vcx, |app, cx| app.close_pinned_messages_view(cx));
     step_frames(vcx, 1);
 
     // 3. Newsfeed compact Interests drawer slides open & snaps on narrow/wide breakpoint.
     vcx.simulate_resize(size(px(460.), px(760.)));
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.newsfeed.availability.available = true;
         }
         app.chat_prefs.show_newsfeed = true;
@@ -654,14 +652,14 @@ fn jump_pulse_pinned_view_and_compact_interests_reveal(cx: &mut TestAppContext) 
         cx.notify();
     });
     step_frames(vcx, 1);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.newsfeed.compact_interests = CompactInterestsDrawer::Open;
         cx.notify();
     });
     step_frames(vcx, 1);
     vcx.executor().advance_clock(ms(70));
     step_frames(vcx, 1);
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         assert!(
             app.newsfeed
                 .compact_interests_reveal
@@ -671,7 +669,7 @@ fn jump_pulse_pinned_view_and_compact_interests_reveal(cx: &mut TestAppContext) 
     });
     vcx.executor().advance_clock(BAR_ENTER_DURATION + ms(60));
     step_frames(vcx, 2);
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         assert!(
             !app.newsfeed
                 .compact_interests_reveal
@@ -681,12 +679,12 @@ fn jump_pulse_pinned_view_and_compact_interests_reveal(cx: &mut TestAppContext) 
     });
 
     // Closing slides shut smoothly and stops ticking.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.newsfeed.compact_interests = CompactInterestsDrawer::Closed;
         cx.notify();
     });
     step_frames(vcx, 1);
-    assert!(app.read_with(vcx, |app, cx| {
+    assert!(app.peek(vcx, |app, cx| {
         app.newsfeed
             .compact_interests_reveal
             .borrow()
@@ -694,7 +692,7 @@ fn jump_pulse_pinned_view_and_compact_interests_reveal(cx: &mut TestAppContext) 
     }));
     vcx.executor().advance_clock(BAR_EXIT_DURATION + ms(60));
     step_frames(vcx, 2);
-    assert!(!app.read_with(vcx, |app, cx| {
+    assert!(!app.peek(vcx, |app, cx| {
         app.newsfeed
             .compact_interests_reveal
             .borrow()
@@ -702,14 +700,14 @@ fn jump_pulse_pinned_view_and_compact_interests_reveal(cx: &mut TestAppContext) 
     }));
 
     // Widening across breakpoint snaps without leaving a ghost drawer.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.newsfeed.compact_interests = CompactInterestsDrawer::Open;
         cx.notify();
     });
     step_frames(vcx, 1);
     vcx.simulate_resize(size(px(1280.), px(840.)));
     step_frames(vcx, 2);
-    assert!(!app.read_with(vcx, |app, cx| {
+    assert!(!app.peek(vcx, |app, cx| {
         app.newsfeed
             .compact_interests_reveal
             .borrow()
@@ -801,7 +799,7 @@ fn full_ui_permutation_matrix_across_animated_surfaces(cx: &mut TestAppContext) 
         vcx.update(|window, cx| {
             crate::ui::chat_theme::set_theme_mode(case.theme, Some(window), cx);
         });
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.set_appearance(cx, |a| {
                 a.theme = case.theme_choice;
                 a.auto_night = AutoNight::Off;
@@ -816,7 +814,7 @@ fn full_ui_permutation_matrix_across_animated_surfaces(cx: &mut TestAppContext) 
                 }
                 a.folder_tabs_view = case.folder_tabs;
             });
-            if let Some(session) = app.demo_session.as_mut() {
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.connection = ConnectionState::ConnectingToProxy;
             }
             app.preferences.update_state =
@@ -827,7 +825,7 @@ fn full_ui_permutation_matrix_across_animated_surfaces(cx: &mut TestAppContext) 
         step_frames(vcx, 2);
 
         vcx.update(|window, cx| {
-            app.update(cx, |app, cx| {
+            app.act(cx, |app, cx| {
                 let slots = app.folder_slots();
                 if let Some(second) = slots.get(1) {
                     app.select_folder_slot(second.kind, cx);
@@ -854,8 +852,8 @@ fn full_ui_permutation_matrix_across_animated_surfaces(cx: &mut TestAppContext) 
         );
 
         // Open a context menu mid-matrix too (no snapshot / live Glass lens intact).
-        let chat_id = app.read_with(vcx, |app, _| app.open_chat_id().expect("open chat"));
-        app.update(vcx, |app, cx| {
+        let chat_id = app.peek(vcx, |app, _| app.open_chat_id().expect("open chat"));
+        app.act(vcx, |app, cx| {
             app.message_ui
                 .menu
                 .open_row(ChatMenuState::at(chat_id, point(px(140.), px(220.))));
@@ -880,7 +878,7 @@ fn full_ui_permutation_matrix_across_animated_surfaces(cx: &mut TestAppContext) 
         // Settle everything cleanly to zero wakeups.
         vcx.executor().advance_clock(ms(260));
         step_frames(vcx, 2);
-        app.read_with(vcx, |app, cx| {
+        app.peek(vcx, |app, cx| {
             let now = now_in(cx);
             assert!(
                 !app.frame.surfaces.chat_search_bar.borrow().moving(now),
@@ -906,11 +904,11 @@ fn full_ui_permutation_matrix_across_animated_surfaces(cx: &mut TestAppContext) 
 
         // Clean up transient state before the next matrix cell.
         vcx.update(|window, cx| {
-            app.update(cx, |app, cx| {
+            app.act(cx, |app, cx| {
                 app.message_ui.menu.close_menu();
                 app.close_chat_search_ui(window, cx);
                 app.preferences.update_state = UpdateState::Idle;
-                if let Some(session) = app.demo_session.as_mut() {
+                if let Some(session) = app.clients.main_demo_mut() {
                     session.connection = ConnectionState::Ready;
                 }
                 let slots = app.folder_slots();
@@ -925,7 +923,7 @@ fn full_ui_permutation_matrix_across_animated_surfaces(cx: &mut TestAppContext) 
     }
 
     // Verify clean Farewell reset leaves no lingering newsfeed motion.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.newsfeed.reset_transient();
         cx.notify();
     });

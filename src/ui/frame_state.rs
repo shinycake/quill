@@ -65,7 +65,7 @@ pub(crate) struct FrameUi {
     /// When the app started, on the executor's clock.
     pub(super) started: quill::clock::Instant,
     /// The chat or call window's view being drawn: animated content asks
-    /// ticks for it, not for the app. Not `windows.scope`, which input in a
+    /// ticks for it, not for the app. Not `windows.in_place`, which input in a
     /// chat window leaves in place for any window to draw under.
     pub(super) tick_view: std::cell::Cell<Option<EntityId>>,
     /// The frame clock's loop, one beat per task: it holds the task of the

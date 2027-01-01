@@ -5,6 +5,7 @@ use super::Script;
 use super::viewer::{open_scripted, open_scripted_gif, settle};
 use crate::ui::app::QuillApp;
 use crate::ui::frame_clock::frames_over;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Entity, Hsla, TestAppContext, VisualTestContext, black, rgba};
 use std::cell::RefCell;
@@ -34,7 +35,7 @@ fn fill_behind_the_viewer(vcx: &mut VisualTestContext) -> Option<Hsla> {
 }
 
 fn set_fullscreen(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.viewer_toggle_fullscreen(window, cx)
     });
     settle(vcx);
@@ -50,7 +51,7 @@ fn a_video_shows_the_window_through_except_in_full_screen(cx: &mut TestAppContex
     let vcx = &mut vcx;
     // The fade runs by the wall clock: take it at its end.
     vcx.update(|_, cx| cx.set_reduce_motion(true));
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.close_settings();
         cx.notify();
     });
@@ -94,6 +95,6 @@ fn the_viewers_video_and_gif_keep_moving(cx: &mut TestAppContext) {
         let vcx = &mut vcx;
         assert!(script.borrow().running, "playing (gif {gif})");
         assert!(pulls(vcx, &script) > 10, "it moves (gif {gif})");
-        app.update(vcx, |app, cx| app.close_media_viewer(cx));
+        app.act(vcx, |app, cx| app.close_media_viewer(cx));
     }
 }

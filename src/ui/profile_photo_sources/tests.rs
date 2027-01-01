@@ -6,6 +6,7 @@ use crate::ui::dialogs::edit_profile::EditProfileDialog;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::video_editor::EditorTarget;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
@@ -40,7 +41,7 @@ fn open_demo(cx: &mut TestAppContext) -> (Entity<QuillApp>, Entity<QuillShell>, 
 /// Open the editor on a clip and answer its probe with `info`.
 fn edit_avatar(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, info: VideoSource) {
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_video_editor(
                 EditorTarget::Avatar,
                 std::env::temp_dir().join("quill-test-avatar.mp4"),
@@ -59,7 +60,7 @@ fn a_video_avatar_opens_the_full_editor(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.dialogs.edit_profile_dialog =
                 Some(EditProfileDialog::new(window, cx, "Ada", "", "", ""));
             cx.notify();
@@ -78,7 +79,7 @@ fn a_video_avatar_opens_the_full_editor(cx: &mut TestAppContext) {
     edit_avatar(&app, vcx, clip);
     assert!(shell.read_with(vcx, |shell, _| shell.open_dialog
         == Some(DialogKind::VideoEditor)));
-    let edits = app.read_with(vcx, |app, _| {
+    let edits = app.peek(vcx, |app, _| {
         app.composer_ui
             .send_box
             .video_editor
@@ -96,7 +97,7 @@ fn a_video_avatar_opens_the_full_editor(cx: &mut TestAppContext) {
     // Cancel returns to the edit-profile dialog.
     vcx.update(|window, cx| window.click("video-editor-cancel", cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| {
+    assert!(app.peek(vcx, |app, _| {
         app.composer_ui.send_box.video_editor.is_none()
     }));
     assert!(shell.read_with(vcx, |shell, _| shell.open_dialog
@@ -110,10 +111,10 @@ fn a_video_avatar_opens_the_full_editor(cx: &mut TestAppContext) {
             ..clip
         },
     );
-    assert!(app.read_with(vcx, |app, _| {
+    assert!(app.peek(vcx, |app, _| {
         app.composer_ui.send_box.video_editor.is_none()
     }));
-    assert!(app.read_with(vcx, |app, _| {
+    assert!(app.peek(vcx, |app, _| {
         app.connection.status_note().contains("at least 1 second")
     }));
 }
@@ -133,7 +134,7 @@ fn a_failed_avatar_encode_returns_the_editor_with_its_line(cx: &mut TestAppConte
         ..VideoSource::default()
     };
     edit_avatar(&app, vcx, clip);
-    let note = app.update(vcx, |app, cx| {
+    let note = app.act(vcx, |app, cx| {
         let started = app
             .composer_ui
             .send_box
@@ -184,7 +185,7 @@ fn closing_the_editor_stops_the_encode_it_waits_for(cx: &mut TestAppContext) {
         edit_avatar(&app, vcx, clip);
         let answered = std::rc::Rc::new(std::cell::Cell::new(false));
         let flag = answered.clone();
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             let job = cx.spawn(async move |_, _| flag.set(true));
             if let Some(editor) = app.composer_ui.send_box.video_editor.as_mut()
                 && editor.can_encode()
@@ -201,7 +202,7 @@ fn closing_the_editor_stops_the_encode_it_waits_for(cx: &mut TestAppContext) {
             !close,
             "the job runs while the editor holds it and goes with it when it closes"
         );
-        app.update(vcx, |app, cx| app.close_video_editor(cx));
+        app.act(vcx, |app, cx| app.close_video_editor(cx));
     }
 }
 
@@ -236,7 +237,7 @@ fn opening_an_editor_over_another_deletes_the_first_ones_cover_file(cx: &mut Tes
     edit_avatar(&app, vcx, clip);
     let cover = quill::scratch::unique_dir("quill-cover-test").join("cover.png");
     std::fs::write(&cover, b"png").expect("write the cover");
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         if let Some(editor) = app.composer_ui.send_box.video_editor.as_mut() {
             editor.cover = Some(crate::ui::video_editor::CoverFrame {
                 at_ms: 0,

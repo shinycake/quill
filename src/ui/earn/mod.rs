@@ -206,7 +206,7 @@ impl QuillApp {
             &mut quill::connect::ConnectDriver<quill::connect::LiveSender>,
         ) -> Result<(), quill::connect::ConnectSendError>,
     ) {
-        match self.live.as_mut() {
+        match self.window_client_mut() {
             Some(live) => {
                 if call(&mut live.driver).is_err() {
                     self.set_note(StatusNote::error(failure));
@@ -221,10 +221,7 @@ impl QuillApp {
 
     /// The session the earn screens read and write: live or the demo's.
     pub(super) fn earn_session_mut(&mut self) -> Option<&mut Session> {
-        match self.live.as_mut() {
-            Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
-        }
+        self.window_session_mut()
     }
 
     pub(super) fn earn_mut(&mut self) -> Option<&mut EarnState> {
@@ -232,7 +229,7 @@ impl QuillApp {
     }
 
     pub(super) fn earn_state(&self) -> Option<&EarnState> {
-        self.session().map(|s| &s.payments.earn)
+        self.window_session().map(|s| &s.payments.earn)
     }
 
     /// Open an earn page fresh (tdesktop `showSection`) in the layer: a
@@ -252,7 +249,7 @@ impl QuillApp {
             return;
         }
         self.enter_earn_layer(panel);
-        if self.live.is_some()
+        if self.window_client().is_some()
             && let Some(earn) = self.earn_mut()
         {
             // A fresh open loads again; going back keeps what was shown.
@@ -321,7 +318,7 @@ impl QuillApp {
 
     /// Load an earn page on the live path; the info panel's open calls it.
     pub(in crate::ui) fn load_earn_panel(&mut self, panel: EarnPanel, is_dark: bool) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         let earn = &live.driver.session.payments.earn;
@@ -359,8 +356,7 @@ impl QuillApp {
     /// Poll-loop half: toasts, the browser and the setup page's close.
     pub(in crate::ui) fn drain_earn(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(earn) = self
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|l| &mut l.driver.session.payments.earn)
         else {
             return false;
@@ -377,18 +373,19 @@ impl QuillApp {
         // The revenue and affiliate pages are the main window's
         // (`earn_frame_upkeep`): a Telegram link from them opens there.
         if let Some(url) = url {
-            self.as_asked_by(None, |this| this.open_link(&url, cx));
+            self.as_asked_by_main(|this| this.open_link(&url, cx));
         }
         if closed
             && matches!(
-                self.session().and_then(|s| s.users_state.open_info_panel),
+                self.window_session()
+                    .and_then(|s| s.users_state.open_info_panel),
                 Some(InfoPanelTarget::Earn(EarnPanel::Setup { .. }))
             )
         {
             // tdesktop `showBackFromStack` after saving or ending.
             match self.earn.layer.back_pop() {
                 Some(target) => {
-                    if let Some(live) = self.live.as_mut() {
+                    if let Some(live) = self.window_client_mut() {
                         live.driver.set_info_panel(Some(target));
                     }
                 }
@@ -405,7 +402,8 @@ impl QuillApp {
     pub(in crate::ui) fn earn_frame_upkeep(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.prefill_withdraw_amount(window, cx);
         if matches!(
-            self.session().and_then(|s| s.users_state.open_info_panel),
+            self.window_session()
+                .and_then(|s| s.users_state.open_info_panel),
             Some(InfoPanelTarget::Earn(EarnPanel::Setup { .. }))
         ) {
             self.ensure_setup_sliders(window, cx);

@@ -97,7 +97,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let to_channel = session
@@ -133,7 +133,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         match kind {
-            CreateKind::Now => match self.live.as_mut() {
+            CreateKind::Now => match self.window_client_mut() {
                 Some(live) => match live.driver.request_create_join_as(chat_id) {
                     Ok(request) => {
                         self.group_call_boxes.start_dialog = Some(GroupCallCreate {
@@ -305,7 +305,7 @@ impl QuillApp {
             }
         };
         let me = self
-            .session()
+            .window_session()
             .and_then(|s| s.my_user_id)
             .map(|user_id| MessageSender::User { user_id });
         let step = match join_as_step(options, me) {
@@ -351,9 +351,9 @@ impl QuillApp {
             Some(CreateStep::Waiting(request)) => Some(*request),
             _ => None,
         };
-        let session = match self.live.as_mut() {
+        let session = match self.window_client_mut() {
             Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
+            None => self.window_demo_mut(),
         };
         let Some(session) = session else {
             return;
@@ -423,7 +423,7 @@ impl QuillApp {
         }
         self.group_call_boxes.start_dialog = None;
         // The call you are in ends only for a request the driver will take.
-        if let Some(live) = self.live.as_ref()
+        if let Some(live) = self.window_client()
             && live
                 .driver
                 .check_create_video_chat(chat_id.0, String::new(), start_date)
@@ -433,13 +433,13 @@ impl QuillApp {
             return;
         }
         self.end_current_call_for_create(cx);
-        let sent = match self.live.as_mut() {
+        let sent = match self.window_client_mut() {
             Some(live) => live
                 .driver
                 .start_video_chat(chat_id.0, String::new(), start_date)
                 .ok(),
             // Screenshot demos and tests have no TDLib: nothing to send.
-            None => self.demo_session.is_some().then_some(RequestId(0)),
+            None => self.main_demo().is_some().then_some(RequestId(0)),
         };
         self.created_video_chat(chat_id, sent, start_date == 0, join_as, window, cx);
     }
@@ -450,7 +450,7 @@ impl QuillApp {
         let VideoChatCreate::Sent(request) = self.group_call_boxes.create else {
             return false;
         };
-        self.session()
+        self.window_session()
             .is_some_and(|session| session.requests.get(request).is_some())
     }
 
@@ -486,7 +486,7 @@ impl QuillApp {
     /// on the new call.
     pub(in crate::ui) fn end_current_call_for_create(&mut self, cx: &mut Context<Self>) {
         let joining = self.group_call_screen.joining_call();
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let one_to_one = session.current_call_for_create(joining) == CurrentCall::OneToOne;
@@ -499,9 +499,9 @@ impl QuillApp {
             return;
         }
         if !in_call {
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.window_client_mut() {
                 live.driver.drop_group_call_locally();
-            } else if let Some(session) = self.demo_session.as_mut() {
+            } else if let Some(session) = self.window_demo_mut() {
                 session.leave_group_call_local();
             }
         } else {
@@ -526,7 +526,7 @@ impl QuillApp {
                 return dialog.overlay(true).on_close(on_close);
             };
             let channel = this
-                .session()
+                .window_session()
                 .and_then(|s| s.chats.get(&flow.chat_id.0))
                 .is_some_and(|chat| chat.kind.is_channel());
             let (title, body, confirm) = match &flow.step {

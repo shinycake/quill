@@ -196,7 +196,7 @@ mod tests {
                 place: Default::default(),
                 reply: None,
             },
-            window: None,
+            window: crate::ui::chat_window::WindowKey::for_tests(None),
         }
     }
 

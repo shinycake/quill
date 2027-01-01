@@ -14,7 +14,7 @@ impl QuillApp {
             return false;
         };
         let Some(original) = self
-            .session()
+            .window_session()
             .and_then(|session| session.edit_target_text(edit))
         else {
             return false;

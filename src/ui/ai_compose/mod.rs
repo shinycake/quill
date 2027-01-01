@@ -100,10 +100,7 @@ fn attention_button(cx: &App) -> ButtonCustomVariant {
 }
 
 fn session_mut(app: &mut QuillApp) -> Option<&mut Session> {
-    match app.live.as_mut() {
-        Some(live) => Some(&mut live.driver.session),
-        None => app.demo_session.as_deref_mut(),
-    }
+    app.window_session_mut()
 }
 
 impl QuillApp {
@@ -118,7 +115,7 @@ impl QuillApp {
             return;
         };
         let chat_id = conversation.chat_id;
-        let secret = self.session().is_some_and(|s| {
+        let secret = self.window_session().is_some_and(|s| {
             s.chats
                 .get(&chat_id.0)
                 .is_some_and(|chat| matches!(chat.kind, ChatKind::Secret { .. }))
@@ -136,7 +133,7 @@ impl QuillApp {
             quill::translate::detect_language(&plain),
             &self.translate_ui_language(),
         );
-        let saved_params = self.session().and_then(|s| {
+        let saved_params = self.window_session().and_then(|s| {
             s.messages
                 .ai_compose
                 .chat_text_composition_parameters(chat_id)
@@ -148,12 +145,12 @@ impl QuillApp {
                 return None;
             }
             let known = self
-                .session()
+                .window_session()
                 .is_some_and(|s| s.messages.ai_compose.styles.find(name).is_some());
             (!known).then(|| name.to_string())
         });
         if let Some(style_name) = missing_custom
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             let _ = live.driver.search_text_composition_style(&style_name);
         }
@@ -170,7 +167,7 @@ impl QuillApp {
             .update(cx, |search, cx| search.set_value("", window, cx));
         self.ai_compose.open = Some(AiComposeOpen {
             conversation,
-            window: self.windows.scope,
+            window: self.windows.here(),
             ai,
             view: AiComposeView::card(),
             style_names: self.ai_compose_style_names(),
@@ -216,13 +213,12 @@ impl QuillApp {
             return;
         };
         let chat_id: ChatId = open.conversation.chat_id;
-        let sent = match self.live.as_mut() {
+        let sent = match self.window_client_mut() {
             Some(live) => live.driver.ai_box_request(chat_id, &send.request).ok(),
             // A screenshot demo answers through its session, to a request of
             // its own.
             None => self
-                .demo_session
-                .as_mut()
+                .window_demo_mut()
                 .map(|session| session.request(quill::state::RequestPurpose::Other, Some(chat_id))),
         };
         // The card waits for the request that went out; one that could not
@@ -242,11 +238,11 @@ impl QuillApp {
     /// No connection outside a screenshot demo (it is being replaced): a
     /// request cannot go out, so what asked must fail, not wait.
     fn ai_compose_offline(&self) -> bool {
-        self.live.is_none() && self.demo_session.is_none()
+        self.window_client().is_none() && self.main_demo().is_none()
     }
 
     fn ai_compose_style_names(&self) -> Vec<String> {
-        self.session()
+        self.window_session()
             .map(|s| {
                 s.messages
                     .ai_compose
@@ -320,7 +316,7 @@ impl QuillApp {
         };
         let shown = self.open_conversation().as_ref() == Some(&asked);
         let free = shown
-            && self.session().is_some_and(|s| {
+            && self.window_session().is_some_and(|s| {
                 s.send_gate(asked.chat_id) == quill::paid_messages::SendGate::Free
             });
         free && self.send_button_kind_now(false, true) == quill::send_button::SendButtonKind::Send

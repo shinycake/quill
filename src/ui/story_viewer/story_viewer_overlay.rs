@@ -38,7 +38,7 @@ impl QuillApp {
         let (position, total) = self.stories.viewer.position().unwrap_or((0, 0));
         let now = self.stories.clock.now();
         let poster = self
-            .session()
+            .window_session()
             .and_then(|s| s.chats.get(&item.chat_id.0))
             .map(|chat| chat.title.clone())
             .unwrap_or_else(|| {
@@ -46,8 +46,9 @@ impl QuillApp {
             });
         let no_files = quill::state::FileMap::default();
         let no_downloads = quill::state::DownloadIntents::default();
-        let (files, downloading): (&quill::state::FileMap, &quill::state::DownloadIntents) =
-            self.session().map_or((&no_files, &no_downloads), |s| {
+        let (files, downloading): (&quill::state::FileMap, &quill::state::DownloadIntents) = self
+            .window_session()
+            .map_or((&no_files, &no_downloads), |s| {
                 (&s.media.files, &s.media.downloads)
             });
         let roots = self.media_display_roots();
@@ -379,8 +380,8 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let story = self.current_story();
-        let me = self.session().and_then(|s| s.my_user_id);
-        let is_self = self.session().is_some_and(|s| {
+        let me = self.window_session().and_then(|s| s.my_user_id);
+        let is_self = self.window_session().is_some_and(|s| {
             me.is_some()
                 && s.info_panel_target_for_chat(item.chat_id)
                     == me.map(quill::state::InfoPanelTarget::User)
@@ -392,7 +393,7 @@ impl QuillApp {
         };
         let counter = (total > 1).then(|| format!("{STORY_BULLET} {position}/{total}"));
         let photo = self
-            .session()
+            .window_session()
             .and_then(|s| s.chat_photo_path(item.chat_id))
             .and_then(|path| sandboxed_display_path(path, &self.media_display_roots()));
         let badge = story
@@ -424,7 +425,7 @@ impl QuillApp {
             chat_id: item.chat_id.0,
         };
         let has_profile = self
-            .session()
+            .window_session()
             .and_then(|s| s.avatar_profile_target(sender))
             .is_some();
         let mut avatar = div()

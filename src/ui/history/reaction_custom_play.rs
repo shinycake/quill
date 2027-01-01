@@ -39,7 +39,7 @@ impl QuillApp {
         stands_for: &str,
         cx: &mut Context<QuillApp>,
     ) -> Option<CustomPlay> {
-        let art = &self.session()?.stickers.reaction_art;
+        let art = &self.window_session()?.stickers.reaction_art;
         let now = cx.background_executor().now();
         // Over by time, not by a head of its own: the emoji loops on.
         let (generation, mark) = art.play(message.chat_id, message.id, choice, now, |_| true)?;

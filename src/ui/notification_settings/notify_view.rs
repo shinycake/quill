@@ -10,7 +10,7 @@ use quill::notify::NotifyView;
 
 impl QuillApp {
     pub(in crate::ui) fn notify_view(&self) -> NotifyView {
-        self.session()
+        self.window_session()
             .map(|s| s.settings.notify_view)
             .unwrap_or_default()
     }
@@ -18,10 +18,10 @@ impl QuillApp {
     /// Save the view to `prefs.json` and the session mirror, so the next
     /// notification already follows it.
     pub(in crate::ui) fn set_notify_view(&mut self, view: NotifyView, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.settings.notify_view = view;
             live.driver.save_notify_view();
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.window_demo_mut() {
             demo.settings.notify_view = view;
             self.set_note(StatusNote::silent(tr(
                 keys::Q_PREFS_DEMO_NOTIFICATION_PREVIEW_SETTINGS_ARE,
@@ -31,16 +31,16 @@ impl QuillApp {
     }
 
     pub(in crate::ui) fn notify_photo_previews(&self) -> bool {
-        self.session()
+        self.window_session()
             .is_none_or(|s| s.settings.notify_photo_previews)
     }
 
     /// Save "Show photo previews" to `prefs.json` and the session mirror.
     pub(in crate::ui) fn set_notify_photo_previews(&mut self, on: bool, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.settings.notify_photo_previews = on;
             live.driver.save_notify_photo_previews();
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.window_demo_mut() {
             demo.settings.notify_photo_previews = on;
             self.set_note(StatusNote::silent(tr(
                 keys::Q_PREFS_DEMO_NOTIFICATION_PREVIEW_SETTINGS_ARE,

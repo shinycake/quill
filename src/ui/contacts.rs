@@ -109,7 +109,7 @@ impl QuillApp {
                     .on_close(on_close);
             };
             let name = this
-                .session()
+                .window_session()
                 .and_then(|s| s.user(dialog_state.user_id))
                 .map(|u| u.display_name())
                 .unwrap_or_else(|| {
@@ -242,13 +242,13 @@ impl QuillApp {
         if self.chat_list.tab != SidebarTab::Contacts {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.refetch_invalidated_contacts();
         }
     }
 
     pub(super) fn retry_contacts(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && let Err(err) = live.driver.fetch_contacts()
         {
             self.set_note(StatusNote::error(user_error_for(
@@ -270,10 +270,10 @@ impl QuillApp {
     ) -> impl IntoElement {
         use quill::contacts_index::{HEADER_HEIGHT, ListItem, ROW_SPACE};
         let failed = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.users_state.contacts.error().is_some());
         let loading = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.users_state.contacts.data().is_none())
             && !failed;
         let note = |text: &'static str, cx: &mut Context<Self>| {
@@ -348,7 +348,7 @@ impl QuillApp {
     /// freeze) the tab.
     pub(super) fn set_contact_sync(&mut self, on: bool, cx: &mut Context<Self>) {
         let next = on;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // Not saved, so not switched: the switch and the file agree
             // after a restart too.
             if let Err(err) = live.driver.set_contact_sync(next) {
@@ -372,7 +372,7 @@ impl QuillApp {
                     )));
                 }
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             // Demo mode — flip the in-memory pref so the toggle visibly
             // works in screenshots.
             session.settings.contact_prefs.sync_enabled = next;
@@ -387,12 +387,14 @@ impl QuillApp {
         let name = row.name.clone();
         let status = row.status_text.clone();
         let photo = self
-            .session()
+            .window_session()
             .and_then(|s| s.user_photo_path(user_id))
             .and_then(|path| {
                 quill::local_path::sandboxed_display_path(path, &self.media_display_roots())
             });
-        let selected = self.session().and_then(|s| s.users_state.open_info_panel)
+        let selected = self
+            .window_session()
+            .and_then(|s| s.users_state.open_info_panel)
             == Some(InfoPanelTarget::User(user_id));
         // A right-to-left name stays beside the photo: the text is as wide
         // as it needs, also where its lines have fixed places.
@@ -401,7 +403,7 @@ impl QuillApp {
             RowLines::Fixed => div().flex().child(text.min_w_0()),
         };
         let online = self
-            .session()
+            .window_session()
             .and_then(|s| s.user(user_id))
             .is_some_and(|user| !user.is_bot && user.status.is_online());
         div()
@@ -468,7 +470,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let (phone, first, last) = self
-            .session()
+            .window_session()
             .and_then(|s| s.user(user_id))
             .map(|u| {
                 (
@@ -528,7 +530,7 @@ impl QuillApp {
         // A request the session no longer knows, with no answer kept, is
         // lost (a reset, or more than the kept answers came meanwhile): the
         // box shows the refusal and Add tries again, never a spinner.
-        let answer = self.session_mut().and_then(|s| {
+        let answer = self.window_session_mut().and_then(|s| {
             s.chat_list.dialog_answers.take(request).or_else(|| {
                 s.requests.get(request).is_none().then(|| {
                     quill::state::DialogAnswer::Failed(tr(keys::Q_OPS_ERR_REQUEST_LOST).to_string())
@@ -557,7 +559,7 @@ impl QuillApp {
 
     pub(super) fn close_add_contact_dialog(&mut self, cx: &mut Context<Self>) {
         self.dialogs.add_contact_dialog = None;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.forget_new_contact();
         }
         cx.notify();
@@ -587,7 +589,7 @@ impl QuillApp {
             // The first Add is still waiting for its answer.
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match live.driver.add_contact(user_id, &phone, &first, &last) {
                 // The box stays until its own request answers.
                 Ok(Some(request)) => {
@@ -605,7 +607,7 @@ impl QuillApp {
                     )));
                 }
             }
-        } else {
+        } else if self.in_demo() {
             // Demo: no driver — just close.
             self.dialogs.add_contact_dialog = None;
             self.set_note(StatusNote::silent(tr(keys::Q_PEOPLE_CONTACT_ADD_REQUESTED)));

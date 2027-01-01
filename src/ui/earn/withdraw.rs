@@ -57,7 +57,7 @@ impl QuillApp {
 
     /// Collect or Withdraw.
     pub(super) fn earn_withdraw(&mut self, target: WithdrawTarget, cx: &mut Context<Self>) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_MONEY_DEMO_MODE_THIS_NEEDS_A)));
             cx.notify();
             return;
@@ -285,8 +285,7 @@ impl QuillApp {
         }
         let password = zeroize::Zeroizing::new(self.earn.password.read(cx).value().to_string());
         let sent = self
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.submit_withdrawal_password(&password));
         drop(password);
         self.earn
@@ -307,7 +306,7 @@ impl QuillApp {
         self.cancel_withdraw(window, cx);
         self.close_kit_dialog_if_done(DialogKind::EarnWithdraw, window, cx);
         let has_email = self
-            .session()
+            .window_session()
             .and_then(|s| s.auth_state.password_state.get())
             .is_some_and(|state| state.has_recovery_email_address);
         self.open_twofa(cx);
@@ -317,7 +316,7 @@ impl QuillApp {
             cx,
         );
         if has_email
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.window_client_mut()
             && live.driver.request_password_recovery().is_err()
         {
             self.set_note(StatusNote::error(tr(
@@ -328,7 +327,7 @@ impl QuillApp {
     }
 
     pub(super) fn cancel_withdraw(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.cancel_withdrawal();
         } else if let Some(earn) = self.earn_mut() {
             earn.withdraw = None;
@@ -428,7 +427,7 @@ impl QuillApp {
                         }
                     };
                     let hint = this
-                        .session()
+                        .window_session()
                         .and_then(|s| s.auth_state.password_state.get())
                         .map(|state| state.password_hint.clone())
                         .filter(|hint| !hint.is_empty());

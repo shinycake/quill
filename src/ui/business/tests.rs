@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::wall_clock::WallClock;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
@@ -48,8 +49,8 @@ fn frames(cx: &mut VisualTestContext) {
 
 /// A Premium demo account with a `hello` shortcut that has messages.
 fn seed(app: &Entity<QuillApp>, cx: &mut VisualTestContext, premium: bool) {
-    app.update(cx, |app, _| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(cx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.payments.premium_option = Some(premium);
         session.apply_quick_replies(QuickRepliesUpdate::Shortcut(QuickReplyShortcut {
             id: 2,
@@ -60,12 +61,12 @@ fn seed(app: &Entity<QuillApp>, cx: &mut VisualTestContext, premium: bool) {
 }
 
 fn open(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
-    cx.update(|window, cx| app.update(cx, |app, cx| app.open_business(window, cx)));
+    cx.update(|window, cx| app.act(cx, |app, cx| app.open_business(window, cx)));
     frames(cx);
 }
 
 fn go(app: &Entity<QuillApp>, cx: &mut VisualTestContext, view: View) {
-    cx.update(|window, cx| app.update(cx, |app, cx| app.business_go(view, window, cx)));
+    cx.update(|window, cx| app.act(cx, |app, cx| app.business_go(view, window, cx)));
     frames(cx);
 }
 
@@ -74,18 +75,18 @@ fn act(
     cx: &mut VisualTestContext,
     f: impl FnOnce(&mut QuillApp, &mut gpui_kit::Window, &mut gpui_kit::Context<QuillApp>),
 ) {
-    cx.update(|window, cx| app.update(cx, |app, cx| f(app, window, cx)));
+    cx.update(|window, cx| app.act(cx, |app, cx| f(app, window, cx)));
     frames(cx);
 }
 
 fn view(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> View {
-    app.read_with(cx, |app, _| {
+    app.peek(cx, |app, _| {
         app.dialogs.business_dialog.as_ref().unwrap().view()
     })
 }
 
 fn error(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Option<String> {
-    app.read_with(cx, |app, _| {
+    app.peek(cx, |app, _| {
         app.dialogs
             .business_dialog
             .as_ref()
@@ -96,7 +97,7 @@ fn error(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Option<String> {
 }
 
 fn note(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Option<String> {
-    app.read_with(cx, |app, _| {
+    app.peek(cx, |app, _| {
         app.dialogs
             .business_dialog
             .as_ref()
@@ -146,8 +147,8 @@ fn every_screen_renders(cx: &mut TestAppContext) {
 }
 
 fn premium_page(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<PromoPage> {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .map(|s| &s.payments.hub)
             .filter(|hub| hub.premium_open())
             .map(|hub| hub.promo_page())
@@ -191,7 +192,7 @@ fn greeting_messages_open_quick_replies_above_the_hub(cx: &mut TestAppContext) {
     act(&app, vcx, |app, window, cx| {
         app.edit_business_messages(MessageKind::Greeting, window, cx)
     });
-    let (qr, business) = app.read_with(vcx, |app, _| {
+    let (qr, business) = app.peek(vcx, |app, _| {
         (
             app.dialogs.quick_replies_dialog.is_some(),
             app.dialogs.business_dialog.is_some(),
@@ -201,7 +202,7 @@ fn greeting_messages_open_quick_replies_above_the_hub(cx: &mut TestAppContext) {
     // Closing quick replies comes back to the greeting draft.
     act(&app, vcx, |app, _, cx| app.close_quick_replies(cx));
     assert_eq!(view(&app, vcx), View::Greeting);
-    let enabled = app.read_with(vcx, |app, _| {
+    let enabled = app.peek(vcx, |app, _| {
         app.dialogs
             .business_dialog
             .as_ref()
@@ -219,8 +220,8 @@ fn the_limit_keeps_away_messages_off(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     seed(&app, vcx, true);
-    app.update(vcx, |app, _| {
-        let qr = &mut app.demo_session.as_mut().unwrap().settings.quick_replies;
+    app.act(vcx, |app, _| {
+        let qr = &mut app.clients.main_demo_mut().unwrap().settings.quick_replies;
         qr.shortcut_count_max = Some(1);
     });
     open(&app, vcx);
@@ -229,7 +230,7 @@ fn the_limit_keeps_away_messages_off(cx: &mut TestAppContext) {
         app.set_business_enabled(MessageKind::Away, true, cx)
     });
     assert!(error(&app, vcx).unwrap().contains("too many quick replies"));
-    let enabled = app.read_with(vcx, |app, _| {
+    let enabled = app.peek(vcx, |app, _| {
         app.dialogs
             .business_dialog
             .as_ref()
@@ -244,8 +245,8 @@ fn the_limit_keeps_away_messages_off(cx: &mut TestAppContext) {
 
 /// Make the first demo chats private chats with users; returns their ids.
 fn private_chats(app: &Entity<QuillApp>, cx: &mut VisualTestContext, count: usize) -> Vec<i64> {
-    app.update(cx, |app, _| {
-        let session = app.demo_session.as_mut().unwrap();
+    app.act(cx, |app, _| {
+        let session = app.clients.main_demo_mut().unwrap();
         let mut ids: Vec<i64> = session.chats.keys().copied().collect();
         ids.sort_unstable();
         ids.truncate(count);
@@ -270,7 +271,7 @@ fn picking_chats_selects_only_those(cx: &mut TestAppContext) {
         app.open_business_picker(Recipients::Greeting, true, window, cx)
     });
     assert_eq!(view(&app, vcx), View::Picker);
-    let offered = app.read_with(vcx, |app, _| app.business_picker_chats());
+    let offered = app.peek(vcx, |app, _| app.business_picker_chats());
     assert!(offered.iter().any(|(id, _)| *id == chat));
     act(&app, vcx, |app, _, cx| {
         if let Some(p) = app.business_mut().and_then(|d| d.screen.picker_mut()) {
@@ -282,7 +283,7 @@ fn picking_chats_selects_only_those(cx: &mut TestAppContext) {
         app.finish_business_picker(window, cx)
     });
     assert_eq!(view(&app, vcx), View::Greeting);
-    let recipients = app.read_with(vcx, |app, _| {
+    let recipients = app.peek(vcx, |app, _| {
         app.dialogs
             .business_dialog
             .as_ref()
@@ -299,7 +300,7 @@ fn picking_chats_selects_only_those(cx: &mut TestAppContext) {
     act(&app, vcx, |app, _, cx| {
         app.remove_business_entry(Recipients::Greeting, false, Some(chat), None, cx)
     });
-    let all = app.read_with(vcx, |app, _| {
+    let all = app.peek(vcx, |app, _| {
         app.dialogs
             .business_dialog
             .as_ref()
@@ -328,7 +329,7 @@ fn a_day_gets_a_set_of_hours(cx: &mut TestAppContext) {
         app.save_business_day(0, window, cx)
     });
     assert_eq!(view(&app, vcx), View::Hours);
-    let week = app.read_with(vcx, |app, _| {
+    let week = app.peek(vcx, |app, _| {
         app.dialogs
             .business_dialog
             .as_ref()
@@ -394,9 +395,9 @@ fn saved_info() -> quill::business_info::BusinessInfo {
 }
 
 fn land_full_info(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         cx.notify();
-        let session = app.demo_session.as_mut().expect("demo session");
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.users_state.user_full_infos.insert(
             777,
             quill::state::UserFullInfoData {
@@ -411,7 +412,7 @@ fn land_full_info(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
 }
 
 fn waits(app: &Entity<QuillApp>, cx: &mut VisualTestContext, screen: View) -> bool {
-    app.read_with(cx, |app, _| app.business_waits_for_info(screen))
+    app.peek(cx, |app, _| app.business_waits_for_info(screen))
 }
 
 /// A screen opened before the full info arrives shows "Loading…" with
@@ -423,8 +424,8 @@ fn a_screen_waits_for_the_full_info_before_it_can_be_changed(cx: &mut TestAppCon
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     seed(&app, vcx, true);
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.my_user_id = Some(777);
             session.apply_quick_replies(QuickRepliesUpdate::Shortcut(QuickReplyShortcut {
                 id: 3,
@@ -455,7 +456,7 @@ fn a_screen_waits_for_the_full_info_before_it_can_be_changed(cx: &mut TestAppCon
             !waits(&app, vcx, screen),
             "{screen:?} was built when the info landed"
         );
-        let shows_saved = app.read_with(vcx, |app, cx| {
+        let shows_saved = app.peek(vcx, |app, cx| {
             let d = app.dialogs.business_dialog.as_ref().expect("dialog");
             match screen {
                 View::Greeting => d
@@ -479,8 +480,8 @@ fn a_screen_waits_for_the_full_info_before_it_can_be_changed(cx: &mut TestAppCon
         back(&app, vcx);
         assert_eq!(view(&app, vcx), View::Hub);
         assert_eq!(note(&app, vcx), None, "untouched {screen:?} sent nothing");
-        app.update(vcx, |app, _| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act(vcx, |app, _| {
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.users_state.user_full_infos.remove(&777);
             }
         });
@@ -558,24 +559,24 @@ fn the_start_page_takes_a_sticker_from_the_panel(cx: &mut TestAppContext) {
         thumb_height: 0,
         premium: None,
     };
-    app.update(vcx, |app, _| {
-        let panel = &mut app.demo_session.as_mut().unwrap().stickers.stickers;
+    app.act(vcx, |app, _| {
+        let panel = &mut app.clients.main_demo_mut().unwrap().stickers.stickers;
         panel.selection.stickers.push(sticker.clone());
     });
     open(&app, vcx);
     // Outside the picker a click is not taken.
-    let taken = app.update(vcx, |app, cx| {
+    let taken = app.act(vcx, |app, cx| {
         app.route_business_start_page_sticker(sticker.file_id, cx)
     });
     assert!(!taken);
     go(&app, vcx, View::StartPage);
     go(&app, vcx, View::StickerPick);
-    let taken = app.update(vcx, |app, cx| {
+    let taken = app.act(vcx, |app, cx| {
         app.route_business_start_page_sticker(sticker.file_id, cx)
     });
     assert!(taken);
     assert_eq!(view(&app, vcx), View::StartPage);
-    let chosen = app.read_with(vcx, |app, _| {
+    let chosen = app.peek(vcx, |app, _| {
         app.dialogs
             .business_dialog
             .as_ref()
@@ -601,7 +602,7 @@ fn the_start_page_takes_a_sticker_from_the_panel(cx: &mut TestAppContext) {
     });
     vcx.simulate_input(&"x".repeat(50));
     frames(vcx);
-    let len = app.read_with(vcx, |app, cx| {
+    let len = app.peek(vcx, |app, cx| {
         let page = app
             .dialogs
             .business_dialog
@@ -621,12 +622,12 @@ fn an_empty_chat_shows_the_start_page(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     seed(&app, vcx, true);
     let user = private_chats(&app, vcx, 1)[0];
-    let none = app.update(vcx, |app, cx| {
+    let none = app.act(vcx, |app, cx| {
         app.business_start_page_intro(user, cx).is_some()
     });
     assert!(!none);
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().unwrap();
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().unwrap();
         let extras = quill::telegram::envelope::UserProfileExtras {
             business: Some(quill::business_info::BusinessInfo {
                 start_page: Some(quill::business_start_page::StartPage {
@@ -650,7 +651,7 @@ fn an_empty_chat_shows_the_start_page(cx: &mut TestAppContext) {
             },
         );
     });
-    let shown = app.update(vcx, |app, cx| {
+    let shown = app.act(vcx, |app, cx| {
         app.business_start_page_intro(user, cx).is_some()
     });
     assert!(shown);
@@ -668,9 +669,9 @@ fn a_link_opens_in_its_editor(cx: &mut TestAppContext) {
         title: "Promo".into(),
         view_count: 3,
     };
-    app.update(vcx, |app, _| {
-        app.demo_session
-            .as_mut()
+    app.act(vcx, |app, _| {
+        app.clients
+            .main_demo_mut()
             .unwrap()
             .settings
             .business_extra
@@ -682,7 +683,7 @@ fn a_link_opens_in_its_editor(cx: &mut TestAppContext) {
         app.open_business_link_edit(Some(link.clone()), window, cx)
     });
     assert_eq!(view(&app, vcx), View::LinkEdit);
-    let (text, name) = app.read_with(vcx, |app, cx| {
+    let (text, name) = app.peek(vcx, |app, cx| {
         let edit = app
             .dialogs
             .business_dialog
@@ -708,8 +709,8 @@ fn a_found_bot_is_added_and_asked_about_on_leave(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     seed(&app, vcx, true);
     let bot = private_chats(&app, vcx, 1)[0];
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().unwrap();
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().unwrap();
         session.users.insert(
             bot,
             quill::telegram::envelope::ParsedUser {
@@ -744,7 +745,7 @@ fn a_found_bot_is_added_and_asked_about_on_leave(cx: &mut TestAppContext) {
     // Leaving with a found but not added bot asks first.
     back(&app, vcx);
     assert_eq!(view(&app, vcx), View::Chatbots);
-    let asked = app.read_with(vcx, |app, _| {
+    let asked = app.peek(vcx, |app, _| {
         app.dialogs
             .business_dialog
             .as_ref()
@@ -764,7 +765,7 @@ fn a_found_bot_is_added_and_asked_about_on_leave(cx: &mut TestAppContext) {
     act(&app, vcx, |app, _, cx| {
         app.set_business_bot_right(BotRight::TransferStars, true, cx)
     });
-    let warning = app.read_with(vcx, |app, _| {
+    let warning = app.peek(vcx, |app, _| {
         app.dialogs
             .business_dialog
             .as_ref()
@@ -789,7 +790,7 @@ fn a_found_bot_is_added_and_asked_about_on_leave(cx: &mut TestAppContext) {
     act(&app, vcx, |app, window, cx| {
         app.open_business_picker(Recipients::Bot, false, window, cx)
     });
-    assert!(!app.read_with(vcx, |app, _| app.business_picker_types()));
+    assert!(!app.peek(vcx, |app, _| app.business_picker_types()));
     back(&app, vcx);
     assert_eq!(view(&app, vcx), View::Chatbots);
     back(&app, vcx);
@@ -812,14 +813,14 @@ fn a_chat_windows_sticker_click_is_not_the_start_pages(cx: &mut TestAppContext) 
     act(&app, vcx, |app, window, cx| {
         app.open_chat_in_new_window(other, window, cx)
     });
-    let taken = app.update(vcx, |app, cx| {
-        app.in_window_scope(Some(other), cx, |app, cx| {
+    let taken = app.act(vcx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(other)), cx, |app, cx| {
             app.route_business_start_page_sticker(file_id, cx)
         })
     });
     assert_eq!(taken, Some(false), "the chat window's click is its own");
     assert_eq!(view(&app, vcx), View::StickerPick, "still choosing");
-    let taken = app.update(vcx, |app, cx| {
+    let taken = app.act(vcx, |app, cx| {
         app.route_business_start_page_sticker(file_id, cx)
     });
     assert!(taken, "the main window's click is the start page's");
@@ -836,21 +837,21 @@ fn leaving_the_sticker_pick_closes_the_sticker_panel(cx: &mut TestAppContext) {
     open(&app, vcx);
     go(&app, vcx, View::StartPage);
     go(&app, vcx, View::StickerPick);
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stickers.stickers.open = true;
         }
     });
     go(&app, vcx, View::StartPage);
-    let open = app.read_with(vcx, |app, _| {
-        app.session()
+    let open = app.peek(vcx, |app, _| {
+        app.main_session()
             .is_some_and(|session| session.stickers.stickers.open)
     });
     assert!(!open, "the pick's panel closed with it");
 }
 
 fn status_note(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> String {
-    app.read_with(cx, |app, _| app.connection.note().text().to_string())
+    app.peek(cx, |app, _| app.connection.note().text().to_string())
 }
 
 #[gpui_kit::test]
@@ -875,10 +876,10 @@ fn closing_from_a_sub_screen_saves_its_parent_and_tells_what_it_could_not_send(
     // Esc / Close from the picker: the greeting it hangs from is saved
     // (demo mode refuses the send, and says so in the status line).
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| app.close_business_saving(false, window, cx));
+        app.act(cx, |app, cx| app.close_business_saving(false, window, cx));
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.dialogs.business_dialog.is_none()));
+    assert!(app.peek(vcx, |app, _| app.dialogs.business_dialog.is_none()));
     assert_eq!(status_note(&app, vcx), QuillApp::DEMO_LINE);
 }
 
@@ -891,9 +892,9 @@ fn a_save_refused_after_the_box_closed_goes_to_the_status_line(cx: &mut TestAppC
     act(&app, vcx, |app, window, cx| {
         app.close_business_saving(false, window, cx);
     });
-    assert!(app.read_with(vcx, |app, _| app.dialogs.business_dialog.is_none()));
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    assert!(app.peek(vcx, |app, _| app.dialogs.business_dialog.is_none()));
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.settings.business.error = Some(quill::state::BusinessRefusal {
                 area: quill::state::BusinessArea::Save(
                     quill::business_settings::BusinessSettingKind::Greeting,
@@ -905,8 +906,8 @@ fn a_save_refused_after_the_box_closed_goes_to_the_status_line(cx: &mut TestAppC
     });
     assert_eq!(status_note(&app, vcx), "Couldn't save the greeting");
     // Said once.
-    let left = app.read_with(vcx, |app, _| {
-        app.demo_session.as_ref().and_then(|s| {
+    let left = app.peek(vcx, |app, _| {
+        app.main_demo().and_then(|s| {
             s.settings
                 .business
                 .error
@@ -932,21 +933,21 @@ fn a_link_save_answers_only_the_box_that_sent_it(cx: &mut TestAppContext) {
     });
     assert_eq!(view(&app, vcx), View::LinkEdit);
     let sent = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: u64| {
-        app.update(vcx, |app, _| {
+        app.act(vcx, |app, _| {
             if let Some(edit) = app.business_mut().and_then(|d| d.screen.link_edit_mut()) {
                 edit.save = LinkSave::Saving(RequestId(id));
             }
         });
     };
     let answer = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, answer| {
-        app.update(vcx, |app, _| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act(vcx, |app, _| {
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.settings.business_extra.chat_link_answer = answer;
             }
         });
     };
     let saving = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| app.business_link_saving())
+        app.peek(vcx, |app, _| app.business_link_saving())
     };
     // Sent as request 1; the answer to another request leaves it waiting.
     sent(&app, vcx, 1);
@@ -990,8 +991,8 @@ fn a_failed_links_load_shows_its_error_with_a_retry(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     seed(&app, vcx, true);
     open(&app, vcx);
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .settings
                 .business_extra
@@ -1001,7 +1002,7 @@ fn a_failed_links_load_shows_its_error_with_a_retry(cx: &mut TestAppContext) {
     });
     go(&app, vcx, View::ChatLinks);
     frames(vcx);
-    let drawn = app.read_with(vcx, |app, _| app.business_chat_links_error());
+    let drawn = app.peek(vcx, |app, _| app.business_chat_links_error());
     assert_eq!(drawn.as_deref(), Some("Couldn't load the links: offline"));
 }
 
@@ -1011,8 +1012,8 @@ fn a_failed_chatbot_load_shows_its_error_with_a_retry(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     seed(&app, vcx, true);
     open(&app, vcx);
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .settings
                 .business_extra
@@ -1020,7 +1021,7 @@ fn a_failed_chatbot_load_shows_its_error_with_a_retry(cx: &mut TestAppContext) {
                 .fail("Couldn't load the chatbot: offline");
         }
     });
-    let shown = app.read_with(vcx, |app, _| app.business_bot_error());
+    let shown = app.peek(vcx, |app, _| app.business_bot_error());
     assert_eq!(shown.as_deref(), Some("Couldn't load the chatbot: offline"));
 }
 
@@ -1034,7 +1035,7 @@ fn a_chatbot_draft_waiting_for_the_server_is_filled_when_the_answer_lands(cx: &m
     open(&app, vcx);
     go(&app, vcx, View::Chatbots);
     // The draft waits: the connected bot has not been reported.
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         if let Some(bot) = app.business_mut().and_then(|d| d.screen.chatbot_mut()) {
             bot.bot = super::BotLink::Unreported;
         }
@@ -1043,7 +1044,7 @@ fn a_chatbot_draft_waiting_for_the_server_is_filled_when_the_answer_lands(cx: &m
         app.business_info_upkeep(window, cx)
     });
     let linked = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.dialogs
                 .business_dialog
                 .as_ref()
@@ -1054,11 +1055,11 @@ fn a_chatbot_draft_waiting_for_the_server_is_filled_when_the_answer_lands(cx: &m
     // No live client in the demo: nothing left to wait for, no bot.
     assert_eq!(linked(&app, vcx), Some(super::BotLink::Empty));
     // The answer lands after the draft went back to waiting (a late one).
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         if let Some(bot) = app.business_mut().and_then(|d| d.screen.chatbot_mut()) {
             bot.bot = super::BotLink::Unreported;
         }
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.settings.business_extra.connected_bot =
                 quill::state::fetch::Fetch::Ready(Some(ConnectedBot {
                     bot_user_id: 77,
@@ -1091,8 +1092,8 @@ fn an_untouched_chatbot_screen_writes_nothing_when_the_server_bot_changed(cx: &m
             rights: BotRights::default(),
         }))
     };
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.settings.business_extra.connected_bot = connected(77);
         }
     });
@@ -1102,8 +1103,8 @@ fn an_untouched_chatbot_screen_writes_nothing_when_the_server_bot_changed(cx: &m
         app.business_info_upkeep(window, cx)
     });
     // The server's bot is another by the time the screen is left.
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.settings.business_extra.connected_bot = connected(78);
         }
     });
@@ -1122,8 +1123,8 @@ fn the_time_zone_screen_draws_a_failed_list_without_loading(cx: &mut TestAppCont
     let vcx = &mut vcx;
     seed(&app, vcx, true);
     open(&app, vcx);
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .settings
                 .business
@@ -1134,8 +1135,8 @@ fn the_time_zone_screen_draws_a_failed_list_without_loading(cx: &mut TestAppCont
     go(&app, vcx, View::Hours);
     go(&app, vcx, View::TimeZone);
     assert_eq!(view(&app, vcx), View::TimeZone);
-    let shown = app.read_with(vcx, |app, _| {
-        app.session()
+    let shown = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.settings.business.time_zones.error().map(str::to_string))
     });
     assert_eq!(

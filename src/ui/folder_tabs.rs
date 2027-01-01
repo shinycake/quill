@@ -165,16 +165,19 @@ pub(super) fn folder_menu_action<E: InteractiveElement>(
     anchor: impl Fn(&QuillApp, &App) -> Point<Pixels> + 'static,
     cx: &mut Context<QuillApp>,
 ) -> E {
-    element.on_action(cx.listener(move |this, _: &ShowContextMenu, window, cx| {
-        if this.sidebar_overlay_blocked(window, cx) {
-            cx.propagate();
-            return;
-        }
-        if let Some(target) = menu_target {
-            let pos = anchor(this, cx);
-            this.open_folder_tab_menu(target, pos, cx);
-        }
-    }))
+    element.on_action(QuillApp::main_listener(
+        cx,
+        move |this, _: &ShowContextMenu, window, cx| {
+            if this.sidebar_overlay_blocked(window, cx) {
+                cx.propagate();
+                return;
+            }
+            if let Some(target) = menu_target {
+                let pos = anchor(this, cx);
+                this.open_folder_tab_menu(target, pos, cx);
+            }
+        },
+    ))
 }
 
 /// One folder tab. The kit draws an icon tab as the icon alone and names
@@ -323,14 +326,14 @@ impl QuillApp {
     /// Whether the Newsfeed tab appears in the folder picker and channel
     /// News/Chats actions are shown.
     pub(in crate::ui) fn newsfeed_tab_visible(&self) -> bool {
-        self.session()
+        self.main_session()
             .is_some_and(|s| s.newsfeed.availability.available)
             && self.chat_prefs.show_newsfeed
     }
 
     pub(super) fn folder_slots(&self) -> Vec<FolderSlot> {
         let folders: Vec<(i32, String, String)> = self
-            .session()
+            .main_session()
             .map(|s| {
                 s.chat_list
                     .chat_folders
@@ -339,7 +342,9 @@ impl QuillApp {
                     .collect()
             })
             .unwrap_or_default();
-        let main_position = self.session().map_or(0, |s| s.chat_list.main_list_position);
+        let main_position = self
+            .main_session()
+            .map_or(0, |s| s.chat_list.main_list_position);
         let mut slots = build_slots(&folders, main_position);
         if self.newsfeed_tab_visible() {
             let insert_at = slots
@@ -356,7 +361,7 @@ impl QuillApp {
                 },
             );
         }
-        if let Some(session) = self.session() {
+        if let Some(session) = self.main_session() {
             let include_muted = session.settings.badge_prefs.include_muted_folders;
             for slot in &mut slots {
                 let pair = match slot.kind {
@@ -581,7 +586,7 @@ impl QuillApp {
             .folder_tabs_mode
             .resolved(self.appearance.folder_tabs_view);
         let weak = cx.weak_entity();
-        let premium = self.session().is_some_and(|s| s.my_is_premium());
+        let premium = self.main_session().is_some_and(|s| s.my_is_premium());
         // The selected tab sits on a solid accent pill in Floating unless
         // the pill is glass (the kit draws a pill with the lit row's
         // `Highlight` glass).
@@ -749,7 +754,7 @@ impl QuillApp {
             let shape = self.shape();
             (shape.rail_sizes(), shape.folder_counter())
         };
-        let premium = self.session().is_some_and(|s| s.my_is_premium());
+        let premium = self.main_session().is_some_and(|s| s.my_is_premium());
         self.folders.tabs_underline.reset();
         let use_layered_indicator =
             sizes.mark == RailMark::Bar && super::anim_layer::current().is_some();

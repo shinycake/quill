@@ -19,7 +19,7 @@ impl QuillApp {
             [] => {}
             [only] => self.view_message_sticker_set(*only, cx),
             several => {
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.window_client_mut() {
                     for &set_id in several {
                         // A title that can't be asked for stays unnamed.
                         let _ = live.driver.fetch_emoji_pack_title(set_id);
@@ -47,7 +47,7 @@ impl QuillApp {
             let mut list = v_flex().gap_1().w(px(320.)).max_w_full();
             for set_id in packs {
                 let title = this
-                    .session()
+                    .window_session()
                     .and_then(|session| session.stickers.emoji_pack_titles.get(&set_id))
                     .and_then(|title| title.known())
                     .map_or_else(|| tr(keys::Q_MEDIA_EMOJI_PACK).to_string(), str::to_string);

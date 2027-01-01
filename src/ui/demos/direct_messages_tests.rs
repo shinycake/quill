@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
@@ -43,7 +44,7 @@ fn click(vcx: &mut VisualTestContext, id: &'static str) {
 }
 
 fn open_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<ChatId> {
-    app.read_with(vcx, |app, _| app.open_chat_id())
+    app.peek(vcx, |app, _| app.open_chat_id())
 }
 
 #[gpui_kit::test]
@@ -51,7 +52,7 @@ fn direct_messages_write_without_joining_and_lead_back(cx: &mut TestAppContext) 
     let (app, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
     assert_eq!(open_chat(&app, vcx), Some(ChatId(DIRECT)));
-    let (bar, composer) = app.read_with(vcx, |app, _| {
+    let (bar, composer) = app.peek(vcx, |app, _| {
         (app.bottom_action(), app.composer_available(app.pane_mode()))
     });
     assert_eq!(bar, None, "no Join bar in a channel's direct messages");
@@ -65,8 +66,8 @@ fn direct_messages_write_without_joining_and_lead_back(cx: &mut TestAppContext) 
     assert_eq!(open_chat(&app, vcx), Some(ChatId(CHANNEL)));
 
     let muted = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
-            app.session()
+        app.peek(vcx, |app, _| {
+            app.main_session()
                 .and_then(|s| s.chats.get(&CHANNEL))
                 .is_some_and(|chat| chat.is_muted())
         })

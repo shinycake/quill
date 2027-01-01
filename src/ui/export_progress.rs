@@ -74,14 +74,17 @@ impl QuillApp {
     }
 
     fn poll_one_chat_export(&mut self) -> RedrawNeed {
-        let Some(export) = self.session().and_then(|s| s.settings.chat_export.as_ref()) else {
+        let Some(export) = self
+            .main_session()
+            .and_then(|s| s.settings.chat_export.as_ref())
+        else {
             self.dialogs.chat_export.end_progress();
             return RedrawNeed::Nothing;
         };
         let progress = export.progress();
         let hidden = !self.dialogs.chat_export.is_progress();
         if progress.is_settled() && hidden {
-            if let Some(session) = self.session_mut() {
+            if let Some(session) = self.main_session_mut() {
                 session.settings.chat_export = None;
             }
             self.set_note(StatusNote::info(ended_note(&progress)));
@@ -98,7 +101,10 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> (AnyElement, AnyElement) {
         let muted = cx.theme().muted_foreground;
-        let Some(export) = self.session().and_then(|s| s.settings.chat_export.as_ref()) else {
+        let Some(export) = self
+            .main_session()
+            .and_then(|s| s.settings.chat_export.as_ref())
+        else {
             return (div().into_any_element(), div().into_any_element());
         };
         let progress = export.progress();
@@ -161,7 +167,7 @@ impl QuillApp {
                 Button::new("chat-export-done")
                     .label(tr(keys::BOX_DONE))
                     .on_click(cx.listener(|this, _, window, cx| {
-                        if let Some(live) = this.live.as_mut() {
+                        if let Some(live) = this.main_client_mut() {
                             live.driver.session.settings.chat_export = None;
                         }
                         this.dialogs.chat_export.close();
@@ -186,8 +192,9 @@ impl QuillApp {
                         .label(tr(keys::Q_OPS_CANCEL_EXPORT))
                         .outline()
                         .on_click(cx.listener(|this, _, _, cx| {
-                            if let Some(export) =
-                                this.session().and_then(|s| s.settings.chat_export.as_ref())
+                            if let Some(export) = this
+                                .main_session()
+                                .and_then(|s| s.settings.chat_export.as_ref())
                             {
                                 export.cancel();
                             }

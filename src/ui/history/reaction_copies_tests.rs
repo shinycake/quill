@@ -3,6 +3,7 @@
 use super::reaction_chip_tests::{bounds, only, open_with, settle};
 use super::reaction_copies_paint::COPIES_DRAWN;
 use crate::ui::app::QuillApp;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
 use quill::ids::{ChatId, MessageId};
 use quill::state::ReactionChoice;
@@ -20,8 +21,8 @@ pub(super) fn open_custom(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualT
 }
 
 pub(super) fn add(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         session.stickers.reaction_art.added(
             CHAT,
             MessageId(CUSTOM),
@@ -35,7 +36,7 @@ pub(super) fn add(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 /// `ms` of the frame clock.
 pub(super) fn run(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, ms: u64) {
     for _ in 0..ms / 50 {
-        app.read_with(vcx, |app, _| app.players.stickers.settle());
+        app.peek(vcx, |app, _| app.players.stickers.settle());
         vcx.executor()
             .advance_clock(std::time::Duration::from_millis(50));
         vcx.run_until_parked();
@@ -45,7 +46,7 @@ pub(super) fn run(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, ms: u64) 
 }
 
 fn rebuild(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |_, cx| cx.notify());
+    app.act(vcx, |_, cx| cx.notify());
     settle(app, vcx);
 }
 
@@ -108,7 +109,7 @@ fn the_copies_fly_on_while_another_quill_window_has_focus(cx: &mut TestAppContex
     let (app, mut vcx) = open_custom(cx);
     let main = vcx.update(|window, _| window.window_handle());
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_chat_in_new_window(ChatId(12), window, cx)
         });
     });

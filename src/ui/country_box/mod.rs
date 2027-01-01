@@ -74,7 +74,7 @@ impl CountryBox {
 impl QuillApp {
     /// The `getCountries` rows: the live list, or the demo fixtures.
     pub(in crate::ui) fn country_box_countries(&self) -> Vec<Country> {
-        match self.live.as_ref() {
+        match self.window_client() {
             Some(live) => live
                 .driver
                 .session
@@ -89,7 +89,7 @@ impl QuillApp {
 
     /// `poll_country_count_max`, until TDLib reports it tdesktop's fallback.
     fn poll_countries_max(&self) -> usize {
-        self.session()
+        self.window_session()
             .and_then(|session| session.payments.poll_countries_max)
             .unwrap_or(POLL_COUNTRIES_FALLBACK)
     }
@@ -189,7 +189,7 @@ impl QuillApp {
                 let Some(country_box) = self.card_country_box(window, cx) else {
                     return;
                 };
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.window_client_mut() {
                     let _ = live.driver.retry_countries();
                 }
                 self.put_country_box(host, country_box);
@@ -217,7 +217,7 @@ impl QuillApp {
             }
         };
         let country_box = CountryBox::new(mode, &chosen, window, cx);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.retry_countries();
         }
         self.put_country_box(host, country_box);
@@ -250,7 +250,7 @@ impl QuillApp {
 
     /// Ask for the country list again after it failed.
     pub(super) fn retry_countries(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.retry_countries();
         }
         cx.notify();
@@ -258,8 +258,7 @@ impl QuillApp {
 
     /// Whether the live country list failed to load.
     pub(super) fn countries_failed(&self) -> bool {
-        self.live
-            .as_ref()
+        self.window_client()
             .is_some_and(|live| live.driver.session.auth_state.countries.error().is_some())
     }
 

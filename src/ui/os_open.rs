@@ -28,7 +28,7 @@ impl QuillApp {
         }
         // Telegram's own links open in Quill, as tdesktop converts them
         // with `TryConvertUrlToLocal` before anything reaches the browser.
-        if self.live.is_some() && quill::deep_link_types::is_telegram_link(url) {
+        if self.window_client().is_some() && quill::deep_link_types::is_telegram_link(url) {
             self.queue_deep_link(url.trim().to_string());
             cx.notify();
         } else if url.starts_with("mailto:") {
@@ -203,7 +203,7 @@ impl QuillApp {
         let host = self.asking_window_or_last_press();
         self.when_os_answers(open, cx, move |this, opened, cx| {
             if !opened {
-                let host = host.filter(|chat| this.windows.has(*chat));
+                let host = this.windows.or_main(host);
                 this.as_asked_by(host, |this| this.set_note(StatusNote::error(failure)));
                 cx.notify();
             }

@@ -9,6 +9,7 @@ use crate::ui::chat_theme::{
 use crate::ui::message_text::bubble_ink;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Hsla, Rgba, TestAppContext, VisualTestContext, px, size};
@@ -165,7 +166,7 @@ fn a_messages_link_and_code_take_the_bubbles_ink(cx: &mut TestAppContext) {
     ];
     let runs = styled_runs(text, &entities);
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
-        app.update_in(vcx, |app, _, cx| {
+        app.act_in(vcx, |app, _, cx| {
             app.appearance.theme = theme;
             app.appearance.auto_night = AutoNight::Off;
             app.preferences.appearance_applied = None;
@@ -239,7 +240,7 @@ fn selected_text_shows_on_every_theme_accent_and_direction(cx: &mut TestAppConte
         OutgoingFill::from_colors(&[0x1b2a6b, 0x6a2c91, 0x0f766e, 0x14532d], true),
     ];
     for (theme, chosen, high_contrast) in themes {
-        app.update_in(vcx, |app, _, cx| {
+        app.act_in(vcx, |app, _, cx| {
             let id = ThemeId::Builtin(theme);
             app.appearance.auto_night = AutoNight::Off;
             app.appearance.theme = match (high_contrast, theme.is_dark()) {
@@ -296,13 +297,13 @@ fn drawn_after(
     vcx: &mut VisualTestContext,
     updates: &[String],
 ) -> Vec<(String, Hsla)> {
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.appearance.theme = ThemeChoice::Dark;
         app.appearance.auto_night = AutoNight::Off;
         app.preferences.appearance_applied = None;
         app.apply_appearance(cx);
         let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
-        let session = app.demo_session.as_mut().expect("a demo session");
+        let session = app.clients.main_demo_mut().expect("a demo session");
         app.demo_ui
             .seq
             .store(session.last_seq, std::sync::atomic::Ordering::SeqCst);
@@ -314,7 +315,7 @@ fn drawn_after(
     });
     vcx.run_until_parked();
     drawn::take();
-    app.update(vcx, |_, cx| cx.notify());
+    app.act(vcx, |_, cx| cx.notify());
     vcx.run_until_parked();
     vcx.update(|window, cx| window.render_frame(cx));
     drawn::take()
@@ -334,7 +335,7 @@ fn assert_seen(colors: &[(String, Hsla)], piece: &str, under: Rgba) {
 }
 
 fn outgoing_fill(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Rgba {
-    app.update(vcx, |app, cx| app.bubble_look(cx).outgoing_fill())
+    app.act(vcx, |app, cx| app.bubble_look(cx).outgoing_fill())
 }
 
 /// Message text, a code block, a quote and a link's preview card in an

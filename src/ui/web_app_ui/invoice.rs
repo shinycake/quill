@@ -119,7 +119,7 @@ impl QuillApp {
         else {
             return;
         };
-        let payments = self.session().map(|s| &s.payments);
+        let payments = self.window_session().map(|s| &s.payments);
         let stage = match payments {
             Some(p) => match p.paying_request(&invoice) {
                 Some(request) => PayStage::Sending(request),
@@ -222,7 +222,7 @@ mod demo {
 
     impl QuillApp {
         fn demo_mini_app_invoice(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-            if let Some(session) = self.demo_session.as_mut() {
+            if let Some(session) = self.window_demo_mut() {
                 // box-host: demo
                 session.payments.checkout = quill::state::CheckoutForm::ready(
                     PaymentFormData {

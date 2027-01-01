@@ -90,7 +90,7 @@ fn apply_group(session: &mut Session, sink: &Arc<MemorySink>, seq: &AtomicU64) {
 
 impl QuillApp {
     fn demo_profile_user(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             let extra = session.request_for_user(RequestPurpose::GetUserFullInfo, PROFILE_USER);
             let mut jsons = vec![format!(
@@ -113,7 +113,7 @@ impl QuillApp {
     }
 
     fn demo_profile_group(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_group(session, &self.demo_ui.sink, &self.demo_ui.seq);
             session.open_chat(ChatId(PROFILE_GROUP));
@@ -127,7 +127,7 @@ impl QuillApp {
     /// has not joined.
     fn demo_profile_group_linked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.demo_profile_channel_as(r#"{"@type":"chatMemberStatusLeft"}"#, window, cx);
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             apply_all(
                 session,
                 &self.demo_ui.sink,
@@ -161,7 +161,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_group(session, &self.demo_ui.sink, &self.demo_ui.seq);
             let mut jsons: Vec<String> = listed_chat(

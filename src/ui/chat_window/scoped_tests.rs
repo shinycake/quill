@@ -3,6 +3,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::ids::AccountKey;
@@ -28,7 +29,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn switch(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.switch_account(&AccountKey("other".into()), "", window, cx);
     });
     vcx.run_until_parked();
@@ -47,7 +48,7 @@ fn start_screen_task(
     let (go, wait) = futures_channel::oneshot::channel::<()>();
     let outcome: Outcome = Rc::default();
     let seen = outcome.clone();
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.spawn_screen(cx, async move |this, cx| {
             let _ = wait.await;
             let ran = this.update(cx, |_, _| ()).is_ok();
@@ -61,10 +62,10 @@ fn start_screen_task(
 #[gpui_kit::test]
 fn a_screen_task_started_before_a_switch_does_not_run_after_it(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    let before = app.read_with(&vcx, |app, _| app.screen_epoch());
+    let before = app.peek(&vcx, |app, _| app.screen_epoch());
     let (go, outcome) = start_screen_task(&app, &mut vcx);
     switch(&app, &mut vcx);
-    let after = app.read_with(&vcx, |app, _| app.screen_epoch());
+    let after = app.peek(&vcx, |app, _| app.screen_epoch());
     assert_ne!(before, after, "the switch is a new screen");
     let _ = go.send(());
     vcx.run_until_parked();
@@ -87,7 +88,7 @@ fn an_app_task_runs_across_a_switch(cx: &mut TestAppContext) {
     let (go, wait) = futures_channel::oneshot::channel::<()>();
     let outcome: Outcome = Rc::default();
     let seen = outcome.clone();
-    app.update(&mut vcx, |_, cx| {
+    app.act(&mut vcx, |_, cx| {
         QuillApp::spawn_app(cx, async move |this, cx| {
             let _ = wait.await;
             seen.set(Some(this.update(cx, |_, _| ()).is_ok()));
@@ -108,7 +109,7 @@ fn a_deferred_screen_body_is_dropped_by_a_switch_in_the_same_update(cx: &mut Tes
     let (app, mut vcx) = new_app(cx);
     let ran = Rc::new(Cell::new(false));
     let seen = ran.clone();
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.defer_screen(cx, move |_, _| seen.set(true));
         app.switch_account(&AccountKey("other".into()), "", window, cx);
     });
@@ -117,7 +118,7 @@ fn a_deferred_screen_body_is_dropped_by_a_switch_in_the_same_update(cx: &mut Tes
 
     let ran = Rc::new(Cell::new(false));
     let seen = ran.clone();
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.defer_screen(cx, move |_, _| seen.set(true));
     });
     vcx.run_until_parked();
@@ -129,10 +130,10 @@ fn a_deferred_screen_body_is_dropped_by_a_switch_in_the_same_update(cx: &mut Tes
 #[gpui_kit::test]
 fn in_screen_scope_runs_only_on_its_screen(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    let epoch = app.read_with(&vcx, |app, _| app.screen_epoch());
-    let ran = app.update(&mut vcx, |app, cx| app.in_screen_scope(epoch, cx, |_, _| 7));
+    let epoch = app.peek(&vcx, |app, _| app.screen_epoch());
+    let ran = app.act(&mut vcx, |app, cx| app.in_screen_scope(epoch, cx, |_, _| 7));
     assert_eq!(ran, Some(7));
     switch(&app, &mut vcx);
-    let ran = app.update(&mut vcx, |app, cx| app.in_screen_scope(epoch, cx, |_, _| 7));
+    let ran = app.act(&mut vcx, |app, cx| app.in_screen_scope(epoch, cx, |_, _| 7));
     assert_eq!(ran, None);
 }

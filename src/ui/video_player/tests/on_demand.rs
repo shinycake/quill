@@ -10,6 +10,7 @@ use crate::ui::inline_players::Demand;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use gpui_kit::{Modifiers, ScrollDelta, ScrollEvent, point};
@@ -51,7 +52,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 
 fn settle(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     for _ in 0..4 {
-        app.update_in(vcx, |app, _, cx| app.notify_conversation(cx));
+        app.act_in(vcx, |app, _, cx| app.notify_conversation(cx));
         vcx.update(|window, _| window.refresh());
         vcx.run_until_parked();
     }
@@ -61,16 +62,16 @@ fn settle(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 /// messages injected meanwhile, and scroll to the newest of them.
 fn reopen_at_bottom(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     let other = app
-        .read_with(vcx, |app, _| {
-            app.session()
+        .peek(vcx, |app, _| {
+            app.main_session()
                 .and_then(|session| session.chats.keys().copied().find(|id| *id != 11))
         })
         .expect("a second demo chat");
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(ChatId(other), window, cx)
     });
     settle(app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(ChatId(11), window, cx)
     });
     settle(app, vcx);
@@ -102,8 +103,8 @@ fn queue_scripts(count: usize) -> Vec<Rc<RefCell<Script>>> {
 fn autoplay_off(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     let (app, mut vcx) = new_app(cx);
     vcx.update(|window, _| window.activate_window());
-    app.update_in(&mut vcx, |app, _, _| {
-        let session = app.demo_session.as_mut().expect("the demo session");
+    app.act_in(&mut vcx, |app, _, _| {
+        let session = app.clients.main_demo_mut().expect("the demo session");
         session.settings.media_prefs.autoplay_videos = false;
         session.settings.media_prefs.autoplay_gifs = false;
     });
@@ -112,8 +113,8 @@ fn autoplay_off(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext
 }
 
 fn set_local(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, file: i32, local: bool) {
-    app.update_in(vcx, |app, _, _| {
-        let session = app.demo_session.as_mut().expect("the demo session");
+    app.act_in(vcx, |app, _, _| {
+        let session = app.clients.main_demo_mut().expect("the demo session");
         assert!(session.media.files.contains_key(&file), "the clip's file");
         session.media.files.update(file, |file| {
             file.local = quill::telegram::envelope::LocalFileState::from_parts(
@@ -129,13 +130,13 @@ fn set_local(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, file: i32, loc
 
 /// What the poll loop does after a download lands.
 fn land(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, _, cx| app.resume_play_intent(cx));
+    app.act_in(vcx, |app, _, cx| app.resume_play_intent(cx));
     settle(app, vcx);
 }
 
 fn round_note(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> MessageContent {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|session| session.histories.get(&ROUND.0))
             .and_then(|history| history.messages.get(&ROUND.1))
             .map(|message| message.content.clone())
@@ -149,7 +150,7 @@ fn a_clicked_round_video_plays_with_sound_once_downloaded(cx: &mut TestAppContex
     let (app, mut vcx) = autoplay_off(cx);
     let vcx = &mut vcx;
     assert!(
-        app.read_with(vcx, |app, _| app.players.inline_videos.player(ROUND))
+        app.peek(vcx, |app, _| app.players.inline_videos.player(ROUND))
             .is_none(),
         "with autoplay off the round video rests on its still"
     );
@@ -159,11 +160,11 @@ fn a_clicked_round_video_plays_with_sound_once_downloaded(cx: &mut TestAppContex
         panic!("message 611 is a round video");
     };
     // What the circle's click and Space on the focused row both call.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.play_video_note(ChatId(ROUND.0), MessageId(ROUND.1), &note, cx);
     });
     settle(&app, vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(
             app.playback.intent.as_ref().map(|intent| intent.file),
             Some(FileId(ROUND_FILE)),
@@ -175,7 +176,7 @@ fn a_clicked_round_video_plays_with_sound_once_downloaded(cx: &mut TestAppContex
     set_local(&app, vcx, ROUND_FILE, true);
     land(&app, vcx);
     let player = app
-        .read_with(vcx, |app, _| {
+        .peek(vcx, |app, _| {
             let videos = &app.players.inline_videos;
             assert!(videos.is_sounding(ROUND), "plays with sound");
             videos.player(ROUND)
@@ -201,7 +202,7 @@ fn a_clicked_round_video_plays_with_sound_once_downloaded(cx: &mut TestAppContex
     drop(player);
     settle(&app, vcx);
     settle(&app, vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let videos = &app.players.inline_videos;
         assert_eq!(videos.demand(ROUND), None);
         assert!(!videos.is_sounding(ROUND));
@@ -221,13 +222,13 @@ fn a_seek_drag_ends_at_any_mouse_up_even_with_no_ring_painted(cx: &mut TestAppCo
     let MessageContent::VideoNote(note) = round_note(&app, vcx) else {
         panic!("message 611 is a round video");
     };
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.play_video_note(ChatId(ROUND.0), MessageId(ROUND.1), &note, cx);
     });
     settle(&app, vcx);
     set_local(&app, vcx, ROUND_FILE, true);
     land(&app, vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let videos = &app.players.inline_videos;
         assert!(videos.is_sounding(ROUND), "plays with sound");
         assert!(videos.seek_to(ROUND.0, ROUND.1, 0.5), "the drag holds it");
@@ -244,8 +245,8 @@ fn a_clicked_mp4_gif_loops_on_the_inline_player(cx: &mut TestAppContext) {
     let scripts = queue_scripts(16);
     let (app, mut vcx) = autoplay_off(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, _| {
-        let session = app.demo_session.as_mut().expect("the demo session");
+    app.act_in(vcx, |app, _, _| {
+        let session = app.clients.main_demo_mut().expect("the demo session");
         crate::ui::demos::video_fixtures::apply_clip_animation(
             session,
             &app.demo_ui.sink,
@@ -256,11 +257,11 @@ fn a_clicked_mp4_gif_loops_on_the_inline_player(cx: &mut TestAppContext) {
     });
     reopen_at_bottom(&app, vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.players.inline_videos.player(MP4_GIF))
+        app.peek(vcx, |app, _| app.players.inline_videos.player(MP4_GIF))
             .is_none()
     );
     // The play disc.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.toggle_animation_playback(
             MessageId(MP4_GIF.1),
             FileId(MP4_GIF_FILE),
@@ -269,7 +270,7 @@ fn a_clicked_mp4_gif_loops_on_the_inline_player(cx: &mut TestAppContext) {
         );
     });
     settle(&app, vcx);
-    let player = app.read_with(vcx, |app, _| {
+    let player = app.peek(vcx, |app, _| {
         let videos = &app.players.inline_videos;
         assert_eq!(videos.demand(MP4_GIF), Some(Demand::Loop));
         assert!(!videos.is_sounding(MP4_GIF));
@@ -290,8 +291,8 @@ fn a_video_labelled_image_gif_plays_on_the_inline_player(cx: &mut TestAppContext
     let _scripts = queue_scripts(16);
     let (app, mut vcx) = autoplay_off(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, _| {
-        let session = app.demo_session.as_mut().expect("the demo session");
+    app.act_in(vcx, |app, _, _| {
+        let session = app.clients.main_demo_mut().expect("the demo session");
         crate::ui::demos::video_fixtures::apply_clip_animation(
             session,
             &app.demo_ui.sink,
@@ -301,7 +302,7 @@ fn a_video_labelled_image_gif_plays_on_the_inline_player(cx: &mut TestAppContext
         );
     });
     reopen_at_bottom(&app, vcx);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.toggle_animation_playback(
             MessageId(LABELLED_GIF.1),
             FileId(LABELLED_GIF_FILE),
@@ -312,7 +313,7 @@ fn a_video_labelled_image_gif_plays_on_the_inline_player(cx: &mut TestAppContext
     // The decoder reads the header off the UI thread, finds no GIF and
     // hands the file over.
     settle(&app, vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let videos = &app.players.inline_videos;
         assert!(app.playback.animation.playing().is_none());
         assert!(app.playback.animation.clip().is_none());
@@ -331,23 +332,23 @@ fn a_second_press_while_the_round_video_downloads_cancels_it(cx: &mut TestAppCon
         panic!("message 611 is a round video");
     };
     let press = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.update_in(vcx, |app, _, cx| {
+        app.act_in(vcx, |app, _, cx| {
             app.play_video_note(ChatId(ROUND.0), MessageId(ROUND.1), &note, cx);
         });
         settle(app, vcx);
     };
     press(&app, vcx);
-    assert!(app.read_with(vcx, |app, _| app.playback.intent.is_some()));
+    assert!(app.peek(vcx, |app, _| app.playback.intent.is_some()));
     press(&app, vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.playback.intent.is_none()),
+        app.peek(vcx, |app, _| app.playback.intent.is_none()),
         "the second press cancels the download and the play"
     );
     // Landing anyway (it finished before the cancel): nothing starts.
     set_local(&app, vcx, ROUND_FILE, true);
     land(&app, vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.players.inline_videos.player(ROUND))
+        app.peek(vcx, |app, _| app.players.inline_videos.player(ROUND))
             .is_none()
     );
 }
@@ -358,13 +359,13 @@ fn one_press_on_a_voice_note_plays_it_once_downloaded(cx: &mut TestAppContext) {
     const VOICE_FILE: i32 = 82;
     let (app, mut vcx) = autoplay_off(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, _| {
-        let session = app.demo_session.as_mut().expect("the demo session");
+    app.act_in(vcx, |app, _, _| {
+        let session = app.clients.main_demo_mut().expect("the demo session");
         crate::ui::audio_playback::apply_ready_voice(session, &app.demo_ui.sink, &app.demo_ui.seq);
     });
     set_local(&app, vcx, VOICE_FILE, false);
     let press = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.update_in(vcx, |app, _, cx| {
+        app.act_in(vcx, |app, _, cx| {
             app.press_media(FileId(VOICE_FILE), cx, |app, cx| {
                 app.toggle_voice_playback(
                     ChatId(11),
@@ -380,24 +381,24 @@ fn one_press_on_a_voice_note_plays_it_once_downloaded(cx: &mut TestAppContext) {
     };
     // Pressed twice: the download stops and nothing plays when it lands.
     press(&app, vcx);
-    assert!(app.read_with(vcx, |app, _| app.playback.intent.is_some()));
+    assert!(app.peek(vcx, |app, _| app.playback.intent.is_some()));
     press(&app, vcx);
     set_local(&app, vcx, VOICE_FILE, true);
     land(&app, vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.playback.intent.is_none());
         assert_eq!(app.playback.active.voice(), None, "cancelled");
     });
     // Pressed once: it plays by itself once downloaded.
     set_local(&app, vcx, VOICE_FILE, false);
     press(&app, vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.playback.intent.is_some(), "parked for the download");
         assert_eq!(app.playback.active.voice(), None);
     });
     set_local(&app, vcx, VOICE_FILE, true);
     land(&app, vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.playback.intent.is_none());
         assert_eq!(
             app.playback.active.voice(),
@@ -417,7 +418,7 @@ fn stopping_a_gif_stops_its_decode(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     let message = MessageId(LABELLED_GIF.1);
     let chat = ChatId(LABELLED_GIF.0);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         let run = app.spawn_gif_decode(
             chat,
             message,
@@ -427,7 +428,7 @@ fn stopping_a_gif_stops_its_decode(cx: &mut TestAppContext) {
         );
         app.playback.animation = GifPlayback::Waiting {
             playing: PlayingGif {
-                window: None,
+                window: app.window_at(None),
                 message: ChatMessage::new(chat, message),
             },
             run,
@@ -454,11 +455,11 @@ fn a_gif_stage_cancels_its_decode_when_it_goes(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     let cancel = Arc::new(AtomicBool::new(false));
     let observed = cancel.clone();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         let task = cx.spawn(async |_, _| {});
         app.playback.animation = GifPlayback::Waiting {
             playing: PlayingGif {
-                window: None,
+                window: app.window_at(None),
                 message: ChatMessage::new(ChatId(LABELLED_GIF.0), MessageId(LABELLED_GIF.1)),
             },
             run: GifRun::new(cancel, task),
@@ -487,36 +488,36 @@ fn the_lock_drops_a_parked_clip_and_keeps_a_parked_voice_note(cx: &mut TestAppCo
     let MessageContent::VideoNote(note) = round_note(&app, vcx) else {
         panic!("message 611 is a round video");
     };
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.play_video_note(ChatId(ROUND.0), MessageId(ROUND.1), &note, cx);
     });
     settle(&app, vcx);
-    assert!(app.read_with(vcx, |app, _| app.playback.intent.is_some()));
-    app.update_in(vcx, |app, _, cx| {
+    assert!(app.peek(vcx, |app, _| app.playback.intent.is_some()));
+    app.act_in(vcx, |app, _, cx| {
         app.account.passcode.enabled = true;
         app.lock_by_passcode(cx);
     });
     assert!(
-        app.read_with(vcx, |app, _| app.playback.intent.is_none()),
+        app.peek(vcx, |app, _| app.playback.intent.is_none()),
         "the lock dropped the parked round video"
     );
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.unlock_answered(Ok(()), window, cx)
     });
     set_local(&app, vcx, ROUND_FILE, true);
     land(&app, vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.players.inline_videos.player(ROUND))
+        app.peek(vcx, |app, _| app.players.inline_videos.player(ROUND))
             .is_none(),
         "nothing starts at the unlock"
     );
 
-    app.update_in(vcx, |app, _, _| {
-        let session = app.demo_session.as_mut().expect("the demo session");
+    app.act_in(vcx, |app, _, _| {
+        let session = app.clients.main_demo_mut().expect("the demo session");
         crate::ui::audio_playback::apply_ready_voice(session, &app.demo_ui.sink, &app.demo_ui.seq);
     });
     set_local(&app, vcx, VOICE_FILE, false);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.press_media(FileId(VOICE_FILE), cx, |app, cx| {
             app.toggle_voice_playback(
                 ChatId(11),
@@ -531,12 +532,12 @@ fn the_lock_drops_a_parked_clip_and_keeps_a_parked_voice_note(cx: &mut TestAppCo
     });
     settle(&app, vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.playback.intent.is_some()),
+        app.peek(vcx, |app, _| app.playback.intent.is_some()),
         "the voice note waits for its file through the lock"
     );
     set_local(&app, vcx, VOICE_FILE, true);
     land(&app, vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.account.passcode.is_locked());
         assert_eq!(app.playback.active.voice(), Some(MessageId(VOICE)));
     });

@@ -5,6 +5,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::composer::ComposerScheduling;
@@ -29,12 +30,12 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 #[gpui_kit::test]
 fn a_share_does_not_take_the_open_chats_composer_choices(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         let Some(open) = app.open_chat_id() else {
             panic!("the demo opens a chat");
         };
         let Some(other) = app
-            .session()
+            .main_session()
             .and_then(|session| session.chats.keys().copied().find(|id| *id != open.0))
             .map(quill::ids::ChatId)
         else {

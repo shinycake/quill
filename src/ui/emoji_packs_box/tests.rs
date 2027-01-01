@@ -2,6 +2,7 @@
 
 use crate::ui::app::QuillApp;
 use crate::ui::task_rig_tests::*;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext, point, px};
 use quill::ids::{FileId, MessageId};
@@ -26,8 +27,8 @@ fn emoji(id: i64, set_id: i64) -> StickerItem {
 fn menu_on(cx: &mut TestAppContext, sets: &[i64]) -> (Entity<QuillApp>, VisualTestContext) {
     let (app, mut vcx) = demo_app(cx);
     let sets = sets.to_vec();
-    app.update_in(&mut vcx, |app, window, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act_in(&mut vcx, |app, window, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         session.stickers.emoji.custom_emoji_stickers = sets
             .iter()
             .map(|&set| emoji(set * 10, set))
@@ -95,12 +96,12 @@ fn several_packs_are_listed_and_each_opens(cx: &mut TestAppContext) {
         assert!(shown(&mut vcx, ("emoji-pack", set)), "pack {set}");
     }
     click(&mut vcx, ("emoji-pack", 72u64));
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.sticker_set_open(), "the pack's box opens");
         assert!(app.chat_ui.emoji_packs.is_some(), "over the list");
     });
     // Closing the pack's box comes back to the list.
-    app.update(&mut vcx, |app, cx| app.close_sticker_set_dialog(cx));
+    app.act(&mut vcx, |app, cx| app.close_sticker_set_dialog(cx));
     frames(&mut vcx);
     assert!(shown(&mut vcx, ("emoji-pack", 71u64)), "the list again");
 }
@@ -109,7 +110,7 @@ fn several_packs_are_listed_and_each_opens(cx: &mut TestAppContext) {
 fn one_pack_opens_at_once(cx: &mut TestAppContext) {
     let (app, mut vcx) = menu_on(cx, &[70]);
     click(&mut vcx, "menu-emoji-packs");
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.sticker_set_open());
         assert!(app.chat_ui.emoji_packs.is_none(), "no list of one");
     });
@@ -119,10 +120,10 @@ fn one_pack_opens_at_once(cx: &mut TestAppContext) {
 fn the_list_goes_with_its_chat(cx: &mut TestAppContext) {
     let (app, mut vcx) = menu_on(cx, &[70, 71]);
     click(&mut vcx, "menu-emoji-packs");
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.select_listed_chat(OTHER, window, cx)
     });
     frames(&mut vcx);
-    app.read_with(&vcx, |app, _| assert!(app.chat_ui.emoji_packs.is_none()));
+    app.peek(&vcx, |app, _| assert!(app.chat_ui.emoji_packs.is_none()));
     assert!(!shown(&mut vcx, ("emoji-pack", 70u64)));
 }

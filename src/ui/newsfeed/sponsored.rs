@@ -82,9 +82,9 @@ pub(super) fn interleave_sponsored(
 impl QuillApp {
     /// Marks a Newsfeed sponsored message as viewed once per Newsfeed session.
     pub(super) fn mark_newsfeed_sponsored_viewed(&mut self, message_id: i64) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let _ = live.driver.view_newsfeed_sponsored_message(message_id);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             session.newsfeed.viewed_ads.insert(message_id);
         }
     }
@@ -98,7 +98,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         self.record_newsfeed_activity();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let _ = live
                 .driver
                 .click_newsfeed_sponsored_message(message_id, is_media_click, false);
@@ -117,11 +117,11 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         self.newsfeed.report_sheet = NewsfeedReportSheet::Open { message_id };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let _ = live
                 .driver
                 .report_newsfeed_sponsored_message(message_id, option_id);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             if option_id.is_empty() {
                 session.newsfeed.reports.insert(
                     message_id,
@@ -232,8 +232,9 @@ impl QuillApp {
             .sponsor
             .photo
             .as_ref()
-            .and_then(|p| resolve_photo_path(p, self.session(), &media_roots, false).0);
-        let media = extract_media_preview(&message.content, self.session(), &media_roots, false);
+            .and_then(|p| resolve_photo_path(p, self.main_session(), &media_roots, false).0);
+        let media =
+            extract_media_preview(&message.content, self.main_session(), &media_roots, false);
         let (body, _) = content_body_with_entities(&message.content);
         let snippet = clamp_collapsed_preview(&body, media.is_some());
 
@@ -383,8 +384,9 @@ impl QuillApp {
             .sponsor
             .photo
             .as_ref()
-            .and_then(|p| resolve_photo_path(p, self.session(), &media_roots, false).0);
-        let media = extract_media_preview(&message.content, self.session(), &media_roots, true);
+            .and_then(|p| resolve_photo_path(p, self.main_session(), &media_roots, false).0);
+        let media =
+            extract_media_preview(&message.content, self.main_session(), &media_roots, true);
 
         let header = div()
             .flex()
@@ -538,7 +540,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let theme = cx.theme();
-        let fetch = self.session()?.newsfeed.reports.get(&ad_id)?;
+        let fetch = self.main_session()?.newsfeed.reports.get(&ad_id)?;
         let mut sheet = div()
             .id(("newsfeed-ad-report", ad_id as u64))
             .flex()

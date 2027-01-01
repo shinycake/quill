@@ -8,6 +8,7 @@ use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::chat_list::pictures::ListForm;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::{Root, ThemeMode};
 use gpui_kit::{
     AppContext as _, Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px,
@@ -24,17 +25,17 @@ const EDGE: &str = "sidebar-resize-hit";
 const COLLAPSE_BELOW: f32 = MIN_SIDEBAR_WIDTH - 24.;
 
 fn form(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> ListForm {
-    app.read_with(vcx, |app, _| app.frame.list_column.form())
+    app.peek(vcx, |app, _| app.frame.list_column.form())
 }
 
 fn shown(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> f32 {
-    app.read_with(vcx, |app, _| f32::from(app.list_width()))
+    app.peek(vcx, |app, _| f32::from(app.list_width()))
 }
 
 /// Where the edge stands, and where the layout says it does.
 fn edge_x(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (f32, f32) {
     let drawn = f32::from(vcx.debug_bounds(EDGE).expect("the edge").center().x);
-    let laid_out = app.read_with(vcx, |app, _| {
+    let laid_out = app.peek(vcx, |app, _| {
         app.shell_layout().list_column(app.folder_rail_width())
     });
     (drawn, laid_out)
@@ -42,7 +43,7 @@ fn edge_x(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (f32, f32) {
 
 /// The full list, `width` wide.
 fn set_full(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, width: f32) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.set_list_form(ListForm::Full, window, cx);
         app.set_sidebar_width(px(width), window, cx);
         cx.notify();
@@ -133,12 +134,12 @@ fn the_edge_is_exact_beside_and_without_a_rail(cx: &mut TestAppContext) {
     vcx.update(|_, cx| cx.set_reduce_motion(true));
     for floating in [false, true] {
         for folders in [FolderTabsView::Top, FolderTabsView::Left] {
-            app.update(vcx, |app, cx| {
+            app.act(vcx, |app, cx| {
                 app.set_floating_layout(floating, cx);
                 app.set_appearance(cx, |a| a.folder_tabs_view = folders);
             });
             frames(vcx);
-            let rail = app.read_with(vcx, |app, _| app.folder_rail_width());
+            let rail = app.peek(vcx, |app, _| app.folder_rail_width());
             assert_eq!(rail > 0., folders == FolderTabsView::Left);
             round(&app, vcx, &format!("floating={floating} {folders:?}"));
         }
@@ -154,9 +155,9 @@ fn every_chat_list_view_collapses_beside_a_forum(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     vcx.update(|_, cx| cx.set_reduce_motion(true));
     assert!(vcx.debug_bounds("forum-column").is_some());
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |a| a.folder_tabs_view = FolderTabsView::Left);
-        let session = app.demo_session.as_mut().expect("demo");
+        let session = app.clients.main_demo_mut().expect("demo");
         let folder = |id: i32, name: &str| {
             format!(
                 r#"{{"@type":"chatFolderInfo","id":{id},"name":{{"@type":"chatFolderName","text":{{"@type":"formattedText","text":"{name}","entities":[]}},"animate_custom_emoji":true}},"icon":{{"@type":"chatFolderIcon","name":"Custom"}},"color_id":1,"is_shareable":false,"has_my_invite_links":false}}"#
@@ -181,7 +182,7 @@ fn every_chat_list_view_collapses_beside_a_forum(cx: &mut TestAppContext) {
         (ChatListFilter::All, Some(1)),
         (ChatListFilter::All, Some(2)),
     ] {
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.set_chat_list_view(filter, folder);
             app.notify_chat_list(cx);
         });
@@ -200,15 +201,15 @@ fn the_newsfeed_and_a_community_hold_the_width(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, 1400.);
     let vcx = &mut vcx;
     vcx.update(|_, cx| cx.set_reduce_motion(true));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.chat_prefs.show_newsfeed = true;
-        let session = app.demo_session.as_mut().expect("demo");
+        let session = app.clients.main_demo_mut().expect("demo");
         session.newsfeed.availability.available = true;
         cx.notify();
     });
     for community in [false, true] {
         set_full(&app, vcx, MIN_SIDEBAR_WIDTH);
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             if community {
                 app.set_chat_list_view(ChatListFilter::Community(77), None);
                 app.notify_chat_list(cx);
@@ -217,11 +218,11 @@ fn the_newsfeed_and_a_community_hold_the_width(cx: &mut TestAppContext) {
             }
         });
         frames(vcx);
-        app.read_with(vcx, |app, _| assert_eq!(app.newsfeed.is_open(), !community));
+        app.peek(vcx, |app, _| assert_eq!(app.newsfeed.is_open(), !community));
         drag(vcx, EDGE, -200.);
         assert_eq!(form(&app, vcx), ListForm::Pictures);
         assert_eq!(shown(&app, vcx), MIN_SIDEBAR_WIDTH, "community={community}");
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.close_newsfeed_view(cx);
             app.set_chat_list_view(ChatListFilter::All, None);
             app.notify_chat_list(cx);
@@ -248,7 +249,7 @@ fn chats(cx: &mut TestAppContext, width: f32) -> (Entity<QuillApp>, VisualTestCo
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     vcx.update(|_, cx| cx.set_reduce_motion(true));
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.frame.restore_columns(None);
         cx.notify();
     });
@@ -268,7 +269,7 @@ fn every_look(cx: &mut TestAppContext, width: f32) {
         let compact = bits & 4 != 0;
         let rail = bits & 8 != 0;
         let dark = bits & 16 != 0;
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.set_floating_layout(floating, cx);
             app.set_appearance(cx, |a| {
                 a.material = if glass {

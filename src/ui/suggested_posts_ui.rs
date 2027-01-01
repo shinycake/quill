@@ -85,14 +85,11 @@ pub(super) fn price_amount(price: SuggestedPrice, size: f32, cx: &App) -> AnyEle
 impl QuillApp {
     /// The session to change: the live driver's, or the demo's.
     pub(super) fn suggest_session_mut(&mut self) -> Option<&mut Session> {
-        match self.live.as_mut() {
-            Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
-        }
+        self.window_session_mut()
     }
 
     pub(super) fn suggest_role(&self, chat_id: ChatId) -> Option<DirectMessagesRole> {
-        self.session()?.direct_messages_role(chat_id)
+        self.window_session()?.direct_messages_role(chat_id)
     }
 
     /// The composer's options with the suggest bar's terms: a send while
@@ -101,7 +98,7 @@ impl QuillApp {
         let mut options = self.composer_send_options(once);
         options.suggested_post = self
             .open_chat_id()
-            .and_then(|chat| self.session()?.suggest_bar(chat))
+            .and_then(|chat| self.window_session()?.suggest_bar(chat))
             .filter(|bar| bar.edit_of().is_none())
             .map(|bar| bar.terms);
         options
@@ -145,7 +142,7 @@ impl QuillApp {
     /// edited.
     pub(super) fn suggest_post_toggle(&self, cx: &mut Context<Self>) -> Option<Button> {
         let chat_id = self.open_chat_id()?;
-        let session = self.session()?;
+        let session = self.window_session()?;
         if self.suggest_role(chat_id) != Some(DirectMessagesRole::Member)
             || session.suggest_bar(chat_id).is_some()
             || self.chat_ui.is_editing()
@@ -174,7 +171,7 @@ impl QuillApp {
     /// The suggest bar above the field, in the reply bar's place.
     pub(super) fn suggest_bar_panel(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let chat_id = self.open_chat_id()?;
-        self.session()?.suggest_bar(chat_id)?;
+        self.window_session()?.suggest_bar(chat_id)?;
         self.suggest_bar_panel_body(cx)
     }
 
@@ -185,7 +182,7 @@ impl QuillApp {
     #[inline(never)]
     fn suggest_bar_panel_body(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let chat_id = self.open_chat_id()?;
-        let session = self.session()?;
+        let session = self.window_session()?;
         let bar = session.suggest_bar(chat_id)?;
         let admin = self.suggest_role(chat_id) == Some(DirectMessagesRole::Admin);
         let accent: Hsla = super::chat_theme::accent().into();
@@ -272,7 +269,7 @@ impl QuillApp {
     /// drops the text it put in the field.
     fn cancel_suggest_bar(&mut self, chat_id: ChatId, window: &mut Window, cx: &mut Context<Self>) {
         let editing = self
-            .session()
+            .window_session()
             .and_then(|session| session.suggest_bar(chat_id))
             .is_some_and(|bar| bar.edit_of().is_some());
         if editing {
@@ -292,7 +289,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some((text, terms)) = self.session().and_then(|session| {
+        let Some((text, terms)) = self.window_session().and_then(|session| {
             let message = session.loaded_message(chat_id, message_id)?;
             let terms = message.extras.suggested_post?.terms();
             let (text, _) = quill::suggested_posts::edit_source(&message.content)?;
@@ -319,13 +316,13 @@ impl QuillApp {
         };
         // The edit's send is out: a second one waits for its answer.
         if self
-            .session()
+            .window_session()
             .and_then(|session| session.suggest_bar(chat_id))
             .is_some_and(|bar| bar.edit_of().is_some() && bar.send().is_sending())
         {
             return true;
         }
-        let Some((message_id, terms, is_media)) = self.session().and_then(|session| {
+        let Some((message_id, terms, is_media)) = self.window_session().and_then(|session| {
             let bar = session.suggest_bar(chat_id)?;
             let message_id = bar.edit_of()?;
 
@@ -344,13 +341,11 @@ impl QuillApp {
             cx.notify();
             return true;
         }
-        let sent = match self.live.as_mut() {
-            Some(live) => live
-                .driver
+        let sent = self.sent_by_window(|live| {
+            live.driver
                 .send_suggested_change(chat_id, message_id, text, is_media, terms)
-                .is_ok(),
-            None => true,
-        };
+                .is_ok()
+        });
         if sent {
             // The bar stays up until the send answers; a refusal keeps the
             // terms to send again.
@@ -371,7 +366,7 @@ impl QuillApp {
         row: impl IntoElement,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let block = self.session().and_then(|session| {
+        let block = self.window_session().and_then(|session| {
             super::history::suggested_post_block::suggested_post_block(session, message, cx)
         });
         match block {
@@ -394,7 +389,7 @@ impl QuillApp {
         if self.refused_while_locked() {
             return;
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         // Every failure toasts, and every refused payment asks for its
@@ -422,7 +417,7 @@ impl QuillApp {
                 chat_id,
                 message_id,
             } => (
-                self.session().and_then(|session| {
+                self.window_session().and_then(|session| {
                     session
                         .loaded_message(ChatId(chat_id), MessageId(message_id))?
                         .extras

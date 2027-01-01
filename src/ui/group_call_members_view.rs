@@ -51,7 +51,9 @@ impl Render for GroupCallMembers {
         let Some(owner) = self.owner.upgrade() else {
             return Empty.into_any_element();
         };
-        owner.update(cx, |app, cx| app.group_call_member_rows(view, window, cx))
+        owner.update(cx, |app, cx| {
+            app.in_helper_window(cx, |app, cx| app.group_call_member_rows(view, window, cx))
+        })
     }
 }
 
@@ -81,7 +83,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let Some(call) = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_group_call.clone())
         else {
             return Empty.into_any_element();

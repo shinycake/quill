@@ -221,7 +221,7 @@ impl QuillApp {
     /// The downloaded `community.photo`, inside the media roots.
     fn community_photo(&self, community_id: i64) -> Option<std::path::PathBuf> {
         let roots = self.media_display_roots();
-        self.session()
+        self.window_session()
             .and_then(|s| s.community_photo_path(community_id))
             .and_then(|path| sandboxed_display_path(path, &roots))
     }

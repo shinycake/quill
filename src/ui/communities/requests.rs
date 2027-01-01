@@ -86,7 +86,7 @@ impl UndoAction {
 impl QuillApp {
     /// Open the pending requests list and ask for its first page.
     pub(super) fn open_community_requests(&mut self, community_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && let Err(err) = live
                 .driver
                 .fetch_community_add_chat_requests(community_id, true)
@@ -170,7 +170,7 @@ impl QuillApp {
         action: UndoAction,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && let Err(err) = live.driver.process_community_add_chat_request(
                 community_id,
                 action.chat_id,
@@ -191,7 +191,7 @@ impl QuillApp {
         // The waiting answer goes first, so the count leaves its row out.
         self.flush_and_close_community_box(cx);
         let count = self
-            .session()
+            .window_session()
             .map_or(0, |s| s.community_add_chat_requests_left(community_id))
             .max(1);
         self.show_community_box(
@@ -215,7 +215,7 @@ impl QuillApp {
         else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match live
                 .driver
                 .process_community_add_chat_requests(community_id, approve, count)
@@ -246,7 +246,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let chat_id = request.chat_id;
-        let session = self.session();
+        let session = self.window_session();
         let title = self.community_chat_title(chat_id);
         let kind = self.community_chat_kind(chat_id);
         let suggester = session
@@ -413,7 +413,7 @@ impl QuillApp {
         else {
             return;
         };
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let fetch = session.communities.add_chat_requests(community_id);
@@ -427,7 +427,7 @@ impl QuillApp {
         {
             return;
         }
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && let Err(err) = live
                 .driver
                 .fetch_community_add_chat_requests(community_id, false)
@@ -457,7 +457,7 @@ impl QuillApp {
             let community_id = *community_id;
             let waiting = undo.as_ref().map(|u| u.chat_id);
             let undo_bar = undo.as_ref().map(|u| this.community_undo_bar(u, cx));
-            let session = this.session();
+            let session = this.window_session();
             let fetch = session.map(|s| s.communities.add_chat_requests(community_id));
             let busy = session.is_some_and(|s| s.community_requests_processing(community_id));
             let requests: Vec<_> = fetch
@@ -545,7 +545,7 @@ impl QuillApp {
             if let Some(error) = error {
                 list = list.child(div().text_sm().text_color(cx.theme().danger).child(error));
             }
-            let list = list.on_scroll(watch_scroll(cx, Self::community_requests_more));
+            let list = list.on_scroll(watch_scroll(this, cx, Self::community_requests_more));
             body = body.child(list).children(undo_bar);
             let has_requests = !requests.is_empty();
             let footer = div()

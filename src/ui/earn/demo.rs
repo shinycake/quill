@@ -62,7 +62,7 @@ impl QuillApp {
             &std::sync::atomic::AtomicU64,
         ),
     ) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             seed(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }

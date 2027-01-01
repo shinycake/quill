@@ -91,7 +91,7 @@ impl QuillApp {
     /// of the connection (auth not Ready) forget what was sent.
     pub(super) fn sync_presence(&mut self) {
         let active = self.frame.window_active.get();
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.main_mut() else {
             return;
         };
         if !matches!(

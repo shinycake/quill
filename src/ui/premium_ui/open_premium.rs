@@ -50,7 +50,7 @@ impl QuillApp {
             hub.open_premium_box(PromoPage::default(), start_ref);
         }
         self.open_box(DialogKind::PremiumFeatures);
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.window_client_mut().map(|live| {
             // The subscribe button needs `premium_bot_username` / `premium_invoice_slug`.
             let _ = live.driver.ensure_earn_app_config();
             if matches!(
@@ -75,7 +75,7 @@ impl QuillApp {
     /// (`per_window_upkeep`), so it opens while the main window is
     /// minimized too.
     pub(in crate::ui) fn pump_promo_request(&mut self, cx: &mut Context<Self>) {
-        let here = self.windows.scope;
+        let here = self.windows.here();
         let Some(request) = self
             .hub_mut()
             .and_then(|hub| hub.promo_request)
@@ -121,7 +121,7 @@ impl QuillApp {
             let dialog = dialog
                 .overlay(true)
                 .title(crate::ui::shell::dialog_title(title));
-            if this.session().is_none() {
+            if this.window_session().is_none() {
                 return dialog.on_close(on_close);
             }
             let body = this.premium_promo_body(cx);

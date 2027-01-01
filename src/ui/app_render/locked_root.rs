@@ -6,7 +6,7 @@
 
 use super::super::actions::{CloseWindow, MinimizeWindow, QuitApp, ToggleFullscreen, ZoomWindow};
 use super::super::app::QuillApp;
-use super::super::chat_window::WindowScope;
+use super::super::chat_window::{InPlace, WindowScope};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use quill::agent::ui_driver::guard::{self, HardSurface};
@@ -18,9 +18,10 @@ impl QuillApp {
     /// account is bound.
     pub(super) fn locked_root(
         &mut self,
-        outer_scope: Option<quill::ids::ChatId>,
+        outer_scope: InPlace,
         cx: &mut Context<Self>,
     ) -> WindowScope {
+        let main = self.windows.main();
         let root = div()
             .id("main-window-locked")
             .size_full()
@@ -29,30 +30,34 @@ impl QuillApp {
             // passcode typed here is this window's field.
             .child(super::super::chat_window::scope_probe(
                 cx.weak_entity(),
-                None,
+                main,
             ))
-            .on_action(cx.listener(|this, _: &QuitApp, window, cx| {
+            .on_action(self.window_listener(cx, |this, _: &QuitApp, window, cx| {
                 if guard::refuse_hard_if_injecting(HardSurface::Window) {
                     return;
                 }
                 this.exit_after_exports(super::super::export_quit::quit_app, window, cx);
             }))
-            .on_action(cx.listener(|this, _: &CloseWindow, window, cx| {
-                if this.close_main_window(window, cx) {
-                    window.remove_window();
-                }
-            }))
-            .on_action(cx.listener(|this, _: &MinimizeWindow, window, cx| {
-                if quill::tray::minimize_hides_main_window(
-                    this.run_in_background(),
-                    quill::tray::tray_available(),
-                    cfg!(target_os = "macos"),
-                ) {
-                    crate::ui::link_inbox::hide_main_window(window, cx);
-                } else {
-                    window.minimize_window();
-                }
-            }))
+            .on_action(
+                self.window_listener(cx, |this, _: &CloseWindow, window, cx| {
+                    if this.close_main_window(window, cx) {
+                        window.remove_window();
+                    }
+                }),
+            )
+            .on_action(
+                self.window_listener(cx, |this, _: &MinimizeWindow, window, cx| {
+                    if quill::tray::minimize_hides_main_window(
+                        this.run_in_background(),
+                        quill::tray::tray_available(),
+                        cfg!(target_os = "macos"),
+                    ) {
+                        crate::ui::link_inbox::hide_main_window(window, cx);
+                    } else {
+                        window.minimize_window();
+                    }
+                }),
+            )
             .on_action(|_: &ZoomWindow, window, _| window.zoom_window())
             .on_action(|_: &ToggleFullscreen, window, _| window.toggle_fullscreen())
             .child(self.lock_overlay(cx));
@@ -78,6 +83,6 @@ impl QuillApp {
             )
         });
         self.set_window_scope(outer_scope);
-        WindowScope::new(cx.weak_entity(), None, root.into_any_element())
+        WindowScope::new(cx.weak_entity(), main, root.into_any_element())
     }
 }

@@ -21,7 +21,7 @@ impl QuillApp {
         match source {
             LivePipSource::Stream { call_id } => {
                 let call = self
-                    .session()?
+                    .main_session()?
                     .calls
                     .active_group_call
                     .as_ref()

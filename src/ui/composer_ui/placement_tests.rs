@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::appearance::test_window::{bounds, frames, open_demo};
 use crate::ui::media_panel::PanelTab;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
 use quill::density::Density;
@@ -20,7 +21,7 @@ fn draw_in(
     density: Density,
     width: f32,
 ) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |appearance| {
             appearance.layout = layout;
             appearance.density = density;
@@ -55,7 +56,7 @@ fn the_emoji_panel_is_whole_in_a_narrow_chat(cx: &mut TestAppContext) {
         for width in [380., 420., 640., 1100.] {
             for tab in [PanelTab::Emoji, PanelTab::Stickers, PanelTab::Gifs] {
                 draw_in(&app, vcx, layout, Density::Standard, width);
-                app.update(vcx, |app, cx| app.open_media_panel(tab, cx));
+                app.act(vcx, |app, cx| app.open_media_panel(tab, cx));
                 vcx.executor()
                     .advance_clock(std::time::Duration::from_secs(1));
                 frames(vcx);
@@ -68,7 +69,7 @@ fn the_emoji_panel_is_whole_in_a_narrow_chat(cx: &mut TestAppContext) {
                 }
                 let close = bounds(vcx, "media-panel-close");
                 assert!(close.right() <= panel.right(), "{what}");
-                app.update(vcx, |app, cx| app.close_media_panel(cx));
+                app.act(vcx, |app, cx| app.close_media_panel(cx));
                 frames(vcx);
             }
         }

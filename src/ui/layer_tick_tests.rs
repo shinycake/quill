@@ -7,6 +7,7 @@ use crate::ui::frame_clock::{frames_over, take_slice_renders};
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -387,8 +388,8 @@ pub(in crate::ui) fn open_stickers(
             window.render_frame(cx);
         });
         vcx.run_until_parked();
-        app.read_with(&vcx, |app, _| app.players.stickers.settle());
-        app.update(&mut vcx, |_, cx| cx.notify());
+        app.peek(&vcx, |app, _| app.players.stickers.settle());
+        app.act(&mut vcx, |_, cx| cx.notify());
     }
     vcx.run_until_parked();
     (app, vcx)
@@ -414,7 +415,7 @@ fn a_composer_frame_after_a_patch_leaves_the_conversation_alone(cx: &mut TestApp
     let (app, mut vcx) = open_stickers(cx);
     let vcx = &mut vcx;
     let (_, painter) = app
-        .read_with(vcx, |app, _| app.slices.conversation_ids())
+        .peek(vcx, |app, _| app.slices.conversation_ids())
         .expect("its layer");
     let _ = take_slice_renders();
 
@@ -424,7 +425,7 @@ fn a_composer_frame_after_a_patch_leaves_the_conversation_alone(cx: &mut TestApp
     assert!(patch.contains_key("animation layer"), "{patch:?}");
     assert!(!patch.contains_key("app"), "a patch: {patch:?}");
 
-    app.update(vcx, |app, cx| app.notify_composer(cx));
+    app.act(vcx, |app, cx| app.notify_composer(cx));
     vcx.run_until_parked();
     let drawn = take_slice_renders();
     assert_eq!(drawn.get("composer"), Some(&1), "{drawn:?}");

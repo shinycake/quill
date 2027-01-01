@@ -2,6 +2,7 @@
 
 use super::reaction_chip_tests::{bounds, only, open, settle};
 use crate::ui::app::QuillApp;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
 use quill::ids::ChatId;
 use quill::telegram::envelope::ChatKind;
@@ -28,11 +29,11 @@ fn react(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, reactions: &[(&str
         r#"{{"@type":"updateMessageInteractionInfo","chat_id":11,"message_id":{COUNTS},"interaction_info":{{"@type":"messageInteractionInfo","reactions":{{"@type":"messageReactions","reactions":[{}],"are_tags":false,"paid_reactors":[],"can_get_added_reactions":false}}}}}}"#,
         reactions.join(",")
     );
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
         let update = quill::telegram::client::copy_and_parse(&json, &app.demo_ui.seq, &sink)
             .expect("parses");
-        app.demo_session.as_mut().expect("demo").apply(update);
+        app.clients.main_demo_mut().expect("demo").apply(update);
         cx.notify();
     });
     settle(app, vcx);
@@ -42,8 +43,8 @@ fn react(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, reactions: &[(&str
 fn a_private_chat_shows_photos_however_many(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     only(&app, &mut vcx, &[COUNTS]);
-    app.update(&mut vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act(&mut vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("demo");
         if let Some(chat) = session.chats.get_mut(&CHAT.0) {
             chat.kind = ChatKind::Private {
                 user_id: quill::ids::UserId(11),

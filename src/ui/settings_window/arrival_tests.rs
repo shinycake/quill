@@ -3,6 +3,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -34,7 +35,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 /// Opens the result for `id` and renders until the page has settled.
 fn land(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: &str) {
     let target = settings_catalog::target(id).expect("catalog id");
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_settings(None, cx);
         app.open_search_target(target, window, cx);
     });
@@ -48,7 +49,7 @@ fn a_result_centers_its_row_on_the_page(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     land(&app, vcx, "notifications.reset_all");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let arrival = app.settings.arrival.as_ref().expect("arrival");
         let row = arrival.landed_row().expect("the row was found");
         let viewport = app.settings.page_scroll.bounds();
@@ -63,7 +64,7 @@ fn a_page_result_opens_at_the_top_without_a_highlight(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     land(&app, vcx, "notifications.reset_all");
     land(&app, vcx, "privacy");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.settings.arrival.is_none());
         assert_eq!(app.settings.page_scroll.offset().y, px(0.));
     });
@@ -74,8 +75,8 @@ fn reopening_settings_starts_at_the_top(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     land(&app, vcx, "notifications.reset_all");
-    app.update(vcx, |app, _| app.close_settings());
-    app.read_with(vcx, |app, _| {
+    app.act(vcx, |app, _| app.close_settings());
+    app.peek(vcx, |app, _| {
         assert_eq!(app.settings.page_scroll.offset().y, px(0.));
     });
 }
@@ -95,7 +96,7 @@ fn every_setting_has_a_place_to_land(cx: &mut TestAppContext) {
             continue;
         }
         land(&app, vcx, entry.id);
-        let found = app.read_with(vcx, |app, _| {
+        let found = app.peek(vcx, |app, _| {
             app.settings
                 .arrival
                 .as_ref()
@@ -123,7 +124,7 @@ fn every_agent_access_setting_has_a_place_to_land(cx: &mut TestAppContext) {
         }
         tried += 1;
         land(&app, vcx, entry.id);
-        let found = app.read_with(vcx, |app, _| {
+        let found = app.peek(vcx, |app, _| {
             app.settings
                 .arrival
                 .as_ref()
@@ -143,9 +144,9 @@ fn the_wash_ends_when_the_frame_clock_passes_its_length(cx: &mut TestAppContext)
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     land(&app, vcx, "notifications.reset_all");
-    app.read_with(vcx, |app, _| assert!(app.settings.arrival.is_some()));
+    app.peek(vcx, |app, _| assert!(app.settings.arrival.is_some()));
     vcx.executor()
         .advance_clock(std::time::Duration::from_millis(2100));
     vcx.update(|window, cx| window.render_frame(cx));
-    app.read_with(vcx, |app, _| assert!(app.settings.arrival.is_none()));
+    app.peek(vcx, |app, _| assert!(app.settings.arrival.is_none()));
 }

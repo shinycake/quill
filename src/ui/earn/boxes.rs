@@ -180,7 +180,8 @@ impl QuillApp {
                 this.close_earn_tx(cx);
             });
         app.update(cx, |this, cx| {
-            let (Some(tx), Some(session)) = (this.earn.tx_box.ton().cloned(), this.session())
+            let (Some(tx), Some(session)) =
+                (this.earn.tx_box.ton().cloned(), this.window_session())
             else {
                 return dialog.on_close(on_close);
             };
@@ -251,7 +252,8 @@ impl QuillApp {
                 this.close_earn_tx(cx);
             });
         app.update(cx, |this, cx| {
-            let (Some(tx), Some(session)) = (this.earn.tx_box.star().cloned(), this.session())
+            let (Some(tx), Some(session)) =
+                (this.earn.tx_box.star().cloned(), this.window_session())
             else {
                 return dialog.on_close(on_close);
             };
@@ -276,7 +278,7 @@ impl QuillApp {
 
     /// Ask for the boost link the box shows; a refused send says so.
     pub(super) fn ask_boost_link(&mut self, chat_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live
                 .driver
                 .fetch_chat_boost_link(quill::ids::ChatId(chat_id))
@@ -305,7 +307,7 @@ impl QuillApp {
                 this.close_earn_ask_boost(cx);
             });
         app.update(cx, |this, cx| {
-            let (Some(ask), Some(session)) = (this.earn.ask_boost, this.session()) else {
+            let (Some(ask), Some(session)) = (this.earn.ask_boost, this.window_session()) else {
                 return dialog.on_close(on_close);
             };
             let (chat_id, level) = (ask.chat_id, ask.level);

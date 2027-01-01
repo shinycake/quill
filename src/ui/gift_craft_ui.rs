@@ -143,7 +143,7 @@ fn craft_panel(count: usize) -> Div {
 
 impl QuillApp {
     pub(super) fn craft_session(&self) -> Option<&CraftSession> {
-        self.session()
+        self.window_session()
             .and_then(|s| s.payments.gift_market.craft.as_ref())
     }
 
@@ -170,7 +170,7 @@ impl QuillApp {
         let Some(primary) = self.gift_market.craft.primary().cloned() else {
             return;
         };
-        let started = match self.live.as_mut() {
+        let started = match self.window_client_mut() {
             Some(live) => live.driver.open_gift_craft(primary).is_ok(),
             None => self.gift_market_mut().is_some_and(|market| {
                 // The demo keeps the lists it seeded.
@@ -203,14 +203,14 @@ impl QuillApp {
     }
 
     fn open_craft_select(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.preload_craft_lists();
         }
         self.market_push(MarketBox::CraftSelect, cx);
     }
 
     fn open_craftable_models(&mut self, gift_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.fetch_gift_upgrade_preview(gift_id);
         }
         self.market_push(MarketBox::Variants { gift_id }, cx);
@@ -218,7 +218,7 @@ impl QuillApp {
 
     /// The craft button: `craftGift`, and the forge starts.
     pub(super) fn craft_now(&mut self, cx: &mut Context<Self>) {
-        let started = match self.live.as_mut() {
+        let started = match self.window_client_mut() {
             Some(live) => live.driver.craft_gift().is_ok(),
             // The demo crafts nothing; the forge ends in a failure.
             None => self
@@ -241,7 +241,7 @@ impl QuillApp {
     /// "Craft Another Gift" / "Craft New Gift": empty slots and fresh
     /// lists, then "Select Gifts" for the first one.
     pub(super) fn craft_again(&mut self, cx: &mut Context<Self>) {
-        let demo = self.live.is_none();
+        let demo = self.in_demo();
         if let Some(craft) = self.craft_mut() {
             let used: Vec<String> = craft
                 .slots
@@ -258,7 +258,7 @@ impl QuillApp {
                 craft.reset_lists();
             }
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.preload_craft_lists();
         }
         self.market_replace(MarketBox::CraftSelect, cx);
@@ -272,7 +272,7 @@ impl QuillApp {
         if started.elapsed().as_secs_f32() < FORGE_SECONDS {
             return;
         }
-        let demo = self.live.is_none();
+        let demo = self.in_demo();
         let Some(craft) = self.craft_mut() else {
             self.gift_market.craft.end_forge();
             self.after_craft_pop();
@@ -348,7 +348,7 @@ impl QuillApp {
     pub(super) fn craft_info_box(&mut self, cx: &mut Context<Self>) -> BoxView {
         let roots = self.media_display_roots();
         let mut body = div().flex().flex_col().gap_4();
-        if let Some(session) = self.session()
+        if let Some(session) = self.window_session()
             && let Some(primary) = self.gift_market.craft.primary()
         {
             body = body.child(
@@ -413,7 +413,7 @@ impl QuillApp {
             return self.forge_box(started, cx);
         }
         let roots = self.media_display_roots();
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return BoxView::new(tr(keys::GIFT_CRAFT_TITLE), div());
         };
         let Some(craft) = session.payments.gift_market.craft.as_ref() else {
@@ -583,7 +583,7 @@ impl QuillApp {
         let progress = (elapsed / FORGE_SECONDS).clamp(0., 1.);
         self.request_animation_tick(30, cx);
         let roots = self.media_display_roots();
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return BoxView::new(tr(keys::GIFT_CRAFT_PROGRESS), div());
         };
         let Some(craft) = session.payments.gift_market.craft.as_ref() else {
@@ -659,7 +659,7 @@ impl QuillApp {
 
     pub(super) fn craft_result_box(&mut self, cx: &mut Context<Self>) -> BoxView {
         let roots = self.media_display_roots();
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return BoxView::new(tr(keys::GIFT_CRAFT_FAILED_TITLE), div());
         };
         let Some(craft) = session.payments.gift_market.craft.as_ref() else {

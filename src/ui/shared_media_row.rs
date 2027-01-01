@@ -25,7 +25,7 @@ impl QuillApp {
     /// downloads (a press cancels), play otherwise.
     fn shared_track_icon(&self, item: &SharedMediaItem) -> IconName {
         let chat = self
-            .session()
+            .window_session()
             .and_then(|session| session.media.shared_media.chat_id());
         let active = self.active_playback_id() == Some(item.message_id)
             && self
@@ -36,7 +36,7 @@ impl QuillApp {
         if active && self.is_playing() {
             return IconName::Pause;
         }
-        let fetching = self.session().is_some_and(|session| {
+        let fetching = self.window_session().is_some_and(|session| {
             super::message_media::file_is_downloading(
                 item.file,
                 &session.media.files,
@@ -55,7 +55,7 @@ impl QuillApp {
         &self,
         item: &SharedMediaItem,
     ) -> Option<SharedMediaLines> {
-        let session = self.session();
+        let session = self.window_session();
         let named = |name: Option<String>, sender: Option<MessageSender>| {
             name.filter(|name| !name.is_empty()).unwrap_or_else(|| {
                 match sender {
@@ -247,7 +247,7 @@ impl QuillApp {
             .child(link.display.clone());
         let (Some(url), Some(chat_id)) = (
             link.url.clone(),
-            self.session()
+            self.window_session()
                 .and_then(|session| session.media.shared_media.chat_id()),
         ) else {
             return line.into_any_element();

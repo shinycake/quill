@@ -29,6 +29,7 @@ mod view_model;
 mod demo;
 
 use super::app::QuillApp;
+use crate::ui::chat_window::WindowKey;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::*;
 use quill::clock::Instant;
@@ -201,7 +202,7 @@ pub(super) enum QrShare {
     /// The chooser of the window `window` (`None`: the main window), with
     /// the card image to attach in the chat it picks.
     Chooser {
-        window: Option<ChatId>,
+        window: WindowKey,
         image: Option<PathBuf>,
     },
 }
@@ -324,13 +325,8 @@ impl QuillApp {
 
     /// The session's part for the box, live or demo.
     fn qr_data_mut(&mut self) -> Option<&mut PeerQrData> {
-        match self.live.as_mut() {
-            Some(live) => Some(&mut live.driver.session.users_state.peer_qr),
-            None => self
-                .demo_session
-                .as_mut()
-                .map(|session| &mut session.users_state.peer_qr),
-        }
+        self.window_session_mut()
+            .map(|session| &mut session.users_state.peer_qr)
     }
 
     /// Open the box for `subject`, replacing any open one, and ask the
@@ -366,7 +362,7 @@ impl QuillApp {
         if own && let Some(data) = self.qr_data_mut() {
             data.retry_contact_link();
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if let Some(peer) = peer {
                 let _ = live
                     .driver
@@ -418,7 +414,7 @@ impl QuillApp {
         let Some(peer) = self.qr_peer() else {
             return;
         };
-        let served = self.session().and_then(|session| {
+        let served = self.window_session().and_then(|session| {
             let theme = session.qr_served_theme(peer)?;
             Some(theme.choice(&session.users_state.peer_qr.backdrops.list))
         });
@@ -466,8 +462,7 @@ impl QuillApp {
             match effect {
                 QrEffect::RequestFreeCode(what) => {
                     let sent = self
-                        .live
-                        .as_mut()
+                        .window_client_mut()
                         .and_then(|live| live.driver.fetch_free_code(what).ok());
                     match sent {
                         Some(request) => self.qr_act(QrAction::FreeSent { what, request }, cx),
@@ -478,7 +473,7 @@ impl QuillApp {
                 QrEffect::SaveTheme { choice } => self.qr_save_theme(choice, cx),
                 QrEffect::LoadGifts { more } => {
                     let now = quill::local_time::now_unix();
-                    if let (Some(peer), Some(live)) = (self.qr_peer(), self.live.as_mut()) {
+                    if let (Some(peer), Some(live)) = (self.qr_peer(), self.window_client_mut()) {
                         let _ = live.driver.fetch_share_theme_gifts(peer, more, now);
                     } else if more {
                         self.qr_demo_more_gifts(now);
@@ -494,7 +489,7 @@ impl QuillApp {
         let Some(peer) = self.qr_peer() else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let action = match live.driver.save_share_theme(peer, choice.clone()) {
                 Ok(request) => QrAction::SaveSent { request, choice },
                 Err(_) => QrAction::SaveUnsent { choice },
@@ -503,9 +498,9 @@ impl QuillApp {
             return;
         }
         let owner = self
-            .session()
+            .window_session()
             .and_then(|session| session.qr_theme_owner(peer));
-        let (Some(owner), Some(session)) = (owner, self.demo_session.as_mut()) else {
+        let (Some(owner), Some(session)) = (owner, self.window_demo_mut()) else {
             return;
         };
         // A local token for the demo's save: the request is answered here,
@@ -740,7 +735,7 @@ impl QuillApp {
         if !session_waits && free.is_none() && save.is_none() {
             return false;
         }
-        let Some(pending) = self.session().map(|session| {
+        let Some(pending) = self.window_session().map(|session| {
             session
                 .requests
                 .pending_ids()
@@ -786,7 +781,7 @@ impl QuillApp {
             .open
             .as_ref()
             .is_some_and(|open| self.qr_own_link(&open.state.subject).is_some());
-        if own && let Some(live) = self.live.as_mut() {
+        if own && let Some(live) = self.window_client_mut() {
             let _ = live
                 .driver
                 .ensure_own_contact_link(quill::local_time::now_unix());
@@ -796,7 +791,7 @@ impl QuillApp {
     /// The box hides under the share chooser; a cancelled share brings it
     /// back as it was, and its card file goes.
     pub(super) fn qr_share_cancelled(&mut self, cx: &mut Context<Self>) {
-        let asker = self.asking_window().flatten();
+        let asker = self.asking_or_main();
         let ours = |open: &OpenQr| matches!(&open.share, QrShare::Chooser { window, .. } if *window == asker);
         if let Some(path) = self
             .peer_qr
@@ -812,7 +807,7 @@ impl QuillApp {
     /// A chat was picked for the shared link: the box is done, and the
     /// card waits to go into that chat's composer.
     pub(super) fn qr_share_chosen(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        let asker = self.asking_window().flatten();
+        let asker = self.asking_or_main();
         let Some(open) = self.peer_qr.open.as_mut() else {
             return;
         };

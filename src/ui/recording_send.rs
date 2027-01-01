@@ -175,7 +175,7 @@ impl QuillApp {
     /// keeps its own.
     fn reserve_draft_clear_for(&mut self, target: SendTarget) -> SendTarget {
         // Asked before the send drops the local copy.
-        let left_on_server = self.session().is_some_and(|session| {
+        let left_on_server = self.window_session().is_some_and(|session| {
             session
                 .draft_for(target.chat_id, target.slot.draft.topic)
                 .is_some()
@@ -335,7 +335,7 @@ impl QuillApp {
                 return None;
             }
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let sent = live.driver.send_voice_note_to(
                 target.chat_id,
                 &target.place,
@@ -354,7 +354,7 @@ impl QuillApp {
                     keys::Q_MISC_COULD_NOT_SEND_VOICE_NOTE,
                 )));
             }
-        } else if self.demo_session.is_some() {
+        } else if self.main_demo().is_some() {
             if target.is_open(self.send_slot().as_ref()) {
                 self.apply_demo_voice(&draft, &target.caption, target.reply.as_ref());
                 self.set_note(StatusNote::silent(tr(
@@ -467,7 +467,7 @@ impl QuillApp {
                 return None;
             }
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let sent = live.driver.send_recorded_video_note_to(
                 target.chat_id,
                 &target.place,
@@ -484,7 +484,7 @@ impl QuillApp {
                     keys::Q_MISC_COULD_NOT_SEND_VIDEO_NOTE,
                 )));
             }
-        } else if self.demo_session.is_some() {
+        } else if self.main_demo().is_some() {
             if !target.is_open(self.send_slot().as_ref()) {
                 let _ = std::fs::remove_file(&draft.path);
                 self.set_note(StatusNote::silent(tr(
@@ -529,7 +529,7 @@ impl QuillApp {
             return;
         }
         let hq = self
-            .session()
+            .window_session()
             .is_some_and(|session| session.settings.media_prefs.hq_round_videos);
         let choice = self.capture_choice();
         let start = self.recording.next_start_id();

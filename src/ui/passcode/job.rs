@@ -35,7 +35,7 @@ impl QuillApp {
                 } else if let Some((out, done)) = answered {
                     this.in_window_of(window, cx, |this, window, cx| done(this, out, window, cx));
                 }
-                this.lock_held_for_job(fate, cx);
+                this.in_helper_window(cx, |this, cx| this.lock_held_for_job(fate, cx));
                 cx.notify();
             });
             if ran.is_err() {
@@ -46,12 +46,12 @@ impl QuillApp {
                         quill::passcode::global_unlock().clear();
                         return;
                     }
-                    match answered {
+                    this.in_helper_window(cx, |this, cx| match answered {
                         Some((out, done)) => {
                             this.finish_passcode_job_in_main_window(out, done, fate, cx)
                         }
                         None => this.lock_held_for_job(fate, cx),
-                    }
+                    });
                     cx.notify();
                 });
             }
@@ -86,7 +86,7 @@ impl QuillApp {
         cx.defer(move |cx| {
             let _ = main.update(cx, |_, window, cx| {
                 let _ = app.update(cx, |this, cx| {
-                    this.in_window_scope(None, cx, |this, cx| {
+                    this.in_window_scope(this.windows.main(), cx, |this, cx| {
                         done(this, out, window, cx);
                         this.lock_held_for_job(fate, cx);
                     });

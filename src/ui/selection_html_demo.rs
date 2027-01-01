@@ -96,7 +96,7 @@ pub(super) fn rich_blocks() -> Value {
 
 impl QuillApp {
     fn demo_save_html(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
@@ -143,6 +143,7 @@ mod tests {
     use crate::ui::keybindings::bind_keys;
     use crate::ui::screenshot_demo::ScreenshotDemo;
     use crate::ui::shell::QuillShell;
+    use crate::ui::test_act::ActAsMain as _;
     use gpui_kit::component::Root;
     use gpui_kit::test::TestWindowExt;
     use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
@@ -192,7 +193,7 @@ mod tests {
     }
 
     fn select(app: &Entity<QuillApp>, cx: &mut VisualTestContext, draft: Option<ForwardDraft>) {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.share.forward = draft.map_or(
                 crate::ui::forward_stage::ForwardStage::None,
                 crate::ui::forward_stage::ForwardStage::Selecting,
@@ -233,7 +234,7 @@ mod tests {
         assert!(has(&mut cx, BUTTON));
         cx.update(|window, cx| window.click(BUTTON, cx));
         frames(&mut cx);
-        assert!(app.read_with(&cx, |app, _| !app.share.forward.is_some()));
+        assert!(app.peek(&cx, |app, _| !app.share.forward.is_some()));
         assert!(!has(&mut cx, BUTTON));
     }
 
@@ -241,7 +242,7 @@ mod tests {
     fn each_ending_gets_its_toast_and_only_an_ending_redraws(cx: &mut TestAppContext) {
         use quill::rich_html::RichHtmlOutcome;
         let (app, mut cx) = new_app(cx);
-        app.update(&mut cx, |app, _| {
+        app.act(&mut cx, |app, _| {
             // Nothing ended (the demo has no live session): no redraw asked.
             assert!(!app.poll_rich_html_exports());
 
@@ -272,8 +273,8 @@ mod tests {
     #[gpui_kit::test]
     fn protected_chats_never_offer_it(cx: &mut TestAppContext) {
         let (app, mut cx) = new_app(cx);
-        app.update(&mut cx, |app, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act(&mut cx, |app, cx| {
+            if let Some(session) = app.clients.main_demo_mut() {
                 let seq = std::sync::atomic::AtomicU64::new(session.last_seq + 1);
                 let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> =
                     app.demo_ui.sink.clone();

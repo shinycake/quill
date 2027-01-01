@@ -5,6 +5,7 @@
 
 use super::admin_ui_tests::{ADA, BASIC, BOB, GROUP, Rig, Viewer, admin, member};
 use crate::ui::message_menu_ui::ModerationOffer;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{SharedString, TestAppContext};
 use quill::add_special::SpecialRole;
@@ -17,7 +18,7 @@ use serde_json::{Value, json};
 
 /// Every place a refusal is drawn that currently holds one.
 fn shown(rig: &mut Rig) -> Vec<&'static str> {
-    rig.app.read_with(&rig.vcx, |app, _| {
+    rig.app.peek(&rig.vcx, |app, _| {
         let mut places = Vec::new();
         if app
             .screen
@@ -28,7 +29,7 @@ fn shown(rig: &mut Rig) -> Vec<&'static str> {
             places.push("note");
         }
         if app
-            .session()
+            .main_session()
             .is_some_and(|s| s.groups.member_action_error(GROUP.0).is_some())
         {
             places.push("lists");
@@ -59,7 +60,7 @@ fn accept(rig: &mut Rig, kind: &str) {
 /// Every toast on screen or waiting.
 fn toasts(rig: &mut Rig) -> Vec<String> {
     rig.app
-        .read_with(&rig.vcx, |app, _| app.screen.connection.toasts.texts())
+        .peek(&rig.vcx, |app, _| app.screen.connection.toasts.texts())
 }
 
 fn confirmations(rig: &mut Rig) -> Vec<String> {
@@ -98,7 +99,7 @@ fn assert_nothing_sent_and_box_stays(rig: &mut Rig) {
     rig.click("g1-restrict-submit");
     assert_eq!(statuses(rig), Vec::<Value>::new(), "no request");
     assert_eq!(rig.shown(), Some("Restrict"), "the box stays");
-    let note = rig.app.read_with(&rig.vcx, |app, _| {
+    let note = rig.app.peek(&rig.vcx, |app, _| {
         app.screen.connection.status_note().to_string()
     });
     assert!(!note.contains("restricted"), "no success: {note}");
@@ -129,7 +130,7 @@ fn so_does_one_in_a_group_whose_defaults_already_forbid_something(cx: &mut TestA
     answer_lookup(&mut rig, plain(ADA));
     assert_nothing_sent_and_box_stays(&mut rig);
     // Allowing what the group forbids takes nothing away either.
-    rig.app.update(&mut rig.vcx, |app, cx| {
+    rig.app.act(&mut rig.vcx, |app, cx| {
         if let Some(dialog) = app.admin.restrict_dialog.as_mut() {
             dialog.permissions = ChatPermissions::all();
         }
@@ -144,7 +145,7 @@ fn so_does_one_in_a_group_whose_defaults_already_forbid_something(cx: &mut TestA
 fn so_does_one_in_a_basic_group(cx: &mut TestAppContext) {
     let mut rig = Rig::new(cx, Viewer::Owner);
     rig.basic_group();
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.select_listed_chat(BASIC, window, cx);
         app.open_member_dialog(BASIC, window, cx);
         cx.notify();
@@ -155,7 +156,7 @@ fn so_does_one_in_a_basic_group(cx: &mut TestAppContext) {
         json!({"@type": "basicGroupFullInfo", "description": "", "creator_user_id": 1,
             "members": [member(ADA)]}),
     );
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.open_restrict_dialog(BASIC, ADA, false, window, cx);
     });
     rig.frame();
@@ -208,7 +209,7 @@ fn an_existing_restriction_is_still_lifted_by_allowing_everything(cx: &mut TestA
 
 /// The delete box for `count` messages of Ada's.
 fn open_delete_box(rig: &mut Rig, count: i64) {
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.select_listed_chat(GROUP, window, cx);
         let ids: Vec<MessageId> = (1..=count).map(|n| MessageId(n << 20)).collect();
         let confirm = DeleteConfirm {
@@ -287,7 +288,7 @@ fn a_refused_restriction_with_several_messages_shows_once(cx: &mut TestAppContex
 fn a_delete_box_refusal_survives_opening_the_member_list(cx: &mut TestAppContext) {
     let mut rig = Rig::new(cx, Viewer::Owner);
     delete_and_moderate(&mut rig, 1, false);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.open_member_dialog(GROUP, window, cx);
     });
     rig.frame();
@@ -375,7 +376,7 @@ fn a_refused_remove_from_the_member_list_shows_once_on_the_list(cx: &mut TestApp
 #[gpui_kit::test]
 fn a_refused_remove_from_the_info_panel_shows_as_a_note(cx: &mut TestAppContext) {
     let mut rig = Rig::new(cx, Viewer::Owner);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.select_listed_chat(GROUP, window, cx);
         app.run_member_action(
             GROUP,
@@ -395,7 +396,7 @@ fn a_refused_remove_from_the_info_panel_shows_as_a_note(cx: &mut TestAppContext)
 #[gpui_kit::test]
 fn a_refused_remove_user_pick_shows_once_as_a_note(cx: &mut TestAppContext) {
     let mut rig = Rig::new(cx, Viewer::Owner);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.select_listed_chat(GROUP, window, cx);
         app.open_add_special(GROUP, SpecialRole::Kicked, window, cx);
     });
@@ -487,7 +488,7 @@ fn a_failed_membership_lookup_sends_no_restriction(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_ban_the_driver_refuses_to_send_says_so(cx: &mut TestAppContext) {
     let mut rig = Rig::new(cx, Viewer::Owner);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.select_listed_chat(GROUP, window, cx);
     });
     // The right is gone by the time the box answers.
@@ -495,7 +496,7 @@ fn a_ban_the_driver_refuses_to_send_says_so(cx: &mut TestAppContext) {
     rig.click("delete-moderate-ban");
     rig.supergroup(json!({"@type": "chatMemberStatusMember"}));
     rig.click("ok");
-    rig.app.update(&mut rig.vcx, |app, cx| app.poll_pass(cx));
+    rig.app.act(&mut rig.vcx, |app, cx| app.poll_pass(cx));
     assert_eq!(statuses(&mut rig), Vec::<Value>::new());
     assert!(
         toasts(&mut rig).contains(&"Couldn't update member status".to_string()),
@@ -509,7 +510,7 @@ fn a_ban_the_driver_refuses_to_send_says_so(cx: &mut TestAppContext) {
 /// Point the info panel or a search at Ada with no current list holding her.
 fn open_unheld(rig: &mut Rig) {
     defaults(rig, ChatPermissions::all());
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.select_listed_chat(GROUP, window, cx);
         app.open_restrict_dialog(GROUP, ADA, false, window, cx);
     });
@@ -522,7 +523,7 @@ fn an_unheld_member_is_looked_up_before_anything_can_be_saved(cx: &mut TestAppCo
     open_unheld(&mut rig);
     assert_eq!(rig.sent("getChatMember").len(), 1);
     rig.click("g1-restrict-permission-0");
-    rig.app.read_with(&rig.vcx, |app, _| {
+    rig.app.peek(&rig.vcx, |app, _| {
         let dialog = app.admin.restrict_dialog.as_ref().expect("the box");
         assert!(
             dialog.permissions.can_send_basic_messages,
@@ -533,13 +534,13 @@ fn an_unheld_member_is_looked_up_before_anything_can_be_saved(cx: &mut TestAppCo
     assert_eq!(statuses(&mut rig), Vec::<Value>::new());
 
     // Ten days ahead on the app's clock.
-    let until = rig.app.read_with(&rig.vcx, |_, cx| {
+    let until = rig.app.peek(&rig.vcx, |_, cx| {
         crate::ui::wall_clock::WallClock::of(cx).now()
     }) + 10 * 86_400;
     let mut muted = restricted(ADA);
     muted["status"]["restricted_until_date"] = json!(until);
     answer_lookup(&mut rig, muted.clone());
-    rig.app.read_with(&rig.vcx, |app, _| {
+    rig.app.peek(&rig.vcx, |app, _| {
         let dialog = app.admin.restrict_dialog.as_ref().expect("the box");
         assert!(!dialog.permissions.can_send_photos, "the saved mute");
         assert_eq!(dialog.until, RestrictUntil::Custom(until));
@@ -600,7 +601,7 @@ fn a_stale_row_is_not_what_the_box_starts_from(cx: &mut TestAppContext) {
     let mut rig = member_box(cx, "Restrict user");
     accept(&mut rig, "setChatMemberStatus");
     let lookups = rig.sent("getChatMember").len();
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.open_restrict_dialog(GROUP, ADA, false, window, cx);
     });
     rig.frame();
@@ -624,7 +625,7 @@ fn an_unrestrict_and_an_unban_are_confirmed_after_the_answer(cx: &mut TestAppCon
 #[gpui_kit::test]
 fn the_delete_box_offers_no_ban_of_an_administrator_you_cannot_edit(cx: &mut TestAppContext) {
     let mut rig = Rig::new(cx, Viewer::Moderator);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.select_listed_chat(GROUP, window, cx);
     });
     rig.frame();
@@ -636,9 +637,9 @@ fn the_delete_box_offers_no_ban_of_an_administrator_you_cannot_edit(cx: &mut Tes
             "text": {"@type": "formattedText", "text": "hi", "entities": []}}}}),
     );
     let offered = |rig: &mut Rig| {
-        rig.app.read_with(&rig.vcx, |app, _| {
+        rig.app.peek(&rig.vcx, |app, _| {
             let message = app
-                .session()
+                .main_session()
                 .and_then(|s| s.histories.get(&GROUP.0))
                 .and_then(|history| history.messages.get(&(1 << 20)))
                 .cloned()
@@ -652,7 +653,7 @@ fn the_delete_box_offers_no_ban_of_an_administrator_you_cannot_edit(cx: &mut Tes
         })
     };
     assert!(offered(&mut rig), "unknown: offered, and a refusal shows");
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.open_member_dialog(GROUP, window, cx);
     });
     rig.frame();
@@ -678,7 +679,7 @@ fn the_mute_switch_turns_off_everything_that_sends_and_back(cx: &mut TestAppCont
     rig.member_menu("Restrict user");
     answer_lookup(&mut rig, plain(ADA));
     let shown = |rig: &mut Rig| {
-        rig.app.read_with(&rig.vcx, |app, _| {
+        rig.app.peek(&rig.vcx, |app, _| {
             app.admin
                 .restrict_dialog
                 .as_ref()
@@ -711,7 +712,7 @@ fn a_current_list_is_only_a_preview_until_the_lookup_answers(cx: &mut TestAppCon
     rig.member_menu("Restrict user");
     assert_eq!(rig.sent("getChatMember").len(), 1, "asked on opening");
     let permissions = |rig: &mut Rig| {
-        rig.app.read_with(&rig.vcx, |app, _| {
+        rig.app.peek(&rig.vcx, |app, _| {
             app.admin
                 .restrict_dialog
                 .as_ref()

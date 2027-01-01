@@ -106,7 +106,7 @@ impl QuillApp {
         // background client on screen since: that client stays, and the
         // call answered on it with it.
         let held = self.account.passcode.connect_at_unlock.take();
-        if held.is_some() && held == self.current_account() && self.live.is_none() {
+        if held.is_some() && held == self.current_account() && self.main_client().is_none() {
             self.start_connection(cx);
         }
         self.ensure_background_accounts(cx);
@@ -146,11 +146,13 @@ impl QuillApp {
             app.drop_section_swipes();
             // And its inline clips: a locked chat window runs no frame
             // upkeep, so a round video playing there kept its sound.
-            app.players.inline_videos.leave_window(app.windows.scope);
+            app.players
+                .inline_videos
+                .leave_window(app.windows.here().os());
             // Its message widgets too: a locked window draws no history
             // pass to say they left, so their runtimes would keep running
             // and their public data being polled behind the lock screen.
-            app.widgets_left_window(app.windows.scope);
+            app.widgets_left_window(app.windows.here());
         });
         // A clip parked to play goes with the clips; a voice note or song
         // parked for its download plays on, as tdesktop's player does.
@@ -199,7 +201,7 @@ impl QuillApp {
         // notifies again (`shown_in_active_window`).
         // A chat window's locked frame does not mark it active again
         // (`render_locked`).
-        if let Some(session) = self.session_mut() {
+        if let Some(session) = self.main_session_mut() {
             session.active_window_chats.clear();
         }
         // The call windows stay answerable, but their boxes and secrets go

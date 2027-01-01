@@ -8,8 +8,8 @@ const SENT: i64 = 9_999;
 
 /// Whether the history of `window` follows its newest row.
 fn at_latest(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, window: Option<ChatId>) -> bool {
-    app.update(vcx, |app, cx| {
-        app.in_window_scope(window, cx, |app, cx| {
+    app.act(vcx, |app, cx| {
+        app.in_window_scope(app.window_at(window), cx, |app, cx| {
             app.history.scroller.read(cx).is_following_tail()
         })
         .expect("the window")
@@ -20,7 +20,7 @@ fn at_latest(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, window: Option
 fn a_send_shows_the_message_in_every_window_that_was_filtering(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     let main = vcx.update(|window, _| window.window_handle());
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_chat_in_new_window(CHAT, window, cx);
     });
     settle(&mut vcx);
@@ -31,8 +31,8 @@ fn a_send_shows_the_message_in_every_window_that_was_filtering(cx: &mut TestAppC
         .expect("the chat's window");
     let mut own = VisualTestContext::from_window(other, &vcx);
     // The main window shows Saved Messages too, and both filter it.
-    app.update(&mut vcx, |app, cx| {
-        app.demo_session.as_mut().expect("demo").open_chat(CHAT);
+    app.act(&mut vcx, |app, cx| {
+        app.clients.main_demo_mut().expect("demo").open_chat(CHAT);
         cx.notify();
     });
     settle(&mut vcx);
@@ -41,8 +41,8 @@ fn a_send_shows_the_message_in_every_window_that_was_filtering(cx: &mut TestAppC
         let vcx = if window.is_some() { &mut own } else { &mut vcx };
         scroll_back(vcx);
         scroll_back(vcx);
-        app.update(vcx, |app, cx| {
-            app.in_window_scope(window, cx, |app, cx| {
+        app.act(vcx, |app, cx| {
+            app.in_window_scope(app.window_at(window), cx, |app, cx| {
                 app.click_saved_tag(ReactionType::emoji("👍"), None, cx);
             });
         });
@@ -80,8 +80,8 @@ fn another_chat_opens_in_its_own_place_after_a_send_closed_the_filter(cx: &mut T
     click(&mut vcx, chip);
     // No frame between the send and the other chat: one update.
     let json = message(SENT, None, true).to_string();
-    app.update_in(&mut vcx, |app, window, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(&mut vcx, |app, window, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
         let seq = AtomicU64::new(session.last_seq + 1);
         session.apply(copy_and_parse(&json, &seq, &sink).expect("parses"));
@@ -98,17 +98,17 @@ fn the_latest_is_the_bottom_after_a_jump_out_of_the_filter(cx: &mut TestAppConte
     scroll_back(&mut vcx);
     let (_, chip) = chip(&app, &mut vcx);
     click(&mut vcx, chip);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.jump_to_message_from_outside(MessageId(FIRST + 1), cx);
     });
     settle(&mut vcx);
     assert_eq!(mode(&app, &mut vcx), None, "the jump left the filter");
-    app.update(&mut vcx, |app, cx| app.jump_to_latest_messages(cx));
+    app.act(&mut vcx, |app, cx| app.jump_to_latest_messages(cx));
     settle(&mut vcx);
     assert!(at_latest(&app, &mut vcx, None));
     // The rows are replaced without a jump, as when the newest page lands.
-    app.update(&mut vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(&mut vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let history = session.histories.get_mut(&CHAT.0).expect("history");
         history.window_epoch += 1;
         cx.notify();
@@ -188,8 +188,8 @@ fn the_hint_of_a_tag_leaves_the_reaction_button_free(cx: &mut TestAppContext) {
     crate::ui::every_look_tests::in_looks(&app, &mut vcx, 800., paired, |vcx, look| {
         settle(vcx);
         let (id, chip) = chip(&app, vcx);
-        app.update(vcx, |app, cx| {
-            let session = app.demo_session.as_mut().expect("demo session");
+        app.act(vcx, |app, cx| {
+            let session = app.clients.main_demo_mut().expect("demo session");
             crate::ui::demos::reaction_fixtures::seed_reaction_options(
                 session,
                 CHAT,

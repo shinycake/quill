@@ -12,11 +12,11 @@ impl QuillApp {
     /// The list under the limit box's text; asks for it the first time.
     pub(super) fn public_links_list(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let fetch = self
-            .session()
+            .window_session()
             .map(|s| s.groups.group_type.public_chats.clone())
             .unwrap_or_default();
         if fetch == PublicChatsFetch::None
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             let _ = live.driver.load_created_public_chats();
         }
@@ -54,7 +54,7 @@ impl QuillApp {
                                     .ghost()
                                     .small()
                                     .on_click(cx.listener(|this, _, _, cx| {
-                                        if let Some(live) = this.live.as_mut() {
+                                        if let Some(live) = this.window_client_mut() {
                                             let _ = live.driver.retry_created_public_chats();
                                         }
                                         cx.notify();
@@ -75,11 +75,11 @@ impl QuillApp {
             }
         };
         let revoking = self
-            .session()
+            .window_session()
             .and_then(|s| s.groups.group_type.revoke.revoking())
             .map(|revoke| revoke.chat_id);
         for chat_id in chats {
-            let Some(session) = self.session() else {
+            let Some(session) = self.window_session() else {
                 break;
             };
             let Some(chat) = session.chats.get(&chat_id.0) else {
@@ -176,7 +176,7 @@ impl QuillApp {
     /// Revoke; once both answers came, the Type box's link is checked
     /// again (tdesktop goes back to Public and checks it).
     fn revoke_public_link(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_PEOPLE_DEMO_MODE_THIS_NEEDS_A)));
             cx.notify();
             return;

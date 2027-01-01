@@ -22,7 +22,7 @@ fn a_service_message_shows_its_reactions_centred_under_it(cx: &mut TestAppContex
     let vcx = &mut vcx;
     open_group(&app, vcx);
     apply(&app, vcx, &[JOINED]);
-    app.update(vcx, |app, cx| app.jump_to_latest_messages(cx));
+    app.act(vcx, |app, cx| app.jump_to_latest_messages(cx));
     frames(vcx);
     assert!(vcx.debug_bounds("service-row-210").is_some());
     assert!(vcx.debug_bounds("reaction-chips-210").is_none());
@@ -55,9 +55,9 @@ fn a_click_on_a_tag_searches_it_and_keeps_it(cx: &mut TestAppContext) {
         .replace(r#""are_tags":false"#, r#""are_tags":true"#)
         .replace(r#""is_chosen":false"#, r#""is_chosen":true"#);
     apply(&app, vcx, &[JOINED, &tagged]);
-    app.update(vcx, |app, cx| {
-        app.demo_session
-            .as_mut()
+    app.act(vcx, |app, cx| {
+        app.clients
+            .main_demo_mut()
             .expect("demo")
             .payments
             .premium_option = Some(true);
@@ -67,8 +67,8 @@ fn a_click_on_a_tag_searches_it_and_keeps_it(cx: &mut TestAppContext) {
     let chips = vcx.debug_bounds("reaction-chips-210").expect("the tag");
     vcx.simulate_click(chips.center(), Default::default());
     frames(vcx);
-    app.read_with(vcx, |app, _| {
-        let session = app.session().expect("demo");
+    app.peek(vcx, |app, _| {
+        let session = app.main_session().expect("demo");
         let searched = session.threads.saved.tag_view.search().map(|s| &s.tag);
         assert_eq!(
             searched,
@@ -90,9 +90,9 @@ fn without_premium_a_click_on_a_tag_offers_it_and_keeps_the_tag(cx: &mut TestApp
         .replace(r#""are_tags":false"#, r#""are_tags":true"#)
         .replace(r#""is_chosen":false"#, r#""is_chosen":true"#);
     apply(&app, vcx, &[JOINED, &tagged]);
-    app.update(vcx, |app, cx| {
-        app.demo_session
-            .as_mut()
+    app.act(vcx, |app, cx| {
+        app.clients
+            .main_demo_mut()
             .expect("demo")
             .payments
             .premium_option = Some(false);
@@ -102,8 +102,8 @@ fn without_premium_a_click_on_a_tag_offers_it_and_keeps_the_tag(cx: &mut TestApp
     let chips = vcx.debug_bounds("reaction-chips-210").expect("the tag");
     vcx.simulate_click(chips.center(), Default::default());
     frames(vcx);
-    app.read_with(vcx, |app, _| {
-        let session = app.session().expect("demo");
+    app.peek(vcx, |app, _| {
+        let session = app.main_session().expect("demo");
         assert!(session.payments.hub.premium_box.is_some(), "offered");
         assert!(session.threads.saved.tag_view.search().is_none());
         let message = session

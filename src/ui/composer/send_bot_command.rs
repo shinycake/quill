@@ -51,11 +51,11 @@ impl QuillApp {
         command: &str,
         cx: &mut Context<Self>,
     ) -> MenuSendOutcome {
-        if self.live.is_none() {
-            if self.demo_session.is_none() {
+        if self.window_client().is_none() {
+            if self.main_demo().is_none() {
                 return MenuSendOutcome::Unavailable;
             }
-            let chat_id = self.demo_session.as_ref().and_then(|s| s.open_chat_id());
+            let chat_id = self.main_demo().and_then(|s| s.open_chat_id());
             if chat_id.is_some_and(|chat| self.slow_mode_blocked(chat, cx)) {
                 return MenuSendOutcome::Refused;
             }
@@ -73,7 +73,7 @@ impl QuillApp {
         if !matches!(self.pane_mode(), PaneMode::Ready) {
             return MenuSendOutcome::Unavailable;
         }
-        if self.session().is_some_and(|s| s.is_frozen()) {
+        if self.window_session().is_some_and(|s| s.is_frozen()) {
             self.set_note(StatusNote::error(tr(
                 keys::Q_CHAT_YOUR_ACCOUNT_IS_FROZEN_AND,
             )));
@@ -84,7 +84,7 @@ impl QuillApp {
             return MenuSendOutcome::Refused;
         };
         let supported = self
-            .session()
+            .window_session()
             .and_then(|s| s.chats.get(&chat_id.0))
             .is_some_and(|chat| chat.supported());
         if !supported {
@@ -101,7 +101,7 @@ impl QuillApp {
             literal_text: true,
             ..SendOptions::default()
         };
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return MenuSendOutcome::Refused;
         };
         let snapshot =
@@ -196,7 +196,7 @@ impl QuillApp {
         let Some(request) = self.chat_ui.menu_send.request() else {
             return;
         };
-        let outcome = self.live.as_ref().map_or(PaidOutcome::Unknown, |live| {
+        let outcome = self.window_client().map_or(PaidOutcome::Unknown, |live| {
             live.driver.paid_send_outcome(request)
         });
         if let Some(release) = self.chat_ui.menu_send.settle(outcome) {

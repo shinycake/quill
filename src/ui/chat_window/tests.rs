@@ -8,6 +8,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::recording_state::{CaptureFor, CaptureMedia};
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::component::input::TextareaState;
 use gpui_kit::test::TestWindowExt;
@@ -69,7 +70,7 @@ impl Harness {
     ) -> AnyWindowHandle {
         let app = self.app.clone();
         cx.update_window(self.main, |_, window, cx| {
-            app.update(cx, |app, cx| app.open_chat_in_new_window(chat, window, cx));
+            app.act(cx, |app, cx| app.open_chat_in_new_window(chat, window, cx));
         })
         .unwrap();
         // The window opens in a deferred step.
@@ -99,19 +100,21 @@ impl Harness {
     /// input, draw or poll would: a chat window's state stays in place
     /// after its input until then.
     pub(super) fn settle(&self, cx: &mut TestAppContext) {
-        self.app.update(cx, |app, _| app.set_window_scope(None));
+        self.app
+            .act(cx, |app, _| app.set_window_scope(app.window_at(None)));
     }
 
     pub(super) fn open_chat(&self, cx: &mut TestAppContext) -> Option<ChatId> {
         self.settle(cx);
-        self.app
-            .read_with(cx, |app, _| app.session().and_then(|s| s.open_chat_id()))
+        self.app.peek(cx, |app, _| {
+            app.main_session().and_then(|s| s.open_chat_id())
+        })
     }
 
     fn window_chats(&self, cx: &mut TestAppContext) -> Vec<ChatId> {
         self.settle(cx);
-        self.app.read_with(cx, |app, _| {
-            app.session()
+        self.app.peek(cx, |app, _| {
+            app.main_session()
                 .map(|s| s.window_chats.iter().copied().collect())
                 .unwrap_or_default()
         })
@@ -121,8 +124,8 @@ impl Harness {
     /// message it replies to.
     fn newest(&self, chat: ChatId, cx: &mut TestAppContext) -> Option<(String, Option<MessageId>)> {
         self.settle(cx);
-        self.app.read_with(cx, |app, _| {
-            let history = app.session()?.histories.get(&chat.0)?;
+        self.app.peek(cx, |app, _| {
+            let history = app.main_session()?.histories.get(&chat.0)?;
             let last = history.ordered().last().copied()?;
             let text = match &last.content {
                 MessageContent::Text(text) => text.text.clone(),
@@ -140,9 +143,9 @@ impl Harness {
     ) -> Entity<TextareaState> {
         self.settle(cx);
         self.app
-            .read_with(cx, |app, _| {
+            .peek(cx, |app, _| {
                 app.windows
-                    .slot_for(chat)
+                    .slot_for(app.window_at(chat))
                     .map(|slot| slot.borrow().composer.clone())
             })
             .expect("the chat has a window")
@@ -151,7 +154,7 @@ impl Harness {
     pub(super) fn main_composer_text(&self, cx: &mut TestAppContext) -> String {
         self.settle(cx);
         self.app
-            .read_with(cx, |app, cx| app.composer.read(cx).value().to_string())
+            .peek(cx, |app, cx| app.composer.read(cx).value().to_string())
     }
 }
 
@@ -167,7 +170,7 @@ fn typing_in_a_chat_window_sends_to_that_chat(cx: &mut TestAppContext) {
     assert_eq!(h.open_chat(cx), Some(OPEN));
     let view = h
         .app
-        .read_with(cx, |app, _| app.windows.view_for(OTHER))
+        .peek(cx, |app, _| app.windows.view_for(OTHER))
         .expect("the window's view");
     assert_eq!(view.read_with(cx, |view, _| view.chat_id()), OTHER);
     let composer = h.window_composer(OTHER, cx);
@@ -216,7 +219,8 @@ fn a_reply_started_in_a_chat_window_stays_in_that_window(cx: &mut TestAppContext
     let point = cx
         .update_window(chat_window, |_, window, cx| {
             window.render_frame(cx);
-            let row = h.app.read(cx).windows.slot_for(OTHER).expect("slot");
+            let app = h.app.read(cx);
+            let row = app.windows.slot_for(app.window_at(OTHER)).expect("slot");
             let row = row.borrow().history.painted_row_center(OTHER_LAST);
             gpui_kit::point(px(70.), row.y)
         })
@@ -226,8 +230,8 @@ fn a_reply_started_in_a_chat_window_stays_in_that_window(cx: &mut TestAppContext
     vcx.simulate_mouse_up(point, MouseButton::Right, Modifiers::default());
     vcx.run_until_parked();
     h.settle(cx);
-    let (window_menu, main_menu) = h.app.read_with(cx, |app, _| {
-        let slot = app.windows.slot_for(OTHER).expect("slot");
+    let (window_menu, main_menu) = h.app.peek(cx, |app, _| {
+        let slot = app.windows.slot_for(app.window_at(OTHER)).expect("slot");
         let window_menu = slot.borrow().message_ui.menu.at();
         (window_menu, app.message_ui.menu.at())
     });
@@ -241,16 +245,16 @@ fn a_reply_started_in_a_chat_window_stays_in_that_window(cx: &mut TestAppContext
     // "Reply" from that menu arms the window's compose field, not the
     // main window's.
     cx.update_window(chat_window, |_, window, cx| {
-        h.app.update(cx, |app, cx| {
-            app.in_window_scope(Some(OTHER), cx, |app, cx| {
+        h.app.act(cx, |app, cx| {
+            app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
                 app.begin_reply_from_message(OTHER, OTHER_LAST, window, cx);
             });
         });
     })
     .unwrap();
     h.settle(cx);
-    let (window_reply, main_reply) = h.app.read_with(cx, |app, _| {
-        let slot = app.windows.slot_for(OTHER).expect("slot");
+    let (window_reply, main_reply) = h.app.peek(cx, |app, _| {
+        let slot = app.windows.slot_for(app.window_at(OTHER)).expect("slot");
         let reply = slot.borrow().chat_ui.reply().cloned();
         (reply, app.chat_ui.reply().cloned())
     });
@@ -280,8 +284,8 @@ fn a_chat_windows_reply_to_a_deleted_option_sends_a_plain_reply(cx: &mut TestApp
     let _chat_window = h.open_in_new_window(OTHER, cx);
     // The window's message has no poll options, so a reply to option "gone"
     // points at an item that no longer exists.
-    let (sent, draft) = h.app.update(cx, |app, cx| {
-        app.in_window_scope(Some(OTHER), cx, |app, cx| {
+    let (sent, draft) = h.app.act(cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
             app.chat_ui.set_reply(Some(
                 ComposerReplyTo::new(OTHER, OTHER_LAST)
                     .to_item(ReplyItem::PollOption("gone".into())),
@@ -309,8 +313,8 @@ fn the_emoji_panel_opens_in_the_window_that_asked(cx: &mut TestAppContext) {
     .unwrap();
     cx.run_until_parked();
     h.settle(cx);
-    let (window_panel, main_panel) = h.app.read_with(cx, |app, _| {
-        let slot = app.windows.slot_for(OTHER).expect("slot");
+    let (window_panel, main_panel) = h.app.peek(cx, |app, _| {
+        let slot = app.windows.slot_for(app.window_at(OTHER)).expect("slot");
         let open = slot.borrow().pickers.media_panel.is_open();
         (open, app.pickers.media_panel.is_open())
     });
@@ -324,14 +328,14 @@ fn a_dialog_asked_for_in_a_chat_window_opens_there(cx: &mut TestAppContext) {
     let chat_window = h.open_in_new_window(OTHER, cx);
     let view = h
         .app
-        .read_with(cx, |app, _| app.windows.view_for(OTHER))
+        .peek(cx, |app, _| app.windows.view_for(OTHER))
         .expect("view");
     // Input in the chat window, then a flag that opens a kit dialog
     // (Accounts): the window the input happened in hosts it.
-    h.app.update(cx, |app, _| {
-        app.note_window_press(Some(OTHER));
+    h.app.act(cx, |app, _| {
+        app.note_window_press(app.window_at(Some(OTHER)));
         app.account.accounts.dialog = crate::ui::accounts::AccountsDialog::opened();
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
     });
     cx.update_window(h.main, |_, window, cx| window.render_frame(cx))
         .unwrap();
@@ -351,14 +355,14 @@ fn a_dialog_asked_for_in_a_chat_window_opens_there(cx: &mut TestAppContext) {
 
     // The flag cleared: the window's dialog goes, and the next one asked
     // for from the main window opens in the main window.
-    h.app.update(cx, |app, _| {
+    h.app.act(cx, |app, _| {
         app.account.accounts.dialog = crate::ui::accounts::AccountsDialog::Closed;
     });
     cx.update_window(chat_window, |_, window, cx| window.render_frame(cx))
         .unwrap();
     assert!(!window_shell.read_with(cx, |shell, _| shell.dialog_open()));
-    h.app.update(cx, |app, _| {
-        app.note_window_press(None);
+    h.app.act(cx, |app, _| {
+        app.note_window_press(app.window_at(None));
         app.account.accounts.dialog = crate::ui::accounts::AccountsDialog::opened();
     });
     cx.update_window(chat_window, |_, window, cx| window.render_frame(cx))
@@ -376,8 +380,8 @@ fn a_chat_picked_inside_a_chat_window_opens_in_the_main_window(cx: &mut TestAppC
     // As a link or search hit in the window would: the pick happens with
     // the window's state in place.
     cx.update_window(chat_window, |_, window, cx| {
-        h.app.update(cx, |app, cx| {
-            app.in_window_scope(Some(OTHER), cx, |app, cx| {
+        h.app.act(cx, |app, cx| {
+            app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
                 app.select_listed_chat(CHANNEL, window, cx);
             });
         });
@@ -386,9 +390,10 @@ fn a_chat_picked_inside_a_chat_window_opens_in_the_main_window(cx: &mut TestAppC
     cx.run_until_parked();
     assert_eq!(h.open_chat(cx), Some(CHANNEL), "the main window switched");
     assert_eq!(h.window_chats(cx), vec![OTHER], "the window kept its chat");
-    let window_view = h.app.update(cx, |app, cx| {
-        app.in_window_scope(Some(OTHER), cx, |app, _| {
-            app.session().and_then(|session| session.open_chat_id())
+    let window_view = h.app.act(cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
+            app.main_session()
+                .and_then(|session| session.open_chat_id())
         })
     });
     assert_eq!(window_view, Some(Some(OTHER)));
@@ -411,7 +416,7 @@ fn the_active_chat_moves_to_its_window_and_the_main_window_shows_no_chat(cx: &mu
     // Picking the chat in the main window's list shows its window instead.
     cx.update_window(h.main, |_, window, cx| {
         h.app
-            .update(cx, |app, cx| app.select_listed_chat(OPEN, window, cx));
+            .act(cx, |app, cx| app.select_listed_chat(OPEN, window, cx));
     })
     .unwrap();
     cx.run_until_parked();
@@ -421,7 +426,7 @@ fn the_active_chat_moves_to_its_window_and_the_main_window_shows_no_chat(cx: &mu
     // Another chat still opens in the main window as before.
     cx.update_window(h.main, |_, window, cx| {
         h.app
-            .update(cx, |app, cx| app.select_listed_chat(OTHER, window, cx));
+            .act(cx, |app, cx| app.select_listed_chat(OTHER, window, cx));
     })
     .unwrap();
     assert_eq!(h.open_chat(cx), Some(OTHER));
@@ -433,7 +438,7 @@ fn asking_again_reuses_the_window_and_closing_it_frees_the_chat(cx: &mut TestApp
     let chat_window = h.open_in_new_window(OTHER, cx);
     cx.update_window(h.main, |_, window, cx| {
         h.app
-            .update(cx, |app, cx| app.open_chat_in_new_window(OTHER, window, cx));
+            .act(cx, |app, cx| app.open_chat_in_new_window(OTHER, window, cx));
     })
     .unwrap();
     cx.run_until_parked();
@@ -453,7 +458,7 @@ fn asking_again_reuses_the_window_and_closing_it_frees_the_chat(cx: &mut TestApp
     cx.run_until_parked();
     assert!(h.other_windows(cx).is_empty());
     assert!(h.window_chats(cx).is_empty());
-    assert!(h.app.read_with(cx, |app, _| !app.windows.has(OTHER)));
+    assert!(h.app.peek(cx, |app, _| !app.windows.has_window(OTHER)));
     assert_eq!(h.open_chat(cx), Some(OPEN));
 }
 
@@ -479,7 +484,7 @@ fn a_chat_window_searches_and_forwards_with_fields_of_its_own(cx: &mut TestAppCo
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
     h.settle(cx);
-    let (main_search, main_forward) = h.app.read_with(cx, |app, _| {
+    let (main_search, main_forward) = h.app.peek(cx, |app, _| {
         (
             app.search_ui.chat_input.entity_id(),
             app.share.search_input.entity_id(),
@@ -488,8 +493,8 @@ fn a_chat_window_searches_and_forwards_with_fields_of_its_own(cx: &mut TestAppCo
     // With the window's state in place the fields are the window's own.
     let (window_search, window_forward) = h
         .app
-        .update(cx, |app, cx| {
-            app.in_window_scope(Some(OTHER), cx, |app, _| {
+        .act(cx, |app, cx| {
+            app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
                 (
                     app.search_ui.chat_input.entity_id(),
                     app.share.search_input.entity_id(),
@@ -510,19 +515,19 @@ fn a_chat_window_searches_and_forwards_with_fields_of_its_own(cx: &mut TestAppCo
     .unwrap();
     cx.run_until_parked();
     h.settle(cx);
-    let (window_text, main_text, main_open) = h.app.read_with(cx, |app, cx| {
-        let slot = app.windows.slot_for(OTHER).expect("slot");
+    let (window_text, main_text, main_open) = h.app.peek(cx, |app, cx| {
+        let slot = app.windows.slot_for(app.window_at(OTHER)).expect("slot");
         let slot = slot.borrow();
         (
             slot.chat_search_input.read(cx).value().to_string(),
             app.search_ui.chat_input.read(cx).value().to_string(),
-            app.session()
+            app.main_session()
                 .is_some_and(|s| s.search.chat_search.is_open()),
         )
     });
-    let window_open = h.app.update(cx, |app, cx| {
-        app.in_window_scope(Some(OTHER), cx, |app, _| {
-            app.session()
+    let window_open = h.app.act(cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
+            app.main_session()
                 .is_some_and(|s| s.search.chat_search.is_open())
         })
     });
@@ -537,7 +542,7 @@ fn the_passcode_box_covers_a_chat_window_too(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
     h.app
-        .update(cx, |app, _| app.account.passcode.force_locked(true));
+        .act(cx, |app, _| app.account.passcode.force_locked(true));
     cx.update_window(chat_window, |_, window, cx| {
         window.render_frame(cx);
         assert!(
@@ -551,7 +556,7 @@ fn the_passcode_box_covers_a_chat_window_too(cx: &mut TestAppContext) {
     })
     .unwrap();
     h.app
-        .update(cx, |app, _| app.account.passcode.force_locked(false));
+        .act(cx, |app, _| app.account.passcode.force_locked(false));
     cx.update_window(chat_window, |_, window, cx| {
         window.render_frame(cx);
         assert!(window.try_find("lock-submit").is_none());
@@ -566,11 +571,11 @@ fn switching_accounts_closes_the_chat_windows(cx: &mut TestAppContext) {
     h.open_in_new_window(OTHER, cx);
     assert_eq!(h.window_chats(cx), vec![OTHER]);
     h.app
-        .update(cx, |app, cx| app.close_chat_windows_for_switch(cx));
+        .act(cx, |app, cx| app.close_chat_windows_for_switch(cx));
     cx.run_until_parked();
     assert!(h.other_windows(cx).is_empty(), "the window is gone");
     assert!(h.window_chats(cx).is_empty(), "its chat is closed");
-    assert!(h.app.read_with(cx, |app, _| !app.windows.has(OTHER)));
+    assert!(h.app.peek(cx, |app, _| !app.windows.has_window(OTHER)));
     // The main window keeps its chat.
     assert_eq!(h.open_chat(cx), Some(OPEN));
 }
@@ -585,21 +590,21 @@ fn a_window_a_switch_closed_reports_nothing_afterwards(cx: &mut TestAppContext) 
     h.open_in_new_window(OTHER, cx);
     let view = h
         .app
-        .read_with(cx, |app, _| {
+        .peek(cx, |app, _| {
             app.windows
                 .iter_open()
                 .next()
                 .and_then(|open| open.view.upgrade())
         })
         .expect("the window's view");
-    let kept = h.app.update(cx, |app, cx| {
+    let kept = h.app.act(cx, |app, cx| {
         app.close_chat_windows_for_switch(cx);
         assert!(!app.windows.lists_view(view.entity_id()), "unlisted");
         app.windows.closed.len()
     });
     // The late report, before the platform's own removal runs.
     view.update(cx, |view, cx| view.closing(true, None, cx));
-    h.app.read_with(cx, |app, _| {
+    h.app.peek(cx, |app, _| {
         assert_eq!(
             app.windows.closed.len(),
             kept,
@@ -615,7 +620,7 @@ fn reopen_closed_window_brings_back_the_window_closed_last(cx: &mut TestAppConte
     let reopened = cx
         .update_window(h.main, |_, window, cx| {
             h.app
-                .update(cx, |app, cx| app.reopen_closed_window_by_key(window, cx))
+                .act(cx, |app, cx| app.reopen_closed_window_by_key(window, cx))
         })
         .unwrap();
     assert!(!reopened);
@@ -640,7 +645,7 @@ fn reopen_closed_window_brings_back_the_window_closed_last(cx: &mut TestAppConte
     let again = cx
         .update_window(h.main, |_, window, cx| {
             h.app
-                .update(cx, |app, cx| app.reopen_closed_window_by_key(window, cx))
+                .act(cx, |app, cx| app.reopen_closed_window_by_key(window, cx))
         })
         .unwrap();
     assert!(!again, "the list of closed windows is used up");
@@ -650,10 +655,10 @@ fn reopen_closed_window_brings_back_the_window_closed_last(cx: &mut TestAppConte
 /// window's) is showing.
 fn toast_shown(h: &Harness, chat: Option<ChatId>, cx: &mut TestAppContext) -> bool {
     h.settle(cx);
-    h.app.read_with(cx, |app, _| match chat {
+    h.app.peek(cx, |app, _| match chat {
         Some(chat) => app
             .windows
-            .slot_for(chat)
+            .slot_for(app.window_at(chat))
             .is_some_and(|slot| slot.borrow().viewer.extra.saved_toast.toast().is_some()),
         None => app.viewer.extra.saved_toast.toast().is_some(),
     })
@@ -662,8 +667,8 @@ fn toast_shown(h: &Harness, chat: Option<ChatId>, cx: &mut TestAppContext) -> bo
 /// Show the "saved" toast in `chat`'s window (`None`: the main window),
 /// as a Save there would; its timer hides it later.
 fn show_saved_toast(h: &Harness, chat: Option<ChatId>, cx: &mut TestAppContext) {
-    let shown = h.app.update(cx, |app, cx| {
-        app.in_window_scope(chat, cx, |app, cx| {
+    let shown = h.app.act(cx, |app, cx| {
+        app.in_window_scope(app.window_at(chat), cx, |app, cx| {
             app.show_saved_toast(std::path::PathBuf::from("/tmp/clip.mp4"), true, cx);
         })
     });
@@ -716,8 +721,8 @@ fn work_from_a_closed_chat_window_lands_nowhere(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(h.other_windows(cx).is_empty());
 
-    let ran = h.app.update(cx, |app, cx| {
-        app.in_window_scope(Some(OTHER), cx, |_, _| ())
+    let ran = h.app.act(cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(OTHER)), cx, |_, _| ())
     });
     assert_eq!(ran, None, "a closed window's scope runs nothing");
     // The closed window's timer ends: the main window's toast, with the
@@ -730,9 +735,9 @@ fn work_from_a_closed_chat_window_lands_nowhere(cx: &mut TestAppContext) {
 /// How many voice messages the main window's chat and `OTHER` hold.
 fn voice_notes(h: &Harness, cx: &mut TestAppContext) -> (usize, usize) {
     h.settle(cx);
-    h.app.read_with(cx, |app, _| {
+    h.app.peek(cx, |app, _| {
         let count = |chat: ChatId| {
-            app.session()
+            app.main_session()
                 .and_then(|session| session.histories.get(&chat.0))
                 .map_or(0, |history| {
                     history
@@ -755,8 +760,8 @@ pub(super) fn record_in_window(
     purpose: CaptureFor,
     cx: &mut TestAppContext,
 ) {
-    h.app.update(cx, |app, cx| {
-        app.in_window_scope(chat, cx, |app, _| {
+    h.app.act(cx, |app, cx| {
+        app.in_window_scope(app.window_at(chat), cx, |app, _| {
             let path = std::env::temp_dir().join("quill-window-recording-test.ogg");
             let capture = quill::voice::VoiceCapture::preview(path, 3, vec![4, 8, 12]);
             app.hold_capture(CaptureMedia::Voice(capture), purpose);
@@ -768,8 +773,8 @@ pub(super) fn record_in_window(
 /// The recording reaches its time limit (`check_recording` saw the video
 /// capture end), with the main window's state in place.
 fn reach_time_limit(h: &Harness, cx: &mut TestAppContext) {
-    h.app.update(cx, |app, cx| {
-        app.set_window_scope(None);
+    h.app.act(cx, |app, cx| {
+        app.set_window_scope(app.window_at(None));
         app.send_recording_at_time_limit(cx);
     });
 }
@@ -781,9 +786,11 @@ fn a_recording_from_a_chat_window_is_never_sent_to_the_main_windows_chat(cx: &mu
     let (main, other) = voice_notes(&h, cx);
     record_in_window(&h, Some(OTHER), CaptureFor::Message, cx);
     // Its record bar is the window's, not the main window's.
-    let here = h.app.update(cx, |app, cx| {
-        let main = app.in_window_scope(None, cx, |app, _| app.recording_here());
-        let window = app.in_window_scope(Some(OTHER), cx, |app, _| app.recording_here());
+    let here = h.app.act(cx, |app, cx| {
+        let main = app.in_window_scope(app.window_at(None), cx, |app, _| app.recording_here());
+        let window = app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
+            app.recording_here()
+        });
         (main, window)
     });
     assert_eq!(here, (Some(false), Some(true)));
@@ -798,7 +805,7 @@ fn a_recording_from_a_chat_window_is_never_sent_to_the_main_windows_chat(cx: &mu
         (main, other + 1),
         "the window's chat got it, the main window's did not"
     );
-    assert!(h.app.read_with(cx, |app, _| !app.recording_active()));
+    assert!(h.app.peek(cx, |app, _| !app.recording_active()));
 }
 
 #[gpui_kit::test]
@@ -808,15 +815,15 @@ fn a_main_window_recording_at_its_time_limit_is_sent_to_the_main_chat(cx: &mut T
     let (main, other) = voice_notes(&h, cx);
     record_in_window(&h, None, CaptureFor::Message, cx);
     // Reached while the chat window's state is in place.
-    h.app.update(cx, |app, cx| {
-        app.in_window_scope(Some(OTHER), cx, |app, cx| {
+    h.app.act(cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
             app.send_recording_at_time_limit(cx)
         })
         .expect("the chat has a window");
     });
     cx.run_until_parked();
     assert_eq!(voice_notes(&h, cx), (main + 1, other));
-    assert!(h.app.read_with(cx, |app, _| !app.recording_active()));
+    assert!(h.app.peek(cx, |app, _| !app.recording_active()));
 }
 
 #[gpui_kit::test]
@@ -828,8 +835,8 @@ fn the_send_button_sends_to_the_recording_window_whichever_window_asks(cx: &mut 
     // Asked with the main window's state in place (a shortcut, the Touch
     // Bar): it still goes to the window's chat.
     cx.update_window(h.main, |_, window, cx| {
-        h.app.update(cx, |app, cx| {
-            app.set_window_scope(None);
+        h.app.act(cx, |app, cx| {
+            app.set_window_scope(app.window_at(None));
             app.send_recording(window, cx);
         });
     })
@@ -840,7 +847,7 @@ fn the_send_button_sends_to_the_recording_window_whichever_window_asks(cx: &mut 
     // One recorded in the main window still goes to its chat.
     record_in_window(&h, None, CaptureFor::Message, cx);
     cx.update_window(h.main, |_, window, cx| {
-        h.app.update(cx, |app, cx| app.send_recording(window, cx));
+        h.app.act(cx, |app, cx| app.send_recording(window, cx));
     })
     .unwrap();
     cx.run_until_parked();
@@ -860,7 +867,7 @@ fn closing_a_chat_window_ends_the_recording_made_there(cx: &mut TestAppContext) 
     .unwrap();
     cx.run_until_parked();
     assert!(h.other_windows(cx).is_empty());
-    let (active, note) = h.app.read_with(cx, |app, _| {
+    let (active, note) = h.app.peek(cx, |app, _| {
         (
             app.recording_active(),
             app.connection.status_note().to_string(),
@@ -887,12 +894,12 @@ fn closing_a_chat_window_ends_the_recording_made_there(cx: &mut TestAppContext) 
 fn a_microphone_that_comes_up_after_its_window_closed_is_dropped(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
-    h.app.update(cx, |app, cx| {
+    h.app.act(cx, |app, cx| {
         app.recording.open_voice = std::sync::Arc::new(|| {
             let path = std::env::temp_dir().join("quill-window-recording-test.ogg");
             Ok(quill::voice::VoiceCapture::preview(path, 3, vec![4]))
         });
-        app.in_window_scope(Some(OTHER), cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
             app.start_voice_capture(CaptureFor::Message, cx);
         })
         .expect("the chat has a window");
@@ -905,7 +912,7 @@ fn a_microphone_that_comes_up_after_its_window_closed_is_dropped(cx: &mut TestAp
     cx.run_until_parked();
     let (active, busy) = h
         .app
-        .read_with(cx, |app, _| (app.recording_active(), app.recording_busy()));
+        .peek(cx, |app, _| (app.recording_active(), app.recording_busy()));
     assert!(!active, "no recording outlives its window");
     assert!(!busy, "and the next one may start");
 }
@@ -917,7 +924,7 @@ fn a_sent_recording_leaves_no_window_behind_for_the_next_one(cx: &mut TestAppCon
     let (_, other) = voice_notes(&h, cx);
     record_in_window(&h, Some(OTHER), CaptureFor::Message, cx);
     cx.update_window(chat_window, |_, window, cx| {
-        h.app.update(cx, |app, cx| app.send_recording(window, cx));
+        h.app.act(cx, |app, cx| app.send_recording(window, cx));
     })
     .unwrap();
     cx.run_until_parked();
@@ -927,9 +934,11 @@ fn a_sent_recording_leaves_no_window_behind_for_the_next_one(cx: &mut TestAppCon
     record_in_window(&h, None, CaptureFor::StoryReply, cx);
     let note_before = h
         .app
-        .read_with(cx, |app, _| app.connection.status_note().to_string());
-    let in_other = h.app.update(cx, |app, cx| {
-        app.in_window_scope(Some(OTHER), cx, |app, _| app.recording_here())
+        .peek(cx, |app, _| app.connection.status_note().to_string());
+    let in_other = h.app.act(cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
+            app.recording_here()
+        })
     });
     assert_eq!(in_other, Some(false), "its record bar is not in OTHER");
 
@@ -940,7 +949,7 @@ fn a_sent_recording_leaves_no_window_behind_for_the_next_one(cx: &mut TestAppCon
     .unwrap();
     cx.run_until_parked();
     assert!(h.other_windows(cx).is_empty());
-    let (active, here, note) = h.app.read_with(cx, |app, _| {
+    let (active, here, note) = h.app.peek(cx, |app, _| {
         (
             app.recording_active(),
             app.recording_here(),
@@ -956,8 +965,8 @@ fn a_sent_recording_leaves_no_window_behind_for_the_next_one(cx: &mut TestAppCon
 fn a_chat_window_shows_the_placeholder_of_its_own_chat(cx: &mut TestAppContext) {
     let h = new_app(cx);
     // The user of chat B charges 25 Stars per message.
-    h.app.update(cx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    h.app.act(cx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.paid_messages.record_answer(
                 OTHER.0,
                 quill::paid_messages::CanSend::HasPaidMessages { stars: 25 },
@@ -975,7 +984,7 @@ fn a_chat_window_shows_the_placeholder_of_its_own_chat(cx: &mut TestAppContext) 
     });
     assert_eq!(window_text, "Message for 25 Stars");
     // The main window shows chat A, which is free.
-    let main_text = h.app.read_with(cx, |app, cx| {
+    let main_text = h.app.peek(cx, |app, cx| {
         app.composer
             .read(cx)
             .presentation()
@@ -991,18 +1000,21 @@ fn a_pending_chrome_notify_clears_when_the_window_lost_its_view(cx: &mut TestApp
     let _chat_window = h.open_in_new_window(OTHER, cx);
     let slot = h
         .app
-        .read_with(cx, |app, _| app.windows.slot_for(OTHER))
+        .peek(cx, |app, _| app.windows.slot_for(app.window_at(OTHER)))
         .expect("slot");
     slot.borrow().history.chrome_due.borrow_mut().note(3);
     // The window is live, but its session view is gone.
-    h.app.update(cx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    h.app.act(cx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.close_window_chat(OTHER);
         }
     });
-    h.app.update(cx, |app, cx| {
-        assert!(app.in_window_scope(Some(OTHER), cx, |_, _| ()).is_none());
-        app.finish_chrome_notify(Some(OTHER), cx);
+    h.app.act(cx, |app, cx| {
+        assert!(
+            app.in_window_scope(app.window_at(Some(OTHER)), cx, |_, _| ())
+                .is_none()
+        );
+        app.finish_chrome_notify(app.window_at(Some(OTHER)), cx);
     });
     assert!(
         !slot.borrow().history.chrome_due.borrow().is_notifying(),
@@ -1020,10 +1032,10 @@ fn a_chat_windows_pictures_go_through_a_cache_of_its_own(cx: &mut TestAppContext
     let chat_window = h.open_in_new_window(OTHER, cx);
     let receive = |json: &str, cx: &mut TestAppContext| {
         h.settle(cx);
-        h.app.update(cx, |app, _| {
+        h.app.act(cx, |app, _| {
             let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> =
                 app.demo_ui.sink.clone();
-            let session = app.demo_session.as_mut().expect("the demo session");
+            let session = app.clients.main_demo_mut().expect("the demo session");
             // `Session::apply` drops an envelope not newer than the last one.
             let seq = std::sync::atomic::AtomicU64::new(session.last_seq);
             let parsed = quill::telegram::client::copy_and_parse(json, &seq, &sink);
@@ -1050,7 +1062,7 @@ fn a_chat_windows_pictures_go_through_a_cache_of_its_own(cx: &mut TestAppContext
     );
     let images = h
         .app
-        .read_with(cx, |app, _| {
+        .peek(cx, |app, _| {
             app.windows.image_cache_for(chat_window.window_id())
         })
         .expect("the window's cache");
@@ -1094,7 +1106,7 @@ fn a_photo_edit_whose_chat_window_closed_still_lands_in_its_tray(cx: &mut TestAp
     let app = h.app.clone();
     let path = original.clone();
     cx.update_window(chat_window, |_, window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_of(window, cx, |app, window, cx| {
                 app.update_pending_attachments(|tray| {
                     tray.push(ComposerAttachment {
@@ -1132,7 +1144,7 @@ fn a_photo_edit_whose_chat_window_closed_still_lands_in_its_tray(cx: &mut TestAp
         })
         .unwrap_or_default();
     assert_eq!(rendered.len(), 1, "one PNG, not leaked twice");
-    h.app.read_with(cx, |app, _| {
+    h.app.peek(cx, |app, _| {
         assert!(
             app.composer_sends.holds(&rendered[0]),
             "the PNG is the tray's photo, not a leftover"
@@ -1149,7 +1161,7 @@ fn a_message_photo_edit_whose_chat_window_closed_leaves_no_png(cx: &mut TestAppC
     let chat_window = h.open_in_new_window(OTHER, cx);
     let app = h.app.clone();
     cx.update_window(chat_window, |_, window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_of(window, cx, |app, window, cx| {
                 let pixels = image::RgbaImage::from_pixel(59, 11, image::Rgba([4, 5, 6, 255]));
                 app.viewer.photo_editor.open(PhotoEditor::new(
@@ -1197,7 +1209,7 @@ fn a_held_send_whose_chat_window_closed_says_it_did_not_go(cx: &mut TestAppConte
     let app = h.app.clone();
     let path = original.clone();
     cx.update_window(chat_window, |_, window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_of(window, cx, |app, window, cx| {
                 app.update_pending_attachments(|tray| {
                     tray.push(ComposerAttachment {
@@ -1227,7 +1239,7 @@ fn a_held_send_whose_chat_window_closed_says_it_did_not_go(cx: &mut TestAppConte
     cx.run_until_parked();
     assert!(h.other_windows(cx).is_empty());
     h.settle(cx);
-    h.app.read_with(cx, |app, _| {
+    h.app.peek(cx, |app, _| {
         assert_eq!(
             app.connection.note().text(),
             quill::lang::tr(quill::lang::keys::Q_MISC_NOT_SENT_THE_CHAT_CLOSED_BEFORE_THE_PHOTO)
@@ -1250,7 +1262,7 @@ fn a_held_send_whose_chat_window_closed_says_it_did_not_go(cx: &mut TestAppConte
         })
         .unwrap_or_default();
     assert_eq!(rendered.len(), 1);
-    h.app.read_with(cx, |app, _| {
+    h.app.peek(cx, |app, _| {
         assert!(
             app.composer_sends.holds(&rendered[0]),
             "it waits in the tray"
@@ -1273,12 +1285,12 @@ fn a_note_from_a_chat_window_toasts_in_that_window(cx: &mut TestAppContext) {
     crate::ui::app_render::pin_toasts_for_tests();
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
-    h.app.update(cx, |app, cx| {
-        app.note_window_press(Some(OTHER));
+    h.app.act(cx, |app, cx| {
+        app.note_window_press(app.window_at(Some(OTHER)));
         app.set_note(crate::ui::status_note::StatusNote::error(
             "Couldn't open the link",
         ));
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         cx.notify();
     });
     assert!(status_toast_drawn(chat_window, cx), "the window shows it");
@@ -1286,8 +1298,8 @@ fn a_note_from_a_chat_window_toasts_in_that_window(cx: &mut TestAppContext) {
 
     // The pointer moving over the main window leaves the toast where it
     // was asked for.
-    h.app.update(cx, |app, cx| {
-        app.note_window_press(None);
+    h.app.act(cx, |app, cx| {
+        app.note_window_press(app.window_at(None));
         cx.notify();
     });
     assert!(status_toast_drawn(chat_window, cx));
@@ -1304,12 +1316,12 @@ fn a_note_toasts_in_the_window_that_asked_not_the_last_press(cx: &mut TestAppCon
     crate::ui::app_render::pin_toasts_for_tests();
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
-    h.app.update(cx, |app, cx| {
-        app.note_window_press(Some(OTHER));
+    h.app.act(cx, |app, cx| {
+        app.note_window_press(app.window_at(Some(OTHER)));
         // The user clicks in the main window before the bot answers.
-        app.note_window_press(None);
+        app.note_window_press(app.window_at(None));
         app.unasked(|app| {
-            app.as_asked_by(Some(OTHER), |app| {
+            app.as_asked_by(app.window_at(Some(OTHER)), |app| {
                 app.set_note(crate::ui::status_note::StatusNote::error(
                     "The bot's answer",
                 ));
@@ -1325,10 +1337,10 @@ fn a_note_toasts_in_the_window_that_asked_not_the_last_press(cx: &mut TestAppCon
 
     // A note set in the chat window's frame (a resolved link that could
     // not open its chat) toasts there too.
-    h.app.update(cx, |app, cx| {
+    h.app.act(cx, |app, cx| {
         app.connection.drop_toasts();
-        app.note_window_press(None);
-        app.in_window_scope(Some(OTHER), cx, |app, _| {
+        app.note_window_press(app.window_at(None));
+        app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
             app.asked_in_place(|app| {
                 app.set_note(crate::ui::status_note::StatusNote::error(
                     "Couldn't open the chat",
@@ -1341,7 +1353,7 @@ fn a_note_toasts_in_the_window_that_asked_not_the_last_press(cx: &mut TestAppCon
     assert!(!status_toast_drawn(h.main, cx));
 
     // Where no window asked, the last press decides, as for a box.
-    h.app.update(cx, |app, cx| {
+    h.app.act(cx, |app, cx| {
         app.connection.drop_toasts();
         app.unasked(|app| {
             app.set_note(crate::ui::status_note::StatusNote::error("Connection lost"));
@@ -1359,11 +1371,11 @@ fn a_late_open_failure_toasts_in_the_window_that_asked(cx: &mut TestAppContext) 
     let chat_window = h.open_in_new_window(OTHER, cx);
     let (answer, answered) = futures_channel::oneshot::channel();
     quill::platform::script_next_os_open(quill::platform::OsOpen::Pending(answered));
-    h.app.update(cx, |app, cx| {
-        app.note_window_press(Some(OTHER));
+    h.app.act(cx, |app, cx| {
+        app.note_window_press(app.window_at(Some(OTHER)));
         app.open_link("https://example.com/a", cx);
         // The pointer moves over the main window before the OS answers.
-        app.note_window_press(None);
+        app.note_window_press(app.window_at(None));
     });
     answer.send(false).unwrap();
     cx.run_until_parked();
@@ -1376,8 +1388,8 @@ fn closing_a_chat_window_moves_its_toast_to_the_main_window(cx: &mut TestAppCont
     crate::ui::app_render::pin_toasts_for_tests();
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
-    h.app.update(cx, |app, cx| {
-        app.note_window_press(Some(OTHER));
+    h.app.act(cx, |app, cx| {
+        app.note_window_press(app.window_at(Some(OTHER)));
         app.set_note(crate::ui::status_note::StatusNote::error(
             "Couldn't open the link",
         ));
@@ -1407,8 +1419,8 @@ fn a_narrow_forum_window_showing_its_topics_draws_the_toast(cx: &mut TestAppCont
         })
         .unwrap();
     assert!(topics_only, "the window shows only the topic list");
-    h.app.update(cx, |app, cx| {
-        app.note_window_press(Some(forum));
+    h.app.act(cx, |app, cx| {
+        app.note_window_press(app.window_at(Some(forum)));
         app.set_note(crate::ui::status_note::StatusNote::error(
             "Couldn't open the link",
         ));
@@ -1429,12 +1441,12 @@ fn a_low_disk_shows_its_bar_in_a_chat_window_until_space_returns(cx: &mut TestAp
         .unwrap()
     };
     assert!(!bar(cx));
-    h.app.update(cx, |app, cx| {
+    h.app.act(cx, |app, cx| {
         app.apply_disk_reading(Some(quill::disk_guard::FLOORS.warn - 1), cx);
     });
     cx.run_until_parked();
     assert!(bar(cx), "the warning is in the chat window too");
-    h.app.update(cx, |app, cx| {
+    h.app.act(cx, |app, cx| {
         app.apply_disk_reading(Some(quill::disk_guard::FLOORS.warn_clear), cx);
     });
     cx.run_until_parked();
@@ -1451,13 +1463,13 @@ fn a_chat_window_the_platform_destroys_frees_its_chat(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(h.other_windows(cx).is_empty());
     assert!(
-        h.app.read_with(cx, |app, _| !app.windows.has(OTHER)),
+        h.app.peek(cx, |app, _| !app.windows.has_window(OTHER)),
         "stale chat window entry"
     );
     assert!(h.window_chats(cx).is_empty());
     cx.update_window(h.main, |_, window, cx| {
         h.app
-            .update(cx, |app, cx| app.open_chat_in_new_window(OTHER, window, cx));
+            .act(cx, |app, cx| app.open_chat_in_new_window(OTHER, window, cx));
     })
     .unwrap();
     cx.run_until_parked();
@@ -1473,19 +1485,19 @@ fn a_recording_wakes_only_at_its_deadlines_while_no_window_draws(cx: &mut TestAp
     use std::time::Duration;
     let h = new_app(cx);
     record_in_window(&h, None, CaptureFor::Message, cx);
-    let armed_at = h.app.update(cx, |app, cx| {
+    let armed_at = h.app.act(cx, |app, cx| {
         app.begin_record_tick(cx);
         cx.background_executor().now()
     });
     // The first step runs at once and arms the chat action's refresh.
     cx.run_until_parked();
-    let due = h.app.update(cx, |app, _| app.recording.wake_due());
+    let due = h.app.act(cx, |app, _| app.recording.wake_due());
     assert_eq!(due, Some(armed_at + ACTION_REFRESH));
     // Time passes with nothing due: the timer is not re-armed.
     cx.executor().advance_clock(Duration::from_millis(350));
     cx.run_until_parked();
     assert_eq!(
-        h.app.update(cx, |app, _| app.recording.wake_due()),
+        h.app.act(cx, |app, _| app.recording.wake_due()),
         due,
         "no wake-up on a fixed period"
     );
@@ -1493,11 +1505,11 @@ fn a_recording_wakes_only_at_its_deadlines_while_no_window_draws(cx: &mut TestAp
     cx.executor()
         .advance_clock(ACTION_REFRESH.saturating_sub(Duration::from_millis(350)));
     cx.run_until_parked();
-    let next = h.app.update(cx, |app, _| app.recording.wake_due());
+    let next = h.app.act(cx, |app, _| app.recording.wake_due());
     assert_eq!(next, Some(armed_at + ACTION_REFRESH * 2));
     // Cancelling the recording drops its timer with it.
-    h.app.update(cx, |app, cx| app.cancel_recording(cx));
+    h.app.act(cx, |app, cx| app.cancel_recording(cx));
     cx.executor().advance_clock(ACTION_REFRESH);
     cx.run_until_parked();
-    assert_eq!(h.app.update(cx, |app, _| app.recording.wake_due()), None);
+    assert_eq!(h.app.act(cx, |app, _| app.recording.wake_due()), None);
 }

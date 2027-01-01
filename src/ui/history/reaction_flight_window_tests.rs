@@ -4,6 +4,7 @@
 use super::reaction_chip_art::reaction_head;
 use super::reaction_chip_tests::{bounds, only, open_with, settle};
 use crate::ui::app::QuillApp;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext, point, px, size};
 use quill::ids::{ChatId, MessageId};
 use quill::state::ReactionChoice;
@@ -15,8 +16,8 @@ const CENTER_FILE: i32 = 7_601;
 const AWAITING: &str = "reaction-art-9603-0-still-awaiting";
 
 fn pick_in(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, window: Option<ChatId>) {
-    app.update(vcx, |app, cx| {
-        app.in_window_scope(window, cx, |app, cx| {
+    app.act(vcx, |app, cx| {
+        app.in_window_scope(app.window_at(window), cx, |app, cx| {
             app.pick_reaction(
                 CHAT,
                 MessageId(COUNTS),
@@ -31,13 +32,13 @@ fn pick_in(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, window: Option<C
 /// A second of the frame clock, and nothing else asking for a draw.
 fn clock(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     for _ in 0..30 {
-        app.read_with(vcx, |app, _| app.players.stickers.settle());
+        app.peek(vcx, |app, _| app.players.stickers.settle());
         frame(vcx);
     }
 }
 
 fn plays(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.players
             .stickers
             .head_progress(reaction_head(CHAT, MessageId(COUNTS), "👍", 1), CENTER_FILE)
@@ -69,16 +70,16 @@ fn a_flight_in_a_chat_window_lands_there(cx: &mut TestAppContext) {
     only(&app, &mut main, &[COUNTS]);
     let main_window = main.update(|window, _| window.window_handle());
     // The demo has no server to load the chat from again.
-    let history = app.update(&mut main, |app, _| {
-        let session = app.demo_session.as_mut().expect("demo");
+    let history = app.act(&mut main, |app, _| {
+        let session = app.clients.main_demo_mut().expect("demo");
         session.histories.remove(&CHAT.0)
     });
     main.update(|window, cx| {
-        app.update(cx, |app, cx| app.open_chat_in_new_window(CHAT, window, cx));
+        app.act(cx, |app, cx| app.open_chat_in_new_window(CHAT, window, cx));
     });
     main.run_until_parked();
-    app.update(&mut main, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act(&mut main, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         session
             .histories
             .insert(CHAT.0, history.expect("the loaded chat"));
@@ -93,7 +94,7 @@ fn a_flight_in_a_chat_window_lands_there(cx: &mut TestAppContext) {
     vcx.update(|window, _| window.activate_window());
     // The chips' pictures were cached by the main window: forget them, so
     // this window opens the clips itself and has them when the chip lands.
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         if let Ok(mut stills) = app.players.reaction_stills.try_borrow_mut() {
             *stills = Default::default();
         }
@@ -142,12 +143,12 @@ fn a_chip_scrolled_into_view_later_shows_its_emoji(cx: &mut TestAppContext) {
     pick_in(&app, &mut vcx, None);
     clock(&app, &mut vcx);
     assert!(!plays(&app, &vcx), "not drawn yet");
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.history.scroller.update(cx, |state, cx| {
             state.scroll_to_item(0, cx);
         });
     });
-    app.read_with(&vcx, |app, _| app.players.stickers.settle());
+    app.peek(&vcx, |app, _| app.players.stickers.settle());
     clock(&app, &mut vcx);
     landed(&app, &mut vcx);
 }
@@ -177,7 +178,7 @@ fn at_the_chips(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext
     vcx.update(|window, _| window.activate_window());
     vcx.simulate_resize(size(px(1000.), px(360.)));
     settle(&app, &mut vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.history.scroller.update(cx, |state, cx| {
             state.scroll_to_item(0, cx);
         });
@@ -190,7 +191,7 @@ fn at_the_chips(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext
 fn a_chip_above_the_list_is_no_landing_place(cx: &mut TestAppContext) {
     let (app, mut vcx) = at_the_chips(cx);
     let chip = bounds(&mut vcx, "reaction-chip-9603-0").expect("the chip");
-    let top = app.read_with(&vcx, |app, _| {
+    let top = app.peek(&vcx, |app, _| {
         app.history.viewport.get().expect("painted").readable.top()
     });
     // Its middle just behind the header.
@@ -242,8 +243,8 @@ fn the_flight_starts_at_the_pressed_cell(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_with(cx, true);
     vcx.update(|window, cx| {
         window.activate_window();
-        app.update(cx, |app, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act(cx, |app, cx| {
+            if let Some(session) = app.clients.main_demo_mut() {
                 crate::ui::demos::reaction_fixtures::seed_reaction_options(
                     session,
                     CHAT,

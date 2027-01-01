@@ -235,10 +235,10 @@ impl QuillApp {
             // for what failed before (as showing the chat again does).
             self.translate.pump.remove(&chat_id.0);
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.set_chat_translated_to(chat_id, to);
             quill::wake::UPDATES.poke();
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.window_demo_mut() {
             demo.set_chat_translated_to(chat_id, to);
         }
         cx.notify();
@@ -276,9 +276,9 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Option<RequestId> {
         let account = self
-            .session()
+            .window_session()
             .map_or_else(quill::ids::AccountKey::primary, |s| s.account.clone());
-        let sent = self.live.as_mut().and_then(|live| {
+        let sent = self.window_client_mut().and_then(|live| {
             live.driver
                 .toggle_chat_is_translatable(chat_id, !hidden)
                 .ok()
@@ -294,7 +294,7 @@ impl QuillApp {
     /// Bar menu → Hide.
     pub(super) fn hide_translate_bar(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
         let kind = self
-            .session()
+            .window_session()
             .and_then(|s| s.chats.get(&chat_id.0))
             .map(|chat| chat.kind.clone());
         let phrase = match kind {
@@ -325,7 +325,7 @@ impl QuillApp {
         chat_id: ChatId,
         messages: &mut [HistoryMessage],
     ) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let to = session.chat_translated_to(chat_id);
@@ -353,7 +353,7 @@ impl QuillApp {
     /// The revision the history rows' cache must include: translations
     /// and summaries (both only grow, so their sum changes with either).
     pub(in crate::ui) fn translate_revision(&self) -> u64 {
-        self.session().map_or(0, |s| {
+        self.window_session().map_or(0, |s| {
             s.messages
                 .translate
                 .revision
@@ -379,7 +379,7 @@ impl QuillApp {
         let HideStage::Sent(request) = self.translate.hide else {
             return false;
         };
-        let answer = match self.session_mut() {
+        let answer = match self.window_session_mut() {
             Some(session) => match session.acks.take(request) {
                 Some(answer) => Some(answer),
                 None if session.requests.get(request).is_none() => {
@@ -412,7 +412,7 @@ impl QuillApp {
     /// forgotten, so its answer is not kept for nobody.
     pub(in crate::ui) fn forget_hide(&mut self) {
         if let HideStage::Sent(old) = std::mem::take(&mut self.translate.hide)
-            && let Some(session) = self.session_mut()
+            && let Some(session) = self.window_session_mut()
         {
             session.acks.forget(old);
         }
@@ -422,7 +422,7 @@ impl QuillApp {
     fn await_hide(&mut self, request: Option<RequestId>) {
         self.forget_hide();
         if let Some(request) = request
-            && let Some(session) = self.session_mut()
+            && let Some(session) = self.window_session_mut()
         {
             session.acks.expect(request);
             self.translate.hide = HideStage::Sent(request);
@@ -441,18 +441,18 @@ impl QuillApp {
             .copied()
             .filter(|chat| {
                 !self
-                    .session()
+                    .window_session()
                     .is_some_and(|session| session.chat_is_shown(ChatId(*chat)))
             })
             .collect();
         for chat in gone {
             self.translate.pump.remove(&chat);
         }
-        let Some(chat_id) = self.session().and_then(|s| s.open_chat_id()) else {
+        let Some(chat_id) = self.window_session().and_then(|s| s.open_chat_id()) else {
             return false;
         };
         let Some(current) = self
-            .session()
+            .window_session()
             .and_then(|s| s.chat_translated_to(chat_id).map(str::to_string))
         else {
             return false;
@@ -460,18 +460,17 @@ impl QuillApp {
         let Some(model) = self.translate_bar_model(chat_id) else {
             // Not offered any more: the chat is shown in the original (the
             // demo session too, or this reports a change on every tick).
-            match (self.live.as_mut(), self.demo_session.as_mut()) {
-                (Some(live), _) => live.driver.session.set_chat_translated_to(chat_id, None),
-                (None, Some(demo)) => demo.set_chat_translated_to(chat_id, None),
-                (None, None) => return false,
-            }
+            let Some(session) = self.window_session_mut() else {
+                return false;
+            };
+            session.set_chat_translated_to(chat_id, None);
             return true;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.fail_orphaned_translations();
         }
         let followed = current != model.to;
-        if followed && let Some(live) = self.live.as_mut() {
+        if followed && let Some(live) = self.window_client_mut() {
             live.driver
                 .session
                 .set_chat_translated_to(chat_id, Some(model.to));
@@ -481,7 +480,7 @@ impl QuillApp {
         // The scan is taken only once there is a history to walk, so an
         // early return keeps what it learned.
         if !self
-            .session()
+            .window_session()
             .is_some_and(|s| s.histories.contains_key(&chat_id.0))
         {
             return followed;
@@ -494,10 +493,10 @@ impl QuillApp {
         let mut scan = removed.unwrap_or_default();
         let retried = reopened
             && self
-                .session_mut()
+                .window_session_mut()
                 .is_some_and(|session| session.retry_failed_translations(chat_id));
         let wanted: Vec<(MessageId, bool)> = {
-            let Some(session) = self.session() else {
+            let Some(session) = self.window_session() else {
                 self.translate.pump.insert(chat_id.0, scan);
                 return followed || retried;
             };
@@ -544,7 +543,7 @@ impl QuillApp {
                 .collect()
         };
         self.translate.pump.insert(chat_id.0, scan);
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             #[cfg(test)]
             self.translate
                 .asked
@@ -569,7 +568,7 @@ impl QuillApp {
     /// (Premium), Do Not Translate.
     pub(in crate::ui) fn translate_settings_section(&self, cx: &mut Context<Self>) -> AnyElement {
         let prefs = &self.preferences.translate.prefs;
-        let premium = self.session().is_some_and(Session::is_premium);
+        let premium = self.window_session().is_some_and(Session::is_premium);
         let ui = self.translate_ui_language();
         let skip = prefs.skip(&ui);
         let skip_label: String = if skip.len() > 1 {
@@ -614,7 +613,7 @@ impl QuillApp {
             prefs.translate_chats && premium,
             cx.listener(|this, &on, _, cx| {
                 // tdesktop `ShowPremiumPreviewToBuy(RealTimeTranslation)`.
-                if !this.session().is_some_and(Session::is_premium) {
+                if !this.window_session().is_some_and(Session::is_premium) {
                     this.open_premium_to_buy(
                         quill::premium_hub::PremiumFeature::RealTimeChatTranslation,
                         cx,

@@ -4,6 +4,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -56,7 +57,7 @@ fn frames(vcx: &mut VisualTestContext) {
 fn whats_new_opens_once_from_settings_and_esc_closes_it(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.demo_release_notes();
         app.open_settings(None, cx);
         cx.notify();
@@ -65,7 +66,7 @@ fn whats_new_opens_once_from_settings_and_esc_closes_it(cx: &mut TestAppContext)
     vcx.update(|window, cx| window.click("settings-whats-new", cx));
     frames(vcx);
     let handle = app
-        .read_with(vcx, |app, _| app.whats_new_window())
+        .peek(vcx, |app, _| app.whats_new_window())
         .expect("the What's New window opened");
     assert_eq!(vcx.update(|_, cx| cx.windows().len()), 2);
 
@@ -85,17 +86,14 @@ fn whats_new_opens_once_from_settings_and_esc_closes_it(cx: &mut TestAppContext)
     assert!(listed(&mut notes, "2026.1018.3075"), "the oldest is listed");
 
     // Asking again brings the same window forward.
-    app.update(vcx, |app, cx| app.open_whats_new(cx));
+    app.act(vcx, |app, cx| app.open_whats_new(cx));
     frames(vcx);
-    assert_eq!(
-        app.read_with(vcx, |app, _| app.whats_new_window()),
-        Some(handle)
-    );
+    assert_eq!(app.peek(vcx, |app, _| app.whats_new_window()), Some(handle));
     assert_eq!(vcx.update(|_, cx| cx.windows().len()), 2);
 
     notes.simulate_keystrokes("escape");
     frames(vcx);
-    assert_eq!(app.read_with(vcx, |app, _| app.whats_new_window()), None);
+    assert_eq!(app.peek(vcx, |app, _| app.whats_new_window()), None);
     assert_eq!(vcx.update(|_, cx| cx.windows().len()), 1);
 }
 
@@ -114,7 +112,7 @@ fn a_refresh_replaces_the_notes_and_a_failed_one_keeps_them(cx: &mut TestAppCont
     use quill::release_notes::{Fetched, NotesError};
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.demo_release_notes();
         let Notes::Loaded(shown, _) = std::mem::take(&mut app.preferences.whats_new.notes) else {
             panic!("the demo notes are loaded");
@@ -203,7 +201,7 @@ fn with_github(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, total: usize
     let github = Github::default();
     github.total.store(total, Ordering::Relaxed);
     let source = github.clone();
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.preferences.whats_new.source = Arc::new(move |url: &str| source.answer(url));
     });
     github
@@ -212,10 +210,12 @@ fn with_github(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, total: usize
 /// Ask for the window the way the settings button does (a demo session never
 /// loads, so it is set aside for the call).
 fn open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
-        let demo = app.demo_session.take();
+    app.act(vcx, |app, cx| {
+        let demo = app.clients.take_demo();
         app.open_whats_new(cx);
-        app.demo_session = demo;
+        if let Some(demo) = demo {
+            app.fill_demo(demo);
+        }
     });
     frames(vcx);
 }
@@ -277,11 +277,11 @@ fn a_failed_or_partial_load_is_not_recent(cx: &mut TestAppContext) {
     github.down.store(2, Ordering::Relaxed);
     open(&app, vcx);
     assert_eq!(github.asked(), 3, "a failure is asked again");
-    assert_eq!(app.read_with(vcx, |app, _| shown(app)), 8);
+    assert_eq!(app.peek(vcx, |app, _| shown(app)), 8);
     github.down.store(0, Ordering::Relaxed);
     open(&app, vcx);
     assert_eq!(github.asked(), 6, "so is a part");
-    assert_eq!(app.read_with(vcx, |app, _| shown(app)), 20);
+    assert_eq!(app.peek(vcx, |app, _| shown(app)), 20);
 }
 
 #[gpui_kit::test]
@@ -297,7 +297,7 @@ fn a_newer_version_found_by_the_update_check_loads_again(cx: &mut TestAppContext
             url: String::new(),
             asset: None,
         };
-        app.update(vcx, |app, _| {
+        app.act(vcx, |app, _| {
             app.preferences.update_state = quill::updater::UpdateState::Available(release);
         });
     };
@@ -308,7 +308,7 @@ fn a_newer_version_found_by_the_update_check_loads_again(cx: &mut TestAppContext
     github.total.store(6, Ordering::Relaxed);
     open(&app, vcx);
     assert_eq!(github.asked(), 2);
-    assert_eq!(app.read_with(vcx, |app, _| shown(app)), 6);
+    assert_eq!(app.peek(vcx, |app, _| shown(app)), 6);
 }
 
 #[gpui_kit::test]
@@ -318,7 +318,7 @@ fn a_release_added_above_does_not_move_a_scrolled_reader(cx: &mut TestAppContext
     let github = with_github(&app, vcx, 20);
     open(&app, vcx);
     let handle = app
-        .read_with(vcx, |app, _| app.whats_new_window())
+        .peek(vcx, |app, _| app.whats_new_window())
         .expect("the window opened");
     let mut notes = VisualTestContext::from_window(handle, vcx);
     frames(&mut notes);
@@ -336,7 +336,7 @@ fn a_release_added_above_does_not_move_a_scrolled_reader(cx: &mut TestAppContext
     vcx.executor().advance_clock(Duration::from_secs(10 * 60));
     open(&app, vcx);
     frames(&mut notes);
-    assert_eq!(app.read_with(vcx, |app, _| shown(app)), 21);
+    assert_eq!(app.peek(vcx, |app, _| shown(app)), 21);
     assert_eq!(notes.debug_bounds(selector), Some(before));
 }
 
@@ -379,7 +379,7 @@ fn long_notes_are_never_blank_and_keep_the_readers_place(cx: &mut TestAppContext
     github.lines.store(220, Ordering::Relaxed);
     open(&app, vcx);
     let handle = app
-        .read_with(vcx, |app, _| app.whats_new_window())
+        .peek(vcx, |app, _| app.whats_new_window())
         .expect("the window opened");
     let mut notes = VisualTestContext::from_window(handle, vcx);
     frames(&mut notes);
@@ -408,7 +408,7 @@ fn long_notes_are_never_blank_and_keep_the_readers_place(cx: &mut TestAppContext
     vcx.executor().advance_clock(Duration::from_secs(10 * 60));
     open(&app, vcx);
     frames(&mut notes);
-    assert_eq!(app.read_with(vcx, |app, _| shown(app)), 11);
+    assert_eq!(app.peek(vcx, |app, _| shown(app)), 11);
     let after = drawn(&mut notes);
     assert_eq!(after, before);
 
@@ -447,7 +447,7 @@ fn a_page_arriving_does_not_move_a_scrolled_reader(cx: &mut TestAppContext) {
     github.down.store(2, Ordering::Relaxed);
     open(&app, vcx);
     let handle = app
-        .read_with(vcx, |app, _| app.whats_new_window())
+        .peek(vcx, |app, _| app.whats_new_window())
         .expect("the window opened");
     let mut notes = VisualTestContext::from_window(handle, vcx);
     frames(&mut notes);
@@ -456,7 +456,7 @@ fn a_page_arriving_does_not_move_a_scrolled_reader(cx: &mut TestAppContext) {
     }
     let before = drawn(&mut notes);
     assert!(!before.is_empty());
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let Notes::Loaded(shown, _) = std::mem::take(&mut app.preferences.whats_new.notes) else {
             panic!("the first page is shown");
         };
@@ -473,6 +473,6 @@ fn a_page_arriving_does_not_move_a_scrolled_reader(cx: &mut TestAppContext) {
         app.show_release_pages(more, cx);
     });
     frames(&mut notes);
-    assert_eq!(app.read_with(vcx, |app, _| shown(app)), 16);
+    assert_eq!(app.peek(vcx, |app, _| shown(app)), 16);
     assert_eq!(drawn(&mut notes), before);
 }

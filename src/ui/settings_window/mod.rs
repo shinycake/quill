@@ -183,7 +183,7 @@ impl QuillApp {
     /// Privacy shows too) and the auto-download settings "Use less data for
     /// calls" changes. It was drawn as loading until another screen asked.
     fn fetch_call_settings(&mut self) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             for key in [PrivacySettingKey::AllowCalls, PrivacySettingKey::PeerToPeer] {
                 let _ = live.driver.fetch_privacy_rules(key);
             }
@@ -290,27 +290,33 @@ impl QuillApp {
             }))
             // Escape and Find are app-wide bindings: answered here first,
             // so they act on Settings rather than on the chats behind it.
-            .on_action(cx.listener(|this, _: &CancelSearch, window, cx| {
-                if this.preferences.keybinding.waiting().is_some() {
-                    return;
-                }
-                // An open menu or list on the page closes first.
-                if crate::ui::esc_stack::escape_belongs_to_popover(window) {
-                    cx.propagate();
-                    return;
-                }
-                if this.search_field_focused(window, cx) {
-                    this.clear_settings_search(window, cx);
-                } else {
-                    this.settings_escape(window, cx);
-                }
-            }))
-            .on_action(cx.listener(|this, _: &OpenChatSearch, window, cx| {
-                this.focus_settings_search(None, window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &OpenSearch, window, cx| {
-                this.focus_settings_search(None, window, cx);
-            }))
+            .on_action(
+                self.window_listener(cx, |this, _: &CancelSearch, window, cx| {
+                    if this.preferences.keybinding.waiting().is_some() {
+                        return;
+                    }
+                    // An open menu or list on the page closes first.
+                    if crate::ui::esc_stack::escape_belongs_to_popover(window) {
+                        cx.propagate();
+                        return;
+                    }
+                    if this.search_field_focused(window, cx) {
+                        this.clear_settings_search(window, cx);
+                    } else {
+                        this.settings_escape(window, cx);
+                    }
+                }),
+            )
+            .on_action(
+                self.window_listener(cx, |this, _: &OpenChatSearch, window, cx| {
+                    this.focus_settings_search(None, window, cx);
+                }),
+            )
+            .on_action(
+                self.window_listener(cx, |this, _: &OpenSearch, window, cx| {
+                    this.focus_settings_search(None, window, cx);
+                }),
+            )
             .when(list, |this| {
                 this.child(
                     div()
@@ -440,7 +446,7 @@ crate::ui::screenshot_demo::register_demos![
         .setup(|app, _, cx| app.demo_settings(Page::Notifications, cx)),
     crate::ui::screenshot_demo::DemoSpec::chat_list("ready-settings-folders").setup(
         |app, _, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
+            if let Some(session) = app.main_demo_mut() {
                 for (id, name, icon) in [
                     (1, "Work", "Work"),
                     (2, "Family", "Love"),
@@ -544,7 +550,7 @@ impl QuillApp {
     fn demo_blocked_users(&mut self) {
         let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> =
             self.demo_ui.sink.clone();
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.main_demo_mut() else {
             return;
         };
         let seq = std::sync::atomic::AtomicU64::new(session.last_seq);
@@ -575,7 +581,7 @@ impl QuillApp {
 
     /// Screenshot demos: Settings on `page`, signed in as the demo profile.
     fn demo_settings(&mut self, page: Page, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui
                 .seq
                 .store(session.last_seq, std::sync::atomic::Ordering::SeqCst);

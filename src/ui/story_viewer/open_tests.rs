@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -63,11 +64,11 @@ pub(super) fn open_app(
 fn a_linked_story_the_server_no_longer_has_shows_the_broken_link_toast(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-channels");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_story_viewer(ChatId(POSTER), 99, StoryOpenScope::Link, cx)
     });
     frames(vcx);
-    let waiting = app.read_with(vcx, |app, _| app.stories.viewer.waiting());
+    let waiting = app.peek(vcx, |app, _| app.stories.viewer.waiting());
     assert_eq!(
         waiting,
         Some(PendingStoryOpen {
@@ -78,14 +79,14 @@ fn a_linked_story_the_server_no_longer_has_shows_the_broken_link_toast(cx: &mut 
         }),
         "the open waits for getStory"
     );
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stories.story_fetch.gone((POSTER, 99));
         }
         cx.notify();
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.stories.viewer.waiting(), None, "the open is dropped");
         assert!(!app.stories.viewer.is_open());
         let note = app.connection.note();
@@ -98,14 +99,14 @@ fn a_linked_story_the_server_no_longer_has_shows_the_broken_link_toast(cx: &mut 
 fn a_linked_story_known_to_be_gone_toasts_on_the_next_frame(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-channels");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stories.story_fetch.gone((POSTER, 98));
         }
         app.open_story_viewer(ChatId(POSTER), 98, StoryOpenScope::Link, cx);
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.stories.viewer.waiting(), None);
         assert_eq!(app.connection.note().text(), tr(keys::STORIES_LINK_INVALID));
     });
@@ -116,16 +117,16 @@ fn a_gone_story_opened_from_a_card_or_the_tray_drops_the_open_quietly(cx: &mut T
     let (app, mut vcx) = open_app(cx, "ready-channels");
     let vcx = &mut vcx;
     for scope in [StoryOpenScope::Single, StoryOpenScope::Tray] {
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.set_note(crate::ui::status_note::StatusNote::silent(""));
             app.open_story_viewer(ChatId(POSTER), 97, scope, cx);
-            if let Some(session) = app.demo_session.as_mut() {
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.stories.story_fetch.gone((POSTER, 97));
             }
             cx.notify();
         });
         frames(vcx);
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             assert_eq!(app.stories.viewer.waiting(), None, "{scope:?}");
             assert!(!app.stories.viewer.is_open());
             assert_ne!(
@@ -141,22 +142,22 @@ fn a_gone_story_opened_from_a_card_or_the_tray_drops_the_open_quietly(cx: &mut T
 fn an_open_whose_request_was_dropped_ends_with_the_failure_note(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-channels");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_story_viewer(ChatId(POSTER), 96, StoryOpenScope::Single, cx)
     });
     frames(vcx);
-    let ask = app.read_with(vcx, |app, _| app.stories.viewer.ask());
+    let ask = app.peek(vcx, |app, _| app.stories.viewer.ask());
     let Some(super::story_open::StoryAsk::Out(request)) = ask else {
         panic!("the open waits on its getStory: {ask:?}");
     };
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.requests.take(request);
         }
         cx.notify();
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.stories.viewer.waiting(), None, "the open is dropped");
         assert_eq!(
             app.connection.note().text(),
@@ -172,18 +173,18 @@ const MAYA: i64 = 52;
 fn a_story_that_arrives_after_the_viewer_opened_joins_the_list(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
-    let late = app.update(vcx, |app, cx| {
+    let late = app.act(vcx, |app, cx| {
         app.close_story_viewer(cx);
         let late = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|session| session.stories.stories.remove(&(MAYA, 6)));
         app.open_story_viewer(ChatId(MAYA), 5, StoryOpenScope::Tray, cx);
         late
     });
     frames(vcx);
     let shown = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             let viewer = &app.stories.viewer;
             (
                 viewer.current().map(StoryViewerItem::key),
@@ -192,8 +193,8 @@ fn a_story_that_arrives_after_the_viewer_opened_joins_the_list(cx: &mut TestAppC
         })
     };
     assert_eq!(shown(&app, vcx), (Some((ChatId(MAYA), 5)), Some((1, 1))));
-    app.update(vcx, |app, cx| {
-        if let (Some(session), Some(late)) = (app.demo_session.as_mut(), late) {
+    app.act(vcx, |app, cx| {
+        if let (Some(session), Some(late)) = (app.clients.main_demo_mut(), late) {
             session.stories.stories.insert((MAYA, 6), late);
         }
         cx.notify();
@@ -204,7 +205,7 @@ fn a_story_that_arrives_after_the_viewer_opened_joins_the_list(cx: &mut TestAppC
         (Some((ChatId(MAYA), 5)), Some((1, 2))),
         "the late story joins behind the current one"
     );
-    app.update(vcx, |app, cx| app.step_story_viewer(1, cx));
+    app.act(vcx, |app, cx| app.step_story_viewer(1, cx));
     frames(vcx);
     assert_eq!(shown(&app, vcx), (Some((ChatId(MAYA), 6)), Some((2, 2))));
 }
@@ -217,11 +218,11 @@ fn open_then_fail(
     story: i32,
     scope: StoryOpenScope,
 ) -> (Option<PendingStoryOpen>, String) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_note(crate::ui::status_note::StatusNote::silent(""));
         app.open_story_viewer(ChatId(POSTER), story, scope, cx);
         let now = app.stories.clock.now();
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .stories
                 .story_fetch_failed((POSTER, story), None, now);
@@ -229,7 +230,7 @@ fn open_then_fail(
         cx.notify();
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         (
             app.stories.viewer.waiting(),
             app.connection.note().text().to_string(),
@@ -249,7 +250,7 @@ fn an_open_whose_story_failed_to_load_says_so(cx: &mut TestAppContext) {
         let (pending, shown) = open_then_fail(&app, vcx, story, scope);
         assert_eq!(pending, None, "{scope:?}: the open is dropped");
         assert_eq!(shown, tr(note).to_string(), "{scope:?}");
-        assert!(app.read_with(vcx, |app, _| !app.stories.viewer.is_open()));
+        assert!(app.peek(vcx, |app, _| !app.stories.viewer.is_open()));
     }
 }
 
@@ -258,11 +259,11 @@ fn opening_a_story_again_after_a_failure_waits_for_the_new_answer(cx: &mut TestA
     let (app, mut vcx) = open_app(cx, "ready-channels");
     let vcx = &mut vcx;
     open_then_fail(&app, vcx, 92, StoryOpenScope::Single);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_story_viewer(ChatId(POSTER), 92, StoryOpenScope::Single, cx)
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(
             app.stories.viewer.waiting(),
             Some(PendingStoryOpen {
@@ -274,7 +275,7 @@ fn opening_a_story_again_after_a_failure_waits_for_the_new_answer(cx: &mut TestA
             "the earlier failure does not drop the new open"
         );
         let waiting = app
-            .session()
+            .main_session()
             .is_some_and(|s| s.stories.story_fetch.retry((POSTER, 92)).is_some());
         assert!(!waiting, "the open cleared the retry clock");
     });
@@ -287,7 +288,7 @@ fn opening_a_story_again_after_a_failure_waits_for_the_new_answer(cx: &mut TestA
 fn a_release_drops_what_the_viewer_had_open(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         assert!(app.stories.viewer.is_open());
         app.stories.with_viewer_ui(|open| {
             open.show(crate::ui::stories_state::ViewerPanel::Privacy(
@@ -306,11 +307,11 @@ fn a_release_drops_what_the_viewer_had_open(cx: &mut TestAppContext) {
         app.stories.with_viewer_ui(|open| open.open_reply());
         assert!(!app.stories.viewer_ui().reply_open());
     });
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_story_viewer(ChatId(MAYA), 5, StoryOpenScope::Tray, cx);
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.stories.viewer.is_open());
         let open = app.stories.viewer_ui();
         assert!(open.privacy_edit().is_none(), "the old story's editor");
@@ -323,12 +324,12 @@ fn a_release_drops_what_the_viewer_had_open(cx: &mut TestAppContext) {
 fn opening_a_story_from_the_story_page_opens_the_viewer(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.close_story_viewer(cx);
         app.open_story_from_page(ChatId(MAYA), &[5, 6], 6, cx);
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.stories.viewer.is_open());
         assert_eq!(
             app.stories.viewer.current().map(|item| item.key()),

@@ -16,7 +16,8 @@ account-bound parts inside it (the Account dialog, call ids, the share
 chooser's flag; round 6 of the review). So every field of a listed
 struct that is defined in src/ui, and of the src/ui structs it holds in
 turn, is justified one by one: its type is keyed by its owner
-(`AccountKey`, `OfAccount`, `AccountChat`, `ConversationKey`, `OwnedBy`),
+(`AccountKey`, `AccountId`, `OfAccount`, `AccountChat`, `ConversationKey`,
+`OwnedBy`, `WindowKey`),
 or it is listed in scripts/app-wide-fields.txt with its reason. A field
 listed there with `*` after its name covers the struct it holds too.
 
@@ -85,10 +86,10 @@ CHAT_IDS = re.compile(
 )
 KEYED = re.compile(r"\b(HashSet|HashMap|BTreeSet|BTreeMap)\b")
 # A type keyed by the account it belongs to.
-OWNER_KEYED = re.compile(r"\b(AccountKey|OfAccount|AccountChat|ConversationKey|OwnedBy)\b")
+OWNER_KEYED = re.compile(r"\b(AccountKey|OfAccount|AccountChat|ConversationKey|OwnedBy|AccountId|WindowKey)\b")
 
 # The fields that make the design work, rather than hold state of their own.
-INFRASTRUCTURE = {"screen", "live", "demo_session", "credentials"}
+INFRASTRUCTURE = {"screen", "clients", "credentials"}
 
 FIELD = re.compile(
     r"^(?:pub(?:\([^)]*\))?\s+)?([a-z_][a-z0-9_]*)\s*:\s*(.+)$", re.S

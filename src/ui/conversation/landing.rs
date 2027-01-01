@@ -302,7 +302,7 @@ impl QuillApp {
     /// stay held as before (`opened_with_unread`).
     fn drop_unread_bar_for_bottom(&mut self, cx: &mut Context<Self>) {
         if let Some(chat) = self.viewed_chat()
-            && let Some(session) = self.session_mut()
+            && let Some(session) = self.window_session_mut()
         {
             session.hide_unread_bar(chat);
         }

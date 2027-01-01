@@ -9,6 +9,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::dismiss_layer::DismissLayer;
 use crate::ui::history::demo_chat::{A, frames, open, select};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::test::TestWindowExt as _;
@@ -36,7 +37,7 @@ enum Shown {
 }
 
 fn shown(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> Shown {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let menu = &app.message_ui.menu;
         match (menu.row_copy(), menu.at()) {
             (Some(row), _) => Shown::Row(row.chat_id),
@@ -53,7 +54,7 @@ fn right_press(vcx: &mut VisualTestContext, at: Point<Pixels>) {
 }
 
 fn close(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.message_ui.menu.close_menu();
         app.message_ui.menu.close_message();
         cx.notify();
@@ -70,7 +71,7 @@ fn opened(
 ) -> (Entity<QuillApp>, VisualTestContext) {
     let (app, mut vcx) = open(cx, 40);
     select(&app, &mut vcx, A);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.set_appearance(cx, |appearance| {
             appearance.layout = layout;
             appearance.density = density;
@@ -143,7 +144,7 @@ fn a_right_press_moves_the_menu_to_the_next_target(cx: &mut TestAppContext) {
         let (app, mut vcx) = opened(cx, layout, density, material);
         let vcx = &mut vcx;
         let center = |vcx: &VisualTestContext, id| {
-            app.read_with(vcx, |app, _| app.history.painted_row_center(id))
+            app.peek(vcx, |app, _| app.history.painted_row_center(id))
         };
         // Rows span the history, the menus open where pressed: pressing
         // far right, then far left, keeps each press off the other menu.
@@ -181,14 +182,14 @@ fn a_left_click_outside_still_only_closes_the_menu(cx: &mut TestAppContext) {
     let _prefs = own_appearance_prefs("quill-menu-switch-left");
     let (app, mut vcx) = opened(cx, LayoutStyle::Classic, Density::Standard, Material::Solid);
     let vcx = &mut vcx;
-    let last = app.read_with(vcx, |app, _| app.history.painted_row_center(LAST));
+    let last = app.peek(vcx, |app, _| app.history.painted_row_center(LAST));
     right_press(vcx, point(px(1_000.), last.y));
-    let selected = app.read_with(vcx, |app, _| app.open_chat_id());
+    let selected = app.peek(vcx, |app, _| app.open_chat_id());
     vcx.simulate_click(point(px(100.), px(170.)), Modifiers::default());
     frames(vcx);
     assert_eq!(shown(&app, vcx), Shown::None, "the menu closed");
     assert_eq!(
-        app.read_with(vcx, |app, _| app.open_chat_id()),
+        app.peek(vcx, |app, _| app.open_chat_id()),
         selected,
         "the click opened no chat"
     );

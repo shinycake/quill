@@ -3,6 +3,7 @@
 
 use super::super::tests::{Harness, OPEN, OTHER, OTHER_LAST, new_app, new_demo_app};
 use super::ChatOpen;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext};
 use quill::composer::ComposerReplyTo;
 use quill::ids::{ChatId, MessageId};
@@ -12,8 +13,8 @@ use quill::state::ChatSearchJump;
 fn open_chat_message(h: &Harness, cx: &mut TestAppContext) -> MessageId {
     h.settle(cx);
     h.app
-        .read_with(cx, |app, _| {
-            let history = app.session()?.histories.get(&OPEN.0)?;
+        .peek(cx, |app, _| {
+            let history = app.main_session()?.histories.get(&OPEN.0)?;
             history.ordered().last().map(|message| message.id)
         })
         .expect("the chat has a message")
@@ -26,9 +27,9 @@ fn window_view(
     cx: &mut TestAppContext,
 ) -> (Option<ChatId>, Option<MessageId>) {
     h.app
-        .update(cx, |app, cx| {
-            app.in_window_scope(chat, cx, |app, _| {
-                let session = app.session()?;
+        .act(cx, |app, cx| {
+            app.in_window_scope(app.window_at(chat), cx, |app, _| {
+                let session = app.main_session()?;
                 let jump = match session.search.chat_search.jump {
                     ChatSearchJump::Ready { message_id }
                     | ChatSearchJump::Loading { message_id, .. }
@@ -55,8 +56,8 @@ fn in_window(
 ) {
     let app = h.app.clone();
     cx.update_window(handle, |_, window, cx| {
-        app.update(cx, |app, cx| {
-            app.in_window_scope(chat, cx, |app, cx| f(app, window, cx));
+        app.act(cx, |app, cx| {
+            app.in_window_scope(app.window_at(chat), cx, |app, cx| f(app, window, cx));
         });
     })
     .unwrap();
@@ -126,8 +127,8 @@ fn reply_in_another_chat_from_a_chat_window_reaches_the_destination(cx: &mut Tes
         app.choose_reply_chat(OPEN, window, cx);
     });
     h.settle(cx);
-    let (main_reply, window_reply) = h.app.read_with(cx, |app, _| {
-        let slot = app.windows.slot_for(OTHER).expect("slot");
+    let (main_reply, window_reply) = h.app.peek(cx, |app, _| {
+        let slot = app.windows.slot_for(app.window_at(OTHER)).expect("slot");
         let window_reply = slot.borrow().chat_ui.reply().cloned();
         (app.chat_ui.reply().cloned(), window_reply)
     });
@@ -153,12 +154,14 @@ fn a_topic_chip_for_a_forum_with_its_own_window_opens_the_topic_there(cx: &mut T
             cx,
         );
     });
-    let topics = h.app.update(cx, |app, cx| {
-        let window = app.in_window_scope(Some(FORUM_CHAT), cx, |app, _| {
-            app.session().and_then(|session| session.open_forum_topic())
+    let topics = h.app.act(cx, |app, cx| {
+        let window = app.in_window_scope(app.window_at(Some(FORUM_CHAT)), cx, |app, _| {
+            app.main_session()
+                .and_then(|session| session.open_forum_topic())
         });
-        let main = app.in_window_scope(None, cx, |app, _| {
-            app.session().and_then(|session| session.open_forum_topic())
+        let main = app.in_window_scope(app.window_at(None), cx, |app, _| {
+            app.main_session()
+                .and_then(|session| session.open_forum_topic())
         });
         (window.flatten(), main.flatten())
     });

@@ -1,6 +1,7 @@
 //! A launch waiting for an answer, with the window that asked for it.
 use super::PendingOpen;
-use quill::ids::{ChatId, RequestId};
+use crate::ui::chat_window::WindowKey;
+use quill::ids::RequestId;
 
 /// A launch waiting for an answer, with the window that asked for it: the
 /// answer's notes and boxes show there, whatever flow started since (the
@@ -10,5 +11,5 @@ pub(super) struct Awaited {
     /// The request whose answer this waits for: only that answer counts.
     pub(super) request: RequestId,
     pub(super) then: PendingOpen,
-    pub(super) window: Option<ChatId>,
+    pub(super) window: WindowKey,
 }

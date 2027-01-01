@@ -8,6 +8,7 @@ use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -49,7 +50,7 @@ fn frames(vcx: &mut VisualTestContext) {
 }
 
 fn chrome(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Chrome {
-    app.read_with(vcx, |app, _| app.chrome())
+    app.peek(vcx, |app, _| app.chrome())
 }
 
 #[gpui_kit::test]
@@ -59,7 +60,7 @@ fn the_picker_saves_the_layout_and_the_window_follows_it(cx: &mut TestAppContext
     let vcx = &mut vcx;
     assert_eq!(chrome(&app, vcx), Chrome::default());
 
-    app.update(vcx, |app, cx| app.open_settings(Some(Page::Appearance), cx));
+    app.act(vcx, |app, cx| app.open_settings(Some(Page::Appearance), cx));
     frames(vcx);
     click_tile(vcx, LayoutStyle::Floating);
     frames(vcx);
@@ -77,7 +78,7 @@ fn a_window_of_600_or_under_draws_classic_with_floating_chosen(cx: &mut TestAppC
     let _prefs = own_appearance_prefs("quill-layout-narrow");
     let (app, mut vcx) = new_app(cx, 600.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |appearance| appearance.layout = LayoutStyle::Floating);
     });
     frames(vcx);
@@ -85,20 +86,20 @@ fn a_window_of_600_or_under_draws_classic_with_floating_chosen(cx: &mut TestAppC
 
     // Each window answers from its own width: the cell the render wrote.
     let look = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.update(vcx, |app, _| app.shape().at.look)
+        app.act(vcx, |app, _| app.shape().at.look)
     };
-    app.update(vcx, |app, _| app.slices.window.width.set(px(1200.)));
+    app.act(vcx, |app, _| app.slices.window.width.set(px(1200.)));
     assert_eq!(look(&app, vcx), Look::Cards);
-    app.update(vcx, |app, _| app.slices.window.width.set(px(601.)));
+    app.act(vcx, |app, _| app.slices.window.width.set(px(601.)));
     assert_eq!(look(&app, vcx), Look::Cards);
-    app.update(vcx, |app, _| app.slices.window.width.set(px(600.)));
+    app.act(vcx, |app, _| app.slices.window.width.set(px(600.)));
     assert_eq!(look(&app, vcx), Look::Lines);
     // Rows follow the window too: Quill's at 600, Web K's from 601.
     let rows = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.update(vcx, |app, _| app.shape().chat_row_height)
+        app.act(vcx, |app, _| app.shape().chat_row_height)
     };
     assert_eq!(rows(&app, vcx), 64.);
-    app.update(vcx, |app, _| app.slices.window.width.set(px(601.)));
+    app.act(vcx, |app, _| app.slices.window.width.set(px(601.)));
     assert_eq!(rows(&app, vcx), 72.);
 }
 
@@ -123,7 +124,7 @@ fn floating_without_a_wallpaper_offers_one(cx: &mut TestAppContext) {
     let _prefs = own_appearance_prefs("quill-layout-offer");
     let (app, mut vcx) = new_app(cx, 1200.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| app.open_settings(Some(Page::Appearance), cx));
+    app.act(vcx, |app, cx| app.open_settings(Some(Page::Appearance), cx));
     frames(vcx);
     assert!(
         vcx.debug_bounds("layout-wallpaper-offer").is_none(),
@@ -151,7 +152,7 @@ fn floating_without_a_wallpaper_offers_one(cx: &mut TestAppContext) {
 
     // A wallpaper chosen another way hides it too; back to the theme's
     // and Classic, it stays hidden.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |a| {
             a.wallpaper = quill::settings::WallpaperSource::Theme
         });
@@ -172,7 +173,7 @@ fn battery_saving_flattens_floating(cx: &mut TestAppContext) {
     let _prefs = own_appearance_prefs("quill-layout-battery");
     let (app, mut vcx) = new_app(cx, 1200.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |appearance| appearance.layout = LayoutStyle::Floating);
     });
     frames(vcx);
@@ -200,11 +201,11 @@ fn custom_ui_scale_slider_applies_and_persists_intermediate_steps(cx: &mut TestA
     let _prefs = own_appearance_prefs("quill-scale-slider");
     let (app, mut vcx) = new_app(cx, 1200.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| app.open_settings(Some(Page::Appearance), cx));
+    app.act(vcx, |app, cx| app.open_settings(Some(Page::Appearance), cx));
     frames(vcx);
 
     // Move the slider to 120% (intermediate step not in old fixed presets).
-    let slider = app.read_with(vcx, |app, _| {
+    let slider = app.peek(vcx, |app, _| {
         app.preferences
             .scale_slider
             .as_ref()
@@ -221,7 +222,7 @@ fn custom_ui_scale_slider_applies_and_persists_intermediate_steps(cx: &mut TestA
         });
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.appearance.interface_scale_pct, 120);
     });
     assert_eq!(QuillApp::load_appearance().interface_scale_pct, 120);
@@ -232,13 +233,13 @@ fn disable_chat_wallpaper_toggle_clears_wallpaper_across_modes(cx: &mut TestAppC
     let _prefs = own_appearance_prefs("quill-disable-wallpaper");
     let (app, mut vcx) = new_app(cx, 1200.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |a| {
             a.wallpaper = quill::settings::WallpaperSource::Color(0x112233);
         });
     });
     frames(vcx);
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         assert!(app.chat_look(None, cx).wallpaper.is_some());
     });
 
@@ -246,7 +247,7 @@ fn disable_chat_wallpaper_toggle_clears_wallpaper_across_modes(cx: &mut TestAppC
         (false, LayoutStyle::Classic, quill::glass::Material::Solid),
         (true, LayoutStyle::Floating, quill::glass::Material::Glass),
     ] {
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.set_appearance(cx, |a| {
                 a.theme = if dark {
                     quill::settings::ThemeChoice::Dark
@@ -259,7 +260,7 @@ fn disable_chat_wallpaper_toggle_clears_wallpaper_across_modes(cx: &mut TestAppC
             });
         });
         frames(vcx);
-        app.read_with(vcx, |app, cx| {
+        app.peek(vcx, |app, cx| {
             assert!(
                 app.chat_look(None, cx).wallpaper.is_none(),
                 "wallpaper must be disabled in dark={dark} layout={layout:?} material={material:?}"
@@ -269,11 +270,11 @@ fn disable_chat_wallpaper_toggle_clears_wallpaper_across_modes(cx: &mut TestAppC
     assert!(QuillApp::load_appearance().disable_chat_wallpaper);
 
     // Explicitly selecting a wallpaper swatch re-enables wallpapers.
-    app.update(vcx, |app, cx| app.open_settings(Some(Page::Appearance), cx));
+    app.act(vcx, |app, cx| app.open_settings(Some(Page::Appearance), cx));
     frames(vcx);
     vcx.update(|window, cx| window.click("appearance-wallpaper-17212b", cx));
     frames(vcx);
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         assert!(!app.appearance.disable_chat_wallpaper);
         assert_eq!(
             app.appearance.wallpaper,

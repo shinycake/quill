@@ -69,7 +69,7 @@ impl PackChanges {
 impl QuillApp {
     /// Whether one of this box's pack changes is still out.
     fn pack_change_busy(&self) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         self.admin
@@ -85,7 +85,7 @@ impl QuillApp {
         is_basic_group: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let controls = session
             .map(|s| s.group_admin_controls(chat_id))
             .unwrap_or_default();
@@ -226,7 +226,7 @@ impl QuillApp {
     }
 
     fn anti_spam_enabled(&self, chat_id: ChatId) -> bool {
-        self.session()
+        self.window_session()
             .and_then(|session| {
                 let supergroup = session.chat_supergroup(chat_id)?;
                 Some(session.groups.supergroup_anti_spam(supergroup).enabled)
@@ -235,7 +235,7 @@ impl QuillApp {
     }
 
     fn group_sticker_choices(&self, chat_id: ChatId, cx: &mut Context<Self>) -> AnyElement {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return div().into_any_element();
         };
         let info = session.chats.get(&chat_id.0).and_then(|c| match c.kind {
@@ -257,7 +257,7 @@ impl QuillApp {
                 .ghost()
                 .disabled(loading)
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    if let Some(live) = this.live.as_mut()
+                    if let Some(live) = this.window_client_mut()
                         && live.driver.load_group_sticker_choices(chat_id).is_err()
                     {
                         this.set_note(StatusNote::error(tr(
@@ -326,7 +326,7 @@ impl QuillApp {
                             if this.pack_change_busy() {
                                 return;
                             }
-                            if let Some(live) = this.live.as_mut() {
+                            if let Some(live) = this.window_client_mut() {
                                 let result = if custom {
                                     live.driver
                                         .set_supergroup_custom_emoji_sticker_set(chat_id, id)
@@ -365,7 +365,7 @@ impl QuillApp {
     /// waits for its answer (`settle_group_upgrade`), or says why it could
     /// not go out.
     pub(in crate::ui) fn submit_group_upgrade(&mut self, cx: &mut Context<Self>) {
-        let requests = self.session().map(|session| &session.requests);
+        let requests = self.window_session().map(|session| &session.requests);
         let Some(dialog) = self.admin.group_settings_dialog.as_ref() else {
             return;
         };
@@ -376,7 +376,7 @@ impl QuillApp {
             return;
         }
         let chat_id = dialog.chat_id;
-        let next = match self.live.as_mut() {
+        let next = match self.window_client_mut() {
             Some(live) => match live.driver.upgrade_basic_group(chat_id) {
                 Ok(Some(id)) => Submit::sent(vec![id]),
                 Ok(None) => {
@@ -397,7 +397,7 @@ impl QuillApp {
     /// The confirm page leaves Sending on the answer: it closes, or stays
     /// with TDLib's reason.
     pub(in crate::ui) fn settle_group_upgrade(&mut self, cx: &mut Context<Self>) {
-        let requests = self.session().map(|session| &session.requests);
+        let requests = self.window_session().map(|session| &session.requests);
         let Some(view) = self
             .admin
             .group_settings_dialog

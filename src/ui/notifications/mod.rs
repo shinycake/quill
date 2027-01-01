@@ -227,7 +227,7 @@ impl QuillApp {
     pub(super) fn spawn_poll_loop(&mut self, cx: &mut Context<Self>) {
         // screen-scope: the poll loop drains whichever client is on screen; the
         // `connect` field owns it, so replacing the client ends it.
-        // window-scope: `poll_live` puts the main window's state in place itself.
+        // window-scope: `poll_pass` puts the main window's state in place itself.
         let task = cx.spawn(async move |this, cx| {
             let executor = cx.background_executor().clone();
             let hold = backlog_hold(&executor);
@@ -237,7 +237,7 @@ impl QuillApp {
                     let now = quill::clock::Instant::now();
                     let active = this.frame.window_active.get();
                     let redraw = this.delivery.polled_redraw.next_due(active, now);
-                    this.live.as_ref().map(|live| {
+                    this.main_client().map(|live| {
                         let timed = live.driver.next_deadline(now, quill::state::unix_ms_now());
                         PassEnd {
                             work_left,
@@ -259,7 +259,7 @@ impl QuillApp {
     }
 
     fn apply_pending_keybindings(&mut self, cx: &mut Context<Self>) {
-        let Some(live) = self.live.as_ref() else {
+        let Some(live) = self.main_client() else {
             return;
         };
         let account = live.driver.session.account.clone();
@@ -330,7 +330,7 @@ impl QuillApp {
         let rows = rows
             .as_ref()
             .filter(|_| !self.screen.viewer.state.is_open());
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.main_mut() {
             live.driver
                 .session
                 .note_rows_on_screen(rows.map(|rows| rows.as_slice()));
@@ -343,16 +343,17 @@ impl QuillApp {
     /// (`as_asked_by`), and one that carried none shows in the window of
     /// the last press (`chat_window::dialog_hosts`).
     pub(in crate::ui) fn poll_pass(&mut self, cx: &mut Context<Self>) -> bool {
-        self.unasked(|this| this.poll_live(cx))
+        // Updates apply to the main window's view.
+        self.in_window_scope(self.windows.main(), cx, |this, cx| {
+            this.unasked(|this| this.poll_live(cx))
+        })
+        .unwrap_or(false)
     }
 
     /// Drain and apply what TDLib has queued, within the budget. Returns
     /// whether work is known to be left, so the poll loop comes back after
     /// its gap instead of resting. Run through [`Self::poll_pass`].
     fn poll_live(&mut self, cx: &mut Context<Self>) -> bool {
-        // Updates apply to the main window's view; a chat window's input
-        // may have left its own state in place.
-        self.set_window_scope(None);
         // What this poll may change outside the session (the status line,
         // the login-review box, the folder tab): any change redraws at once.
         let shown_before = self.polled_chrome();
@@ -383,11 +384,10 @@ impl QuillApp {
         // Before the drain: a scan it brings in is followed by the removal
         // in the same pass.
         let files_in_use = self
-            .live
-            .as_ref()
+            .main_client()
             .is_some_and(|live| live.driver.storage_cleanup_wants_files())
             .then(|| self.files_in_use());
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.main_mut() else {
             self.clear_device_qr();
             return false;
         };
@@ -530,8 +530,7 @@ impl QuillApp {
         // is minimized or hidden.
         if saw_logging_out
             && let Some(account) = self
-                .live
-                .as_ref()
+                .main_client()
                 .map(|live| live.driver.session.account.clone())
         {
             self.video_pip_account_ended(&account, cx);
@@ -604,7 +603,7 @@ impl QuillApp {
     /// breaks on `live.is_none()`) stops.
     pub(super) fn restart_live_connection(&mut self, cx: &mut Context<Self>) {
         self.payments.marketplace.forget();
-        let account = self.session().map(|session| session.account.clone());
+        let account = self.main_session().map(|session| session.account.clone());
         self.close_screen_client(cx);
         // D2 fix-up: the warning promises "Downloaded media will be
         // erased from this device" — TDLib destroyed its own data, but

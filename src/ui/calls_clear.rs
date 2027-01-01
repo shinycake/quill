@@ -20,7 +20,7 @@ use quill::lang::{keys, tr};
 impl QuillApp {
     pub(super) fn open_clear_calls(&mut self, cx: &mut Context<Self>) {
         let (count, clearing) = self
-            .session()
+            .main_session()
             .map(|s| {
                 (
                     s.calls.recent_calls.rows().len(),
@@ -45,7 +45,7 @@ impl QuillApp {
             .clear_calls
             .take()
             .is_some_and(|clear| clear.revoke);
-        match self.live.as_mut() {
+        match self.main_client_mut() {
             Some(live) => {
                 if let Err(err) = live.driver.clear_call_history(revoke) {
                     self.set_note(StatusNote::error(user_error_for(
@@ -55,7 +55,7 @@ impl QuillApp {
                 }
             }
             None => {
-                if let Some(session) = self.demo_session.as_mut() {
+                if let Some(session) = self.main_demo_mut() {
                     session.calls.recent_calls.reset();
                 }
             }

@@ -120,7 +120,7 @@ impl QuillApp {
             .filter(|volume| {
                 volume.sender == sender
                     && volume.stage.serves(level, |id| {
-                        self.session()
+                        self.main_session()
                             .is_some_and(|session| session.requests.get(id).is_some())
                     })
             })

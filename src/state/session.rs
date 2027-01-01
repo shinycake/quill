@@ -42,6 +42,9 @@ pub struct PendingBotMessage {
 }
 
 pub struct Session {
+    /// Which opened client this is ([`AccountId`]); `account` is only the
+    /// folder it uses.
+    pub id: AccountId,
     pub account: AccountKey,
     pub account_generation: AccountGeneration,
     pub auth: AuthorizationState,

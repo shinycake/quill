@@ -36,7 +36,7 @@ impl QuillApp {
         tab: SharedMediaTab,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return div().into_any_element();
         };
         let Some(state) = session.media.shared_media.tab_at(tab) else {
@@ -81,7 +81,7 @@ impl QuillApp {
             .children(self.shared_media_date_bar(tab, cx))
             .child(list)
             .children(handle.map(scroll_bar))
-            .on_scroll(watch_scroll(cx, Self::shared_media_upkeep))
+            .on_scroll(watch_scroll(self, cx, Self::shared_media_upkeep))
             .into_any_element()
     }
 
@@ -111,7 +111,7 @@ impl QuillApp {
                 .into_any_element(),
             GridRow::Tiles { start, end } => {
                 let items = self
-                    .session()
+                    .window_session()
                     .and_then(|session| session.media.shared_media.tab_at(tab))
                     .and_then(|state| state.items.get(start..end))
                     .unwrap_or(&[]);
@@ -149,7 +149,7 @@ impl QuillApp {
         let is_message = action == SharedMediaAction::Message;
         let selected = self.shared_media_is_selected(message_id);
         let selecting = self.shared_media_selecting();
-        let files = self.session().map(|session| &session.media.files);
+        let files = self.window_session().map(|session| &session.media.files);
         let path = tile.and_then(|tile| {
             tile.thumbs.iter().find_map(|id| {
                 let file = files.and_then(|files| files.get(&id.0))?;

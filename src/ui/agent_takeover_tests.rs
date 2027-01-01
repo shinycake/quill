@@ -8,6 +8,7 @@ use crate::ui::frame_clock::take_slice_renders;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -81,11 +82,13 @@ fn shown(vcx: &mut VisualTestContext, id: &'static str) -> bool {
 }
 
 fn open_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<ChatId> {
-    app.update(vcx, |app, _| app.session().and_then(|s| s.open_chat_id()))
+    app.act(vcx, |app, _| {
+        app.main_session().and_then(|s| s.open_chat_id())
+    })
 }
 
 fn clock_running(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.update(vcx, |app, _| app.frame.clock_running())
+    app.act(vcx, |app, _| app.frame.clock_running())
 }
 
 #[gpui_kit::test]
@@ -197,7 +200,7 @@ fn stop_refuses_what_waits_and_what_comes(cx: &mut TestAppContext) {
     let later =
         bridge::post("Claude Code", UiCommand::ReadTree).unwrap_or_else(|_| panic!("filed"));
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.agent_driver_tick(window, cx);
         })
     });
@@ -379,7 +382,7 @@ fn turning_access_off_mid_drive_removes_the_takeover_at_once(cx: &mut TestAppCon
     assert!(pill(vcx), "driving shows the takeover");
 
     access::set_enabled(false);
-    app.update(vcx, |_, cx| cx.notify());
+    app.act(vcx, |_, cx| cx.notify());
     vcx.update(|window, cx| window.render_frame(cx));
     // The takeover clock is pinned, so a fade could not have moved on:
     // only the gate removes the layer this frame.
@@ -433,7 +436,7 @@ fn the_wake_up_timer_is_held_by_the_takeover_stage(cx: &mut TestAppContext) {
         }
         Wake::None => None,
     };
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.wake_takeover_at(1_000, 0, cx);
         assert_eq!(at(app), Some(1_000));
         // Later than the pending one: it covers this change too.

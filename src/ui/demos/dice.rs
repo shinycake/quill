@@ -22,7 +22,7 @@ const FIRST_MESSAGE: i64 = 9_101;
 
 impl QuillApp {
     fn demo_dice(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);

@@ -3,6 +3,7 @@
 
 use super::admin_ui_tests::{ADA, BASIC, Rig, Viewer, member};
 use crate::ui::dialogs::RestrictRefusal;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use quill::ids::ChatId;
@@ -14,7 +15,7 @@ const UPGRADED: ChatId = ChatId(-1_000_088);
 fn restrict_box(cx: &mut TestAppContext) -> Rig {
     let mut rig = Rig::new(cx, Viewer::Owner);
     rig.basic_group();
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.select_listed_chat(BASIC, window, cx);
         app.open_member_dialog(BASIC, window, cx);
         cx.notify();
@@ -64,7 +65,7 @@ fn error() -> Value {
 
 fn toasts(rig: &mut Rig) -> Vec<String> {
     rig.app
-        .read_with(&rig.vcx, |app, _| app.screen.connection.toasts.texts())
+        .peek(&rig.vcx, |app, _| app.screen.connection.toasts.texts())
 }
 
 #[gpui_kit::test]
@@ -73,7 +74,7 @@ fn an_untouched_save_never_upgrades(cx: &mut TestAppContext) {
     rig.click("g1-restrict-submit");
     assert!(!rig.has("g1-restrict-upgrade-warning"));
     assert_eq!(upgrades(&mut rig), 0);
-    rig.app.read_with(&rig.vcx, |app, _| {
+    rig.app.peek(&rig.vcx, |app, _| {
         let error = app.admin.restrict_dialog.as_ref().and_then(|d| d.error);
         assert!(matches!(error, Some(RestrictRefusal::NothingSwitchedOff)));
     });
@@ -106,8 +107,8 @@ fn confirming_upgrades_then_restricts_in_the_new_group(cx: &mut TestAppContext) 
         sent[0]["status"]["permissions"]["can_send_basic_messages"],
         false
     );
-    let open = rig.app.read_with(&rig.vcx, |app, _| {
-        app.session().and_then(|s| s.open_chat_id())
+    let open = rig.app.peek(&rig.vcx, |app, _| {
+        app.main_session().and_then(|s| s.open_chat_id())
     });
     assert_eq!(open, Some(UPGRADED), "the open chat moved");
     rig.answer("setChatMemberStatus", json!({"@type": "ok"}));

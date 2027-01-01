@@ -17,7 +17,7 @@ impl QuillApp {
         let Some(chat) = self.stories.page.as_ref().map(|page| page.chat_id) else {
             return false;
         };
-        self.session().is_some_and(|s| {
+        self.window_session().is_some_and(|s| {
             s.stories
                 .page_ops
                 .loading(chat, story_page_op_label(purpose))
@@ -37,7 +37,7 @@ impl QuillApp {
         let Some(chat) = self.stories.page.as_ref().map(|page| page.chat_id.0) else {
             return false;
         };
-        self.session()
+        self.window_session()
             .and_then(|s| s.stories.chat_page_stories.get(&chat))
             .is_some_and(|posted| {
                 usize::try_from(posted.total_count).is_ok_and(|n| n > posted.story_ids.len())
@@ -46,20 +46,20 @@ impl QuillApp {
 
     pub(super) fn archived_loaded(&self) -> usize {
         let chat = self.stories.page.as_ref().map(|page| page.chat_id.0);
-        chat.and_then(|chat| self.session()?.stories.archived_stories.get(&chat))
+        chat.and_then(|chat| self.window_session()?.stories.archived_stories.get(&chat))
             .map_or(0, |archived| archived.story_ids.len())
     }
 
     fn chat_page_loaded(&self) -> usize {
         let chat = self.stories.page.as_ref().map(|page| page.chat_id.0);
-        chat.and_then(|chat| self.session()?.stories.chat_page_stories.get(&chat))
+        chat.and_then(|chat| self.window_session()?.stories.chat_page_stories.get(&chat))
             .map_or(0, |posted| posted.story_ids.len())
     }
 
     /// The archive section is near its end: ask for the next page.
     pub(super) fn story_archive_more(&mut self, cx: &mut Context<Self>, scrolled: bool) {
         // Paging needs a live connection; a demo session has nothing to ask.
-        if self.live.is_none() {
+        if self.window_client().is_none() {
             return;
         }
         let loaded = self.archived_loaded();
@@ -82,7 +82,7 @@ impl QuillApp {
     /// The posted-stories section is near its end: ask for the next page.
     pub(super) fn story_posted_more(&mut self, cx: &mut Context<Self>, scrolled: bool) {
         // Paging needs a live connection; a demo session has nothing to ask.
-        if self.live.is_none() {
+        if self.window_client().is_none() {
             return;
         }
         let loaded = self.chat_page_loaded();

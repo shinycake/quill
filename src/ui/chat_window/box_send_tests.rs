@@ -5,6 +5,7 @@
 use super::tests::new_app;
 use crate::ui::bots_box_send::{BoxKind, BoxSend};
 use crate::ui::dialogs::{AddBotStep, ChatStep, ProfileDialog};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::TestAppContext;
 use quill::bot_invite::Invite;
 use quill::ids::{ChatId, RequestId};
@@ -33,7 +34,7 @@ fn sending(kind: BoxKind, chat: i64) -> BoxSend {
 #[gpui_kit::test]
 fn the_open_box_waits_only_for_its_own_send(cx: &mut TestAppContext) {
     let h = new_app(cx);
-    h.app.update(cx, |app, _| {
+    h.app.act(cx, |app, _| {
         app.dialogs.box_send = sending(BoxKind::AddBot, 11);
         app.dialogs.profile_dialog = Some(add_bot_box(11));
         assert!(app.box_sending(), "its own box waits");
@@ -51,7 +52,7 @@ fn the_open_box_waits_only_for_its_own_send(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn closing_the_box_forgets_its_send(cx: &mut TestAppContext) {
     let h = new_app(cx);
-    h.app.update(cx, |app, cx| {
+    h.app.act(cx, |app, cx| {
         app.dialogs.box_send = sending(BoxKind::AddBot, 11);
         app.dialogs.profile_dialog = Some(add_bot_box(11));
         app.close_profile_dialog(cx);

@@ -9,6 +9,7 @@ use crate::ui::navigation::NavigationAction;
 use crate::ui::profile_cover::{ShowOrPremium, ShowOrPremiumBox};
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
@@ -64,7 +65,7 @@ fn the_ringed_avatar_opens_the_first_unread_story(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx, "ready-info-cover-stories");
     assert!(find(&mut vcx, "profile-rating"));
     click(&mut vcx, "profile-cover-avatar");
-    let opened = app.read_with(&vcx, |app, _| {
+    let opened = app.peek(&vcx, |app, _| {
         app.stories
             .viewer
             .waiting()
@@ -83,7 +84,7 @@ fn the_rating_pill_opens_the_rating_box(cx: &mut TestAppContext) {
     click(&mut vcx, "profile-rating");
     assert_eq!(dialog(&shell, &mut vcx), Some(DialogKind::StarsRating));
     click(&mut vcx, "rating-box-understood");
-    assert!(app.read_with(&vcx, |app, _| app.profile_cover.rating_box.is_none()));
+    assert!(app.peek(&vcx, |app, _| app.profile_cover.rating_box.is_none()));
     assert_ne!(dialog(&shell, &mut vcx), Some(DialogKind::StarsRating));
 }
 
@@ -93,7 +94,7 @@ fn hidden_last_seen_offers_to_show_yours(cx: &mut TestAppContext) {
     assert!(!find(&mut vcx, "profile-rating"));
     click(&mut vcx, "profile-cover-when");
     assert_eq!(
-        app.read_with(&vcx, |app, _| app.profile_cover.show_or_premium),
+        app.peek(&vcx, |app, _| app.profile_cover.show_or_premium),
         Some(ShowOrPremiumBox {
             kind: ShowOrPremium::LastSeen,
             user_id: COVER_HIDDEN,
@@ -102,7 +103,7 @@ fn hidden_last_seen_offers_to_show_yours(cx: &mut TestAppContext) {
     );
     assert_eq!(dialog(&shell, &mut vcx), Some(DialogKind::ShowOrPremium));
     click(&mut vcx, "show-or-premium-show");
-    let note = app.read_with(&vcx, |app, _| app.connection.note().text().to_string());
+    let note = app.peek(&vcx, |app, _| app.connection.note().text().to_string());
     assert_eq!(note, tr(keys::LASTSEEN_SHOWN_TOAST));
     assert_ne!(dialog(&shell, &mut vcx), Some(DialogKind::ShowOrPremium));
 }
@@ -112,8 +113,8 @@ fn hidden_last_seen_subscribes_with_the_lastseen_hidden_ref(cx: &mut TestAppCont
     let (app, shell, mut vcx) = new_app(cx, "ready-info-cover-last-seen");
     click(&mut vcx, "profile-cover-when");
     click(&mut vcx, "show-or-premium-premium");
-    let premium = app.read_with(&vcx, |app, _| {
-        app.session().map(|session| {
+    let premium = app.peek(&vcx, |app, _| {
+        app.main_session().map(|session| {
             (
                 session.payments.hub.premium_open(),
                 session.payments.hub.premium_ref().to_string(),
@@ -137,8 +138,9 @@ fn the_saved_messages_chat_info_is_the_saved_cover(cx: &mut TestAppContext) {
 fn only_the_saved_chat_turns_your_profile_into_saved_messages(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx, "ready-info-cover-self");
     let open = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
-            app.session().and_then(|s| s.users_state.open_info_panel)
+        app.peek(vcx, |app, _| {
+            app.main_session()
+                .and_then(|s| s.users_state.open_info_panel)
         })
     };
     assert_eq!(open(&app, &mut vcx), Some(InfoPanelTarget::User(COVER_ME)));
@@ -146,7 +148,7 @@ fn only_the_saved_chat_turns_your_profile_into_saved_messages(cx: &mut TestAppCo
     assert!(find(&mut vcx, "profile-rating"));
 
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.select_listed_chat(ChatId(COVER_ME), window, cx)
         })
     });
@@ -156,7 +158,7 @@ fn only_the_saved_chat_turns_your_profile_into_saved_messages(cx: &mut TestAppCo
     assert!(!find(&mut vcx, "profile-rating"));
 
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.navigate(NavigationAction::MyProfile, window, cx)
         })
     });
@@ -173,7 +175,7 @@ fn your_rating_box_previews_the_pending_rating(cx: &mut TestAppContext) {
     assert_eq!(dialog(&shell, &mut vcx), Some(DialogKind::StarsRating));
     click(&mut vcx, "rating-box-preview");
     let mode = |vcx: &VisualTestContext| {
-        app.read_with(vcx, |app, _| app.profile_cover.rating_box.map(|b| b.mode))
+        app.peek(vcx, |app, _| app.profile_cover.rating_box.map(|b| b.mode))
     };
     assert_eq!(mode(&vcx), Some(super::RatingMode::Future));
     click(&mut vcx, "rating-box-preview");
@@ -195,10 +197,10 @@ fn the_show_box_settles_on_its_own_request(cx: &mut TestAppContext) {
     use quill::state::RequestPurpose;
     let (app, _shell, mut vcx) = new_app(cx, "ready-info-cover-last-seen");
     click(&mut vcx, "profile-cover-when");
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let request = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .map(|session| session.request(RequestPurpose::SetReadDatePrivacy, None))
             .expect("the demo session");
         if let Some(open) = app.profile_cover.show_or_premium.as_mut() {
@@ -206,7 +208,7 @@ fn the_show_box_settles_on_its_own_request(cx: &mut TestAppContext) {
         }
         assert!(!app.drain_show_or_premium(cx), "its request is still out");
         assert!(app.profile_cover.show_or_premium.is_some());
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.requests.take(request);
         }
         assert!(app.drain_show_or_premium(cx), "answered");
@@ -221,7 +223,7 @@ fn reopening_the_show_box_keeps_a_change_in_flight(cx: &mut TestAppContext) {
     use crate::ui::profile_cover::ShowStage;
     let (app, _shell, mut vcx) = new_app(cx, "ready-info-cover-last-seen");
     click(&mut vcx, "profile-cover-when");
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let request = quill::ids::RequestId(41);
         if let Some(open) = app.profile_cover.show_or_premium.as_mut() {
             open.stage = ShowStage::Saving(request);

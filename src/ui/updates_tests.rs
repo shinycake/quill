@@ -2,6 +2,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -37,7 +38,7 @@ fn release() -> ReleaseInfo {
 #[gpui_kit::test]
 fn a_check_leaves_the_updated_notice_for_the_user(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.preferences.update_state = UpdateState::Installed(release(), Default::default());
         app.check_for_updates(cx);
         assert!(matches!(
@@ -51,7 +52,7 @@ fn a_check_leaves_the_updated_notice_for_the_user(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_timer_leaves_a_failed_install_for_the_button(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.preferences.update_state = UpdateState::InstallFailed(release(), "no");
         app.recheck_for_updates(cx);
         assert!(matches!(
@@ -66,7 +67,7 @@ fn the_timer_leaves_a_failed_install_for_the_button(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_timer_leaves_a_known_update_alone(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.preferences.update_state = UpdateState::Available(release());
         app.recheck_for_updates(cx);
         assert!(matches!(
@@ -86,7 +87,7 @@ fn the_timer_leaves_a_known_update_alone(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_quit_that_never_lands_ends_in_install_failed(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.preferences.update_state = UpdateState::Installing(release(), Default::default());
         app.restart_did_not_land(cx);
         assert!(matches!(
@@ -111,7 +112,7 @@ fn the_timer_finds_a_newer_release_after_a_failed_download(cx: &mut TestAppConte
     quill::update_install::force_self_update_available(Some(Err(
         quill::update_install::Unavailable::PackageManager,
     )));
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.preferences.update_state = UpdateState::DownloadFailed(release(), "checksum");
         app.start_update_checks(cx);
         assert!(
@@ -125,7 +126,7 @@ fn the_timer_finds_a_newer_release_after_a_failed_download(cx: &mut TestAppConte
     vcx.run_until_parked();
     vcx.executor().advance_clock(super::RECHECK_EVERY);
     vcx.run_until_parked();
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         assert!(
             matches!(&app.preferences.update_state, UpdateState::Available(r) if r.version == "999.1.0"),
             "the timer's check found the newer release"
@@ -143,14 +144,14 @@ fn a_failed_recheck_keeps_the_release_of_a_failed_download(cx: &mut TestAppConte
     quill::update_install::force_self_update_available(Some(Err(
         quill::update_install::Unavailable::PackageManager,
     )));
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.preferences.update_state = UpdateState::DownloadFailed(release(), "checksum");
         app.start_update_checks(cx);
     });
     vcx.run_until_parked();
     vcx.executor().advance_clock(super::RECHECK_EVERY);
     vcx.run_until_parked();
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         assert!(
             matches!(&app.preferences.update_state, UpdateState::DownloadFailed(r, _) if r.version == release().version),
             "the kept release stays"
@@ -186,7 +187,7 @@ fn updatable_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContex
 fn with_automatic_updates_off_only_the_buttons_act(cx: &mut TestAppContext) {
     let _forced = quill::update_install::force_answers();
     let (app, mut vcx) = updatable_app(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.set_auto_update(false, cx);
         app.start_update_checks(cx);
         assert!(app.preferences.update_recheck.is_none());
@@ -195,7 +196,7 @@ fn with_automatic_updates_off_only_the_buttons_act(cx: &mut TestAppContext) {
     });
     vcx.executor().advance_clock(super::RECHECK_EVERY);
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         assert_eq!(app.preferences.update_state, UpdateState::Idle);
         app.press_update_control(window, cx);
         assert!(matches!(
@@ -204,7 +205,7 @@ fn with_automatic_updates_off_only_the_buttons_act(cx: &mut TestAppContext) {
         ));
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         assert_eq!(
             app.preferences.update_state,
             UpdateState::Available(installable_release()),
@@ -225,7 +226,7 @@ fn with_automatic_updates_off_only_the_buttons_act(cx: &mut TestAppContext) {
 fn turning_automatic_updates_off_stops_them_and_on_resumes(cx: &mut TestAppContext) {
     let _forced = quill::update_install::force_answers();
     let (app, mut vcx) = updatable_app(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.preferences.update_state = UpdateState::Available(installable_release());
         app.start_update_checks(cx);
         assert!(app.preferences.update_recheck.is_some());
@@ -234,7 +235,7 @@ fn turning_automatic_updates_off_stops_them_and_on_resumes(cx: &mut TestAppConte
         assert!(app.preferences.update_recheck.is_none());
     });
     vcx.run_until_parked();
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         assert_eq!(
             app.preferences.update_state,
             UpdateState::Available(installable_release()),
@@ -262,7 +263,7 @@ fn turning_automatic_updates_off_stops_them_and_on_resumes(cx: &mut TestAppConte
 fn a_quick_off_and_on_does_not_lose_the_download(cx: &mut TestAppContext) {
     let _forced = quill::update_install::force_answers();
     let (app, mut vcx) = updatable_app(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let progress = DownloadProgress::default();
         app.preferences.update_state = UpdateState::Downloading(
             installable_release(),
@@ -287,7 +288,7 @@ fn a_quick_off_and_on_does_not_lose_the_download(cx: &mut TestAppContext) {
 fn the_switch_leaves_the_users_own_steps_alone(cx: &mut TestAppContext) {
     let _forced = quill::update_install::force_answers();
     let (app, mut vcx) = updatable_app(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let clicked = DownloadProgress::default();
         for state in [
             UpdateState::Downloading(
@@ -316,7 +317,7 @@ fn the_settings_switch_is_kept_and_the_check_button_stays(cx: &mut TestAppContex
     let _forced = quill::update_install::force_answers();
     let _prefs = crate::ui::appearance::own_appearance_prefs("quill-auto-update-switch");
     let (app, mut vcx) = updatable_app(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.open_settings_on(page("updates"), cx);
     });
     for on in [false, true] {
@@ -325,7 +326,7 @@ fn the_settings_switch_is_kept_and_the_check_button_stays(cx: &mut TestAppContex
             window.click("quill-auto-update", cx);
         });
         // A switch turned on checks; its find would replace the button.
-        app.update(&mut vcx, |app, _| {
+        app.act(&mut vcx, |app, _| {
             assert_eq!(app.preferences.updates.auto_update, on);
             app.preferences.update_state = UpdateState::Idle;
             let saved = quill::settings::load_update_prefs(&QuillApp::appearance_paths());
@@ -346,14 +347,14 @@ fn the_switch_and_the_button_fit_every_look(cx: &mut TestAppContext) {
     let _forced = quill::update_install::force_answers();
     let _prefs = crate::ui::appearance::own_appearance_prefs("quill-auto-update-looks");
     let (app, mut vcx) = updatable_app(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.open_settings_on(page("updates"), cx);
     });
     for layout in [LayoutStyle::Classic, LayoutStyle::Floating] {
         for material in [Material::Solid, Material::Glass] {
             for density in [Density::Standard, Density::Compact] {
                 for width in [420., 1100.] {
-                    app.update(&mut vcx, |app, cx| {
+                    app.act(&mut vcx, |app, cx| {
                         app.set_appearance(cx, |a| {
                             a.layout = layout;
                             a.material = material;

@@ -74,7 +74,7 @@ impl QuillApp {
             NewChatStep::Members | NewChatStep::Subscribers(_) => {
                 let already_in = match view.step {
                     NewChatStep::Subscribers(chat) => self
-                        .session()
+                        .window_session()
                         .and_then(|s| match s.chats.get(&chat.0)?.kind {
                             ChatKind::Supergroup { supergroup_id, .. } => s
                                 .groups
@@ -86,7 +86,9 @@ impl QuillApp {
                         .unwrap_or(1),
                     _ => 1,
                 };
-                let size_max = self.session().map_or(0, |s| s.groups.supergroup_size_max);
+                let size_max = self
+                    .window_session()
+                    .map_or(0, |s| s.groups.supergroup_size_max);
                 let counter = members_counter(
                     dialog.kind,
                     already_in,
@@ -455,7 +457,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let link = self
-            .session()
+            .window_session()
             .and_then(|s| s.chat_primary_invite_link(chat))
             .map(|link| link.invite_link.clone());
         let button = match link {
@@ -472,7 +474,7 @@ impl QuillApp {
                 .label(tr(keys::GROUP_INVITE_CREATE))
                 .ghost()
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    if let Some(live) = this.live.as_mut() {
+                    if let Some(live) = this.window_client_mut() {
                         let _ = live.driver.replace_primary_chat_invite_link(chat);
                     }
                     cx.notify();

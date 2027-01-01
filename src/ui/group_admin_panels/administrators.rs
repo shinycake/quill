@@ -17,7 +17,7 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let can_manage = session.chat_can_manage_admins(chat_id);
         let fetch = session.groups.admin_lists.get(&chat_id.0).cloned();
         let search = self
@@ -147,7 +147,7 @@ impl QuillApp {
         any_admin: bool,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let basic = self.chat_is_basic_group(chat_id);
         let key = (chat_id.0, MemberListFilter::Search);
         let fetch = if basic {
@@ -270,7 +270,7 @@ impl QuillApp {
     }
 
     fn person_name(&self, user_id: i64) -> String {
-        self.session()
+        self.window_session()
             .and_then(|session| session.user(user_id))
             .map(|user| user.display_name())
             .unwrap_or_else(|| tr_with(keys::Q_PEOPLE_USER, &[("user_id", &user_id.to_string())]))
@@ -324,7 +324,7 @@ impl QuillApp {
         )
         .on_click(cx.listener(move |this, _, window, cx| {
             let can_manage = this
-                .session()
+                .window_session()
                 .is_some_and(|session| session.chat_can_manage_admins(chat_id));
             if !can_manage {
                 this.open_member_profile(user_id, window, cx);

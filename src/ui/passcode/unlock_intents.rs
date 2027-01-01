@@ -17,15 +17,16 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::super::app::QuillApp;
+use crate::ui::chat_window::WindowKey;
 use gpui_kit::Context;
-use quill::ids::{AccountKey, ChatId};
+use quill::ids::AccountKey;
 
 type Intent = Box<dyn FnOnce(&mut QuillApp, &mut Context<QuillApp>)>;
 
 struct Queued {
     account: Option<AccountKey>,
     /// The window that asked (`None`: the main window).
-    window: Option<ChatId>,
+    window: WindowKey,
     run: Intent,
 }
 
@@ -75,7 +76,7 @@ impl QuillApp {
             if account != self.current_account() {
                 continue;
             }
-            let window = window.filter(|chat| self.windows.has(*chat));
+            let window = self.windows.or_main(window);
             self.in_window_scope(window, cx, |this, cx| {
                 this.as_asked_by(window, |this| run(this, cx))
             });

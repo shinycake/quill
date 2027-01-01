@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::history::demo_chat::frames;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -36,8 +37,8 @@ fn open_channel(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     frames(&mut vcx);
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
             let seq = AtomicU64::new(session.last_seq);
             session.open_chat(ChatId(13));
@@ -69,8 +70,8 @@ fn new_ads(
     between: i32,
     unread_after: Option<i64>,
 ) {
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             if let Some(history) = session.histories.get_mut(&13) {
                 history.unread_open = unread_after
                     .map(MessageId)
@@ -102,7 +103,7 @@ fn new_ads(
 }
 
 fn placed(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<(i64, i64)> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.history
             .sponsored
             .spots
@@ -131,7 +132,7 @@ fn wheel(vcx: &mut VisualTestContext, at: gpui_kit::Point<gpui_kit::Pixels>, dy:
 }
 
 fn last_post(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> i64 {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.history
             .rows
             .last()
@@ -141,7 +142,7 @@ fn last_post(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> i64 {
 }
 
 fn scrolled_up(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         app.history.scroller.read(cx).is_scrolled_up()
     })
 }
@@ -163,7 +164,7 @@ fn scrolling_up_from_the_ad_stays_up(cx: &mut TestAppContext) {
     );
     let footer = vcx.debug_bounds("sponsored-ad-9101").expect("ad painted");
     let viewport = app
-        .read_with(vcx, |app, _| {
+        .peek(vcx, |app, _| {
             app.history.viewport.get().map(|view| view.full)
         })
         .expect("history painted");
@@ -188,7 +189,7 @@ fn scrolling_up_from_the_ad_stays_up(cx: &mut TestAppContext) {
 /// The reader scrolls 30px toward newer messages (the history's wheel
 /// listener and PageDown pass the distance on).
 fn scroll_past_end(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    let added = app.update(vcx, |app, cx| app.sponsored_bottom_request(px(30.), cx));
+    let added = app.act(vcx, |app, cx| app.sponsored_bottom_request(px(30.), cx));
     for _ in 0..4 {
         frames(vcx);
     }
@@ -204,7 +205,7 @@ fn scrolling_past_the_end_adds_the_next_ad(cx: &mut TestAppContext) {
     new_ads(&app, vcx, 0, None);
     assert!(placed(&app, vcx).is_empty(), "no ad before the reader asks");
     let viewport = app
-        .read_with(vcx, |app, _| {
+        .peek(vcx, |app, _| {
             app.history.viewport.get().map(|view| view.full)
         })
         .expect("history painted");
@@ -231,7 +232,7 @@ fn a_scroll_inside_the_history_adds_no_ad(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     new_ads(&app, vcx, 0, None);
     let viewport = app
-        .read_with(vcx, |app, _| {
+        .peek(vcx, |app, _| {
             app.history.viewport.get().map(|view| view.full)
         })
         .expect("history painted");
@@ -256,7 +257,7 @@ fn ads_go_between_posts_two_screens_apart(cx: &mut TestAppContext) {
     let [(after, 9101)] = spots.as_slice() else {
         panic!("one ad between posts, got {spots:?}");
     };
-    let (rows_after, viewport) = app.read_with(vcx, |app, cx| {
+    let (rows_after, viewport) = app.peek(vcx, |app, cx| {
         let rows = &app.history.rows;
         let first_unread = rows
             .iter()

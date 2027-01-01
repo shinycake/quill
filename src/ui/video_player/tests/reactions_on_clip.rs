@@ -7,14 +7,15 @@ use super::queue_backend;
 use crate::ui::app::QuillApp;
 use crate::ui::appearance::test_window::{Named, follow};
 use crate::ui::frame_clock::take_slice_renders;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Bounds, Entity, Modifiers, Pixels, TestAppContext, VisualTestContext, px};
 
 const REACTIONS: &str = r#"{"@type":"updateMessageInteractionInfo","chat_id":11,"message_id":204,"interaction_info":{"@type":"messageInteractionInfo","view_count":0,"forward_count":0,"reactions":{"@type":"messageReactions","reactions":[{"@type":"messageReaction","type":{"@type":"reactionTypeEmoji","emoji":"👍"},"total_count":3,"is_chosen":false,"recent_sender_ids":[]},{"@type":"messageReaction","type":{"@type":"reactionTypeEmoji","emoji":"🔥"},"total_count":12,"is_chosen":true,"recent_sender_ids":[]}],"are_tags":false,"can_get_added_reactions":false}}}"#;
 
 fn react(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
-        let session = app.demo_session.as_mut().expect("a session");
+        let session = app.clients.main_demo_mut().expect("a session");
         let seq = std::sync::atomic::AtomicU64::new(session.last_seq);
         let update = quill::telegram::client::copy_and_parse(REACTIONS, &seq, &sink);
         session.apply(update.expect("the update is read"));
@@ -77,7 +78,7 @@ fn reactions_stay_above_a_playing_clip(cx: &mut TestAppContext) {
         ));
         follow(&app, vcx, &file);
         settle(vcx);
-        let player = app.read_with(vcx, |app, _| app.players.inline_videos.player(TILE));
+        let player = app.peek(vcx, |app, _| app.players.inline_videos.player(TILE));
         assert!(
             player.is_some_and(|player| player.state().animates()),
             "it plays, {base}"
@@ -96,7 +97,7 @@ fn reactions_stay_above_a_playing_clip(cx: &mut TestAppContext) {
         let interactive = vcx.update(|window, _| window.interactive_live_views());
         assert_eq!(interactive, 0, "{base}");
         let (_, layer) = app
-            .read_with(vcx, |app, _| app.slices.conversation_ids())
+            .peek(vcx, |app, _| app.slices.conversation_ids())
             .expect("the conversation");
         let _ = take_slice_renders();
         vcx.update(|_, cx| cx.notify(layer));
@@ -126,8 +127,8 @@ fn a_reaction_on_a_playing_clip_is_clicked(cx: &mut TestAppContext) {
     follow(&app, vcx, &file);
     settle(vcx);
     let chosen = |vcx: &VisualTestContext| {
-        app.read_with(vcx, |app, _| {
-            let session = app.session().expect("a session");
+        app.peek(vcx, |app, _| {
+            let session = app.main_session().expect("a session");
             let history = session.histories.get(&TILE.0).expect("the chat");
             let message = history.messages.get(&TILE.1).expect("the clip");
             let chips = message.reaction_chips();
@@ -140,7 +141,7 @@ fn a_reaction_on_a_playing_clip_is_clicked(cx: &mut TestAppContext) {
     vcx.simulate_click(chip.center(), Modifiers::default());
     settle(vcx);
     assert_ne!(chosen(vcx), 1, "it reacted");
-    app.read_with(vcx, |app, _| assert!(!app.viewer.state.is_open()));
+    app.peek(vcx, |app, _| assert!(!app.viewer.state.is_open()));
 }
 
 /// The fills where `chip` stands, from the bottom up: the row's own, and its

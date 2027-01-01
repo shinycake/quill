@@ -14,7 +14,7 @@ impl QuillApp {
     pub(super) fn local_media_path(&self, file_id: FileId) -> Option<String> {
         let roots = self.media_display_roots();
         let path = self
-            .session()?
+            .window_session()?
             .media
             .files
             .get(&file_id.0)?
@@ -31,7 +31,7 @@ impl QuillApp {
         if pick.adapt {
             return Vec::new();
         }
-        self.session()
+        self.window_session()
             .map(|session| session.stickers.gifs.animations.to_vec())
             .unwrap_or_default()
     }
@@ -60,7 +60,7 @@ impl QuillApp {
     /// Fetch the picked sticker's file. False when the request was not sent:
     /// nothing will arrive, so the pick ends with a note instead of waiting.
     pub(super) fn ask_pick_file(&mut self, file_id: FileId, cx: &mut Context<Self>) -> bool {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live.driver.download_file(file_id, 16).is_err()
         {
             self.set_note(StatusNote::error(tr(
@@ -98,7 +98,7 @@ impl QuillApp {
                     file_id,
                     file: PickedFile::Video,
                     emoji,
-                    window: self.windows.scope,
+                    window: self.windows.here(),
                 }),
             );
             cx.notify();

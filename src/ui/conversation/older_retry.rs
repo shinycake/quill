@@ -118,7 +118,7 @@ pub(in crate::ui) fn with_older_retry(
 
 impl QuillApp {
     fn retry_older_page(&mut self, which: OlderRetryFor, cx: &mut Context<Self>) {
-        let refused = self.live.as_mut().is_some_and(|live| match which {
+        let refused = self.window_client_mut().is_some_and(|live| match which {
             OlderRetryFor::Thread => live.driver.retry_thread_older().is_err(),
             OlderRetryFor::Topic => live.driver.retry_topic_older().is_err(),
             OlderRetryFor::Saved => live.driver.retry_saved_older().is_err(),
@@ -131,7 +131,7 @@ impl QuillApp {
     }
 
     fn retry_newer_page(&mut self, which: NewerRetryFor, cx: &mut Context<Self>) {
-        let refused = self.live.as_mut().is_some_and(|live| match which {
+        let refused = self.window_client_mut().is_some_and(|live| match which {
             NewerRetryFor::Chat => live.driver.retry_history_newer().is_err(),
             NewerRetryFor::Thread => live.driver.retry_thread_newer().is_err(),
             NewerRetryFor::Topic => live.driver.retry_topic_newer().is_err(),

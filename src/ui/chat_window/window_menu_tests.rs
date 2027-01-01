@@ -5,6 +5,7 @@
 use super::tests::{Harness, OTHER, OTHER_LAST, new_app};
 use crate::ui::app::QuillApp;
 use crate::ui::menu_states::MessageMenuState;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
     AnyWindowHandle, AppContext, Context, FocusHandle, Focusable, TestAppContext, point, px,
@@ -16,7 +17,9 @@ fn scoped<R>(
     f: impl FnOnce(&mut QuillApp, &mut Context<QuillApp>) -> R,
 ) -> R {
     h.app
-        .update(cx, |app, cx| app.in_window_scope(Some(OTHER), cx, f))
+        .act(cx, |app, cx| {
+            app.in_window_scope(app.window_at(Some(OTHER)), cx, f)
+        })
         .expect("the chat window's state")
 }
 
@@ -103,7 +106,7 @@ fn a_menu_opened_in_one_window_closes_the_others(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let _chat_window = h.open_in_new_window(OTHER, cx);
     h.settle(cx);
-    h.app.update(cx, |app, _| {
+    h.app.act(cx, |app, _| {
         app.message_ui.menu.open_at(MessageMenuState {
             chat_id: OTHER,
             message_id: OTHER_LAST,
@@ -119,7 +122,7 @@ fn a_menu_opened_in_one_window_closes_the_others(cx: &mut TestAppContext) {
         app.close_message_menus_of_other_windows(cx);
         assert!(app.message_ui.menu.is_open(), "this window's menu stays");
     });
-    let main_open = h.app.update(cx, |app, _| app.message_ui.menu.is_open());
+    let main_open = h.app.act(cx, |app, _| app.message_ui.menu.is_open());
     assert!(!main_open, "the main window's menu closed");
 }
 
@@ -128,8 +131,8 @@ fn book_state(
     cx: &mut TestAppContext,
     message_id: quill::ids::MessageId,
 ) -> Option<quill::state::MessageReactionsState> {
-    h.app.update(cx, |app, _| {
-        app.demo_session.as_ref().and_then(|session| {
+    h.app.act(cx, |app, _| {
+        app.main_demo().and_then(|session| {
             session
                 .stickers
                 .message_reaction_options
@@ -145,7 +148,7 @@ fn menu_with_options(app: &mut QuillApp, message_id: quill::ids::MessageId) {
         message_id,
         position: point(px(100.), px(100.)),
     });
-    if let Some(session) = app.demo_session.as_mut() {
+    if let Some(session) = app.clients.main_demo_mut() {
         session.stickers.message_reaction_options.set(
             OTHER,
             message_id,
@@ -162,8 +165,7 @@ fn a_menu_closed_by_another_window_or_by_its_window_forgets_its_options(cx: &mut
     h.settle(cx);
     let main_message = OTHER_LAST;
     let window_message = MessageId(OTHER_LAST.0 + 1);
-    h.app
-        .update(cx, |app, _| menu_with_options(app, main_message));
+    h.app.act(cx, |app, _| menu_with_options(app, main_message));
     scoped(&h, cx, |app, cx| {
         menu_with_options(app, window_message);
         app.close_message_menus_of_other_windows(cx);
@@ -174,8 +176,8 @@ fn a_menu_closed_by_another_window_or_by_its_window_forgets_its_options(cx: &mut
         "the menu another window closed forgot its options"
     );
     assert!(book_state(&h, cx, window_message).is_some());
-    h.app.update(cx, |app, cx| {
-        app.chat_window_closed(OTHER, None, cx);
+    h.app.act(cx, |app, cx| {
+        app.chat_window_closed(app.window_at(OTHER), None, cx);
     });
     assert_eq!(
         book_state(&h, cx, window_message),
@@ -190,7 +192,7 @@ fn a_closed_reaction_selector_forgets_the_options_it_kept(cx: &mut TestAppContex
     let h = new_app(cx);
     h.settle(cx);
     let message_id = OTHER_LAST;
-    h.app.update(cx, |app, cx| {
+    h.app.act(cx, |app, cx| {
         menu_with_options(app, message_id);
         // What opening the selector does: the menu closes, the options stay.
         app.message_ui.menu.close_menu();
@@ -209,7 +211,7 @@ fn a_closed_reaction_selector_forgets_the_options_it_kept(cx: &mut TestAppContex
         book_state(&h, cx, message_id).is_some(),
         "the open selector keeps the options"
     );
-    h.app.update(cx, |app, cx| {
+    h.app.act(cx, |app, cx| {
         app.close_media_panel(cx);
     });
     assert_eq!(

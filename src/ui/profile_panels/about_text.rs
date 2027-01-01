@@ -93,16 +93,21 @@ pub(super) fn about_text_menu(
         .filter(|(key, _)| *key == (chat_id.0, 0))
         .map(|(_, selected)| selected);
     // The press that opened this menu noted the link under it; take it so
-    // it cannot leak into a later menu.
+    // it cannot leak into a later menu. The kit builds the menu after the
+    // press, with no window in place: it is asked as the window it is in.
     let (link, plan) = owner
-        .update(cx, |this, _| {
-            let link = this.take_right_press_link();
-            (
-                link,
-                this.about_menu_plan(chat_id, text, selection.as_deref()),
-            )
+        .update(cx, |this, cx| {
+            this.in_window_of(window, cx, |this, _, _| {
+                let link = this.take_right_press_link();
+                (
+                    link,
+                    this.about_menu_plan(chat_id, text, selection.as_deref()),
+                )
+            })
         })
-        .unwrap_or_else(|_| (None, about_menu(text, selection.as_deref(), |_| true)));
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| (None, about_menu(text, selection.as_deref(), |_| true)));
     if let Some(link) = link
         && let (Some(label), Some(copied)) = (link.copy_label(), link.copy_text())
     {

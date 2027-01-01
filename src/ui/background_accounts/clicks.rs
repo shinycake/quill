@@ -48,7 +48,7 @@ impl QuillApp {
 
     /// The account on screen, or the one about to be (no session yet).
     pub(in crate::ui) fn current_account(&self) -> Option<AccountKey> {
-        self.session()
+        self.main_session()
             .map(|session| session.account.clone())
             .or_else(|| self.accounts_root().map(|root| active_account(&root)))
     }
@@ -234,7 +234,7 @@ impl QuillApp {
             self.background.pending_open = None;
             return;
         }
-        let ready = match self.session() {
+        let ready = match self.main_session() {
             // Still connecting: no session yet.
             None => return,
             Some(session) if session.account != pending.account => {

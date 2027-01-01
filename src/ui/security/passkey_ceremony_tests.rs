@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -50,7 +51,7 @@ pub(super) fn shown_dialog(
 }
 
 pub(super) fn sheet(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<CeremonyView> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.privacy
             .passkeys
             .ceremony()
@@ -81,7 +82,7 @@ fn the_pin_sheet_wants_a_pin_and_says_when_it_was_wrong(cx: &mut TestAppContext)
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::PasskeyCeremony));
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.feed_ceremony_event(CeremonyEvent::NeedPin { invalid: false }, cx);
     });
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::PasskeyCeremony));
@@ -94,7 +95,7 @@ fn the_pin_sheet_wants_a_pin_and_says_when_it_was_wrong(cx: &mut TestAppContext)
         sheet(&app, vcx),
         Some(CeremonyView::Sheet(CeremonySheet::Pin { invalid: false }))
     );
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.feed_ceremony_event(CeremonyEvent::NeedPin { invalid: true }, cx);
     });
     shown_dialog(&shell, vcx);
@@ -106,7 +107,7 @@ fn the_pin_sheet_wants_a_pin_and_says_when_it_was_wrong(cx: &mut TestAppContext)
     });
     // A typed PIN goes on and the sheet waits for the key again; the
     // field is emptied.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         if let Some(input) = app.privacy.passkeys.pin_input.clone() {
             input.update(cx, |input, cx| input.set_value("1234", window, cx));
         }
@@ -116,7 +117,7 @@ fn the_pin_sheet_wants_a_pin_and_says_when_it_was_wrong(cx: &mut TestAppContext)
         sheet(&app, vcx),
         Some(CeremonyView::Sheet(CeremonySheet::Key))
     );
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         let value = app
             .privacy
             .passkeys
@@ -132,7 +133,7 @@ fn a_failure_shows_the_error_sheet_and_close_ends_it(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::PasskeyCeremony));
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.feed_ceremony_event(CeremonyEvent::Failed(CeremonyError::PinBlocked), cx);
     });
     assert_eq!(
@@ -148,7 +149,7 @@ fn a_failure_shows_the_error_sheet_and_close_ends_it(cx: &mut TestAppContext) {
     });
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::PasskeysAbout));
     // A cancelled ceremony closes without an error sheet.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.show_passkey_sheet(CeremonySheet::Key, cx);
         app.feed_ceremony_event(CeremonyEvent::Failed(CeremonyError::Cancelled), cx);
     });
@@ -162,7 +163,7 @@ fn a_failure_shows_the_error_sheet_and_close_ends_it(cx: &mut TestAppContext) {
 fn the_windows_waiting_row_has_only_cancel(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.show_passkey_sheet(CeremonySheet::System, cx)
     });
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::PasskeyCeremony));
@@ -187,7 +188,7 @@ fn the_windows_waiting_row_has_only_cancel(cx: &mut TestAppContext) {
 fn a_windows_failure_is_a_toast(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.show_passkey_sheet(CeremonySheet::System, cx);
         app.feed_ceremony_event(
             CeremonyEvent::Failed(CeremonyError::Other("hr 0x80090011".into())),
@@ -196,19 +197,19 @@ fn a_windows_failure_is_a_toast(cx: &mut TestAppContext) {
     });
     assert_eq!(sheet(&app, vcx), None);
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::PasskeysAbout));
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(
             app.connection.status_note(),
             "Couldn't add a passkey with the security key."
         );
     });
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.connection.clear_note();
         app.show_passkey_sheet(CeremonySheet::System, cx);
         app.feed_ceremony_event(CeremonyEvent::Failed(CeremonyError::Cancelled), cx);
     });
     assert_eq!(sheet(&app, vcx), None);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.connection.status_note().is_empty())
     });
 }
@@ -221,20 +222,20 @@ fn the_lock_closes_the_ceremony_and_its_pin_field(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::PasskeyCeremony));
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.feed_ceremony_event(CeremonyEvent::NeedPin { invalid: false }, cx);
         app.account.passcode.enabled = true;
         app.lock_by_passcode(cx);
     });
-    assert!(app.read_with(vcx, |app, _| app.account.passcode.is_locked()));
+    assert!(app.peek(vcx, |app, _| app.account.passcode.is_locked()));
     assert_eq!(sheet(&app, vcx), None, "the ceremony ends at the lock");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
             app.privacy.passkeys.pin_input.is_none(),
             "the PIN field goes"
         );
     });
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.unlock_answered(Ok(()), window, cx);
     });
     assert_ne!(shown_dialog(&shell, vcx), Some(DialogKind::PasskeyCeremony));
@@ -247,7 +248,7 @@ fn no_ceremony_ticks_under_the_lock(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::PasskeyCeremony));
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.run_passkey_ticker(window, cx);
         assert!(app.privacy.passkeys.ticking(), "unlocked, it ticks");
         app.account.passcode.enabled = true;

@@ -6,6 +6,7 @@ use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use crate::ui::shell_layout::{WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
@@ -44,7 +45,7 @@ fn restrict_box(
     let app: Entity<QuillApp> = slot.borrow().clone().expect("the app view");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     vcx.update(|_, cx| cx.set_reduce_motion(true));
-    app.update(&mut vcx, |app, cx| app.set_floating_layout(floating, cx));
+    app.act(&mut vcx, |app, cx| app.set_floating_layout(floating, cx));
     vcx.run_until_parked();
     vcx.update(|window, cx| {
         window.render_frame(cx);
@@ -83,7 +84,7 @@ fn every_label_is_inside_the_narrow_box(cx: &mut TestAppContext) {
                     inside(format!("permission {index}"), bounds);
                 }
             });
-            app.read_with(&vcx, |app, _| {
+            app.peek(&vcx, |app, _| {
                 let dialog = app.admin.restrict_dialog.as_ref().expect("the box");
                 assert!(
                     crate::ui::group_moderation::more_below(&dialog.scroll),
@@ -120,7 +121,7 @@ fn every_duration_is_inside_the_box_in_every_language(cx: &mut TestAppContext) {
         for dimensions in [(1400., 1000.), (WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT)] {
             for ban in [false, true] {
                 let (app, mut vcx) = restrict_box(cx, dimensions, false);
-                app.update_in(&mut vcx, |app, window, cx| {
+                app.act_in(&mut vcx, |app, window, cx| {
                     app.open_restrict_dialog(ChatId(62), 2, ban, window, cx);
                 });
                 vcx.run_until_parked();
@@ -161,7 +162,7 @@ fn english_keeps_the_tabs_where_they_fit(cx: &mut TestAppContext) {
     for ban in [false, true] {
         let (app, mut vcx) = restrict_box(cx, (1400., 1000.), false);
         vcx.update(|_, cx| gpui_kit::component::Theme::global_mut(cx).font_size = px(13.));
-        app.update_in(&mut vcx, |app, window, cx| {
+        app.act_in(&mut vcx, |app, window, cx| {
             app.open_restrict_dialog(ChatId(62), 2, ban, window, cx);
         });
         vcx.run_until_parked();

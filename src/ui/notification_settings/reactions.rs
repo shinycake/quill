@@ -13,7 +13,7 @@ impl QuillApp {
         source: ReactionNotificationSource,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // Guard: never send schema-defaults as current state — no
             // getter exists, so wait for the first
             // `updateReactionNotificationSettings` instead.
@@ -44,7 +44,7 @@ impl QuillApp {
                     StatusNote::error(tr(keys::Q_PREFS_COULD_NOT_CHANGE_REACTION_NOTIFICATION))
                 }
             });
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             // Screenshot demo: apply locally so the dialog reflects it.
             let mut settings = session
                 .settings
@@ -67,7 +67,7 @@ impl QuillApp {
     /// Parity slice: apply the reaction-notification sound
     /// (`setReactionNotificationSettings`).
     pub(in crate::ui) fn apply_reaction_sound(&mut self, sound_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // Guard: never send schema-defaults as current state — no
             // getter exists, so wait for the first
             // `updateReactionNotificationSettings` instead.
@@ -94,7 +94,7 @@ impl QuillApp {
                 Ok(_) => StatusNote::silent(tr(keys::Q_PREFS_REACTION_SOUND_UPDATED)),
                 Err(_) => StatusNote::error(tr(keys::Q_PREFS_COULD_NOT_CHANGE_REACTION_SOUND)),
             });
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             // Screenshot demo: apply locally so the dialog reflects it.
             let mut settings = session
                 .settings
@@ -118,7 +118,7 @@ impl QuillApp {
         show_preview: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // Guard: never send schema-defaults as current state — no
             // getter exists, so wait for the first
             // `updateReactionNotificationSettings` instead.
@@ -141,7 +141,7 @@ impl QuillApp {
                 Ok(_) => StatusNote::silent(tr(keys::Q_PREFS_REACTION_PREVIEW_UPDATED)),
                 Err(_) => StatusNote::error(tr(keys::Q_PREFS_COULD_NOT_CHANGE_REACTION_PREVIEW)),
             });
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             // Screenshot demo: apply locally so the dialog reflects it.
             let mut settings = session
                 .settings
@@ -167,11 +167,11 @@ impl QuillApp {
         saved_sounds: &[NotificationSound],
     ) -> AnyElement {
         let settings: ReactionNotificationSettings = self
-            .session()
+            .window_session()
             .and_then(|s| s.settings.reaction_notification_settings.clone())
             .unwrap_or_default();
         let loaded = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.settings.reaction_notification_settings.is_some());
         let sound_label = match settings.sound_id {
             -1 => tr(keys::SETTINGS_NOTIFICATIONS_DISPLAY_DEFAULT).to_string(),

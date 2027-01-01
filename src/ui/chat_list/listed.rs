@@ -18,7 +18,7 @@ impl QuillApp {
         // Borrowed, never cloned: the list can hold thousands of chats and
         // this runs every render.
         let mut chats: Vec<&ChatSummary> = self
-            .session()
+            .main_session()
             .map(|s| match folder {
                 Some(folder_id) => s.ordered_folder_chats(folder_id),
                 None => s.ordered_chats(),
@@ -32,7 +32,9 @@ impl QuillApp {
         // `parity:communities-chatlist-mode`: the community's chats, from
         // the cached `communityFullInfo.chats` pack; hidden chats stay in
         // (`community_mode::community_member_ids`).
-        if let (ChatListFilter::Community(community_id), Some(session)) = (filter, self.session()) {
+        if let (ChatListFilter::Community(community_id), Some(session)) =
+            (filter, self.main_session())
+        {
             community_mode::retain_community_chats(
                 &mut chats,
                 Some(community_id),
@@ -55,7 +57,7 @@ impl QuillApp {
             return Vec::new();
         }
         let mut archived: Vec<&ChatSummary> = self
-            .session()
+            .main_session()
             .map(|s| s.ordered_archived_chats())
             .unwrap_or_default();
         if filter == ChatListFilter::Unread {
@@ -79,7 +81,7 @@ impl QuillApp {
         self.chat_list.show_view(filter, tab);
         // A folder nobody views stops waiting out a failed page.
         if let Some(left) = left
-            && let Some(session) = self.session_mut()
+            && let Some(session) = self.main_session_mut()
         {
             session.chat_list.folder_left(left);
         }

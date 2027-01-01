@@ -3,6 +3,7 @@
 
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::telegram::envelope::BotInfo;
@@ -22,7 +23,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn seed_bot(app: &mut QuillApp, bot_id: i64, allowed: bool) {
-    let session = app.demo_session.as_mut().expect("demo session");
+    let session = app.clients.main_demo_mut().expect("demo session");
     session.bots.bot_info.insert(
         bot_id,
         Some(BotInfo {
@@ -33,7 +34,7 @@ fn seed_bot(app: &mut QuillApp, bot_id: i64, allowed: bool) {
 }
 
 fn flag(app: &QuillApp, bot_id: i64) -> bool {
-    app.demo_session.as_ref().unwrap().bots.bot_info[&bot_id]
+    app.main_demo().unwrap().bots.bot_info[&bot_id]
         .as_ref()
         .unwrap()
         .can_manage_emoji_status
@@ -42,7 +43,7 @@ fn flag(app: &QuillApp, bot_id: i64) -> bool {
 #[gpui_kit::test]
 fn the_switch_shows_for_a_granted_bot_and_stays_when_turned_off(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         seed_bot(app, 900, true);
         seed_bot(app, 901, false);
         assert!(app.bot_permissions_section(900, cx).is_some());

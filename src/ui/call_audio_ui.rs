@@ -252,7 +252,7 @@ impl QuillApp {
     /// Your own level and speaking state in the voice chat, from the
     /// driver's tap.
     pub(super) fn group_call_self_level(&self) -> (f32, bool) {
-        if let Some(live) = self.live.as_ref() {
+        if let Some(live) = self.main_client() {
             return live.driver.group_call_self_level();
         }
         (0.0, false)

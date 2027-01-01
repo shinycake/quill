@@ -117,7 +117,9 @@ impl QuillApp {
                 let value = match event {
                     SliderEvent::Change(value) | SliderEvent::Release(value) => value.end(),
                 };
-                this.setup_slider_moved(knob, slider, value, window, cx);
+                this.in_window_of(window, cx, |this, window, cx| {
+                    this.setup_slider_moved(knob, slider, value, window, cx);
+                });
             },
         )
         .detach();
@@ -175,7 +177,7 @@ impl QuillApp {
 
     /// The setup page.
     pub(super) fn setup_page(&self, bot_user_id: i64, cx: &mut Context<Self>) -> AnyElement {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return div().into_any_element();
         };
         let earn = &session.payments.earn;
@@ -334,7 +336,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let setup = self
-            .session()?
+            .window_session()?
             .payments
             .earn
             .setup

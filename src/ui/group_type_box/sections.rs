@@ -188,7 +188,7 @@ impl QuillApp {
             self.new_chat_username_failure()
         } else {
             self.group_edit_box()
-                .and_then(|edit| edit.username_failure(self.session()))
+                .and_then(|edit| edit.username_failure(self.window_session()))
                 .filter(|_| status == LinkLine::Current)
         }
         .map(|reason| {
@@ -227,7 +227,7 @@ impl QuillApp {
     ) -> AnyElement {
         let name = type_box.link_text(cx);
         let url = self
-            .session()
+            .window_session()
             .and_then(|s| s.payments.hub.fragment.username_url(&name));
         let text = tr(keys::USERNAME_PURCHASE_AVAILABLE);
         let (before, after) = text.split_once("{link}").unwrap_or((text, ""));
@@ -261,7 +261,7 @@ impl QuillApp {
     /// joined.
     fn group_type_invite_link(&self, facts: &TypeBoxFacts, cx: &mut Context<Self>) -> AnyElement {
         let link = self
-            .session()
+            .window_session()
             .and_then(|s| s.chat_primary_invite_link(facts.chat_id))
             .cloned();
         let muted = cx.theme().muted_foreground;
@@ -273,7 +273,7 @@ impl QuillApp {
         let Some(link) = link else {
             let chat_id = facts.chat_id;
             let fetch = self
-                .session()
+                .window_session()
                 .and_then(|s| s.groups.invite_links.get(&chat_id.0))
                 .cloned();
             return match fetch {

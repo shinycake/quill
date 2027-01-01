@@ -7,6 +7,7 @@
 use super::closing_tests::{Fake, account, run_for};
 use super::tests::new_app;
 use crate::ui::app::QuillApp;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
 use quill::clock::Instant;
 use quill::credentials::TelegramCredentials;
@@ -62,7 +63,7 @@ pub(super) fn isolate(
     }
     let shared = store.clone();
     let root = root.to_path_buf();
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         app.background.test_root = Some(root);
         app.background.secrets = Arc::new(move || Box::new(shared.clone()));
     });
@@ -82,7 +83,7 @@ fn a_removed_account_waits_for_its_client_to_close_before_its_folder_goes(cx: &m
     let root = temp_root();
     let store = isolate(&app, &mut vcx, &root, &[account(1)]);
     let fake = Fake::default();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         // Its background client was handed to the closing set; it would
         // restart (closed for a call), but a removal cancels that.
         app.background.closing.push(account(1), fake.boxed(), true);
@@ -110,7 +111,7 @@ fn a_removed_account_waits_for_its_client_to_close_before_its_folder_goes(cx: &m
         "keychain item gone"
     );
     assert!(folder(&root, &AccountKey::primary()), "other accounts kept");
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.background.deleting.is_empty());
         assert!(
             app.background.client(&account(1)).is_none(),
@@ -127,7 +128,7 @@ fn a_removal_never_deletes_while_a_start_is_in_flight_and_ends_the_start(cx: &mu
     // No keychain item: the preparation fails, so no native client could
     // open even if the start were not ended.
     isolate(&app, &mut vcx, &root, &[]);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.credentials = Some(credentials());
         app.ensure_background_accounts(cx);
         assert!(app.background.prepare.wanted(&account(1)));
@@ -141,7 +142,7 @@ fn a_removal_never_deletes_while_a_start_is_in_flight_and_ends_the_start(cx: &mu
     });
     assert!(folder(&root, &account(1)), "not while it is being prepared");
     run_for(&mut vcx, 200);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(!app.background.prepare.running(&account(1)));
         assert!(
             app.background.client(&account(1)).is_none(),
@@ -163,7 +164,7 @@ fn an_account_closed_for_a_call_restarts_once_closed_unless_removed(cx: &mut Tes
     assert_eq!(add_account(&root, "Third").unwrap(), account(2));
     let call = Fake::default();
     let removed = Fake::default();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.credentials = Some(credentials());
         app.background.closing.push(account(2), call.boxed(), true);
         app.background
@@ -177,7 +178,7 @@ fn an_account_closed_for_a_call_restarts_once_closed_unless_removed(cx: &mut Tes
     call.close();
     removed.close();
     run_for(&mut vcx, 600);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(
             app.background.client(&account(2)).is_some(),
             "restarted after its close"
@@ -198,7 +199,7 @@ fn the_lock_screen_log_out_wipes_only_after_every_client_closed(cx: &mut TestApp
     std::fs::write(&config, b"{}").unwrap();
     let screen = Fake::default();
     let background = Fake::default();
-    let generation = app.update_in(&mut vcx, |app, _, cx| {
+    let generation = app.act_in(&mut vcx, |app, _, cx| {
         app.background
             .closing
             .push(AccountKey::primary(), screen.boxed(), false);
@@ -237,7 +238,7 @@ fn the_lock_screen_log_out_wipes_only_after_every_client_closed(cx: &mut TestApp
         2,
         "the accounts stay, signed out"
     );
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(!app.background.wiping());
         assert!(app.connect.generation > generation, "connects afresh");
         assert!(
@@ -257,7 +258,7 @@ fn a_quit_before_the_clients_closed_still_removes_and_logs_out_on_the_next_start
     isolate(&app, &mut vcx, &root, &[]);
     let removed = Fake::default();
     let screen = Fake::default();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.background
             .closing
             .push(account(1), removed.boxed(), false);
@@ -279,7 +280,7 @@ fn a_quit_before_the_clients_closed_still_removes_and_logs_out_on_the_next_start
     let mut pending = pending_deletes(&root);
     pending.sort_by(|a, b| a.0.cmp(&b.0));
     assert_eq!(pending, vec![account(1), AccountKey::primary()]);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.background.wiping(), "nothing opens in this run");
     });
     // The next start deletes them before any client opens.
@@ -308,7 +309,7 @@ fn a_slow_close_does_not_leave_the_lock_screen_wipe_deferred(cx: &mut TestAppCon
     let root = temp_root();
     isolate(&app, &mut vcx, &root, &[]);
     let slow = Fake::default();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.background
             .closing
             .push(AccountKey::primary(), slow.boxed(), false);
@@ -337,7 +338,7 @@ fn the_startup_sweep_skips_accounts_this_run_still_has_open(cx: &mut TestAppCont
     isolate(&app, &mut vcx, &root, &[]);
     quill::settings::mark_for_deletion(&root, &[account(1)]).unwrap();
     let fake = Fake::default();
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         app.background.closing.push(account(1), fake.boxed(), false);
         let Some(sweep) = app.startup_sweep() else {
             panic!("the first connection sweeps");
@@ -356,7 +357,7 @@ fn the_startup_sweep_deletes_only_what_was_recorded_when_it_began(cx: &mut TestA
     let root = temp_root();
     isolate(&app, &mut vcx, &root, &[]);
     let fake = Fake::default();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let Some(sweep) = app.startup_sweep() else {
             panic!("the first connection sweeps");
         };
@@ -385,12 +386,12 @@ fn a_log_out_that_cannot_be_recorded_keeps_the_passcode_and_says_why(cx: &mut Te
     let record = root.join("accounts.json");
     std::fs::remove_file(&record).unwrap();
     std::fs::create_dir_all(record.join("held")).unwrap();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         assert!(app.begin_local_wipe(root.clone(), cx).is_err());
     });
     assert!(config.exists(), "the passcode stays");
     assert!(folder(&root, &AccountKey::primary()));
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(!app.background.wiping(), "nothing started");
         assert!(
             app.connection
@@ -409,7 +410,7 @@ fn an_unconfirmed_log_out_tells_the_user_to_restart_quill(cx: &mut TestAppContex
     let (app, mut vcx) = new_app(cx);
     let root = temp_root();
     isolate(&app, &mut vcx, &root, &[]);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let started = Instant::now();
         app.background
             .closing
@@ -418,7 +419,7 @@ fn an_unconfirmed_log_out_tells_the_user_to_restart_quill(cx: &mut TestAppContex
         app.close_all_for_quit(started + Duration::from_millis(100));
     });
     run_for(&mut vcx, 100);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.background.wiping());
         assert_eq!(
             app.connection.status_note().to_string(),
@@ -437,7 +438,7 @@ fn an_unconfirmed_close_defers_the_deletion_with_no_task(cx: &mut TestAppContext
     let (app, mut vcx) = new_app(cx);
     let root = temp_root();
     isolate(&app, &mut vcx, &root, &[account(1)]);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let started = Instant::now();
         app.background
             .closing
@@ -450,7 +451,7 @@ fn an_unconfirmed_close_defers_the_deletion_with_no_task(cx: &mut TestAppContext
         app.close_all_for_quit(started + Duration::from_millis(100));
     });
     run_for(&mut vcx, 100);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         assert!(
             matches!(
                 app.background.deleting.get(&account(1)),
@@ -481,7 +482,7 @@ fn a_removed_account_takes_its_composer_choices_with_it(cx: &mut TestAppContext)
         account: key,
         draft: quill::composer::DraftTopic::Chat.key(11),
     };
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         for key in [AccountKey::primary(), account(1)] {
             app.composer_sends
                 .update(&slot(key), |send| send.preview.disabled = true);
@@ -512,7 +513,7 @@ fn a_lock_screen_log_out_that_cannot_start_the_wipe_stays_locked(cx: &mut TestAp
     let record = root.join("accounts.json");
     std::fs::remove_file(&record).unwrap();
     std::fs::create_dir_all(record.join("held")).unwrap();
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.account.passcode.enabled = true;
         app.lock_by_passcode(cx);
         app.account.passcode.screen = crate::ui::passcode::lock_screen::LockScreen::ConfirmLogout;
@@ -521,7 +522,7 @@ fn a_lock_screen_log_out_that_cannot_start_the_wipe_stays_locked(cx: &mut TestAp
         app.confirm_lock_logout_in(None, window, cx);
     });
     vcx.run_until_parked();
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         let passcode = &app.account.passcode;
         assert!(passcode.is_locked(), "no passcode was typed");
         assert!(passcode.enabled, "the passcode is still set");

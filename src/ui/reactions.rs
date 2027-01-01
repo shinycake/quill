@@ -53,9 +53,9 @@ impl QuillApp {
     /// menu opened in another window closes this window's first, as a
     /// native context menu does when focus moves.
     pub(in crate::ui) fn close_message_menus_of_other_windows(&mut self, cx: &mut Context<Self>) {
-        let here = self.windows.scope;
+        let here = self.windows.here();
         self.in_every_window(cx, |app, _| {
-            if app.windows.scope != here {
+            if app.windows.here() != here {
                 app.close_message_menu();
             }
         });
@@ -74,7 +74,7 @@ impl QuillApp {
         }
         let (chat, message) = (open.at.chat_id, open.at.message_id);
         let begun = self
-            .session()
+            .window_session()
             .and_then(|s| s.messages.message_audience.as_ref())
             .is_some_and(|audience| {
                 audience.chat_id == chat
@@ -87,7 +87,7 @@ impl QuillApp {
         let Some(reaction) = self.screen.message_ui.menu.take_first_tab() else {
             return false;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live
                 .driver
                 .fetch_reactors_tab(chat, message, Some(&reaction), false);
@@ -157,7 +157,7 @@ impl QuillApp {
                     super::message_menu_state::MenuScope::WholeAlbum
                 },
             });
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             let _ = live
                 .driver
                 .fetch_message_reactions(menu.chat_id, menu.message_id);
@@ -253,7 +253,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let Some(choice) = session.stickers.default_reaction.clone() else {
@@ -277,7 +277,7 @@ impl QuillApp {
     /// (tdesktop `Settings::AddReactionsSection`: pick the double-click
     /// reaction).
     pub(super) fn quick_reaction_picker(&self, cx: &mut Context<Self>) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let active = session.map(standard_reactions).unwrap_or_default();
         let current = session.and_then(|s| s.stickers.default_reaction.clone());
         let muted = cx.theme().muted_foreground;
@@ -402,7 +402,7 @@ impl QuillApp {
     /// (tdesktop "Reply button on messages" / "Reaction button on
     /// messages").
     pub(super) fn corner_button_switches(&self, cx: &mut Context<Self>) -> AnyElement {
-        let (reply, react) = self.session().map_or((true, true), |s| {
+        let (reply, react) = self.window_session().map_or((true, true), |s| {
             (
                 s.settings.media_prefs.corner_reply,
                 s.settings.media_prefs.corner_reaction,
@@ -445,9 +445,9 @@ impl QuillApp {
 
     /// Settings, "Quick reaction": make `emoji` the double-click reaction.
     pub(super) fn set_default_reaction(&mut self, choice: ReactionChoice, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.set_default_reaction(&choice);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.stickers.default_reaction = Some(choice);
         }
         cx.notify();
@@ -464,17 +464,17 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> bool {
         if let Some(feature) = self
-            .session()
+            .window_session()
             .and_then(|s| s.react_premium_feature(chat_id, message_id, &choice))
         {
             self.open_premium_at(feature, cx);
             return false;
         }
         let adding = self
-            .session()
+            .window_session()
             .and_then(|s| s.loaded_message(chat_id, message_id))
             .is_some_and(|m| !m.chosen_reaction(&choice));
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let sent = live
                 .driver
                 .toggle_reaction_choice(chat_id, message_id, &choice)
@@ -498,7 +498,7 @@ impl QuillApp {
             cx.notify();
             return sent;
         }
-        if adding && let Some(session) = self.demo_session.as_mut() {
+        if adding && let Some(session) = self.window_demo_mut() {
             session
                 .stickers
                 .reaction_art
@@ -523,7 +523,7 @@ impl QuillApp {
         emoji: String,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = live
                 .driver
                 .toggle_message_reaction(chat_id, message_id, &emoji);
@@ -534,7 +534,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.demo_session.is_some() {
+        if self.main_demo().is_some() {
             self.apply_demo_reaction_toggle(chat_id, message_id, &emoji);
             self.set_note(StatusNote::silent(tr(keys::Q_MISC_REACTION_UPDATED)));
             cx.notify();
@@ -545,7 +545,7 @@ impl QuillApp {
     /// and never asks for frame ticks.
     pub(super) fn custom_emoji_still(&self, id: i64) -> Option<std::path::PathBuf> {
         let item = self
-            .session()?
+            .window_session()?
             .stickers
             .emoji
             .custom_emoji_stickers
@@ -599,7 +599,7 @@ impl QuillApp {
                     .into_any_element(),
                 None => {
                     let fallback = self
-                        .session()
+                        .window_session()
                         .and_then(|s| {
                             s.stickers
                                 .emoji

@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -76,8 +77,8 @@ fn picker<T>(
     vcx: &mut VisualTestContext,
     read: impl FnOnce(&LocationPicker) -> T,
 ) -> Option<T> {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|session| session.location.picker())
             .map(read)
     })
@@ -96,8 +97,8 @@ fn venue_count(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> usize {
 }
 
 fn open_picker(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open_chat(OPEN);
         }
         app.open_location_picker(cx);
@@ -256,7 +257,7 @@ fn field_agrees_with_picker(
     vcx: &mut VisualTestContext,
     open: bool,
 ) -> bool {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let picker_open = app
             .location_sharing()
             .and_then(|sharing| sharing.picker())
@@ -288,8 +289,8 @@ fn a_denied_location_says_so_and_waits_for_a_place(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     frames(vcx);
-    app.update_in(vcx, |app, _, cx| {
-        let Some(session) = app.demo_session.as_mut() else {
+    app.act_in(vcx, |app, _, cx| {
+        let Some(session) = app.clients.main_demo_mut() else {
             return;
         };
         session.open_chat(OPEN);
@@ -315,8 +316,8 @@ fn the_dialog_close_clears_the_open_picker(cx: &mut TestAppContext) {
     frames(vcx);
     open_picker(&app, vcx);
     assert_eq!(dialog(&shell, vcx), Some(DialogKind::LocationPicker));
-    app.update_in(vcx, |app, _, cx| app.close_location_picker(cx));
+    app.act_in(vcx, |app, _, cx| app.close_location_picker(cx));
     frames(vcx);
-    assert!(!app.read_with(vcx, |app, _| app.location_picker_open()));
+    assert!(!app.peek(vcx, |app, _| app.location_picker_open()));
     assert_eq!(dialog(&shell, vcx), None);
 }

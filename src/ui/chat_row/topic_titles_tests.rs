@@ -8,6 +8,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Bounds, Entity, Pixels, TestAppContext, VisualTestContext, px, size};
@@ -56,8 +57,8 @@ fn click(vcx: &mut VisualTestContext, id: (&'static str, u64)) {
 }
 
 fn opened(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (Option<ChatId>, Option<i32>) {
-    app.update(vcx, |app, _| {
-        app.session()
+    app.act(vcx, |app, _| {
+        app.main_session()
             .map(|s| (s.open_chat_id(), s.open_forum_topic()))
             .unwrap_or_default()
     })
@@ -93,7 +94,7 @@ fn a_forum_row_is_three_lines_and_a_plain_row_keeps_its_height(cx: &mut TestAppC
 
 /// The height the chat list declared to its `VirtualList` for `chat`'s row.
 fn declared(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: i64) -> Pixels {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.chat_list
             .items
             .iter()
@@ -113,7 +114,7 @@ fn compact_rows_keep_forum_controls_within_the_virtual_list_height(cx: &mut Test
         shown(&mut vcx, ("chat-row", 71)).size.height,
         shown(&mut vcx, ("chat-row", 11)).size.height,
     );
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.set_appearance(cx, |appearance| {
             appearance.density = quill::density::Density::Compact;
         });
@@ -137,8 +138,8 @@ fn compact_rows_keep_forum_controls_within_the_virtual_list_height(cx: &mut Test
 #[gpui_kit::test]
 fn the_badge_counts_unread_topics_not_messages(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    let (unread_topics, messages) = app.update(&mut vcx, |app, _| {
-        let session = app.session().expect("session");
+    let (unread_topics, messages) = app.act(&mut vcx, |app, _| {
+        let session = app.main_session().expect("session");
         (
             session.chat_row_forum(ChatId(71)).map(|f| f.unread_topics),
             session
@@ -195,7 +196,7 @@ fn a_press_on_the_chip_still_starts_the_long_press_peek(cx: &mut TestAppContext)
         gpui_kit::MouseButton::Left,
         gpui_kit::Modifiers::default(),
     );
-    let pressed = app.update(vcx, |app, _| app.message_ui.menu.pressing());
+    let pressed = app.act(vcx, |app, _| app.message_ui.menu.pressing());
     assert_eq!(pressed, Some(ChatId(71)));
 }
 
@@ -215,14 +216,14 @@ fn selection_mode_toggles_the_row_from_its_topics_line_and_chip(cx: &mut TestApp
     let (app, mut vcx) = open(cx);
     let vcx = &mut vcx;
     let before = opened(&app, vcx);
-    app.update_in(vcx, |app, _, cx| app.toggle_chat_selected(ChatId(72), cx));
+    app.act_in(vcx, |app, _, cx| app.toggle_chat_selected(ChatId(72), cx));
     frames(vcx);
     click(vcx, ("forum-titles", 71));
     click(vcx, ("forum-jump", 71));
-    let (selected, now) = app.update(vcx, |app, _| {
+    let (selected, now) = app.act(vcx, |app, _| {
         (
             app.chat_list.selected.clone(),
-            app.session()
+            app.main_session()
                 .map(|s| (s.open_chat_id(), s.open_forum_topic())),
         )
     });
@@ -231,5 +232,5 @@ fn selection_mode_toggles_the_row_from_its_topics_line_and_chip(cx: &mut TestApp
     assert!(!selected.contains(&71));
     assert_eq!(now, Some(before));
     click(vcx, ("forum-titles", 71));
-    assert!(app.update(vcx, |app, _| app.chat_list.selected.contains(&71)));
+    assert!(app.act(vcx, |app, _| app.chat_list.selected.contains(&71)));
 }

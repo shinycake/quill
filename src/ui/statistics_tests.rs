@@ -9,6 +9,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -48,8 +49,8 @@ fn open_statistics(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestCont
     let app: Entity<QuillApp> = slot.borrow().clone().unwrap();
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     frames(&mut vcx);
-    app.update_in(&mut vcx, |app, window, cx| {
-        seed_channel_statistics(app.demo_session.as_mut().expect("demo"), CHANNEL);
+    app.act_in(&mut vcx, |app, window, cx| {
+        seed_channel_statistics(app.clients.main_demo_mut().expect("demo"), CHANNEL);
         app.open_info_panel_target(InfoPanelTarget::Statistics(CHANNEL), window, cx);
     });
     frames(&mut vcx);
@@ -161,8 +162,8 @@ fn a_percentage_chart_zooms_into_a_pie_and_back(cx: &mut TestAppContext) {
 fn export_builds_the_page_workbook(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_statistics(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().unwrap();
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().unwrap();
         let (sheets, name) =
             crate::ui::statistics_export::page_workbook(session, CHANNEL).expect("overview");
         let names: Vec<&str> = sheets.iter().map(|s| s.name.as_str()).collect();
@@ -222,19 +223,19 @@ fn a_click_on_a_point_zooms_into_the_day(cx: &mut TestAppContext) {
     hover(vcx, at);
     vcx.simulate_click(at, Modifiers::default());
     frames(vcx);
-    app.read_with(vcx, |app, _| {
-        let stats = &app.session().unwrap().groups.stats;
+    app.peek(vcx, |app, _| {
+        let stats = &app.main_session().unwrap().groups.stats;
         assert!(stats.zoomed.contains_key(ZOOM_TOKEN), "the click zooms");
     });
     // The day arrives: its hourly chart takes the place.
-    let x = app.update(vcx, |app, cx| {
-        let x = seed_zoomed_day(app.demo_session.as_mut().unwrap(), CHANNEL);
+    let x = app.act(vcx, |app, cx| {
+        let x = seed_zoomed_day(app.clients.main_demo_mut().unwrap(), CHANNEL);
         cx.notify();
         x
     });
     frames(vcx);
     bounds(vcx, &format!("stats-{CHANNEL}-growth-day-{x}-plot"));
-    app.update(vcx, |app, cx| app.unzoom_stat_graph(ZOOM_TOKEN, cx));
+    app.act(vcx, |app, cx| app.unzoom_stat_graph(ZOOM_TOKEN, cx));
     frames(vcx);
     bounds(vcx, &format!("stats-{CHANNEL}-growth-plot"));
 }
@@ -249,8 +250,8 @@ fn a_recent_post_opens_its_statistics_and_back_returns(cx: &mut TestAppContext) 
     let row = bounds(vcx, "recent-post-0");
     vcx.simulate_click(row.center(), Modifiers::default());
     frames(vcx);
-    let message_id = app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().unwrap();
+    let message_id = app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().unwrap();
         assert_eq!(
             session.groups.stats.page(CHANNEL),
             StatsPage::Message(100 << 20)
@@ -266,8 +267,8 @@ fn a_recent_post_opens_its_statistics_and_back_returns(cx: &mut TestAppContext) 
     );
     assert!(find(vcx, "message-forward-0").is_some());
     assert!(find(vcx, "message-forward-1").is_some());
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().unwrap();
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().unwrap();
         session.groups.stats.set_page(CHANNEL, StatsPage::Overview);
         cx.notify();
     });
@@ -281,8 +282,8 @@ fn a_recent_post_opens_its_statistics_and_back_returns(cx: &mut TestAppContext) 
 fn a_redraw_shares_the_loaded_statistics(cx: &mut TestAppContext) {
     use quill::state::ChatStatisticsFetch;
     let (app, vcx) = open_statistics(cx);
-    app.read_with(&vcx, |app, _| {
-        let held = &app.session().expect("session").groups.chat_statistics;
+    app.peek(&vcx, |app, _| {
+        let held = &app.main_session().expect("session").groups.chat_statistics;
         let (
             Some(ChatStatisticsFetch::Loaded { stats: first, .. }),
             Some(ChatStatisticsFetch::Loaded { stats: second, .. }),
@@ -300,8 +301,8 @@ fn a_graph_that_failed_to_load_shows_its_reason_and_retry(cx: &mut TestAppContex
     let (app, mut vcx) = open_statistics(cx);
     let vcx = &mut vcx;
     assert!(vcx.update(|window, _| window.try_find("stat-graph-retry-stats-13-mute").is_none()));
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.groups.stats.graphs.insert(
                 GraphKey {
                     chat_id: CHANNEL,
@@ -324,8 +325,8 @@ fn a_graph_that_failed_to_load_shows_its_reason_and_retry(cx: &mut TestAppContex
 fn a_failed_story_statistics_page_has_a_retry(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_statistics(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.story_statistics_not_sent(CHANNEL, 5, "FLOOD_WAIT_5".into());
             session.groups.stats.set_page(CHANNEL, StatsPage::Story(5));
         }
@@ -339,7 +340,7 @@ fn a_failed_story_statistics_page_has_a_retry(cx: &mut TestAppContext) {
 fn a_second_export_press_waits_for_the_first_save_dialog(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_statistics(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.export_statistics(CHANNEL, cx);
         app.export_statistics(CHANNEL, cx);
     });
@@ -352,7 +353,7 @@ fn a_second_export_press_waits_for_the_first_save_dialog(cx: &mut TestAppContext
         "the second press opened none"
     );
     // The cancel is a way out: the button works again.
-    app.update(vcx, |app, cx| app.export_statistics(CHANNEL, cx));
+    app.act(vcx, |app, cx| app.export_statistics(CHANNEL, cx));
     vcx.run_until_parked();
     assert!(vcx.did_prompt_for_new_path(), "asks again after a cancel");
 }

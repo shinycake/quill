@@ -82,7 +82,7 @@ impl QuillApp {
     /// it belongs to (`chat_window::recording`): another window shows its
     /// own chat, with no camera over it.
     pub(super) fn round_record_overlay(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let here = Some(self.windows.scope);
+        let here = Some(self.windows.here());
         if self.recording.origin() != here || self.recording.video().is_none() {
             return (self.recording.opening_video() && self.recording.opening_origin() == here)
                 .then(|| starting_camera_circle(cx));

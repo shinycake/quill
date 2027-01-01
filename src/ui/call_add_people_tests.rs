@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -42,10 +43,10 @@ fn open_box(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     let app: Entity<QuillApp> = slot.borrow().clone().expect("the app");
     let mut main = VisualTestContext::from_window(handle.into(), cx);
     frames(&mut main);
-    app.update(&mut main, |app, cx| app.sync_call_window(cx));
+    app.act(&mut main, |app, cx| app.sync_call_window(cx));
     frames(&mut main);
     let window = app
-        .read_with(&main, |app, _| app.calls.window.handle())
+        .peek(&main, |app, _| app.calls.window.handle())
         .expect("the call window opens");
     let mut call = VisualTestContext::from_window(window, cx);
     frames(&mut call);
@@ -53,7 +54,7 @@ fn open_box(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn shown(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (Vec<i64>, Vec<i64>) {
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         let view = app.call_add_people_view(cx).expect("the box is open");
         let ids = |rows: &[quill::state::AddPeopleRow]| rows.iter().map(|r| r.user_id).collect();
         (ids(&view.rows), ids(&view.global))
@@ -70,7 +71,7 @@ fn every_contact_is_listed_with_the_other_side_already_in(cx: &mut TestAppContex
     assert_eq!(rows.len(), 8, "Maya and the seven contacts");
     assert!(global.is_empty());
     assert!(call.debug_bounds("call-add-person-4502").is_some());
-    app.read_with(call, |app, cx| {
+    app.peek(call, |app, cx| {
         let view = app.call_add_people_view(cx).expect("the box");
         let peer = view.rows.iter().find(|row| row.user_id == PEER);
         assert!(peer.is_some_and(|row| row.already_in && row.checked));
@@ -94,8 +95,8 @@ fn typing_filters_the_contacts_and_the_server_people_follow(cx: &mut TestAppCont
         "Create Call Link hides while searching"
     );
     // The server answers for "da".
-    app.update(call, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(call, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let search = &mut session.calls.add_people_search;
             search.begin("da", RequestId(1), RequestId(2));
             search.accept(RequestId(1), &[]);
@@ -108,7 +109,7 @@ fn typing_filters_the_contacts_and_the_server_people_follow(cx: &mut TestAppCont
     assert!(call.debug_bounds("call-add-person-4520").is_some());
     // Enter picks the first match; a server person picked stays on top
     // once the field is cleared.
-    app.update(call, |app, cx| {
+    app.act(call, |app, cx| {
         app.toggle_first_call_add_person(cx);
         app.toggle_call_add_person(4520, true, cx);
     });
@@ -119,7 +120,7 @@ fn typing_filters_the_contacts_and_the_server_people_follow(cx: &mut TestAppCont
     frames(call);
     let (rows, _) = shown(&app, call);
     assert_eq!(rows.first(), Some(&4520));
-    let picked = app.read_with(call, |app, _| {
+    let picked = app.peek(call, |app, _| {
         app.call_boxes
             .add_people
             .as_ref()
@@ -133,20 +134,20 @@ fn the_box_goes_with_its_call(cx: &mut TestAppContext) {
     let (app, mut call) = open_box(cx);
     let call = &mut call;
     call.simulate_input("da");
-    app.update(call, |app, cx| app.toggle_first_call_add_person(cx));
+    app.act(call, |app, cx| app.toggle_first_call_add_person(cx));
     frames(call);
     // The call ends: the box, its field and its picks are gone.
-    app.update(call, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(call, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.calls.active_call = None;
         }
         app.sync_call_window(cx);
     });
-    let open = app.read_with(call, |app, _| app.call_boxes.add_people.is_some());
+    let open = app.peek(call, |app, _| app.call_boxes.add_people.is_some());
     assert!(!open);
     // A new call's box starts empty.
-    app.update(call, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(call, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> =
                 app.demo_ui.sink.clone();
             crate::ui::calls::call_video_demo::seed_video_call(
@@ -158,7 +159,7 @@ fn the_box_goes_with_its_call(cx: &mut TestAppContext) {
         }
         app.open_call_add_people(cx);
     });
-    let fresh = app.read_with(call, |app, cx| {
+    let fresh = app.peek(call, |app, cx| {
         let open = app.call_boxes.add_people.as_ref().expect("the box");
         (open.picked.is_empty(), app.call_add_people_query(cx))
     });
@@ -172,24 +173,27 @@ fn the_box_goes_with_its_call(cx: &mut TestAppContext) {
 fn closing_a_reused_call_window_keeps_it_shut_for_the_new_call(cx: &mut TestAppContext) {
     let (app, mut call) = open_box(cx);
     let call = &mut call;
-    let first = app.read_with(call, |app, _| {
-        app.session()
+    let first = app.peek(call, |app, _| {
+        app.main_session()
             .and_then(|s| s.calls.active_call.as_ref())
             .map(|c| c.id)
             .expect("the demo call")
     });
     let second = first + 1;
-    app.update(call, |app, cx| {
-        if let Some(active) = app.session_mut().and_then(|s| s.calls.active_call.as_mut()) {
+    app.act(call, |app, cx| {
+        if let Some(active) = app
+            .main_session_mut()
+            .and_then(|s| s.calls.active_call.as_mut())
+        {
             active.id = second;
         }
         app.sync_call_window(cx);
     });
-    assert!(app.read_with(call, |app, _| app.calls.window.handle().is_some()));
+    assert!(app.peek(call, |app, _| app.calls.window.handle().is_some()));
     assert!(call.simulate_close(), "the window closes");
     call.run_until_parked();
-    app.update(call, |app, cx| app.sync_call_window(cx));
-    app.read_with(call, |app, _| {
+    app.act(call, |app, cx| app.sync_call_window(cx));
+    app.peek(call, |app, _| {
         assert_eq!(
             app.call_screen.wanted,
             crate::ui::calls_state::WindowWanted::ClosedByUser(second)
@@ -228,14 +232,14 @@ fn an_ended_calls_window_lingers_then_closes_on_its_timer(cx: &mut TestAppContex
     use crate::ui::calls_state::CallEnd;
     let (app, mut call) = open_box(cx);
     let call = &mut call;
-    app.update(call, |app, cx| {
-        if let Some(session) = app.session_mut() {
+    app.act(call, |app, cx| {
+        if let Some(session) = app.main_session_mut() {
             session.calls.active_call = None;
             session.calls.summary = Some(ended_summary(5, false));
         }
         app.sync_call_window(cx);
     });
-    app.read_with(call, |app, _| {
+    app.peek(call, |app, _| {
         assert!(matches!(
             app.call_screen.end,
             CallEnd::Lingering { call_id: 5, .. }
@@ -245,7 +249,7 @@ fn an_ended_calls_window_lingers_then_closes_on_its_timer(cx: &mut TestAppContex
     cx.executor()
         .advance_clock(std::time::Duration::from_millis(1600));
     call.run_until_parked();
-    app.read_with(call, |app, _| {
+    app.peek(call, |app, _| {
         assert!(matches!(app.call_screen.end, CallEnd::Over { call_id: 5 }));
         assert!(app.calls.window.handle().is_none(), "the linger is over");
     });
@@ -256,8 +260,8 @@ fn a_busy_lines_window_stays_until_it_is_dismissed(cx: &mut TestAppContext) {
     use crate::ui::calls_state::CallEnd;
     let (app, mut call) = open_box(cx);
     let call = &mut call;
-    app.update(call, |app, cx| {
-        if let Some(session) = app.session_mut() {
+    app.act(call, |app, cx| {
+        if let Some(session) = app.main_session_mut() {
             session.calls.active_call = None;
             session.calls.summary = Some(ended_summary(6, true));
         }
@@ -266,15 +270,15 @@ fn a_busy_lines_window_stays_until_it_is_dismissed(cx: &mut TestAppContext) {
     cx.executor()
         .advance_clock(std::time::Duration::from_millis(1600) * 3);
     call.run_until_parked();
-    app.read_with(call, |app, _| {
+    app.peek(call, |app, _| {
         assert!(matches!(app.call_screen.end, CallEnd::NotEnded));
         assert!(app.calls.window.handle().is_some(), "no timer closes it");
     });
-    app.update(call, |app, cx| {
+    app.act(call, |app, cx| {
         app.dismiss_call_summary(cx);
         app.sync_call_window(cx);
     });
-    app.read_with(call, |app, _| {
+    app.peek(call, |app, _| {
         assert!(matches!(app.call_screen.end, CallEnd::NotEnded));
         assert!(app.calls.window.handle().is_none());
     });
@@ -289,8 +293,8 @@ fn a_summary_seen_first_by_a_new_screen_opens_no_window(cx: &mut TestAppContext)
     for busy in [false, true] {
         let (app, mut call) = open_box(cx);
         let call = &mut call;
-        app.update(call, |app, cx| {
-            if let Some(session) = app.session_mut() {
+        app.act(call, |app, cx| {
+            if let Some(session) = app.main_session_mut() {
                 session.calls.active_call = None;
                 session.calls.summary = Some(ended_summary(5, busy));
             }
@@ -298,7 +302,7 @@ fn a_summary_seen_first_by_a_new_screen_opens_no_window(cx: &mut TestAppContext)
             app.call_screen.end = CallEnd::Unobserved;
             app.sync_call_window(cx);
         });
-        app.read_with(call, |app, _| {
+        app.peek(call, |app, _| {
             assert!(matches!(app.call_screen.end, CallEnd::Over { call_id: 5 }));
             assert!(app.calls.window.handle().is_none(), "busy: {busy}");
         });
@@ -312,11 +316,11 @@ fn a_summary_seen_first_by_a_new_screen_opens_no_window(cx: &mut TestAppContext)
 fn the_shown_call_is_named_with_its_account(cx: &mut TestAppContext) {
     let (app, mut call) = open_box(cx);
     let call = &mut call;
-    app.update(call, |app, _| {
+    app.act(call, |app, _| {
         let first = app.shown_call().expect("a call shows");
         let (account, id) = first.clone();
-        assert_eq!(Some(&account), app.session().map(|s| &s.account));
-        if let Some(session) = app.session_mut() {
+        assert_eq!(Some(&account), app.main_session().map(|s| &s.account));
+        if let Some(session) = app.main_session_mut() {
             session.account = quill::ids::AccountKey("other".to_string());
         }
         let second = app.shown_call().expect("a call shows");

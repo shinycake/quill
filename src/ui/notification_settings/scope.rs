@@ -16,7 +16,7 @@ impl QuillApp {
         sound_id: i64,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // Guard: never send schema-defaults as current state — if the
             // scope's settings haven't arrived yet, wait for the fetch
             // instead (the dialog already shows "Loading…" per scope).
@@ -45,7 +45,7 @@ impl QuillApp {
                 Ok(_) => StatusNote::silent(tr(keys::Q_PREFS_DEFAULT_SOUND_UPDATED)),
                 Err(_) => StatusNote::error(tr(keys::Q_PREFS_COULD_NOT_CHANGE_DEFAULT_SOUND)),
             });
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             // Screenshot demo: apply locally so the dialog reflects it.
             let mut settings = session
                 .settings
@@ -73,7 +73,7 @@ impl QuillApp {
         mute_for: i32,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // Guard: never send schema-defaults as current state — if the
             // scope's settings haven't arrived yet, wait for the fetch
             // instead (the dialog already shows "Loading…" per scope).
@@ -98,7 +98,7 @@ impl QuillApp {
                 Ok(_) => StatusNote::silent(tr(keys::Q_PREFS_DEFAULT_MUTE_UPDATED)),
                 Err(_) => StatusNote::error(tr(keys::Q_PREFS_COULD_NOT_CHANGE_DEFAULT_MUTE)),
             });
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             let mut settings = session
                 .settings
                 .scope_notification_settings
@@ -122,7 +122,7 @@ impl QuillApp {
         show_preview: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // Guard: never send schema-defaults as current state — if the
             // scope's settings haven't arrived yet, wait for the fetch
             // instead (the dialog already shows "Loading…" per scope).
@@ -146,7 +146,7 @@ impl QuillApp {
                 Ok(_) => StatusNote::silent(tr(keys::Q_PREFS_DEFAULT_PREVIEW_UPDATED)),
                 Err(_) => StatusNote::error(tr(keys::Q_PREFS_COULD_NOT_CHANGE_DEFAULT_PREVIEW)),
             });
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             let mut settings = session
                 .settings
                 .scope_notification_settings
@@ -173,7 +173,7 @@ impl QuillApp {
         mute_stories: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // Guard: never send schema-defaults as current state — if the
             // scope's settings haven't arrived yet, wait for the fetch
             // instead (the dialog already shows "Loading…" per scope).
@@ -197,7 +197,7 @@ impl QuillApp {
                 Ok(_) => StatusNote::silent(tr(keys::Q_PREFS_STORY_NOTIFICATION_DEFAULT_UPDATED)),
                 Err(_) => StatusNote::error(tr(keys::Q_PREFS_COULD_NOT_CHANGE_STORY_NOTIFICATION)),
             });
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             let mut settings = session
                 .settings
                 .scope_notification_settings
@@ -224,7 +224,7 @@ impl QuillApp {
         notify: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // Guard: never send schema-defaults as current state — if the
             // scope's settings haven't arrived yet, wait for the fetch
             // instead (the dialog already shows "Loading…" per scope).
@@ -250,7 +250,7 @@ impl QuillApp {
                 }
                 Err(_) => StatusNote::error(tr(keys::Q_PREFS_COULD_NOT_CHANGE_DEFAULT_MENTION)),
             });
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             let mut settings = session
                 .settings
                 .scope_notification_settings
@@ -277,7 +277,7 @@ impl QuillApp {
         show_story_poster: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // Guard: never send schema-defaults as current state — if the
             // scope's settings haven't arrived yet, wait for the fetch
             // instead (the dialog already shows "Loading…" per scope).
@@ -301,7 +301,7 @@ impl QuillApp {
                 Ok(_) => StatusNote::silent(tr(keys::Q_PREFS_STORY_POSTER_DEFAULT_UPDATED)),
                 Err(_) => StatusNote::error(tr(keys::Q_PREFS_COULD_NOT_CHANGE_STORY_POSTER)),
             });
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             let mut settings = session
                 .settings
                 .scope_notification_settings
@@ -328,7 +328,7 @@ impl QuillApp {
         notify: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // Guard: never send schema-defaults as current state — if the
             // scope's settings haven't arrived yet, wait for the fetch
             // instead (the dialog already shows "Loading…" per scope).
@@ -354,7 +354,7 @@ impl QuillApp {
                 )),
                 Err(_) => StatusNote::error(tr(keys::Q_PREFS_COULD_NOT_CHANGE_DEFAULT_PINNED)),
             });
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             let mut settings = session
                 .settings
                 .scope_notification_settings
@@ -381,13 +381,13 @@ impl QuillApp {
         saved_sounds: &[NotificationSound],
     ) -> AnyElement {
         let settings: ScopeNotificationSettings = self
-            .session()
+            .window_session()
             .and_then(|s| s.settings.scope_notification_settings.get(&scope).cloned())
             .unwrap_or_default();
         let loaded = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.settings.scope_notification_settings.contains_key(&scope));
-        let refused = self.session().is_some_and(|s| {
+        let refused = self.window_session().is_some_and(|s| {
             s.settings
                 .scope_notification_settings
                 .error(&scope)
@@ -613,7 +613,7 @@ impl QuillApp {
         // (`getChatNotificationSettingsExceptions`) — fetched on dialog
         // open; "Loading…" while the request is in flight.
         let exceptions = self
-            .session()
+            .window_session()
             .and_then(|s| s.settings.notification_exceptions.get(&scope));
         let exceptions_label = match exceptions {
             Some(fetch) => match (fetch.data(), fetch.is_loading()) {
@@ -656,7 +656,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
         scope: NotificationSettingsScope,
     ) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let fetch = session
             .as_ref()
             .and_then(|s| s.settings.notification_exceptions.get(&scope));
@@ -684,7 +684,7 @@ impl QuillApp {
                                     .ghost()
                                     .small()
                                     .on_click(cx.listener(move |this, _, _, cx| {
-                                        if let Some(live) = this.live.as_mut() {
+                                        if let Some(live) = this.window_client_mut() {
                                             let _ =
                                                 live.driver.retry_notification_exceptions(scope);
                                         }
@@ -743,13 +743,13 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = live.driver.reset_chat_notification_settings(chat_id);
             self.set_note(match result {
                 Ok(_) => StatusNote::silent(tr(keys::Q_PREFS_EXCEPTION_RESET)),
                 Err(_) => StatusNote::error(tr(keys::Q_PREFS_COULD_NOT_RESET_EXCEPTION)),
             });
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             // Screenshot demo: apply locally so the list reflects it.
             if let Some(chat) = session.chats.get_mut(&chat_id.0) {
                 chat.notification_settings = ChatNotificationSettings::default();

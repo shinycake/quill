@@ -37,7 +37,7 @@ impl QuillApp {
     /// tdesktop `DefaultShowFillPeerQrBoxCallback`: yourself, or anyone
     /// with a public username.
     pub(in crate::ui) fn qr_eligible(&self, peer: QrPeer) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         match peer {
@@ -60,7 +60,7 @@ impl QuillApp {
 
     /// Your own code (the account settings row, the deep link).
     pub(in crate::ui) fn open_own_qr_box(&mut self, cx: &mut Context<Self>) {
-        let Some(me) = self.session().and_then(|session| session.my_user_id) else {
+        let Some(me) = self.window_session().and_then(|session| session.my_user_id) else {
             return;
         };
         self.open_qr_box(QrSubject::Peer(QrPeer::User(me)), cx);

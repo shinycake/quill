@@ -17,7 +17,7 @@ register_demos![
 
 impl QuillApp {
     fn demo_owned_sticker_set(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui
                 .seq
                 .store(session.last_seq, std::sync::atomic::Ordering::SeqCst);
@@ -89,7 +89,7 @@ impl QuillApp {
             };
             session.stickers.sticker_set_view = Some(view);
         }
-        self.sticker_box.host = super::state::SetBoxHost::In(self.windows.scope);
+        self.sticker_box.host = super::state::SetBoxHost::In(self.windows.here());
         // `QUILL_DEMO_STICKER_BOX=<state>` opens one of the editing states
         // for its screenshot: reorder, rename, delete, create, editor, video, panel.
         match std::env::var("QUILL_DEMO_STICKER_BOX").as_deref() {
@@ -102,8 +102,7 @@ impl QuillApp {
             }
             Ok("delete") => {
                 let item = self
-                    .demo_session
-                    .as_ref()
+                    .main_demo()
                     .and_then(|s| s.stickers.sticker_set_view.as_ref())
                     .and_then(|view| match &view.stage {
                         StickerSetViewStage::Ready { stickers, .. } => stickers.get(2).cloned(),

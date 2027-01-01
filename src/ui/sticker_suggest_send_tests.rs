@@ -10,6 +10,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
@@ -67,8 +68,8 @@ fn sticker(id: i64) -> StickerItem {
 /// What TDLib's `searchStickers` and `getAnimatedEmoji` answers leave
 /// for the typed emoji.
 fn hold_suggestions(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let stickers = &mut session.stickers.stickers;
             stickers.suggest_for = quill::state::SuggestFor::Asked {
                 emoji: EMOJI.into(),
@@ -88,7 +89,7 @@ fn hold_suggestions(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 
 /// Which suggestion rows the composer shows: (stickers, animated emoji).
 fn shown(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (bool, bool) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         (
             app.sticker_suggestions_row(cx).is_some(),
             app.animated_emoji_suggestion(cx).is_some(),
@@ -101,7 +102,7 @@ fn sending_an_emoji_dismisses_its_suggestions(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.composer.update(cx, |input, cx| input.focus(window, cx));
         });
     });
@@ -112,7 +113,7 @@ fn sending_an_emoji_dismisses_its_suggestions(cx: &mut TestAppContext) {
     vcx.simulate_keystrokes("enter");
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string()),
+        app.peek(vcx, |app, cx| app.composer.read(cx).value().to_string()),
         ""
     );
     assert_eq!(shown(&app, vcx), (false, false));
@@ -123,7 +124,7 @@ fn escape_closes_the_suggestions_until_the_text_changes(cx: &mut TestAppContext)
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.composer.update(cx, |input, cx| input.focus(window, cx));
         });
     });
@@ -147,20 +148,20 @@ fn escape_closes_the_suggestions_until_the_text_changes(cx: &mut TestAppContext)
 }
 
 fn composer_text(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> String {
-    app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string())
+    app.peek(vcx, |app, cx| app.composer.read(cx).value().to_string())
 }
 
 /// Click the suggested sticker the way its cell does.
 fn send_suggested(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| app.send_sticker_cell(&sticker(1), window, cx));
+        app.act(cx, |app, cx| app.send_sticker_cell(&sticker(1), window, cx));
     });
     frames(vcx);
 }
 
 fn type_in_composer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, text: &str) {
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.composer.update(cx, |input, cx| input.focus(window, cx));
         });
     });
@@ -185,8 +186,8 @@ fn sending_the_animated_emoji_clears_its_emoji(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     type_in_composer(&app, vcx, EMOJI);
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let emoji = &mut session.stickers.emoji;
             emoji.animated = quill::emoji::AnimatedSuggestion::Ready {
                 emoji: EMOJI.into(),
@@ -199,7 +200,7 @@ fn sending_the_animated_emoji_clears_its_emoji(cx: &mut TestAppContext) {
     assert_eq!(shown(&app, vcx), (false, true));
 
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| app.send_sticker_cell(&sticker(3), window, cx));
+        app.act(cx, |app, cx| app.send_sticker_cell(&sticker(3), window, cx));
     });
     frames(vcx);
     assert_eq!(composer_text(&app, vcx), "");

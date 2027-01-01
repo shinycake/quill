@@ -27,7 +27,7 @@ impl QuillApp {
     /// first name, when Premium is sold and the wallpaper is not a boosted
     /// chat's (which is for everyone).
     fn wallpaper_for_both(&self, chat_id: i64, state: &ChatLookDialog) -> Option<String> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let new_wallpaper = matches!(
             state.wallpaper,
             super::WallpaperChoice::Installed(_) | super::WallpaperChoice::File(_)
@@ -83,7 +83,7 @@ impl QuillApp {
                 )
                 .into_any_element();
         };
-        let premium = self.session().is_some_and(|s| s.my_is_premium());
+        let premium = self.window_session().is_some_and(|s| s.my_is_premium());
         row.child(cancel)
             .child(
                 Button::new("chat-look-apply-me")

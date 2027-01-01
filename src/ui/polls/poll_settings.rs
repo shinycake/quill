@@ -250,7 +250,7 @@ impl QuillApp {
     /// The furthest a poll may close from now, in seconds.
     pub(in crate::ui) fn poll_close_max_secs(&self) -> i64 {
         poll_close_max(
-            self.session()
+            self.window_session()
                 .and_then(|session| session.payments.poll_open_period_max),
         )
     }

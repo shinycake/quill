@@ -8,6 +8,7 @@ use crate::ui::message_menu_ui::origin_rows::{FORWARD_CHAT, GIFT_CHAT, REPLIES_C
 use crate::ui::profile_cover::{ShowOrPremium, ShowOrPremiumBox};
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, point, px, size};
@@ -63,15 +64,15 @@ fn open_menu_on(
     chat: ChatId,
     message: MessageId,
 ) {
-    app.update(cx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(cx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open_chat(chat);
         }
         cx.notify();
     });
     frames(cx);
     cx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_message_menu(
                 MessageMenuState {
                     chat_id: chat,
@@ -87,8 +88,8 @@ fn open_menu_on(
 }
 
 fn replies_block_open(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> bool {
-    app.read_with(cx, |app, _| {
-        app.session()
+    app.peek(cx, |app, _| {
+        app.main_session()
             .is_some_and(|s| s.users_state.replies_block.is_some())
     })
 }
@@ -117,10 +118,10 @@ fn an_edited_message_shows_only_the_edited_date(cx: &mut TestAppContext) {
 fn an_edited_forward_shows_only_its_original_date(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         if let Some(message) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|session| session.histories.get_mut(&FORWARD_CHAT.0))
             .and_then(|history| history.messages.get_mut(&40))
         {
@@ -142,10 +143,10 @@ fn only_a_gift_you_sent_offers_another(cx: &mut TestAppContext) {
     assert!(has(vcx, "menu-send-another-gift"));
     assert!(!has(vcx, "menu-original-date"));
     click(vcx, "menu-send-another-gift");
-    assert!(app.read_with(vcx, |app, _| !app.message_ui.menu.is_open()));
+    assert!(app.peek(vcx, |app, _| !app.message_ui.menu.is_open()));
 
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut()
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut()
             && let Some(message) = session
                 .histories
                 .get_mut(&GIFT_CHAT.0)
@@ -174,8 +175,8 @@ fn blocking_a_reply_sender_asks_first(cx: &mut TestAppContext) {
     assert!(has(vcx, "replies-block-delete-all"));
 
     click(vcx, "replies-block-delete-all");
-    let delete_all = app.read_with(vcx, |app, _| {
-        app.session()
+    let delete_all = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.users_state.replies_block.as_ref().map(|b| b.delete_all))
     });
     assert_eq!(delete_all, Some(false));
@@ -203,8 +204,8 @@ fn a_private_chat_lists_the_date_above_the_read_time(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     open_menu_on(&app, vcx, TIMES_CHAT, MessageId(71));
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let mut audience = quill::state::MessageAudience::new(TIMES_CHAT, MessageId(71));
             audience.read_date = quill::state::Audience::Ready(
                 quill::telegram::envelope::MessageReadDate::Read(1_773_504_420),
@@ -225,8 +226,8 @@ fn a_private_chat_lists_the_date_above_the_read_time(cx: &mut TestAppContext) {
 }
 
 fn hide_read_time(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
-    app.update(cx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(cx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let mut audience = quill::state::MessageAudience::new(TIMES_CHAT, MessageId(71));
             audience.read_date = quill::state::Audience::Ready(
                 quill::telegram::envelope::MessageReadDate::MyPrivacyRestricted,
@@ -240,7 +241,7 @@ fn hide_read_time(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
 }
 
 fn read_time_box(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Option<ShowOrPremiumBox> {
-    app.read_with(cx, |app, _| app.profile_cover.show_or_premium)
+    app.peek(cx, |app, _| app.profile_cover.show_or_premium)
 }
 
 #[gpui_kit::test]
@@ -250,13 +251,13 @@ fn your_hidden_read_time_offers_to_show_it(cx: &mut TestAppContext) {
     open_menu_on(&app, vcx, TIMES_CHAT, MessageId(71));
     hide_read_time(&app, vcx);
     click(vcx, "menu-read-show");
-    assert!(app.read_with(vcx, |app, _| !app.message_ui.menu.is_open()));
+    assert!(app.peek(vcx, |app, _| !app.message_ui.menu.is_open()));
     let shown = read_time_box(&app, vcx);
     assert_eq!(shown.map(|open| open.kind), Some(ShowOrPremium::ReadTime));
     click(vcx, "show-or-premium-show");
     assert_eq!(read_time_box(&app, vcx), None);
-    let shown = app.read_with(vcx, |app, _| {
-        app.session()
+    let shown = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|session| session.settings.read_date.show())
     });
     assert_eq!(
@@ -264,7 +265,7 @@ fn your_hidden_read_time_offers_to_show_it(cx: &mut TestAppContext) {
         Some(true),
         "Show My Read Time shows read dates again"
     );
-    let note = app.read_with(vcx, |app, _| app.connection.note().text().to_string());
+    let note = app.peek(vcx, |app, _| app.connection.note().text().to_string());
     assert_eq!(note, tr(keys::READTIME_SHOWN_TOAST));
 }
 
@@ -277,8 +278,8 @@ fn the_read_time_box_subscribes_with_its_ref(cx: &mut TestAppContext) {
     click(vcx, "menu-read-show");
     click(vcx, "show-or-premium-premium");
     assert_eq!(read_time_box(&app, vcx), None);
-    let premium = app.read_with(vcx, |app, _| {
-        app.session().map(|session| {
+    let premium = app.peek(vcx, |app, _| {
+        app.main_session().map(|session| {
             (
                 session.payments.hub.premium_open(),
                 session.payments.hub.premium_ref().to_string(),
@@ -293,8 +294,8 @@ fn their_hidden_read_time_has_nothing_to_show(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     open_menu_on(&app, vcx, TIMES_CHAT, MessageId(71));
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let mut audience = quill::state::MessageAudience::new(TIMES_CHAT, MessageId(71));
             audience.read_date = quill::state::Audience::Ready(
                 quill::telegram::envelope::MessageReadDate::UserPrivacyRestricted,

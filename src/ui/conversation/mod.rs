@@ -66,7 +66,8 @@ impl QuillApp {
                 return Some(target);
             }
             let chat_id = self.direct_messages_channel().unwrap_or(chat_id);
-            self.session().and_then(|s| s.chat_info_target(chat_id))
+            self.window_session()
+                .and_then(|s| s.chat_info_target(chat_id))
         });
         // A comment / reply thread titles the header "Discussion" with the
         // reply count as its status line (tdesktop `TopBarWidget` in
@@ -74,7 +75,7 @@ impl QuillApp {
         // title); the info panel does not apply.
         let thread_header: Option<(String, String, bool)> =
             actions.and_then(|(chat_id, _, _, _)| {
-                let session = self.session()?;
+                let session = self.window_session()?;
                 let thread = session.thread_for_chat(chat_id)?;
                 Some((
                     tr(keys::Q_CHAT_DISCUSSION).to_string(),
@@ -90,7 +91,7 @@ impl QuillApp {
         // description snippet, primary @username, subscriber/member count,
         // and the linked discussion chat ("Discuss").
         let extras: Option<SupergroupHeaderExtras> = actions.and_then(|(chat_id, _, _, _)| {
-            let session = self.session()?;
+            let session = self.window_session()?;
             let chat = session.chats.get(&chat_id.0)?;
             let (members, online) = session.group_member_counts(chat)?;
             let (is_channel, username) = match chat.kind {
@@ -116,12 +117,13 @@ impl QuillApp {
         // Your own chat reads "Saved Messages" with a bookmark and no
         // presence line, as in Telegram Desktop.
         let saved = actions.is_some_and(|(chat_id, _, _, _)| {
-            self.session().is_some_and(|s| s.is_saved_messages(chat_id))
+            self.window_session()
+                .is_some_and(|s| s.is_saved_messages(chat_id))
         });
         // Subsection tabs: an open tab topic titles the header with its
         // name and message count, as Telegram Desktop does.
         let topic_header = actions.and_then(|(chat_id, _, _, _)| {
-            self.session()
+            self.window_session()
                 .and_then(|s| s.subsection_topic_header(chat_id))
         });
         // Saved Messages: a sublist titles the header with its source chat,
@@ -144,7 +146,7 @@ impl QuillApp {
         // (`chat.message_auto_delete_time`, schema 1.8.67 lines 3616 /
         // 3627) — shown under the title when a timer is set.
         let ttl_line: Option<String> = actions.and_then(|(chat_id, _, _, _)| {
-            self.session()
+            self.window_session()
                 .and_then(|s| s.chats.get(&chat_id.0))
                 .and_then(|chat| chat.ttl_status_line())
         });
@@ -152,7 +154,7 @@ impl QuillApp {
         // tdesktop's `SendActionPainter`.
         let activity_line: Option<quill::state::ActivityLine> =
             actions.and_then(|(chat_id, _, _, _)| {
-                self.session()
+                self.window_session()
                     .and_then(|s| s.chats.get(&chat_id.0))
                     .and_then(|chat| chat.peer_activity())
             });
@@ -162,7 +164,7 @@ impl QuillApp {
         // One identity block for every chat kind: avatar, title, and a
         // single status line — activity wins, then secret-chat state, then
         // presence or member count, then the muted / timer notes.
-        let session = self.session();
+        let session = self.window_session();
         let private_user = match info_target {
             Some(InfoPanelTarget::User(user_id)) if admin_header.is_none() => Some(user_id),
             _ => None,
@@ -260,7 +262,7 @@ impl QuillApp {
             } else {
                 actions
                     .and_then(|(chat_id, _, _, _)| {
-                        let session = self.session()?;
+                        let session = self.window_session()?;
                         let chat = self
                             .direct_messages_channel()
                             .and_then(|channel| session.chats.get(&channel.0))
@@ -274,7 +276,7 @@ impl QuillApp {
             None
         } else {
             actions.and_then(|(chat_id, _, _, _)| {
-                let chat = self.session()?.chats.get(&chat_id.0)?;
+                let chat = self.window_session()?.chats.get(&chat_id.0)?;
                 self.bot_verify_icon_path(chat)
             })
         };
@@ -363,7 +365,7 @@ impl QuillApp {
             PaneMode::Synthetic => true,
             PaneMode::Connecting => false,
             PaneMode::Ready => {
-                let session = self.session();
+                let session = self.window_session();
                 // A frozen account is read-only everywhere.
                 if session.is_some_and(|s| s.is_frozen()) {
                     return false;
@@ -497,7 +499,7 @@ impl QuillApp {
             // comes now stays unread until the window is back, which then
             // reports its rows afresh.
             if let Some(reported) = self.history.reported_visible.take()
-                && let Some(live) = self.live.as_mut()
+                && let Some(live) = self.window_client_mut()
             {
                 live.driver.session.leave_screen(reported.chat);
             }
@@ -509,7 +511,7 @@ impl QuillApp {
         // Rows painted by another view (a thread just left, the topic
         // before) are not seen in this one: the next paint brings its own.
         let view = self
-            .session()
+            .window_session()
             .map(|session| session.history_view_id(chat_id))
             .unwrap_or_default();
         let ids = match self.history.seen.try_borrow().as_deref() {
@@ -519,7 +521,7 @@ impl QuillApp {
             _ => return,
         };
         let open = self
-            .session()
+            .window_session()
             .and_then(|session| session.histories.get(&chat_id.0))
             .map_or(0, |history| history.views.epoch());
         if self.history.reported_visible.as_ref().is_some_and(|last| {
@@ -530,7 +532,7 @@ impl QuillApp {
         // Before `viewMessages`, while the rows still count as unread: an
         // incoming lone emoji plays its interaction effect as it is read.
         let paused = quill::power_saving::on(quill::power_saving::Flag::EmojiChat);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let now_ms = quill::state::unix_ms_now();
             let _ = live
                 .driver
@@ -548,7 +550,7 @@ impl QuillApp {
             if queued {
                 self.notify_tick(crate::ui::app_slice::SliceKind::Conversation, cx);
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.autoplay_emoji_effects(chat_id, &ids, paused, rand::random());
             self.history.reported_visible = Some(ReportedVisible {
                 chat: chat_id,

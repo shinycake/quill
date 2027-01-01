@@ -35,7 +35,7 @@ fn card_entry(provider: &PaymentProviderKind, is_test: bool) -> Option<CardEntry
 
 impl QuillApp {
     fn checkout_card_entry(&self) -> Option<CardEntry> {
-        let form = self.session()?.payments.checkout.form()?;
+        let form = self.window_session()?.payments.checkout.form()?;
         let PaymentFormTypeData::Regular(regular) = &form.form_type else {
             return None;
         };
@@ -194,7 +194,7 @@ impl QuillApp {
             )
         {
             return div()
-                .on_action(cx.listener(|this, _: &Cancel, _, cx| {
+                .on_action(self.window_listener(cx, |this, _: &Cancel, _, cx| {
                     this.close_country_box(CountryHost::PaymentCard, cx);
                 }))
                 .child(view)
@@ -276,7 +276,7 @@ impl QuillApp {
                         })),
                 ),
         )
-        .on_action(cx.listener(|this, _: &Cancel, _, cx| this.close_card_form(cx)))
+        .on_action(self.window_listener(cx, |this, _: &Cancel, _, cx| this.close_card_form(cx)))
         .into_any_element()
     }
 
@@ -298,7 +298,7 @@ impl QuillApp {
             .when(!form.country_invalid(), |field| {
                 field.focus(move |style| style.border_color(ring))
             })
-            .on_action(cx.listener(|this, _: &Confirm, window, cx| {
+            .on_action(self.window_listener(cx, |this, _: &Confirm, window, cx| {
                 this.activate_card_field(CardField::Country, window, cx);
             }))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {

@@ -16,8 +16,8 @@ fn served(
     vcx: &mut VisualTestContext,
     owner: ThemeOwner,
 ) -> Option<ShareTheme> {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|session| session.users_state.peer_qr.themes.get(&owner).cloned())
     })
 }
@@ -28,16 +28,16 @@ fn keep_theme(
     owner: ThemeOwner,
     theme: ShareTheme,
 ) {
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.users_state.peer_qr.keep_theme(owner, theme);
         }
     });
 }
 
 fn set_gift_count(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, count: usize) {
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.users_state.peer_qr.gifts.list = (0..count).map(demo_gift).collect();
         }
     });
@@ -70,7 +70,7 @@ fn a_backdrop_picked_in_your_box_is_saved_when_the_panel_closes(cx: &mut TestApp
             emoji: Vec::new()
         })
     );
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let open = app.peer_qr.open.as_ref().expect("the box stays");
         assert!(open.state.saving().is_none());
         assert_eq!(
@@ -106,11 +106,11 @@ fn someone_elses_box_shows_their_saved_theme(cx: &mut TestAppContext) {
             emoji: vec![ThemeEmoji::Plain("🐱".into())],
         },
     );
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_peer_qr_box(QrPeer::User(FRIEND), cx)
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let view = app.qr_view().expect("view");
         assert_eq!(view.appearance.center, Rgb::hex(center));
         assert_eq!(view.appearance.edge, Rgb::hex(edge));
@@ -128,11 +128,11 @@ fn someone_elses_box_shows_their_saved_theme(cx: &mut TestAppContext) {
         ThemeOwner::User(FRIEND),
         ShareTheme::Gift(Box::new(gift.clone())),
     );
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_peer_qr_box(QrPeer::User(FRIEND), cx)
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let view = app.qr_view().expect("view");
         assert_eq!(view.appearance.gift, Some(gift.id));
         assert_eq!(view.appearance.center, gift.center);
@@ -173,7 +173,7 @@ fn the_gifts_panel_lists_your_gifts_and_saves_the_one_picked(cx: &mut TestAppCon
     );
     click(vcx, "peer-qr-gift-1");
     let picked = demo_gift(1);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let open = app.peer_qr.open.as_ref().expect("open");
         assert_eq!(open.state.gift().map(|gift| gift.id), Some(picked.id));
         assert!(open.state.emoji().is_empty());
@@ -216,7 +216,7 @@ fn with_no_gifts_the_panel_offers_browse_gifts_in_your_own_box(cx: &mut TestAppC
     assert!(shown(vcx, "peer-qr-gifts-browse"));
     close_box(&app, vcx);
     // A group's box styles but cannot be sent gifts.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_peer_qr_box(QrPeer::Chat(GROUP_CHAT), cx)
     });
     frames(vcx);
@@ -230,8 +230,8 @@ fn with_no_gifts_the_panel_offers_browse_gifts_in_your_own_box(cx: &mut TestAppC
 }
 
 fn gifts_listed(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (usize, String) {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .map(|session| {
                 let gifts = &session.users_state.peer_qr.gifts;
                 (gifts.list.len(), gifts.offset().to_string())
@@ -261,8 +261,8 @@ fn scrolling_the_gifts_grid_to_its_end_brings_the_next_page(cx: &mut TestAppCont
     let (app, _, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     frames(vcx);
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let gifts = &mut session.users_state.peer_qr.gifts;
             let (list, offset) = demo_gifts_page(0, 30);
             let owner = gifts
@@ -298,7 +298,7 @@ fn scrolling_the_gifts_grid_to_its_end_brings_the_next_page(cx: &mut TestAppCont
     );
     assert!(!shown(vcx, "peer-qr-gift-0"), "scrolled past the first row");
     click(vcx, "peer-qr-gift-29");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let open = app.peer_qr.open.as_ref().expect("open");
         assert_eq!(
             open.state.gift().map(|gift| gift.id),

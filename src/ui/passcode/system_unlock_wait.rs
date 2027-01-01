@@ -71,7 +71,9 @@ impl QuillApp {
         cx.defer(move |cx| {
             let _ = main.update(cx, |_, window, cx| {
                 let _ = app.update(cx, |this, cx| {
-                    this.in_window_scope(None, cx, |this, cx| this.unlock_done(window, cx));
+                    this.in_window_scope(this.windows.main(), cx, |this, cx| {
+                        this.unlock_done(window, cx)
+                    });
                 });
             });
         });

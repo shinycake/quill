@@ -35,7 +35,7 @@ impl QuillApp {
 
     /// The choice counts only for Premium (`session->premium()`).
     pub(super) fn repeat_allowed(&self, target: ScheduleTarget) -> bool {
-        self.repeat_offered(target) && self.session().is_some_and(|s| s.is_premium())
+        self.repeat_offered(target) && self.window_session().is_some_and(|s| s.is_premium())
     }
 
     /// The "Repeat: Never" button of the open picker.
@@ -48,7 +48,7 @@ impl QuillApp {
         if !self.repeat_offered(picker.target) {
             return None;
         }
-        let premium = self.session().is_some_and(|s| s.is_premium());
+        let premium = self.window_session().is_some_and(|s| s.is_premium());
         let test_dc = using_test_dc();
         let shown = repeat_choice_for(if premium { repeat } else { 0 }, test_dc);
         let owner = cx.entity().downgrade();

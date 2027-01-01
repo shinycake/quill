@@ -76,7 +76,7 @@ impl QuillApp {
         chat_id: ChatId,
         ids: &[MessageId],
     ) -> Option<SelectionOffer> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let supergroup_id = match session.chats.get(&chat_id.0)?.kind {
             ChatKind::Supergroup { supergroup_id, .. } => supergroup_id,
             _ => return None,

@@ -19,7 +19,8 @@ impl QuillApp {
     /// toast host. True when a note was set.
     pub(crate) fn say_date_jumps_failed(&mut self, failed: Vec<Option<ChatId>>) -> bool {
         let any = !failed.is_empty();
-        for window in failed {
+        for chat in failed {
+            let window = self.window_named(chat);
             self.as_asked_by(window, |this| {
                 this.set_note(StatusNote::error(tr(keys::Q_MISC_COULD_NOT_JUMP_TO_THAT)));
             });
@@ -35,14 +36,13 @@ impl QuillApp {
             progressed = true;
         }
         if let Some(result) = self
-            .live
-            .as_mut()
+            .main_client_mut()
             .and_then(|live| live.driver.session.messages.forwards.take_result())
         {
             self.present_forward_answer(result, cx);
             progressed = true;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             live.driver.pump_psa_labels();
             live.driver.pump_wanted_full_infos();
         }
@@ -50,8 +50,7 @@ impl QuillApp {
         // copy the link to the clipboard, exactly like tdesktop's "Copy
         // Message Link".
         if let Some(answer) = self
-            .live
-            .as_mut()
+            .main_client_mut()
             .and_then(|live| live.driver.session.messages.message_link.take())
         {
             cx.write_to_clipboard(ClipboardItem::new_string(answer.link));
@@ -82,8 +81,7 @@ impl QuillApp {
         // and a failed `resendMessages` surface here instead of silently
         // doing nothing.
         for err in self
-            .live
-            .as_mut()
+            .main_client_mut()
             .map(|live| live.driver.session.messages.message_link_error.take_all())
             .unwrap_or_default()
         {
@@ -92,8 +90,7 @@ impl QuillApp {
         }
         // Message widgets: their bots' answers and public data polls.
         let answers = self
-            .live
-            .as_mut()
+            .main_client_mut()
             .map(|live| live.driver.take_widget_answers())
             .unwrap_or_default();
         if !answers.is_empty() {
@@ -114,8 +111,7 @@ impl QuillApp {
         // `toggleChatIsMarkedAsUnread`, `deleteChatHistory`) surfaces
         // here instead of silently doing nothing.
         for err in self
-            .live
-            .as_mut()
+            .main_client_mut()
             .map(|live| live.driver.session.chats_state.chat_action_error.take_all())
             .unwrap_or_default()
         {
@@ -124,8 +120,7 @@ impl QuillApp {
         }
         // A date lookup that failed says so in the window that asked.
         let failed = self
-            .live
-            .as_mut()
+            .main_client_mut()
             .map(|live| live.driver.session.take_failed_date_jumps())
             .unwrap_or_default();
         if self.say_date_jumps_failed(failed) {
@@ -138,8 +133,7 @@ impl QuillApp {
         // note instead of silently doing nothing after
         // "transcription requested".
         for err in self
-            .live
-            .as_mut()
+            .main_client_mut()
             .map(|live| {
                 live.driver
                     .session
@@ -156,8 +150,7 @@ impl QuillApp {
         // the status note instead of silently doing nothing after "AI
         // working…".
         for err in self
-            .live
-            .as_mut()
+            .main_client_mut()
             .map(|live| live.driver.session.messages.ai_error.take_all())
             .unwrap_or_default()
         {
@@ -165,8 +158,7 @@ impl QuillApp {
             progressed = true;
         }
         for err in self
-            .live
-            .as_mut()
+            .main_client_mut()
             .map(|live| live.driver.session.messages.resend_error.take_all())
             .unwrap_or_default()
         {
@@ -176,8 +168,7 @@ impl QuillApp {
         // TDLib 1.8.68 community management (rename / photo /
         // permissions / delete) refused.
         for err in self
-            .live
-            .as_mut()
+            .main_client_mut()
             .map(|live| live.driver.session.groups.community_error.take_all())
             .unwrap_or_default()
         {
@@ -188,8 +179,7 @@ impl QuillApp {
         // replace-primary) failed — the loaded list is kept, so the
         // error surfaces here instead of wiping the panel.
         for err in self
-            .live
-            .as_mut()
+            .main_client_mut()
             .map(|live| live.driver.session.groups.invite_link_error.take_all())
             .unwrap_or_default()
         {
@@ -199,8 +189,7 @@ impl QuillApp {
         // Ban / delete-all / report-spam from the delete box, and "Save to
         // Profile": their outcome lands in the status note.
         for note in self
-            .live
-            .as_mut()
+            .main_client_mut()
             .map(|live| {
                 let messages = &mut live.driver.session.messages;
                 let mut notes = messages.message_action_note.take_all();
@@ -224,8 +213,7 @@ impl QuillApp {
         // Slice CL3: a `reportChat` outcome arrived — surface it in the
         // status bar alongside the other async error drains.
         if let Some(note) = self
-            .live
-            .as_mut()
+            .main_client_mut()
             .and_then(|live| live.driver.session.chats_state.report_chat_outcome.take())
         {
             self.set_note(StatusNote::info(note));
@@ -242,7 +230,7 @@ impl QuillApp {
         self.inline_members_refresh_stale(cx);
         // The Administrators lists that went stale ask again: they are
         // fetched only on open, and would otherwise draw "Loading" forever.
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             for chat in live.driver.session.groups.stale_admin_chats() {
                 if let Ok(Some(_)) = live.driver.fetch_chat_administrators(ChatId(chat)) {
                     progressed = true;
@@ -251,13 +239,12 @@ impl QuillApp {
         }
         // Phase 3.2: bot answers to inline keyboard callback presses.
         let callback_answers = self
-            .live
-            .as_mut()
+            .main_client_mut()
             .map(|live| std::mem::take(&mut live.driver.session.bots.callback_answers))
             .unwrap_or_default();
         for quill::state::CallbackAnswer { answer, chat } in callback_answers {
             // A URL in it opens as a link clicked where the button was.
-            let asker = chat.and_then(|chat| self.window_showing(chat));
+            let asker = self.window_named(chat);
             self.as_asked_by(asker, |this| this.present_callback_answer(answer, cx));
             progressed = true;
         }
@@ -266,8 +253,7 @@ impl QuillApp {
         // the request was in flight) backs the confirmation dialog and the
         // error degrade.
         let login_url = self
-            .live
-            .as_mut()
+            .main_client_mut()
             .and_then(|live| live.driver.session.bots.login_url.take_answer());
         if let Some((info, request)) = login_url {
             // Its consent box and its link belong to the window showing
@@ -280,8 +266,7 @@ impl QuillApp {
         }
         // A saved sticker-set change that did not go through: said once.
         if self
-            .live
-            .as_mut()
+            .main_client_mut()
             .and_then(|live| live.driver.session.stickers.manager.take_failure())
             .is_some()
         {
@@ -293,8 +278,7 @@ impl QuillApp {
         // Slice P1: a `paymentResult` verification URL — the provider's
         // page the buyer must complete (schema:4740).
         if let Some(step) = self
-            .live
-            .as_mut()
+            .main_client_mut()
             .and_then(|live| live.driver.session.payments.verification_url.take())
         {
             self.open_payment_verification(&step, cx);
@@ -304,16 +288,14 @@ impl QuillApp {
         // status bar — the receipt dialog never opens, and `payment_note`
         // only renders inside the checkout dialog.
         if let Some(err) = self
-            .live
-            .as_mut()
+            .main_client_mut()
             .and_then(|live| live.driver.session.payments.receipt_error.take())
         {
             self.set_note(StatusNote::error(err));
             progressed = true;
         }
         let notices = self
-            .live
-            .as_mut()
+            .main_client_mut()
             .map(|live| std::mem::take(&mut live.driver.session.payments.notices))
             .unwrap_or_default();
         for notice in notices {
@@ -324,16 +306,14 @@ impl QuillApp {
             progressed = true;
         }
         if let Some(note) = self
-            .live
-            .as_mut()
+            .main_client_mut()
             .and_then(|live| live.driver.session.payments.unlocked_notice.take())
         {
             self.set_note(StatusNote::info(note));
             progressed = true;
         }
         for notice in self
-            .live
-            .as_mut()
+            .main_client_mut()
             .map(|live| {
                 live.driver
                     .session
@@ -347,8 +327,7 @@ impl QuillApp {
             progressed = true;
         }
         for notice in self
-            .live
-            .as_mut()
+            .main_client_mut()
             .map(|live| live.driver.session.messages.flood_notice.take_all())
             .unwrap_or_default()
         {
@@ -357,8 +336,7 @@ impl QuillApp {
         }
         // TDLib refused the `logOut`: the account stays signed in.
         if let Some(err) = self
-            .live
-            .as_mut()
+            .main_client_mut()
             .and_then(|live| live.driver.session.take_logout_refusal())
         {
             self.set_note(StatusNote::error(crate::ui::user_error::user_error_for(

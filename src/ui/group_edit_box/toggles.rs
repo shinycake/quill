@@ -90,7 +90,7 @@ impl QuillApp {
     /// tdesktop `CheckBoostLevel`: a locked switch opens the boost box and
     /// refreshes the level.
     pub(crate) fn click_auto_translate(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        let Some(rows) = self.session().map(|s| s.manage_rows(chat_id)) else {
+        let Some(rows) = self.window_session().map(|s| s.manage_rows(chat_id)) else {
             return;
         };
         let Some(state) = self.edit_box_auto_translate(&rows) else {
@@ -109,13 +109,13 @@ impl QuillApp {
                     reason: AskBoostReason::Autotranslate,
                 });
                 self.open_box(crate::ui::shell::DialogKind::EarnAskBoost);
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.window_client_mut() {
                     let _ = live.driver.fetch_chat_boost_link(chat_id);
                 }
                 self.refresh_boost_status(chat_id, cx);
             }
             AutoTranslateClick::Check => {
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.window_client_mut() {
                     let _ = live.driver.fetch_chat_boost_features(chat_id);
                 }
                 self.refresh_boost_status(chat_id, cx);
@@ -182,7 +182,10 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let control = self.session()?.group_admin_controls(chat_id).history?;
+        let control = self
+            .window_session()?
+            .group_admin_controls(chat_id)
+            .history?;
         let edit = self.group_edit_box()?;
         if edit
             .type_choice
@@ -213,7 +216,7 @@ impl QuillApp {
         chat_id: ChatId,
         edits: ToggleEdits,
     ) -> Result<Vec<RequestId>, ConnectSendError> {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return Ok(Vec::new());
         };
         let driver = &mut live.driver;

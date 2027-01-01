@@ -77,7 +77,7 @@ impl QuillApp {
         open: &SendMenu,
         cx: &mut Context<Self>,
     ) -> Option<(AnyElement, f32)> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let lists = picker_lists(&session.stickers.effects, session.premium_possible(), None);
         if lists.reactions.is_empty() {
             return None;
@@ -133,16 +133,18 @@ impl QuillApp {
                             cells.insert(id, bounds);
                         }
                     }))
-                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                        if let Some(open) = this.composer_ui.send_menu.open.as_mut() {
-                            if *hovered {
-                                open.hovered = Some(id);
-                            } else if open.hovered == Some(id) {
-                                open.hovered = None;
+                    .on_hover(
+                        self.window_listener(cx, move |this, hovered: &bool, _, cx| {
+                            if let Some(open) = this.composer_ui.send_menu.open.as_mut() {
+                                if *hovered {
+                                    open.hovered = Some(id);
+                                } else if open.hovered == Some(id) {
+                                    open.hovered = None;
+                                }
+                                cx.notify();
                             }
-                            cx.notify();
-                        }
-                    }))
+                        }),
+                    )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.choose_send_effect(id, cx);
                     })),

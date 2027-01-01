@@ -4,6 +4,7 @@
 
 use crate::ui::app::QuillApp;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
@@ -98,9 +99,9 @@ impl Rig {
             sink,
             dir,
         };
-        rig.app.update(&mut rig.vcx, |app, cx| {
-            app.demo_session = None;
-            app.live = Some(live);
+        rig.app.act(&mut rig.vcx, |app, cx| {
+            app.clients.take_demo();
+            app.fill_main(live);
             cx.notify();
         });
         rig.take(json!({"@type": "updateAuthorizationState",
@@ -120,7 +121,7 @@ impl Rig {
                     "order": id.to_string(), "is_pinned": false}]}}),
             );
         }
-        rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+        rig.app.act_in(&mut rig.vcx, |app, window, cx| {
             app.select_listed_chat(ChatId(CHANNEL), window, cx);
         });
         rig.frame();
@@ -140,7 +141,7 @@ impl Rig {
         let parsed =
             copy_and_parse(&value.to_string(), &self.seq, &self.sink).expect("a parsed answer");
         self.answers.send(parsed).expect("the app holds the bridge");
-        self.app.update(&mut self.vcx, |app, cx| {
+        self.app.act(&mut self.vcx, |app, cx| {
             app.poll_pass(cx);
         });
         self.frame();
@@ -155,9 +156,8 @@ impl Rig {
     }
 
     fn sent(&mut self, kind: &str) -> Vec<Value> {
-        self.app.read_with(&self.vcx, |app, _| {
-            app.live
-                .as_ref()
+        self.app.peek(&self.vcx, |app, _| {
+            app.main_client()
                 .map(|live| live.stub_sent())
                 .unwrap_or_default()
                 .iter()
@@ -223,10 +223,10 @@ impl Rig {
 
     /// The first row of the list and whether an older page failed.
     fn state(&mut self) -> (Option<i64>, bool) {
-        self.app.read_with(&self.vcx, |app, _| {
+        self.app.peek(&self.vcx, |app, _| {
             let first = app.history.rows.first().and_then(|row| row.first_id());
             let failed = app
-                .session()
+                .main_session()
                 .and_then(|s| s.threads.thread.as_ref())
                 .is_some_and(|t| t.history.older == OlderEnd::Failed);
             (first.map(|id| id.0), failed)
@@ -250,8 +250,8 @@ fn a_post_without_comments_opens_on_the_post(cx: &mut TestAppContext) {
     rig.thread_info(vec![photo(ROOT, GROUP, 0)]);
     rig.serve_history(&[]);
     assert_eq!(rig.state(), (Some(ROOT), false));
-    let failed = rig.app.read_with(&rig.vcx, |app, _| {
-        app.session().is_some_and(|s| s.thread_unavailable())
+    let failed = rig.app.peek(&rig.vcx, |app, _| {
+        app.main_session().is_some_and(|s| s.thread_unavailable())
     });
     assert!(!failed, "no error pane");
 }
@@ -263,7 +263,7 @@ fn the_thread_opens_the_same_way_a_second_time(cx: &mut TestAppContext) {
     rig.open_comments();
     rig.thread_info(vec![photo(ROOT, GROUP, 0)]);
     rig.serve_history(&[502]);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.leave_thread_view(window, cx);
     });
     rig.frame();
@@ -295,7 +295,7 @@ fn a_link_to_a_comment_lands_on_it(cx: &mut TestAppContext) {
         media_timestamp: None,
         thread_id: Some(ROOT),
     };
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.select_listed_chat(ChatId(GROUP), window, cx);
         app.finish_typed_link(ChatId(GROUP), &link, window, cx);
     });
@@ -307,7 +307,7 @@ fn a_link_to_a_comment_lands_on_it(cx: &mut TestAppContext) {
         json!({"@type": "messages", "@extra": ask["@extra"], "total_count": -1,
         "messages": newest}),
     );
-    let in_view = rig.app.read_with(&rig.vcx, |app, _| {
+    let in_view = rig.app.peek(&rig.vcx, |app, _| {
         let row = app
             .history
             .rows
@@ -338,10 +338,13 @@ impl Rig {
     }
 
     fn view(&mut self) -> (bool, Option<i64>, String) {
-        self.app.read_with(&self.vcx, |app, _| {
+        self.app.peek(&self.vcx, |app, _| {
             (
-                app.session().is_some_and(|s| s.threads.thread.is_some()),
-                app.session().and_then(|s| s.open_chat_id()).map(|c| c.0),
+                app.main_session()
+                    .is_some_and(|s| s.threads.thread.is_some()),
+                app.main_session()
+                    .and_then(|s| s.open_chat_id())
+                    .map(|c| c.0),
                 app.connection.status_note().to_string(),
             )
         })
@@ -377,7 +380,7 @@ fn an_album_post_stays_until_every_part_is_deleted(cx: &mut TestAppContext) {
 fn a_comment_typed_under_a_deleted_post_is_kept(cx: &mut TestAppContext) {
     let mut rig = Rig::new(cx);
     rig.open_partly_loaded(vec![photo(ROOT, GROUP, 0)]);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.composer
             .update(cx, |input, cx| input.set_value("My two cents", window, cx));
     });
@@ -398,7 +401,7 @@ fn a_comment_typed_under_a_deleted_post_is_kept(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_thread_of_the_same_group_leaves_without_jumping_to_the_deleted_post(cx: &mut TestAppContext) {
     let mut rig = Rig::new(cx);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.select_listed_chat(ChatId(GROUP), window, cx);
     });
     rig.frame();
@@ -406,13 +409,13 @@ fn a_thread_of_the_same_group_leaves_without_jumping_to_the_deleted_post(cx: &mu
         "getChatHistory",
         json!({"@type": "messages", "total_count": 1, "messages": [photo(ROOT, GROUP, 0)]}),
     );
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.open_thread_view(ChatId(GROUP), MessageId(ROOT), window, cx);
     });
     rig.frame();
     rig.thread_info(vec![photo(ROOT, GROUP, 0)]);
     rig.serve_history(&[502]);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.composer
             .update(cx, |input, cx| input.set_value("My two cents", window, cx));
     });

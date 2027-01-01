@@ -24,14 +24,14 @@ pub(super) fn install_chat_list_focus(
 ) -> [Subscription; 2] {
     let on_in = cx.on_focus_in(handle, window, |this, window, cx| {
         this.defer_screen_in(window, cx, |this, window, cx| {
-            this.in_window_scope(None, cx, |this, cx| {
+            this.in_window_scope(this.windows.main(), cx, |this, cx| {
                 this.chat_list_focus_in(window, cx);
             });
         });
     });
     let on_out = cx.on_focus_out(handle, window, |this, _, window, cx| {
         this.defer_screen_in(window, cx, |this, window, cx| {
-            this.in_window_scope(None, cx, |this, cx| {
+            this.in_window_scope(this.windows.main(), cx, |this, cx| {
                 if !this.chat_list.focus_chat_list.is_focused(window) {
                     this.chat_list.keys.clear_reenter_view();
                     let _ = this.chat_list.keys.take_preserve_scroll_on_focus();
@@ -205,7 +205,7 @@ impl QuillApp {
     /// else the first selectable row, skipping `StoryStrip`) and scroll it
     /// into view using `self.chat_list.items` indexing.
     fn select_default_list_row(&mut self, rows: &[(usize, ListRow)]) {
-        if let Some(open_id) = self.session().and_then(|s| s.open_chat_id())
+        if let Some(open_id) = self.main_session().and_then(|s| s.open_chat_id())
             && let Some((sel_ix, &(item_ix, row))) = rows
                 .iter()
                 .enumerate()

@@ -48,7 +48,7 @@ impl QuillApp {
     pub(super) fn qr_is_self(&self, peer: QrPeer) -> bool {
         match peer {
             QrPeer::User(user_id) => self
-                .session()
+                .window_session()
                 .is_some_and(|session| session.my_user_id == Some(user_id)),
             QrPeer::Chat(_) => false,
         }
@@ -62,7 +62,7 @@ impl QuillApp {
         if !self.qr_is_self(*peer) {
             return None;
         }
-        let session = self.session()?;
+        let session = self.window_session()?;
         let user = session.user(*user_id)?;
         let phone_label = if user.phone_number.is_empty() {
             String::new()
@@ -75,7 +75,7 @@ impl QuillApp {
     /// The Stars your account charges per message (0 when free).
     fn qr_message_price(&self) -> i64 {
         match self
-            .session()
+            .window_session()
             .and_then(|session| session.settings.privacy_data.new_chat.as_ref())
             .and_then(NewChatPrivacyState::value)
         {
@@ -117,7 +117,7 @@ impl QuillApp {
 
     /// Another user's or a public chat's link and its `@NAME`.
     fn qr_peer_link(&self, peer: QrPeer) -> Option<(String, String)> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let username = match peer {
             QrPeer::User(user_id) => session.user(user_id)?.username.clone(),
             QrPeer::Chat(chat_id) => match session.chats.get(&chat_id)?.kind {
@@ -133,7 +133,7 @@ impl QuillApp {
     /// tdesktop `ShareThemes::CanSave`: your own box, or a public channel
     /// or group whose info you may change.
     pub(super) fn qr_can_style(&self, peer: QrPeer) -> bool {
-        self.session()
+        self.window_session()
             .is_some_and(|session| can_save(session.qr_save_rights(peer)))
     }
 
@@ -142,13 +142,13 @@ impl QuillApp {
         let open = self.peer_qr.open.as_ref()?;
         let env = self.qr_env();
         let swatches = swatches(
-            self.session()
+            self.window_session()
                 .map(|session| session.users_state.peer_qr.backdrops.list.as_slice())
                 .unwrap_or_default(),
         );
         let appearance = open.state.appearance(&swatches);
         let colors = PeerQrColors::compute(appearance.center, appearance.edge);
-        let can_share = self.session().is_some();
+        let can_share = self.window_session().is_some();
         let plain = |link: String, expires_at: i64| ShownLink {
             link,
             expires_at,

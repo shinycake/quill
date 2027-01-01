@@ -6,6 +6,7 @@ use super::{Ask, CommunityBox};
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -83,8 +84,8 @@ fn community_info_panel_and_admins_flow_render(cx: &mut TestAppContext) {
     frames(&mut vcx);
 
     // Seed administrators on the demo session and open the info panel.
-    app.update(&mut vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(&mut vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.communities.administrators.insert(
             RUSTACEANS,
             Fetch::Ready(vec![
@@ -113,18 +114,18 @@ fn community_info_panel_and_admins_flow_render(cx: &mut TestAppContext) {
     });
 
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_info_panel_target(InfoPanelTarget::Community(RUSTACEANS), window, cx);
         });
     });
     frames(&mut vcx);
 
     // Open Administrators dialog.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.open_community_administrators(RUSTACEANS, cx);
     });
     frames(&mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(matches!(
             app.admin.community.flow.open,
             Some(CommunityBox::Admins {
@@ -134,7 +135,7 @@ fn community_info_panel_and_admins_flow_render(cx: &mut TestAppContext) {
     });
 
     // Open Admin Rights editor and Dismiss confirmation.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.show_community_box(
             CommunityBox::EditAdminRights {
                 community_id: RUSTACEANS,
@@ -154,7 +155,7 @@ fn community_info_panel_and_admins_flow_render(cx: &mut TestAppContext) {
     });
     frames(&mut vcx);
 
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.show_community_box(
             CommunityBox::ConfirmPromoteAdmin {
                 community_id: RUSTACEANS,
@@ -165,7 +166,7 @@ fn community_info_panel_and_admins_flow_render(cx: &mut TestAppContext) {
     });
     frames(&mut vcx);
 
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.show_community_box(
             CommunityBox::ConfirmDismissAdmin {
                 community_id: RUSTACEANS,
@@ -183,8 +184,8 @@ fn community_banned_dialog_renders_rows_and_search(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     frames(&mut vcx);
 
-    app.update(&mut vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(&mut vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let mut banned_state = CommunityBannedState::default();
         banned_state.list = Fetch::Ready(BannedMemberList {
             members: vec![ParsedCommunityBannedMember {
@@ -202,13 +203,13 @@ fn community_banned_dialog_renders_rows_and_search(cx: &mut TestAppContext) {
     });
 
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_community_banned_members(RUSTACEANS, window, cx);
         });
     });
     frames(&mut vcx);
 
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(matches!(
             app.admin.community.flow.open,
             Some(CommunityBox::Banned {

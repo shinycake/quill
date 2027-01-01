@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -52,18 +53,18 @@ fn spoiler_video(id: i32, album: i64) -> String {
 }
 
 fn receive(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, updates: &[String]) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
         for json in updates {
             let parsed = quill::telegram::client::copy_and_parse(json, &app.demo_ui.seq, &sink);
-            if let (Some(session), Some(parsed)) = (app.demo_session.as_mut(), parsed) {
+            if let (Some(session), Some(parsed)) = (app.clients.main_demo_mut(), parsed) {
                 session.apply(parsed);
             }
         }
         cx.notify();
     });
     frames(vcx);
-    app.update(vcx, |app, cx| app.jump_to_latest_messages(cx));
+    app.act(vcx, |app, cx| app.jump_to_latest_messages(cx));
     frames(vcx);
 }
 
@@ -77,7 +78,7 @@ fn click(vcx: &mut VisualTestContext, at: Point<Pixels>) {
 }
 
 fn viewer_open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| app.viewer.state.is_open())
+    app.peek(vcx, |app, _| app.viewer.state.is_open())
 }
 
 #[gpui_kit::test]

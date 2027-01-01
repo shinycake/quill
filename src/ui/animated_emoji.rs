@@ -196,7 +196,7 @@ impl QuillApp {
     /// The key `message`'s lone emoji plays under.
     fn emoji_play_key(&self, chat_id: ChatId, message_id: MessageId) -> MessageKey {
         let key = (chat_id.0, message_id.0);
-        self.session()
+        self.window_session()
             .map_or(key, |s| s.stickers.interactions.play_key(key))
     }
 
@@ -207,7 +207,7 @@ impl QuillApp {
         message: &HistoryMessage,
         cx: &mut Context<QuillApp>,
     ) -> Option<StickerView> {
-        if message_emoji_media(message, self.session()) != Some(EmojiMedia::Sticker) {
+        if message_emoji_media(message, self.window_session()) != Some(EmojiMedia::Sticker) {
             return None;
         }
         let MessageContent::Text(text) = &message.content else {
@@ -235,7 +235,7 @@ impl QuillApp {
         let Ok(mut owned) = self.players.emoji_plays.try_borrow_mut() else {
             return (rest_head(key), FIRST_FRAME);
         };
-        let Some(account) = self.session().map(|session| &session.account) else {
+        let Some(account) = self.window_session().map(|session| &session.account) else {
             return (rest_head(key), FIRST_FRAME);
         };
         let plays = owned.for_owner(account);
@@ -256,7 +256,7 @@ impl QuillApp {
     /// effect starting on it), unless it is playing now.
     pub(in crate::ui) fn replay_lone_emoji(&self, chat_id: ChatId, message_id: MessageId) {
         let Some(file) = self
-            .session()
+            .window_session()
             .and_then(|s| s.loaded_message(chat_id, message_id))
             .and_then(|message| match &message.content {
                 MessageContent::Text(text) => text.animated.as_ref(),
@@ -270,7 +270,7 @@ impl QuillApp {
         let Ok(mut owned) = self.players.emoji_plays.try_borrow_mut() else {
             return;
         };
-        let Some(account) = self.session().map(|session| &session.account) else {
+        let Some(account) = self.window_session().map(|session| &session.account) else {
             return;
         };
         let plays = owned.for_owner(account);
@@ -294,7 +294,7 @@ impl QuillApp {
         message: &HistoryMessage,
         cx: &mut Context<QuillApp>,
     ) -> Option<HashMap<i64, StickerView>> {
-        let media = message_emoji_media(message, self.session())?;
+        let media = message_emoji_media(message, self.window_session())?;
         let EmojiMedia::CustomEmoji { lines } = &media else {
             return None;
         };
@@ -312,7 +312,7 @@ impl QuillApp {
                 continue;
             }
             let cached = self
-                .session()
+                .window_session()
                 .and_then(|s| s.stickers.emoji.custom_emoji_stickers.lookup(*id))
                 .map(|item| (item.file_id, item.format));
             let own = text

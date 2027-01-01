@@ -94,7 +94,7 @@ language.recent | recently picked languages
 auth_demo.stage | where the startup connection stands while there is no client: the process's, before any account is on screen
 auth_demo.stage.Connecting._task | the startup connection's task, owned by the stage: the process's, before any account is on screen
 auth_demo.stage.Blocked.0 | why the client could not start: the process's, before any account is on screen
-auth_demo.stage.Shown.0 | the synthetic mode's authorization state, next to demo_session
+auth_demo.stage.Shown.0 | the synthetic mode's authorization state, next to the demo's session
 auth_demo.demo_inputs | the synthetic mode shows its inputs
 start_files.choosing | files handed to the app at start, waiting for a chat on whichever account
 start_files.choosing.Choosing.files | the files waiting for a chat
@@ -189,7 +189,6 @@ first_run.Style * | the first-run layout card's timing, before any account
 composer_sends.prep * | prep jobs keyed by their SendSlot, whose account field names the account; a job whose screen or window is gone finishes through that account's client (send_prep.rs live_of)
 composer_sends.reads * | what was read about the files of every tray (sound track, thumbnail, size, media check), keyed by local file path: a file reads the same for every account and window, and a tray's files are forgotten only when no tray holds them (`forget_tray_checks`)
 pending_deep_link.link | a link waiting for the deep-link pump: one from outside Quill (launch, OS) is taken by whichever account is on screen; one clicked in an account is followed only by that account (`QueuedLink::account`, `for_screen`) and dropped once another is on screen
-pending_deep_link.window | the chat window the link was clicked in; followed only with its account (`QueuedLink::for_screen`)
 pending_deep_link.by_agent | an agent's step queued the link; followed only with its account (`QueuedLink::for_screen`)
 main_window.shown_dialogs | each window's shown kit dialog by window id, so a closer that holds only the app (an account switch, an action) moves the value its shell reads; a window's entry is dropped when the window closes
 preferences.link_handler_recheck * | the re-reads of the operating system's tg: link handler after "Make Quill the default": the handler is one per OS user, so the stage is the process's; leaving Settings' System page or a second click drops its task

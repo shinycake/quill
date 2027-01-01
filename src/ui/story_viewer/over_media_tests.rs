@@ -6,6 +6,7 @@ use super::open_tests::{frames, open_app};
 use crate::ui::app::QuillApp;
 use crate::ui::frame_clock::frames_over;
 use crate::ui::story_stealth_ui::ShownStealthToast;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Bounds, Entity, TestAppContext, VisualTestContext, point, px, size};
 use quill::ids::{ChatId, FileId, MessageId};
@@ -18,8 +19,8 @@ const PHOTO: i64 = 900;
 
 /// The media viewer, faded in over chat 11.
 fn open_media_viewer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let history = session.histories.get_mut(&11).expect("history");
         let mut message = history
             .ordered()
@@ -49,11 +50,11 @@ fn open_media_viewer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     });
     frames(vcx);
     let _ = frames_over(vcx, 20);
-    assert!(app.read_with(vcx, |app, _| app.viewer.state.is_open()));
+    assert!(app.peek(vcx, |app, _| app.viewer.state.is_open()));
 }
 
 fn shown(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<(i64, i32)> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.stories
             .viewer
             .current()
@@ -67,13 +68,13 @@ fn watch(cx: &mut TestAppContext, over_media: bool, from_chat_window: bool) -> V
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
     let (chat, story) = shown(&app, vcx).expect("the demo's story");
-    app.update(vcx, |app, cx| app.close_story_viewer(cx));
+    app.act(vcx, |app, cx| app.close_story_viewer(cx));
     frames(vcx);
     let window = from_chat_window.then_some(ChatId(12));
     if window.is_some() {
         // Beside the main window, which keeps drawing.
         let bounds = Bounds::new(point(px(1200.), px(0.)), size(px(700.), px(700.)));
-        app.update_in(vcx, |app, window, cx| {
+        app.act_in(vcx, |app, window, cx| {
             app.open_chat_window_at(ChatId(12), Some(bounds), window, cx);
         });
         frames(vcx);
@@ -81,8 +82,8 @@ fn watch(cx: &mut TestAppContext, over_media: bool, from_chat_window: bool) -> V
     if over_media {
         open_media_viewer(&app, vcx);
     }
-    app.update(vcx, |app, cx| {
-        app.in_window_scope(window, cx, |app, cx| {
+    app.act(vcx, |app, cx| {
+        app.in_window_scope(app.window_at(window), cx, |app, cx| {
             app.open_story_viewer(ChatId(chat), story, StoryOpenScope::Tray, cx);
         });
     });
@@ -93,7 +94,7 @@ fn watch(cx: &mut TestAppContext, over_media: bool, from_chat_window: bool) -> V
             return seen;
         };
         seen.push(now);
-        app.update(vcx, |app, _| app.stories.clock.skip(Duration::from_secs(6)));
+        app.act(vcx, |app, _| app.stories.clock.skip(Duration::from_secs(6)));
         let _ = frames_over(vcx, 1);
     }
     panic!("the story never ended: {seen:?}");
@@ -118,14 +119,14 @@ fn a_stealth_toast_over_the_media_viewer_ends(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
     let (chat, story) = shown(&app, vcx).expect("the demo's story");
-    app.update(vcx, |app, cx| app.close_story_viewer(cx));
+    app.act(vcx, |app, cx| app.close_story_viewer(cx));
     frames(vcx);
     open_media_viewer(&app, vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_story_viewer(ChatId(chat), story, StoryOpenScope::Tray, cx);
     });
     frames(vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.toggle_story_pause(cx);
     });
     let _ = frames_over(vcx, 2);
@@ -133,7 +134,7 @@ fn a_stealth_toast_over_the_media_viewer_ends(cx: &mut TestAppContext) {
         toast: StealthToast::cooldown(),
         until,
     };
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         assert!(app.stories.viewer.is_open(), "a story to hold");
         let until = quill::clock::Instant::now() + Duration::from_secs(3600);
         app.stories
@@ -144,14 +145,14 @@ fn a_stealth_toast_over_the_media_viewer_ends(cx: &mut TestAppContext) {
     // The viewer's wall-clock fade asks for frames of its own here, so look
     // at what the frame clock was asked: the held story waits on its toast.
     vcx.update(|window, cx| window.render_frame(cx));
-    assert!(app.read_with(vcx, |app, _| app.frame.animation_demand.get() > 0));
-    app.update(vcx, |app, _| {
+    assert!(app.peek(vcx, |app, _| app.frame.animation_demand.get() > 0));
+    app.act(vcx, |app, _| {
         let past = quill::clock::Instant::now();
         app.stories
             .with_viewer_ui(|open| open.stealth_toast = Some(toast(past)));
     });
     let _ = frames_over(vcx, 1);
-    assert!(app.read_with(vcx, |app, _| {
+    assert!(app.peek(vcx, |app, _| {
         app.stories.viewer_ui().stealth_toast.is_none()
     }));
 }

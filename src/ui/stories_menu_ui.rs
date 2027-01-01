@@ -40,7 +40,7 @@ impl QuillApp {
             StoryMenuAction::Open => self.select_listed_chat(id, window, cx),
             StoryMenuAction::Profile => {
                 if let Some(target) = self
-                    .session()
+                    .window_session()
                     .and_then(|s| s.info_panel_target_for_chat(id))
                 {
                     self.open_info_panel_target(target, window, cx);
@@ -50,8 +50,7 @@ impl QuillApp {
             StoryMenuAction::ToggleHidden => {
                 let hide = !self.story_tile_hidden(chat_id);
                 let sent = self
-                    .live
-                    .as_mut()
+                    .window_client_mut()
                     .map(|live| live.driver.set_chat_active_stories_list(id, hide));
                 self.set_note(match sent {
                     Some(Ok(_)) if hide => StatusNote::silent(tr(keys::Q_MEDIA_HIDING_STORIES)),
@@ -82,13 +81,13 @@ impl QuillApp {
     }
 
     fn story_tile_hidden(&self, chat_id: i64) -> bool {
-        self.session()
+        self.window_session()
             .and_then(|s| s.stories.tray.get(&chat_id))
             .is_some_and(|tray| tray.list == Some(StoryListView::Archive))
     }
 
     fn story_tile_muted(&self, chat_id: i64) -> bool {
-        self.session().is_some_and(|s| {
+        self.window_session().is_some_and(|s| {
             s.chats
                 .get(&chat_id)
                 .is_some_and(|chat| s.effective_story_muted(chat))
@@ -100,7 +99,7 @@ impl QuillApp {
         kind: &ChatKind,
         chat_id: i64,
     ) -> Option<quill::story_stealth::StealthEntry> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let tray = session.stories.tray.get(&chat_id)?;
         let offered = matches!(kind, ChatKind::Private { .. })
             && session.premium_possible()
@@ -118,12 +117,12 @@ impl QuillApp {
     /// The entries the story tile menu shows for this chat.
     pub(super) fn story_menu_entries(&self, chat_id: i64) -> Vec<StoryMenuItem> {
         let kind = self
-            .session()
+            .window_session()
             .and_then(|s| s.chats.get(&chat_id))
             .map(|chat| chat.kind.clone())
             .unwrap_or(ChatKind::Unknown);
         let is_self = matches!(kind, ChatKind::Private { user_id }
-            if self.session().and_then(|s| s.my_user_id) == Some(user_id.0));
+            if self.window_session().and_then(|s| s.my_user_id) == Some(user_id.0));
         let posting = quill::stories_menu::PostingFacts {
             can_post: self.can_post_story_to(ChatId(chat_id)),
             has_drafts: is_self && self.any_story_drafts(),

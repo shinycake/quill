@@ -134,7 +134,7 @@ impl QuillApp {
         message: &HistoryMessage,
         cx: &mut Context<QuillApp>,
     ) -> Option<StarBurst> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let art = &session.stickers.reaction_art;
         let (chat_id, message_id) = (message.chat_id, message.id);
         let now = cx.background_executor().now();

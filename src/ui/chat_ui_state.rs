@@ -795,27 +795,27 @@ impl QuillApp {
         .into_iter()
         .flatten()
         {
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.window_client_mut() {
                 live.driver.session.acks.forget(request);
             }
         }
         if let Some(request) = old.scheduled_box.loading()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             live.driver.session.acks.forget(request);
         }
         if let super::bottom_action::BotRestart::Unblocking { request, .. } = old.restart
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             live.driver.session.acks.forget(request);
         }
-        if let Some(session) = self.session_mut() {
+        if let Some(session) = self.window_session_mut() {
             for request in old.bar_work.requests() {
                 session.acks.forget(*request);
             }
         }
         for delete in &old.scheduled_deletes {
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.window_client_mut() {
                 live.driver.session.acks.forget(delete.request);
             }
         }
@@ -872,11 +872,14 @@ impl QuillApp {
     /// topic's: it is kept for that topic, and the new slot's draft goes
     /// into the field it held.
     pub(super) fn sync_chat_ui(&mut self, cx: &mut Context<Self>) {
-        let Some(chat) = self.session().and_then(|session| session.open_chat_id()) else {
+        let Some(chat) = self
+            .window_session()
+            .and_then(|session| session.open_chat_id())
+        else {
             // The reducer closed the chat (removed, left, kicked) with no
             // goodbye of the view's own: what was open for it goes, or it
             // came back with the chat the next time it opens.
-            if self.session().is_some() && self.chat_ui.chat.is_some() {
+            if self.window_session().is_some() && self.chat_ui.chat.is_some() {
                 self.close_ttl_picker_of_left_chat(None);
                 self.close_group_confirm_of_left_chat(None);
                 self.leave_chat_ui(cx);
@@ -884,7 +887,7 @@ impl QuillApp {
             return;
         };
         // Opened by an answer (`open_from_answer`), not by a view's own open.
-        if self.windows.scope.is_none() && self.chat_ui.chat != Some(chat) {
+        if !self.windows.in_window() && self.chat_ui.chat != Some(chat) {
             self.reveal_opened_chat(chat);
         }
         let topic = self.open_topic_id(chat);
@@ -913,7 +916,7 @@ impl QuillApp {
                 self.replace_chat_ui(next, cx);
                 // A microphone or camera still coming up was asked for in
                 // the conversation left.
-                if self.recording.opening_origin() == Some(self.windows.scope) {
+                if self.recording.opening_origin() == Some(self.windows.here()) {
                     self.cancel_recording(cx);
                 }
                 if field_is_not_the_draft {

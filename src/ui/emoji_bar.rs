@@ -201,7 +201,7 @@ impl QuillApp {
     /// failed installed list is asked for again by
     /// [`Self::retry_suggestion_emoji_sets`] when a list opens).
     pub(super) fn with_custom_emoji(&mut self, mut items: Vec<SuggestItem>) -> Vec<SuggestItem> {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return items;
         };
         if items.is_empty() || !session.my_is_premium() {
@@ -221,7 +221,7 @@ impl QuillApp {
         let missing = sets.len() < session.stickers.emoji.lists.installed.items().len()
             || session.stickers.emoji.lists.installed.items().is_empty();
         items.extend(custom);
-        if missing && let Some(live) = self.live.as_mut() {
+        if missing && let Some(live) = self.window_client_mut() {
             let _ = live.driver.ensure_suggestion_emoji_sets();
         }
         items
@@ -230,7 +230,7 @@ impl QuillApp {
     /// A new list opens (a `:` query, a word's bar): ask for the
     /// installed emoji sets again if their list failed.
     pub(super) fn retry_suggestion_emoji_sets(&mut self) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.retry_suggestion_emoji_sets();
         }
     }
@@ -238,7 +238,7 @@ impl QuillApp {
     /// How many installed emoji sets have their contents: the bar is
     /// rebuilt when this moves.
     pub(super) fn custom_sets_loaded(&self) -> usize {
-        self.session().map_or(0, |session| {
+        self.window_session().map_or(0, |session| {
             let library = &session.media.media_library;
             session
                 .stickers
@@ -389,7 +389,7 @@ impl QuillApp {
             .collect();
         if !need_files.is_empty() {
             self.defer_screen(cx, move |this, _| {
-                if let Some(live) = this.live.as_mut() {
+                if let Some(live) = this.window_client_mut() {
                     let _ = live.driver.ensure_media_files(&need_files);
                 }
             });
@@ -474,11 +474,13 @@ impl QuillApp {
             .block_mouse_except_scroll()
             .on_mouse_move(|_, _, cx| cx.stop_propagation())
             .when_some(on_leave, |this, leave| {
-                this.on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
-                    if !*hovered {
-                        leave(this, window, cx);
-                    }
-                }))
+                this.on_hover(
+                    self.window_listener(cx, move |this, hovered: &bool, window, cx| {
+                        if !*hovered {
+                            leave(this, window, cx);
+                        }
+                    }),
+                )
             })
             .child(body)
             .when(overflows || expanded, |this| {

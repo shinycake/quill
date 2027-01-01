@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -79,7 +80,7 @@ fn open_dialog(shell: &Entity<QuillShell>, vcx: &mut VisualTestContext) -> Optio
 }
 
 fn note(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> String {
-    app.read_with(vcx, |app, _| app.connection.status_note().to_string())
+    app.peek(vcx, |app, _| app.connection.status_note().to_string())
 }
 
 #[gpui_kit::test]
@@ -89,7 +90,7 @@ fn the_monetization_page_scrolls_to_collect_which_needs_a_live_session(cx: &mut 
     let panel = bounds(vcx, "earn-panel");
     assert!(panel.size.width > px(200.), "the page fills the info panel");
     // The balances sit below the charts; scroll there.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.earn.scroll.set_offset(point(px(0.), px(-100_000.)));
         cx.notify();
     });
@@ -107,12 +108,12 @@ fn the_learn_box_counts_diamonds_and_closes(cx: &mut TestAppContext) {
     for _ in 0..3 {
         click(vcx, "earn-learn-diamond");
     }
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.earn.learn.map(|l| l.diamonds), Some(3))
     });
     assert!(!note(&app, vcx).is_empty(), "each diamond shows a toast");
     click(vcx, "earn-learn-close");
-    app.read_with(vcx, |app, _| assert!(app.earn.learn.is_none()));
+    app.peek(vcx, |app, _| assert!(app.earn.learn.is_none()));
     assert_ne!(open_dialog(&shell, vcx), Some(DialogKind::EarnLearn));
 }
 
@@ -129,14 +130,14 @@ fn a_joined_program_opens_its_link_and_copy_closes_it(cx: &mut TestAppContext) {
         bounds(vcx, selector);
     }
     click(vcx, "earn-program-9102");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let link = app.earn_state().and_then(|e| e.link_box.as_ref());
         assert_eq!(link.map(|l| l.program.bot_user_id), Some(9102));
     });
     assert_eq!(open_dialog(&shell, vcx), Some(DialogKind::EarnLink));
     click(vcx, "earn-link-copy");
     assert_eq!(note(&app, vcx), "Link copied to clipboard.");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.earn_state().is_some_and(|e| e.link_box.is_none()));
     });
     assert_ne!(open_dialog(&shell, vcx), Some(DialogKind::EarnLink));
@@ -150,7 +151,7 @@ fn leaving_asks_to_revoke_and_cancel_keeps_the_program(cx: &mut TestAppContext) 
     let (app, shell, mut vcx) = open_demo(cx, "ready-earn-affiliate-join");
     let vcx = &mut vcx;
     // The row's "Leave" menu item opens this box.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let joined = app
             .earn_state()
             .and_then(|e| e.join.as_ref())
@@ -170,7 +171,7 @@ fn leaving_asks_to_revoke_and_cancel_keeps_the_program(cx: &mut TestAppContext) 
     frames(vcx);
     assert_eq!(open_dialog(&shell, vcx), Some(DialogKind::EarnRevoke));
     click(vcx, "earn-revoke-cancel");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let earn = app.earn_state().expect("earn state");
         assert!(earn.revoke.is_none());
         assert_eq!(earn.join.as_ref().map(|j| j.mine.programs.len()), Some(1));
@@ -192,7 +193,7 @@ fn the_link_box_opens_from_the_demo(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = open_demo(cx, "ready-earn-link-box");
     let vcx = &mut vcx;
     assert_eq!(open_dialog(&shell, vcx), Some(DialogKind::EarnLink));
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let link: Option<&LinkBox> = app.earn_state().and_then(|e| e.link_box.as_ref());
         assert!(link.is_some_and(|l| !l.program.url.is_empty()));
     });
@@ -202,14 +203,14 @@ fn the_link_box_opens_from_the_demo(cx: &mut TestAppContext) {
 fn setup_builds_its_sliders_and_save_asks_to_confirm(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = open_demo(cx, "ready-earn-affiliate-setup");
     let vcx = &mut vcx;
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let commission = app.earn.sliders.as_ref().map(|s| s.commission.1.len());
         assert!(commission.is_some_and(|n| n > 1), "commission stops");
         let duration = app.earn.sliders.as_ref().map(|s| s.duration.1.len());
         assert_eq!(duration, Some(7), "1m, 3m, 6m, 1y, 2y, 3y and forever");
     });
     click(vcx, "earn-setup-save");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let confirm = app
             .earn_state()
             .and_then(|e| e.setup.as_ref())
@@ -218,7 +219,7 @@ fn setup_builds_its_sliders_and_save_asks_to_confirm(cx: &mut TestAppContext) {
     });
     assert_eq!(open_dialog(&shell, vcx), Some(DialogKind::EarnSetupConfirm));
     click(vcx, "earn-setup-cancel");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let confirm = app
             .earn_state()
             .and_then(|e| e.setup.as_ref())
@@ -271,7 +272,7 @@ fn the_page_is_a_centered_layer_that_closes(cx: &mut TestAppContext) {
     assert_eq!(layer.center().x, px(600.));
     click(vcx, "earn-layer-close");
     frames(vcx);
-    app.read_with(vcx, |app, _| assert!(!app.earn_layer_open()));
+    app.peek(vcx, |app, _| assert!(!app.earn_layer_open()));
 }
 
 #[gpui_kit::test]
@@ -285,8 +286,8 @@ fn the_setup_button_stays_pinned_under_the_page(cx: &mut TestAppContext) {
 }
 
 fn park_a_join_box(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, _| {
-        let Some(session) = app.demo_session.as_mut() else {
+    app.act(vcx, |app, _| {
+        let Some(session) = app.clients.main_demo_mut() else {
             return;
         };
         session.payments.earn.recipients = quill::earn::Recipients::Loading {
@@ -304,9 +305,8 @@ fn park_a_join_box(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 }
 
 fn parked_join_box(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| {
-        app.demo_session
-            .as_ref()
+    app.peek(vcx, |app, _| {
+        app.main_demo()
             .is_some_and(|s| s.payments.earn.recipients.parked().is_some())
     })
 }
@@ -330,7 +330,7 @@ fn the_switch_farewell_drops_a_join_box_parked_for_the_recipients(cx: &mut TestA
     let vcx = &mut vcx;
     park_a_join_box(&app, vcx);
     assert!(parked_join_box(&app, vcx));
-    app.update_in(vcx, |app, window, cx| app.close_earn_boxes(window, cx));
+    app.act_in(vcx, |app, window, cx| app.close_earn_boxes(window, cx));
     assert!(!parked_join_box(&app, vcx));
 }
 
@@ -338,7 +338,7 @@ fn the_switch_farewell_drops_a_join_box_parked_for_the_recipients(cx: &mut TestA
 fn a_withdrawal_larger_than_the_balance_is_brought_down_to_it(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = open_demo(cx, "ready-earn-bot-stars");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.earn.scroll.set_offset(point(px(0.), px(-100_000.)));
         app.earn
             .amount
@@ -347,7 +347,7 @@ fn a_withdrawal_larger_than_the_balance_is_brought_down_to_it(cx: &mut TestAppCo
     });
     frames(vcx);
     click(vcx, "earn-withdraw");
-    let (typed, available) = app.read_with(vcx, |app, cx| {
+    let (typed, available) = app.peek(vcx, |app, cx| {
         let available = app
             .earn_state()
             .and_then(|earn| Some(earn.page.as_ref()?.stars.ready()?.status.available.stars));

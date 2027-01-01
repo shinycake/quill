@@ -3,6 +3,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -35,7 +36,7 @@ fn open_demo(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn fill(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, text: &str) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.set_composer_markup(text, window, cx);
         app.composer.update(cx, |input, cx| {
             input.focus(window, cx);
@@ -46,13 +47,13 @@ fn fill(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, text: &str) {
 }
 
 fn note(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, editing: bool) -> TextLimitNote {
-    app.update(vcx, |app, cx| app.text_limit_note(editing, cx));
+    app.act(vcx, |app, cx| app.text_limit_note(editing, cx));
     vcx.run_until_parked();
-    app.update(vcx, |app, cx| app.text_limit_note(editing, cx))
+    app.act(vcx, |app, cx| app.text_limit_note(editing, cx))
 }
 
 fn shown(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.update(vcx, |app, cx| app.text_limit_bar(cx).is_some())
+    app.act(vcx, |app, cx| app.text_limit_bar(cx).is_some())
 }
 
 #[gpui_kit::test]
@@ -84,7 +85,7 @@ fn a_long_text_shows_no_count_until_its_own_count_returns(cx: &mut TestAppContex
     fill(&app, vcx, &text);
     assert!(matches!(note(&app, vcx, false), TextLimitNote::Parts(_)));
     let count = quill::text_split::split_markup_text(&format!("{text}y"), LIMIT).len();
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let end = app.composer.read(cx).text().len();
         app.replace_composer_text(end..end, "y", window, cx);
         assert_eq!(app.text_limit_note(false, cx), TextLimitNote::Counting);
@@ -101,7 +102,7 @@ fn another_text_in_the_field_never_shows_the_last_count(cx: &mut TestAppContext)
     let first_count = note(&app, vcx, false);
     let second = "another chat holds another draft\n".repeat(3_000);
     let second_count = quill::text_split::split_markup_text(&second, LIMIT).len();
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.set_composer_markup(&second, window, cx);
         assert_eq!(app.text_limit_note(false, cx), TextLimitNote::Counting);
     });
@@ -115,7 +116,7 @@ fn a_text_near_the_limit_is_counted_in_the_frame(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     let text = "x".repeat(LIMIT as usize + 1);
     fill(&app, vcx, &text);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.set_composer_markup(&format!("{text}y"), window, cx);
         assert_eq!(app.text_limit_note(false, cx), TextLimitNote::Parts(2));
     });

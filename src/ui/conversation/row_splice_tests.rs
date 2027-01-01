@@ -59,14 +59,14 @@ const READ_UP_TO: i64 = 89;
 
 fn mixed_group(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
     open_group(app, cx);
-    app.update(cx, |app, _| app.history.follow_revision_in_tests = true);
+    app.act(cx, |app, _| app.history.follow_revision_in_tests = true);
     let updates: Vec<String> = (0..MESSAGES).map(new_message).collect();
     let refs: Vec<&str> = updates.iter().map(String::as_str).collect();
     apply(app, cx, &refs);
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         if let Some(history) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|session| session.histories.get_mut(&GROUP))
         {
             history.unread_open.show_bar(MessageId(id(READ_UP_TO)));
@@ -125,7 +125,7 @@ enum Expect {
 type Stats = crate::ui::history_row::RowCacheStats;
 
 fn stats(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Stats {
-    app.read_with(cx, |app, _| app.history.row_stats)
+    app.peek(cx, |app, _| app.history.row_stats)
 }
 
 /// Apply `updates`, check the rows were patched or spliced (not built
@@ -152,8 +152,8 @@ fn check_after(
     expect: Expect,
 ) {
     let before = stats(app, cx);
-    app.update(cx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(cx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             change(session);
         }
         cx.notify();
@@ -184,7 +184,7 @@ fn compare_with_full_build(
             assert_eq!(after.splices, before.splices, "{name}: not spliced");
         }
     }
-    let (kept, listed, rows) = app.read_with(cx, |app, cx| {
+    let (kept, listed, rows) = app.peek(cx, |app, cx| {
         (
             facts(app),
             app.history.scroller.read(cx).item_count(),
@@ -192,12 +192,12 @@ fn compare_with_full_build(
         )
     });
     assert_eq!(listed, rows, "{name}: scroller in step");
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         app.history.invalidate_rows();
         cx.notify();
     });
     frames(cx);
-    let built = app.read_with(cx, |app, _| facts(app));
+    let built = app.peek(cx, |app, _| facts(app));
     assert_eq!(built.len(), kept.len(), "{name}: row count");
     for (ix, (kept, built)) in kept.iter().zip(&built).enumerate() {
         assert_eq!(kept, built, "{name}: row {ix}");
@@ -240,33 +240,21 @@ fn a_fact_check_expands_per_chat_view(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     mixed_group(&app, vcx);
     let toggle = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: i64| {
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.toggle_fact_check(ChatId(chat), MessageId(id(100)), cx)
         });
         frames(vcx);
     };
-    assert_eq!(
-        app.read_with(vcx, |app, _| row_expanded(app, 100)),
-        Some(false)
-    );
+    assert_eq!(app.peek(vcx, |app, _| row_expanded(app, 100)), Some(false));
     toggle(&app, vcx, 99);
-    assert_eq!(
-        app.read_with(vcx, |app, _| row_expanded(app, 100)),
-        Some(false)
-    );
+    assert_eq!(app.peek(vcx, |app, _| row_expanded(app, 100)), Some(false));
     toggle(&app, vcx, 31);
-    assert_eq!(
-        app.read_with(vcx, |app, _| row_expanded(app, 100)),
-        Some(true)
-    );
+    assert_eq!(app.peek(vcx, |app, _| row_expanded(app, 100)), Some(true));
     toggle(&app, vcx, 31);
-    assert_eq!(
-        app.read_with(vcx, |app, _| row_expanded(app, 100)),
-        Some(false)
-    );
+    assert_eq!(app.peek(vcx, |app, _| row_expanded(app, 100)), Some(false));
     toggle(&app, vcx, 31);
-    app.update(vcx, |app, cx| app.enter_chat_ui(ChatId(99), cx));
-    assert!(app.read_with(vcx, |app, _| app.chat_ui.fact_check_expanded.is_empty()));
+    app.act(vcx, |app, cx| app.enter_chat_ui(ChatId(99), cx));
+    assert!(app.peek(vcx, |app, _| app.chat_ui.fact_check_expanded.is_empty()));
 }
 
 #[gpui_kit::test]
@@ -274,7 +262,7 @@ fn patched_and_spliced_rows_equal_a_full_build(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
     mixed_group(&app, vcx);
-    let unread = app.read_with(vcx, |app, _| {
+    let unread = app.peek(vcx, |app, _| {
         app.history
             .rows
             .iter()
@@ -435,10 +423,10 @@ fn a_new_first_unread_moves_the_divider_from_rows_further_down(cx: &mut TestAppC
     mixed_group(&app, vcx);
     // Read up to message 8: the user's own 9..=11 follow, so the divider
     // sits on 12, four rows below the message that lands next.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         if let Some(history) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|session| session.histories.get_mut(&GROUP))
         {
             history.unread_open.show_bar(MessageId(id(8)));
@@ -446,10 +434,10 @@ fn a_new_first_unread_moves_the_divider_from_rows_further_down(cx: &mut TestAppC
         cx.notify();
     });
     frames(vcx);
-    let spliced = app.read_with(vcx, |app, _| app.history.row_stats.rows_spliced);
+    let spliced = app.peek(vcx, |app, _| app.history.row_stats.rows_spliced);
     let landed = text_message(id(8) + 1, Some(22), BASE_DATE + 8 * 60 + 30, "");
     check(&app, vcx, "a new first unread", &[&landed], Expect::Splice);
-    let divider = app.read_with(vcx, |app, _| {
+    let divider = app.peek(vcx, |app, _| {
         app.history
             .rows
             .iter()
@@ -458,7 +446,7 @@ fn a_new_first_unread_moves_the_divider_from_rows_further_down(cx: &mut TestAppC
             .collect::<Vec<_>>()
     });
     assert_eq!(divider, vec![MessageId(id(8) + 1)]);
-    let built = app.read_with(vcx, |app, _| app.history.row_stats.rows_spliced) - spliced;
+    let built = app.peek(vcx, |app, _| app.history.row_stats.rows_spliced) - spliced;
     assert!(built >= 6, "the rows down to the old divider: {built}");
 }
 
@@ -467,9 +455,9 @@ fn changes_far_apart_build_the_rows_whole(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
     mixed_group(&app, vcx);
-    let before = app.read_with(vcx, |app, _| app.history.row_stats);
+    let before = app.peek(vcx, |app, _| app.history.row_stats);
     apply(&app, vcx, &[&delete(&[5, 110])]);
-    let after = app.read_with(vcx, |app, _| app.history.row_stats);
+    let after = app.peek(vcx, |app, _| app.history.row_stats);
     assert_eq!(
         (after.rebuilds, after.splices),
         (before.rebuilds + 1, before.splices)
@@ -486,14 +474,14 @@ fn main_messages(session: &quill::state::Session) -> Vec<quill::state::HistoryMe
 }
 
 fn top_message(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Option<(MessageId, f32)> {
-    app.read_with(cx, |app, cx| {
+    app.peek(cx, |app, cx| {
         let (ix, offset) = app.history.scroller.read(cx).top_anchor()?;
         Some((app.history.rows.get(ix)?.first_id()?, offset))
     })
 }
 
 fn following_tail(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> bool {
-    app.read_with(cx, |app, cx| {
+    app.peek(cx, |app, cx| {
         app.history.scroller.read(cx).is_following_tail()
     })
 }
@@ -525,7 +513,7 @@ fn a_replaced_history_builds_the_rows_whole(cx: &mut TestAppContext) {
         },
         Expect::Build,
     );
-    let rows = app.read_with(vcx, |app, _| app.history.rows.len());
+    let rows = app.peek(vcx, |app, _| app.history.rows.len());
     assert!(rows <= 8, "only the new window's rows are left: {rows}");
 }
 
@@ -538,10 +526,10 @@ fn a_crumbling_message_makes_the_rows_build_whole(cx: &mut TestAppContext) {
     quill::power_saving::set(0);
     quill::power_saving::set_force_all(false);
     quill::power_saving::set_os_reduce_motion(false);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.begin_vanish(ChatId(GROUP), &[MessageId(id(5))], Deletion::Local);
     });
-    let crumbling = app.read_with(vcx, |app, _| !app.history.vanishing.borrow().is_empty());
+    let crumbling = app.peek(vcx, |app, _| !app.history.vanishing.borrow().is_empty());
     assert!(crumbling, "begin_vanish skipped the dissolve");
     check(
         &app,
@@ -551,8 +539,8 @@ fn a_crumbling_message_makes_the_rows_build_whole(cx: &mut TestAppContext) {
         Expect::Build,
     );
     // A single new message while the dust is in the air: never a splice.
-    let revision = app.read_with(vcx, |app, _| {
-        app.session()
+    let revision = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.histories.get(&GROUP))
             .map(|h| h.messages.revision())
     });
@@ -568,7 +556,7 @@ fn a_crumbling_message_makes_the_rows_build_whole(cx: &mut TestAppContext) {
     // Revision taken just before that one message: only the vanish guard
     // can decline. With the dissolve gone the same call splices.
     let splice_since = |app: &QuillApp| {
-        let history = app.session()?.histories.get(&GROUP)?;
+        let history = app.main_session()?.histories.get(&GROUP)?;
         Some(
             app.row_splice(
                 &history.messages,
@@ -580,7 +568,7 @@ fn a_crumbling_message_makes_the_rows_build_whole(cx: &mut TestAppContext) {
             .is_some(),
         )
     };
-    let (while_crumbling, still_crumbling) = app.read_with(vcx, |app, _| {
+    let (while_crumbling, still_crumbling) = app.peek(vcx, |app, _| {
         (
             splice_since(app),
             !app.history.vanishing.borrow().is_empty(),
@@ -588,7 +576,7 @@ fn a_crumbling_message_makes_the_rows_build_whole(cx: &mut TestAppContext) {
     });
     assert!(still_crumbling, "the dissolve ended before the check");
     assert_eq!(while_crumbling, Some(false), "splice while dissolving");
-    let after = app.read_with(vcx, |app, _| {
+    let after = app.peek(vcx, |app, _| {
         app.history.vanishing.borrow_mut().clear();
         splice_since(app)
     });
@@ -604,13 +592,13 @@ fn a_dissolve_keeps_the_rows_key_until_it_moves_on(cx: &mut TestAppContext) {
     quill::power_saving::set_force_all(false);
     quill::power_saving::set_os_reduce_motion(false);
     let key = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.pin_vanish_now();
             app.vanish_rows_hash()
         })
     };
     assert_eq!(key(&app, vcx), None, "no dissolve, no key part");
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.begin_vanish(ChatId(GROUP), &[MessageId(id(5))], Deletion::Local);
         app.paint_vanishing_for_test();
     });
@@ -624,11 +612,11 @@ fn a_dissolve_keeps_the_rows_key_until_it_moves_on(cx: &mut TestAppContext) {
     // Put the animation at the moment under test before each stretch of
     // frames.
     let frames_at = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, secs: f32| {
-        app.update(vcx, |app, _| app.set_vanishing_clock(secs));
+        app.act(vcx, |app, _| app.set_vanishing_clock(secs));
         let builds = stats(app, vcx).rebuilds;
         let first = key(app, vcx);
         for _ in 0..3 {
-            app.update(vcx, |_, cx| cx.notify());
+            app.act(vcx, |_, cx| cx.notify());
             frames(vcx);
             assert_eq!(key(app, vcx), first, "same key on every frame at {secs}s");
         }
@@ -653,9 +641,9 @@ fn a_dissolve_keeps_the_rows_key_until_it_moves_on(cx: &mut TestAppContext) {
         "and only once, not on every frame of the dust"
     );
     // The dust settles: the dissolve ends, and so does its key part.
-    app.update(vcx, |app, _| app.set_vanishing_clock(2.5));
+    app.act(vcx, |app, _| app.set_vanishing_clock(2.5));
     assert_ne!(key(&app, vcx), dust, "the dissolve's end changes the key");
-    app.update(vcx, |_, cx| cx.notify());
+    app.act(vcx, |_, cx| cx.notify());
     frames(vcx);
     assert_eq!(key(&app, vcx), None, "finished dissolves are dropped");
 }
@@ -668,7 +656,7 @@ fn only_the_closing_gap_is_remeasured_by_list_index(cx: &mut TestAppContext) {
     quill::power_saving::set(0);
     quill::power_saving::set_force_all(false);
     quill::power_saving::set_os_reduce_motion(false);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.begin_vanish(ChatId(GROUP), &[MessageId(id(5))], Deletion::Local);
         app.paint_vanishing_for_test();
     });
@@ -680,10 +668,10 @@ fn only_the_closing_gap_is_remeasured_by_list_index(cx: &mut TestAppContext) {
         Expect::Build,
     );
     let closing = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, secs: f32| {
-        app.update(vcx, |app, _| app.set_vanishing_clock(secs));
-        app.update(vcx, |_, cx| cx.notify());
+        app.act(vcx, |app, _| app.set_vanishing_clock(secs));
+        app.act(vcx, |_, cx| cx.notify());
         frames(vcx);
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             let list_ix = app
                 .history
                 .rows
@@ -712,7 +700,7 @@ fn two_reads_in_one_round_see_the_same_phase(cx: &mut TestAppContext) {
     quill::power_saving::set(0);
     quill::power_saving::set_force_all(false);
     quill::power_saving::set_os_reduce_motion(false);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.begin_vanish(ChatId(GROUP), &[MessageId(id(5))], Deletion::Local);
         app.paint_vanishing_for_test();
     });
@@ -725,7 +713,7 @@ fn two_reads_in_one_round_see_the_same_phase(cx: &mut TestAppContext) {
     );
     // Shortly before the end of the row phase (1.05s: wipe plus a 0.6s
     // collapse). The clock set also pins its instant.
-    let (first, second, later) = app.update(vcx, |app, _| {
+    let (first, second, later) = app.act(vcx, |app, _| {
         app.set_vanishing_clock(1.00);
         let first = app.vanish_rows_hash();
         // Time passes inside the round and crosses the boundary: the
@@ -745,20 +733,20 @@ fn an_unreadable_dissolve_fails_closed(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
     mixed_group(&app, vcx);
-    let revision = app.read_with(vcx, |app, _| {
-        app.session()
+    let revision = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.histories.get(&GROUP))
             .map(|h| h.messages.revision())
     });
     let revision = revision.expect("the open chat's history");
     let landed = text_message(id(MESSAGES + 1), Some(21), BASE_DATE + 20 * 86400, "");
     check(&app, vcx, "one new message", &[&landed], Expect::Splice);
-    let (idle, busy, splice) = app.read_with(vcx, |app, _| {
+    let (idle, busy, splice) = app.peek(vcx, |app, _| {
         let idle = app.vanish_rows_hash();
         let held = app.history.vanishing.borrow_mut();
         let busy = app.vanish_rows_hash();
         let splice = app
-            .session()
+            .main_session()
             .and_then(|s| s.histories.get(&GROUP))
             .and_then(|h| app.row_splice(&h.messages, h.messages.instance(), revision, None, 0));
         drop(held);
@@ -774,7 +762,7 @@ fn a_splice_keeps_the_reader_where_they_were(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
     mixed_group(&app, vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.history.scroller.update(cx, |state, cx| {
             state.scroll_to_offset(
                 gpui_kit::ListOffset {
@@ -827,7 +815,7 @@ fn a_splice_keeps_following_the_tail(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
     mixed_group(&app, vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.history
             .scroller
             .update(cx, |state, cx| state.scroll_to_end(cx));
@@ -882,16 +870,15 @@ fn live_past_the_end(
 }
 
 fn room_below_the_cap(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> i64 {
-    let loaded = app.read_with(vcx, |app, _| {
-        app.demo_session
-            .as_ref()
+    let loaded = app.peek(vcx, |app, _| {
+        app.main_demo()
             .map_or(0, |session| session.histories[&GROUP].messages.len())
     });
     (quill::state::HISTORY_WINDOW_CAP - loaded) as i64
 }
 
 fn row_count(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (usize, usize) {
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         (
             app.history.rows.len(),
             app.history.scroller.read(cx).item_count(),
@@ -904,7 +891,7 @@ fn a_live_trim_keeps_following_the_tail(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
     mixed_group(&app, vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.history
             .scroller
             .update(cx, |state, cx| state.scroll_to_end(cx));
@@ -929,7 +916,7 @@ fn a_live_trim_leaves_the_reader_where_they_were(cx: &mut TestAppContext) {
     mixed_group(&app, vcx);
     let room = room_below_the_cap(&app, vcx);
     let next = live_past_the_end(&app, vcx, MESSAGES, room);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.history.scroller.update(cx, |state, cx| {
             state.scroll_to_offset(
                 gpui_kit::ListOffset {
@@ -1021,15 +1008,15 @@ fn the_saved_sublist_splices_like_the_open_chat(cx: &mut TestAppContext) {
         let history = topic_copy(session);
         session.threads.saved.sublist = Some(quill::state::SavedSublistView { topic_id, history });
     };
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.my_user_id = Some(GROUP);
             open_sublist(session, 5);
         }
         cx.notify();
     });
     frames(vcx);
-    let rows = app.read_with(vcx, |app, _| app.history.rows.len());
+    let rows = app.peek(vcx, |app, _| app.history.rows.len());
     assert!(rows > 20, "the sublist's rows are shown: {rows}");
     check_after(
         &app,
@@ -1064,8 +1051,8 @@ fn a_topic_history_splices_like_the_open_chat(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
     mixed_group(&app, vcx);
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             if let Some(chat) = session.chats.get_mut(&GROUP) {
                 chat.is_forum = Some(true);
             }
@@ -1079,7 +1066,7 @@ fn a_topic_history_splices_like_the_open_chat(cx: &mut TestAppContext) {
         cx.notify();
     });
     frames(vcx);
-    let rows = app.read_with(vcx, |app, _| app.history.rows.len());
+    let rows = app.peek(vcx, |app, _| app.history.rows.len());
     assert!(rows > 20, "the topic's rows are shown: {rows}");
     check_after(
         &app,

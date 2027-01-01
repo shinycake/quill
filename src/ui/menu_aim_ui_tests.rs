@@ -5,6 +5,7 @@
 use super::context_menu_focus_tests::{new_app, open_chat_menu};
 use crate::ui::app::QuillApp;
 use crate::ui::menu_states::ChatMenuSubmenu;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::menu::SUBMENU_AIM_REST;
 use gpui_kit::{
     Bounds, Entity, Modifiers, Pixels, Point, Role, TestAppContext, VisualTestContext, point, px,
@@ -34,13 +35,13 @@ fn menu_rows(vcx: &mut VisualTestContext) -> Vec<(String, Bounds<Pixels>)> {
 }
 
 fn submenu(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<ChatMenuSubmenu> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.message_ui.menu.row().and_then(|menu| menu.submenu)
     })
 }
 
 fn holds(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| app.frame.menu.items.aim.holds())
+    app.peek(vcx, |app, _| app.frame.menu.items.aim.holds())
 }
 
 fn move_to(vcx: &mut VisualTestContext, position: Point<Pixels>) {

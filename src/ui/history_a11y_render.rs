@@ -18,10 +18,11 @@ use super::history_a11y::{
 };
 use super::history_row::HistoryRow;
 use super::on_screen::ScreenEpoch;
+use crate::ui::chat_window::WindowKey;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use quill::ids::{ChatId, MessageId};
+use quill::ids::MessageId;
 use quill::lang::{keys, tr_with};
 use quill::message_a11y::{MessageA11yContext, message_accessibility_name};
 use quill::state::{ReplyTargetView, message_time_hhmm};
@@ -102,7 +103,7 @@ fn attach_scoped_a11y_action(
     action: AccessibleAction,
     app: WeakEntity<QuillApp>,
     screen: ScreenEpoch,
-    window_chat: Option<ChatId>,
+    window_chat: WindowKey,
     handler: impl Fn(&mut QuillApp, &mut Window, &mut Context<QuillApp>) + 'static,
 ) -> Stateful<Div> {
     el.on_a11y_action(action, move |_, window, cx| {
@@ -125,7 +126,7 @@ fn attach_history_item_actions(
     el: Stateful<Div>,
     target: A11yFocus,
     screen: ScreenEpoch,
-    window_chat: Option<ChatId>,
+    window_chat: WindowKey,
     cx: &Context<QuillApp>,
 ) -> Stateful<Div> {
     let el = attach_scoped_a11y_action(
@@ -216,7 +217,8 @@ impl QuillApp {
         let on_key = cx.listener(|this, event: &KeyDownEvent, window, cx| {
             this.history_key_down(event, window, cx);
         });
-        let on_menu = cx.listener(
+        let on_menu = self.window_listener(
+            cx,
             |this, _: &gpui_kit::component::menu::ShowContextMenu, window, cx| {
                 this.history_show_context_menu(window, cx);
             },
@@ -292,7 +294,7 @@ impl QuillApp {
         let skip_tabs = !(row_focused && in_history);
         let ring = super::pressable::focus_ring(cx.theme());
         let screen = self.screen_epoch();
-        let window_chat = self.windows.scope;
+        let window_chat = self.windows.here();
 
         let mut wrapper = div()
             .id(row_element_id(id))
@@ -360,7 +362,7 @@ impl QuillApp {
             tree_wanted && day_focused && direct_focus && self.claim_history_active_descendant();
         let ring = super::pressable::focus_ring(cx.theme());
         let screen = self.screen_epoch();
-        let window_chat = self.windows.scope;
+        let window_chat = self.windows.here();
 
         let mut pill = super::conversation::pill_label(label, cx)
             .id(day_element_id(day_number))
@@ -434,7 +436,7 @@ impl QuillApp {
             tree_wanted && bar_focused && direct_focus && self.claim_history_active_descendant();
         let ring = super::pressable::focus_ring(cx.theme());
         let screen = self.screen_epoch();
-        let window_chat = self.windows.scope;
+        let window_chat = self.windows.here();
 
         let mut row =
             super::conversation::unread_divider_shell(wide, probe, metrics, cx, move |mut el| {
@@ -554,7 +556,7 @@ impl QuillApp {
             }
         };
         let chrome = row.chrome();
-        let session = self.session();
+        let session = self.window_session();
         let sender_name = (!message.is_outgoing)
             .then(|| session.and_then(|s| s.sender_name_and_accent(message.sender).0))
             .flatten();

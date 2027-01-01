@@ -45,7 +45,7 @@ impl QuillApp {
         {
             return None;
         }
-        let session = self.session()?;
+        let session = self.window_session()?;
         let people = model::top_people(session);
         if people.is_empty() {
             return None;
@@ -81,14 +81,13 @@ impl QuillApp {
 
     /// The header link: "Show more", then "Collapse" and "Show all".
     pub(super) fn toggle_top_people(&mut self, cx: &mut Context<Self>) {
-        let search = if let Some(live) = self.live.as_mut() {
-            Some(&mut live.driver.session.search.search)
-        } else {
-            self.demo_session.as_mut().map(|s| &mut s.search.search)
-        };
-        let Some(search) = search else {
+        let Some(session) = self
+            .clients
+            .window_session_mut(self.screen.windows.in_place)
+        else {
             return;
         };
+        let search = &mut session.search.search;
         search.top_view = search.top_view.toggled();
         self.screen.search_ui.top_drag.set(None);
         let expanding = search.top_view.expanded();
@@ -194,7 +193,7 @@ impl QuillApp {
                 // (`chosenRow`'s `newWindow`).
                 let new_window = event.modifiers().secondary(cx)
                     && this
-                        .session()
+                        .window_session()
                         .and_then(|s| s.chats.get(&id.0))
                         .is_some_and(|chat| this.can_open_chat_window(chat));
                 if new_window {
@@ -253,7 +252,7 @@ impl QuillApp {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let people: Vec<TopPerson> = model::top_people(session)
             .into_iter()
             .filter(|person| seen.insert(SearchRow::Top(person.chat_id)))

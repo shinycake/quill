@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
 use quill::ids::{ChatId, RequestId};
@@ -35,7 +36,7 @@ const POSTER: ChatId = ChatId(777);
 
 /// A post as the driver starts one: the request and the upload.
 fn post(app: &mut QuillApp) -> (UploadId, RequestId) {
-    let session = app.demo_session.as_deref_mut().expect("demo session");
+    let session = app.clients.main_demo_mut().expect("demo session");
     let request = session.request(RequestPurpose::PostStory, None);
     let id = session
         .stories
@@ -45,7 +46,7 @@ fn post(app: &mut QuillApp) -> (UploadId, RequestId) {
 }
 
 fn stage(app: &QuillApp, id: UploadId) -> Option<UploadStage> {
-    app.session()
+    app.main_session()
         .and_then(|s| s.stories.uploads.get(id))
         .map(|upload| upload.stage.clone())
 }
@@ -55,11 +56,11 @@ fn stage(app: &QuillApp, id: UploadId) -> Option<UploadStage> {
 #[gpui_kit::test]
 fn a_lost_post_fails_and_can_be_removed(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let (id, request) = post(app);
         app.settle_story_uploads(cx);
         assert!(matches!(stage(app, id), Some(UploadStage::Sending { .. })));
-        if let Some(session) = app.demo_session.as_deref_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.requests.take(request);
         }
         app.settle_story_uploads(cx);
@@ -77,14 +78,14 @@ fn a_lost_post_fails_and_can_be_removed(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn an_upload_offers_stop(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let (id, request) = post(app);
         assert_eq!(
             app.stoppable_upload_of(POSTER),
             None,
             "no story to stop yet"
         );
-        if let Some(session) = app.demo_session.as_deref_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.requests.take(request);
             session.stories.uploads.made(request, -1);
         }
@@ -107,9 +108,9 @@ fn an_upload_offers_stop(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_live_post_is_forgotten_after_its_fold(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let (id, request) = post(app);
-        if let Some(session) = app.demo_session.as_deref_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.requests.take(request);
             session.stories.uploads.made(request, -1);
             session.stories.uploads.succeeded(POSTER, -1, 30);

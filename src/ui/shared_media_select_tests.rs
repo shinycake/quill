@@ -6,6 +6,7 @@ use crate::ui::demos::shared_media::photo_message;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
 use quill::ids::MessageId;
@@ -37,7 +38,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 
 fn show_photos(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     let messages = (0..4).map(|n| photo_message(1004 - n, n, "")).collect();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.demo_fill_shared_media(SharedMediaTab::Media, messages, cx);
     });
     vcx.update(|_, cx| cx.set_reduce_motion(true));
@@ -53,8 +54,8 @@ fn allowed(forward: bool, delete: bool) -> MessageActions {
 }
 
 fn tick(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: i64, actions: MessageActions) {
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .media
                 .shared_media
@@ -66,8 +67,8 @@ fn tick(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: i64, actions: M
 }
 
 fn selected(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> Vec<i64> {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .map(|s| s.media.shared_media.selected_ids())
             .unwrap_or_default()
             .iter()
@@ -90,7 +91,7 @@ fn ticked_rows_get_a_header_and_a_click_toggles_instead_of_opening(cx: &mut Test
     vcx.simulate_click(tile.center(), Modifiers::default());
     vcx.run_until_parked();
     assert_eq!(selected(&app, vcx), vec![1003, 1004]);
-    let viewer_open = app.read_with(vcx, |app, _| app.viewer.state.current().is_some());
+    let viewer_open = app.peek(vcx, |app, _| app.viewer.state.current().is_some());
     assert!(
         !viewer_open,
         "a click while ticking does not open the viewer"
@@ -124,8 +125,8 @@ fn the_group_offers_only_what_every_ticked_message_allows(cx: &mut TestAppContex
     show_photos(&app, vcx);
     tick(&app, vcx, 1004, allowed(true, true));
     tick(&app, vcx, 1003, allowed(false, true));
-    let (forward, delete, revoke) = app.read_with(vcx, |app, _| {
-        let state = app.session().map(|s| &s.media.shared_media);
+    let (forward, delete, revoke) = app.peek(vcx, |app, _| {
+        let state = app.main_session().map(|s| &s.media.shared_media);
         (
             state.is_some_and(|s| s.can_forward_selection()),
             state.is_some_and(|s| s.can_delete_selection()),

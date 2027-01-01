@@ -166,7 +166,7 @@ impl QuillApp {
                     list = list.child(
                         Checkbox::new(("folder-invite-chat", chat_id as u64))
                             .checked(checked)
-                            .label(chat_title(this.session(), chat_id))
+                            .label(chat_title(this.window_session(), chat_id))
                             .on_click(cx.listener(move |this, &on, _, cx| {
                                 if let Some(dialog) = this.folders.invite.as_mut() {
                                     if on {

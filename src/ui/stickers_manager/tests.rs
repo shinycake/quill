@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -62,8 +63,8 @@ fn click(vcx: &mut VisualTestContext, id: &str) {
 }
 
 fn installed_ids(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<i64> {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .expect("session")
             .stickers
             .stickers
@@ -75,12 +76,12 @@ fn installed_ids(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<i64
 }
 
 fn select(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, kind: Kind, tab: ManagerTab) {
-    app.update(vcx, |app, cx| app.manager_select_tab(kind, tab, cx));
+    app.act(vcx, |app, cx| app.manager_select_tab(kind, tab, cx));
     frames(vcx);
 }
 
 fn close_box(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| app.close_stickers_manager(cx));
+    app.act(vcx, |app, cx| app.close_stickers_manager(cx));
     frames(vcx);
 }
 
@@ -100,7 +101,7 @@ fn installed_rows_have_a_handle_a_count_and_a_remove_button(cx: &mut TestAppCont
     // The composer picker's management is gone from the box.
     assert!(!has(vcx, "sticker-panel-more"));
     assert!(!has(vcx, "more-archived-stickers"));
-    let view = app.read_with(vcx, |app, _| app.manager_view(Kind::Stickers));
+    let view = app.peek(vcx, |app, _| app.manager_view(Kind::Stickers));
     assert_eq!(
         view.tabs,
         vec![
@@ -115,8 +116,8 @@ fn installed_rows_have_a_handle_a_count_and_a_remove_button(cx: &mut TestAppCont
 fn counts_are_plural_forms_not_a_fixed_english_string(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut()
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut()
             && let Some(set) = session.stickers.stickers.sets.first_mut()
         {
             set.size = 1;
@@ -144,8 +145,8 @@ fn trending_has_add_and_added_with_unread_sets_counted(cx: &mut TestAppContext) 
     let vcx = &mut vcx;
     select(&app, vcx, Kind::Stickers, ManagerTab::Trending);
     assert_eq!(
-        app.read_with(vcx, |app, _| app
-            .session()
+        app.peek(vcx, |app, _| app
+            .main_session()
             .expect("s")
             .stickers
             .stickers
@@ -157,7 +158,7 @@ fn trending_has_add_and_added_with_unread_sets_counted(cx: &mut TestAppContext) 
     assert!(has(vcx, "manager-added-102"));
     assert!(!has(vcx, "manager-remove-201"));
     assert_eq!(
-        app.read_with(vcx, |app, _| app.manager_view(Kind::Stickers).unread),
+        app.peek(vcx, |app, _| app.manager_view(Kind::Stickers).unread),
         2
     );
 }
@@ -179,7 +180,7 @@ fn removing_marks_the_row_and_undo_takes_the_mark_off(cx: &mut TestAppContext) {
     click(vcx, "manager-remove-102");
     assert!(has(vcx, "manager-undo-102"));
     assert!(!has(vcx, "manager-remove-102"));
-    assert!(app.read_with(vcx, |app, _| {
+    assert!(app.peek(vcx, |app, _| {
         app.settings.sticker_manager.stickers.is_removed(102)
     }));
     // Nothing is removed until the box closes.
@@ -187,7 +188,7 @@ fn removing_marks_the_row_and_undo_takes_the_mark_off(cx: &mut TestAppContext) {
     click(vcx, "manager-undo-102");
     assert!(has(vcx, "manager-remove-102"));
     assert!(!has(vcx, "manager-undo-102"));
-    assert!(!app.read_with(vcx, |app, _| {
+    assert!(!app.peek(vcx, |app, _| {
         app.settings.sticker_manager.stickers.is_removed(102)
     }));
 }
@@ -212,12 +213,12 @@ fn closing_applies_removals_and_the_dragged_order(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
     click(vcx, "manager-remove-102");
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.manager_dropped(Kind::Stickers, 101, 103, cx)
     });
     frames(vcx);
     // The dragged row takes the slot of the row it lands on, at once.
-    let order: Vec<i64> = app.read_with(vcx, |app, _| {
+    let order: Vec<i64> = app.peek(vcx, |app, _| {
         let view = app.manager_view(Kind::Stickers);
         let ids: Vec<i64> = view.installed.iter().map(|set| set.id).collect();
         app.settings.sticker_manager.stickers.arranged(&ids)
@@ -226,7 +227,7 @@ fn closing_applies_removals_and_the_dragged_order(cx: &mut TestAppContext) {
     close_box(&app, vcx);
     assert_eq!(installed_ids(&app, vcx), vec![103, 101, 104]);
     assert!(
-        app.read_with(vcx, |app, _| !app
+        app.peek(vcx, |app, _| !app
             .settings
             .sticker_manager
             .stickers
@@ -246,14 +247,14 @@ fn a_row_opens_the_set_box(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
     click(vcx, "manager-open-103");
-    assert!(app.read_with(vcx, |app, _| app.sticker_set_open()));
+    assert!(app.peek(vcx, |app, _| app.sticker_set_open()));
 }
 
 #[gpui_kit::test]
 fn masks_open_in_their_own_box_with_masks_and_archived_tabs(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = open_named(cx, "ready-chats");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let set = |id: i64, title: &str| StickerSetInfo {
             id,
             title: title.into(),
@@ -266,7 +267,7 @@ fn masks_open_in_their_own_box_with_masks_and_archived_tabs(cx: &mut TestAppCont
             cover_files: Vec::new(),
             is_viewed: true,
         };
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stickers.masks.installed =
                 quill::state::fetch::Fetch::Ready(vec![set(501, "Party hats"), set(502, "Beards")]);
             session.stickers.masks.archived =
@@ -286,20 +287,25 @@ fn masks_open_in_their_own_box_with_masks_and_archived_tabs(cx: &mut TestAppCont
     );
     assert!(has(vcx, "manager-open-501"));
     assert!(has(vcx, "manager-open-502"));
-    let view = app.read_with(vcx, |app, _| app.manager_view(Kind::Masks));
+    let view = app.peek(vcx, |app, _| app.manager_view(Kind::Masks));
     assert_eq!(view.tabs, vec![ManagerTab::Installed, ManagerTab::Archived]);
     click(vcx, "manager-remove-501");
     assert!(has(vcx, "manager-undo-501"));
     select(&app, vcx, Kind::Masks, ManagerTab::Archived);
     assert!(has(vcx, "manager-add-503"));
     assert_eq!(
-        app.read_with(vcx, |app, _| app.session().expect("s").stickers.masks.tab),
+        app.peek(vcx, |app, _| app
+            .main_session()
+            .expect("s")
+            .stickers
+            .masks
+            .tab),
         MasksTab::Archived
     );
-    app.update(vcx, |app, cx| app.close_mask_sets(cx));
+    app.act(vcx, |app, cx| app.close_mask_sets(cx));
     frames(vcx);
-    let left: Vec<i64> = app.read_with(vcx, |app, _| {
-        app.session()
+    let left: Vec<i64> = app.peek(vcx, |app, _| {
+        app.main_session()
             .expect("s")
             .stickers
             .masks
@@ -316,18 +322,18 @@ fn masks_open_in_their_own_box_with_masks_and_archived_tabs(cx: &mut TestAppCont
 fn settings_chats_page_opens_the_box_and_holds_the_suggestion_choice(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = open_named(cx, "ready-chats");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_settings(Some(Page::Chats), cx);
         cx.notify();
     });
     frames(vcx);
     assert!(has(vcx, "settings-row-ArchivedStickers"));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_sticker_suggest_mode(quill::sticker_suggest::StickerSuggestMode::None, cx)
     });
     assert_eq!(
-        app.read_with(vcx, |app, _| app
-            .session()
+        app.peek(vcx, |app, _| app
+            .main_session()
             .expect("s")
             .settings
             .media_prefs
@@ -341,5 +347,5 @@ fn settings_chats_page_opens_the_box_and_holds_the_suggestion_choice(cx: &mut Te
         shell.read_with(vcx, |shell, _| shell.open_dialog.kind()),
         Some(DialogKind::ArchivedStickers)
     );
-    assert!(app.read_with(vcx, |app, _| app.settings.open()));
+    assert!(app.peek(vcx, |app, _| app.settings.open()));
 }

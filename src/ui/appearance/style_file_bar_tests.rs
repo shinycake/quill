@@ -4,6 +4,7 @@
 use super::tests::{Named, bounds, come_back, follow, frames, open_demo};
 use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Bounds, Entity, Pixels, TestAppContext, VisualTestContext, px};
 use quill::density::Density;
@@ -39,8 +40,8 @@ fn header(vcx: &mut VisualTestContext) -> Bounds<Pixels> {
 }
 
 fn open_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: i64) {
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open_chat(ChatId(chat));
         }
         cx.notify();
@@ -49,7 +50,7 @@ fn open_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: i64) {
 }
 
 fn reply(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let reply = quill::composer::ComposerReplyTo::new(ChatId(11), MessageId(101));
         app.chat_ui.set_reply(Some(reply));
         cx.notify();
@@ -59,9 +60,9 @@ fn reply(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 
 /// One update from the server, applied as the app does.
 fn update(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, json: &str) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
-        let session = app.demo_session.as_mut().expect("a session");
+        let session = app.clients.main_demo_mut().expect("a session");
         let seq = std::sync::atomic::AtomicU64::new(session.last_seq);
         let owned =
             quill::telegram::client::copy_and_parse(json, &seq, &sink).expect("the update is read");
@@ -72,7 +73,7 @@ fn update(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, json: &str) {
 }
 
 fn folders(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, view: FolderTabsView) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |appearance| {
             appearance.folder_tabs_view = view;
             appearance.folder_tabs_mode = FolderTabsMode::ALL
@@ -192,7 +193,7 @@ fn every_choice_of_the_message_field_goes_both_ways(cx: &mut TestAppContext) {
             let row = bounds(vcx, "composer-input-row");
             assert_eq!(emoji > row.center().x, last, "{base}");
             assert_eq!(drawn(vcx, "composer-format-menu"), !hidden);
-            app.read_with(vcx, |app, _| {
+            app.peek(vcx, |app, _| {
                 assert_eq!(app.shape().send_filled(), !last);
             });
 
@@ -206,7 +207,7 @@ fn every_choice_of_the_message_field_goes_both_ways(cx: &mut TestAppContext) {
             let panel = bounds(vcx, "media-panel");
             assert!(panel.left() <= button.left() && panel.right() >= button.right());
             assert!(panel.bottom() <= button.top());
-            app.update(vcx, |app, cx| {
+            app.act(vcx, |app, cx| {
                 let _ = app.close_media_panel(cx);
                 cx.notify();
             });
@@ -243,7 +244,7 @@ fn tab_follows_the_order_of_the_message_field(cx: &mut TestAppContext) {
         follow(&app, vcx, &file);
         let focus = |vcx: &mut VisualTestContext| {
             vcx.update(|window, cx| {
-                app.update(cx, |app, cx| {
+                app.act(cx, |app, cx| {
                     app.composer.update(cx, |input, cx| input.focus(window, cx));
                 });
             });
@@ -323,8 +324,8 @@ fn a_folder_s_counter_follows_the_file(cx: &mut TestAppContext) {
     let file = Named::new("counter");
     let (app, mut vcx) = open_demo(cx, "ready-folder-tabs", 760.);
     let vcx = &mut vcx;
-    let folder = app.read_with(vcx, |app, _| {
-        let session = app.demo_session.as_ref().expect("a session");
+    let folder = app.peek(vcx, |app, _| {
+        let session = app.main_demo().expect("a session");
         session.chat_list.chat_folders.first().expect("a folder").id
     });
     update(
@@ -359,7 +360,7 @@ fn a_column_of_pictures_has_its_own_width(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_demo(cx, "ready-folder-tabs", 760.);
     let vcx = &mut vcx;
     folders(&app, vcx, FolderTabsView::Left);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |appearance| {
             appearance.folder_tabs_mode = FolderTabsMode::IconsOnly;
         });
@@ -445,7 +446,7 @@ fn the_mark_under_a_folder_is_a_line_or_a_pill(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     folders(&app, vcx, FolderTabsView::Top);
     let line = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| app.folders.tabs_underline.drawn_bounds())
+        app.peek(vcx, |app, _| app.folders.tabs_underline.drawn_bounds())
     };
     for base in BASES {
         file.write(&format!("base: {base}; folder_tabs.mark: line;"));
@@ -477,7 +478,7 @@ fn compact_keeps_its_own_heights(cx: &mut TestAppContext) {
     let file = Named::new("bars-compact");
     let (app, mut vcx) = open_demo(cx, "ready-pin", 760.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |appearance| appearance.density = Density::Compact);
     });
     frames(vcx);
@@ -501,14 +502,14 @@ fn a_reload_of_the_bars_keeps_the_place(cx: &mut TestAppContext) {
     file.write("");
     follow(&app, vcx, &file);
     open_chat(&app, vcx, 11);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.history.scroller.update(cx, |state, cx| {
             state.scroll_to_item(40, cx);
         });
     });
     frames(vcx);
     let place = |vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, cx| {
+        app.peek(vcx, |app, cx| {
             app.history.scroller.read(cx).logical_scroll_top().item_ix
         })
     };
@@ -537,7 +538,7 @@ fn a_forward_takes_the_bar_s_height(cx: &mut TestAppContext) {
         vcx,
         r#"{"@type":"updateNewMessage","message":{"id":901,"chat_id":11,"is_outgoing":false,"date":1790640000,"content":{"@type":"messagePhoto","photo":{"@type":"photo","has_stickers":false,"minithumbnail":{"@type":"minithumbnail","width":40,"height":30,"data":"/9j/4AAQSkZJRg=="},"sizes":[]},"caption":{"@type":"formattedText","text":"","entities":[]},"show_caption_above_media":false,"has_spoiler":false,"is_secret":false}}}"#,
     );
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let draft = quill::composer::ForwardDraft::from_message(
             ChatId(11),
             quill::ids::TopicId::None,
@@ -572,7 +573,7 @@ fn a_forward_takes_the_bar_s_height(cx: &mut TestAppContext) {
     }
     vcx.update(|window, cx| window.click("forward-bar-cancel", cx));
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.share.forward.bar_shown().is_none());
     });
 }
@@ -585,7 +586,7 @@ fn a_code_block_needs_no_button(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_demo(cx, "ready-chats", 760.);
     let vcx = &mut vcx;
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.composer.update(cx, |input, cx| {
                 input.set_value("one line", window, cx);
                 input.set_selected_range(0..8, cx);
@@ -598,7 +599,7 @@ fn a_code_block_needs_no_button(cx: &mut TestAppContext) {
         window.dispatch_action(Box::new(crate::ui::actions::ComposerCodeBlock), cx);
     });
     frames(vcx);
-    let kinds = app.read_with(vcx, |app, cx| {
+    let kinds = app.peek(vcx, |app, cx| {
         format!("{:?}", app.composer_formatted(cx).entities)
     });
     assert!(kinds.contains("Pre"), "{kinds}");
@@ -612,7 +613,7 @@ fn a_note_in_the_field_s_place_is_as_high_as_the_field(cx: &mut TestAppContext) 
     let file = Named::new("note");
     let (app, mut vcx) = open_demo(cx, "ready-group-commands", 760.);
     let vcx = &mut vcx;
-    let chat = app.read_with(vcx, |app, _| app.open_chat_id().expect("a group").0);
+    let chat = app.peek(vcx, |app, _| app.open_chat_id().expect("a group").0);
     update(
         &app,
         vcx,
@@ -642,8 +643,8 @@ fn a_sentence_over_a_whole_bar_has_its_own_space(cx: &mut TestAppContext) {
     let file = Named::new("sentence");
     let (app, mut vcx) = open_demo(cx, "ready-chats", 760.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("a session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("a session");
         session.payments.premium_option = Some(false);
         session.payments.paid_messages.record_answer(
             11,

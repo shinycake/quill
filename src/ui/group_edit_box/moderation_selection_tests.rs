@@ -2,6 +2,7 @@
 //! the real window over a driver whose `tdjson` only records.
 
 use super::admin_ui_tests::{ADA, BOB, CY, GROUP, Rig, Viewer, member};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext};
 use quill::ids::MessageId;
@@ -16,7 +17,7 @@ fn user_sender(id: i64) -> Value {
 /// The selection's delete box over one message per entry of `senders`.
 fn select(cx: &mut TestAppContext, senders: &[Value]) -> Rig {
     let mut rig = Rig::new(cx, Viewer::Owner);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.select_listed_chat(GROUP, window, cx);
     });
     rig.frame();
@@ -33,7 +34,7 @@ fn select(cx: &mut TestAppContext, senders: &[Value]) -> Rig {
         );
         ids.push(MessageId(id));
     }
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.confirm_delete_ids(GROUP, ids, false, window, cx);
     });
     rig.frame();
@@ -42,12 +43,12 @@ fn select(cx: &mut TestAppContext, senders: &[Value]) -> Rig {
 
 fn confirm(rig: &mut Rig) {
     rig.click("ok");
-    rig.app.update(&mut rig.vcx, |app, cx| app.poll_pass(cx));
+    rig.app.act(&mut rig.vcx, |app, cx| app.poll_pass(cx));
 }
 
 fn toasts(rig: &mut Rig) -> Vec<String> {
     rig.app
-        .read_with(&rig.vcx, |app, _| app.screen.connection.toasts.texts())
+        .peek(&rig.vcx, |app, _| app.screen.connection.toasts.texts())
 }
 
 /// The toasts that report a ban or restriction.

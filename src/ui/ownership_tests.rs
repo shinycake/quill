@@ -3,6 +3,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::dialogs::OwnershipStage;
 use crate::ui::screenshot_demo::ScreenshotDemo;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{AppContext, TestAppContext, VisualTestContext, px, size};
 use quill::ids::ChatId;
 
@@ -23,7 +24,7 @@ fn a_transfer_that_was_not_sent_keeps_the_typed_password(cx: &mut TestAppContext
     });
     let app = slot.borrow().clone().expect("the app view");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_ownership_dialog(
             ChatId(-100),
             OwnershipStage::Confirm {

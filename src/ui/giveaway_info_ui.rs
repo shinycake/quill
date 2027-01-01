@@ -117,10 +117,7 @@ pub(super) fn about_for(
 
 impl QuillApp {
     fn giveaway_session_mut(&mut self) -> Option<&mut Session> {
-        match self.live.as_mut() {
-            Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
-        }
+        self.window_session_mut()
     }
 
     /// Open the box and ask TDLib about the giveaway. Only reads.
@@ -134,7 +131,7 @@ impl QuillApp {
         let (chat, message) = info_target(&summary, chat_id, message_id);
         // The box opens once the ask went out: a refused one leaves only
         // its note, no box host for a box that cannot show.
-        let asked = match self.live.as_mut() {
+        let asked = match self.window_client_mut() {
             Some(live) => {
                 let sent = live
                     .driver
@@ -239,7 +236,7 @@ impl QuillApp {
                 this.close_giveaway_info(cx);
             });
         app.update(cx, |this, cx| {
-            let session = this.session();
+            let session = this.window_session();
             let lookup = session.and_then(|s| s.payments.giveaway.info.clone());
             let Some(lookup) = lookup else {
                 return dialog
@@ -289,7 +286,7 @@ crate::ui::shell::register_dialogs! {
     /// "About this giveaway": running or ended, the user's part, the result.
     GiveawayInfo => DialogSpec::new(
         2937,
-        |app| app.session().is_some_and(|s| s.payments.giveaway.info.is_some()),
+        |app| app.window_session().is_some_and(|s| s.payments.giveaway.info.is_some()),
         QuillApp::build_giveaway_info_dialog,
     )
     .close(|app, _, cx| app.close_giveaway_info(cx)),

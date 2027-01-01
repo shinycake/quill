@@ -50,7 +50,7 @@ register_demos![
 
 impl QuillApp {
     fn demo_ready_marketplace_gift(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut()
+        if let Some(session) = self.main_demo_mut()
             && let Some(quote) = quill::marketplace::GiftQuote::parse(
                 &serde_json::json!({"name":"PlushPepe-123","title":"Plush Pepe","resale_parameters":{"star_count":25,"gram_cent_count":0,"gram_only":false}}),
             )
@@ -85,7 +85,7 @@ impl QuillApp {
         // Slice A3: Active Sessions fixture — fixture sessions (current
         // device, two other sessions, one incomplete login attempt) with
         // the overlay open (injected, no live Telegram).
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             session.settings.sessions = Fetch::Ready(demo_sessions());
         }
@@ -107,7 +107,7 @@ impl QuillApp {
         // secret category and per-chat rows) plus seeded per-network
         // download settings, with the dialog open (injected, no live
         // Telegram).
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             session.settings.storage_stats.succeed(demo_storage_stats());
             session.settings.data_storage = demo_data_storage_prefs();
@@ -218,7 +218,7 @@ impl QuillApp {
 
     fn demo_oauth(&mut self, match_code_first: bool, request_ton: bool, cx: &mut Context<Self>) {
         self.apply_demo_matrix_env(cx);
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.main_demo_mut() {
             let info = quill::oauth::OauthLinkInfo {
                 user_id: 1,
                 url: "https://t.me/oauth?client=demo".into(),
@@ -262,7 +262,7 @@ impl QuillApp {
         self.open_settings(Some(quill::settings_catalog::Page::Privacy), cx);
         self.open_twofa(cx);
         self.goto_twofa_view(TwofaView::Recover, window, cx);
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.main_demo_mut() {
             session.auth_state.password_state =
                 quill::state::PasswordCache::Fresh(quill::telegram::envelope::PasswordState {
                     has_password: true,
@@ -287,7 +287,7 @@ impl QuillApp {
 
     fn demo_login_email_required(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.apply_demo_matrix_env(cx);
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.main_demo_mut() {
             session.auth_state.login_email_requirement =
                 quill::state::LoginEmailRequirement::Required;
             session.auth_state.password_state =

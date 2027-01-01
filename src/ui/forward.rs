@@ -168,7 +168,9 @@ impl QuillApp {
     /// The selection in `chat_id` may leave it: nothing leaves a secret chat
     /// (TDLib `can_forward_message`).
     pub(super) fn selection_forwardable(&self, chat_id: ChatId) -> bool {
-        !self.session().is_some_and(|s| s.is_secret_chat(chat_id))
+        !self
+            .window_session()
+            .is_some_and(|s| s.is_secret_chat(chat_id))
     }
 
     pub(super) fn open_forward_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -182,7 +184,7 @@ impl QuillApp {
         // box starts with nothing typed (the chooser types in the same
         // search field); its ticks start empty with its stage.
         self.chat_ui.close_reply_chooser();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.maybe_load_archive_chats();
         }
         self.share
@@ -255,11 +257,7 @@ impl QuillApp {
     /// else the main window.
     pub(super) fn present_forward_answer(&mut self, result: ForwardResult, cx: &mut Context<Self>) {
         let source = result.from_chat_id;
-        let window = self
-            .windows
-            .open_windows()
-            .any(|(chat, _)| chat == source)
-            .then_some(source);
+        let window = self.window_showing(source);
         self.in_window_scope(window, cx, |app, cx| app.present_forward_result(result, cx));
     }
 
@@ -269,7 +267,7 @@ impl QuillApp {
     /// same chat and topic: the answer leaves it alone (round 18 B #5).
     pub(super) fn present_forward_result(&mut self, result: ForwardResult, cx: &mut Context<Self>) {
         let label = result.success_label();
-        let host = self.windows.scope;
+        let host = self.windows.here();
         // note-host: the result shows in the window whose forward it is,
         // put in place by the caller (`present_forward_answer`, the share box).
         self.connection.set_note_in(
@@ -282,7 +280,7 @@ impl QuillApp {
         );
         // The banner is the source chat's, where the window shows it: a
         // window on another chat gets the note only.
-        if self.session().and_then(|s| s.open_chat_id()) == Some(result.from_chat_id) {
+        if self.window_session().and_then(|s| s.open_chat_id()) == Some(result.from_chat_id) {
             self.chat_ui.forward_result = Some(result);
         }
         cx.notify();

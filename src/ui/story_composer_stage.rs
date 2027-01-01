@@ -22,9 +22,9 @@ impl QuillApp {
         let Some((chat_id, story_id)) = story else {
             return;
         };
-        let session = match self.live.as_mut() {
+        let session = match self.window_client_mut() {
             Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
+            None => self.window_demo_mut(),
         };
         if let Some(session) = session
             && let Some(reason) = session.stories.manage.failure(request).map(str::to_string)
@@ -38,7 +38,7 @@ impl QuillApp {
 
     /// `request` is still waiting for TDLib's answer.
     pub(super) fn story_request_pending(&self, request: RequestId) -> bool {
-        self.session()
+        self.window_session()
             .is_some_and(|s| s.requests.get(request).is_some())
     }
 
@@ -54,7 +54,7 @@ impl QuillApp {
             // answer lands, either post (eligible) or surface the reason.
             ComposerStage::Checking { request, target } => {
                 let answer = self
-                    .session()
+                    .window_session()
                     .and_then(|s| s.stories.post.check.answer_to(request).cloned());
                 if let Some(answer) = answer {
                     self.stories.composer.stage = ComposerStage::Editing;
@@ -76,7 +76,7 @@ impl QuillApp {
             // taking the slot meanwhile changes nothing here.
             ComposerStage::Saving { request } => {
                 let outcome = self
-                    .session()
+                    .window_session()
                     .map(|s| s.stories.manage.outcome(request))
                     .unwrap_or(StoryManageOutcome::Lost);
                 match outcome {
@@ -84,7 +84,7 @@ impl QuillApp {
                     StoryManageOutcome::Saved => self.end_story_composer(cx),
                     StoryManageOutcome::Failed => {
                         let reason = self
-                            .session()
+                            .window_session()
                             .and_then(|s| s.stories.manage.failure(request).map(str::to_string));
                         self.stories.composer.stage = ComposerStage::Editing;
                         match reason {

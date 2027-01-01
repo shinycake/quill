@@ -26,6 +26,7 @@ fn a_larger_decode_does_not_stand_in_for_a_profile_picture() {
 #[cfg(feature = "demo-capture")]
 mod drawn {
     use crate::ui::appearance::test_window::{Named, follow, frames, open_demo};
+    use crate::ui::test_act::ActAsMain as _;
     use gpui_kit::{
         AnyElement, Bounds, Context, IntoElement, ParentElement, Pixels, Render, Styled,
         TestAppContext, VisualTestContext, Window, div, px,
@@ -75,7 +76,7 @@ mod drawn {
                     vcx.simulate_scale_factor_change(scale);
                     frames(vcx);
                     frames(vcx);
-                    let list = app.read_with(vcx, |app, _| app.chat_list.scroll.bounds());
+                    let list = app.peek(vcx, |app, _| app.chat_list.scroll.bounds());
                     let photos =
                         Bounds::new(list.origin, gpui_kit::size(px(90.), list.size.height));
                     let pictures = pictures(vcx, photos);

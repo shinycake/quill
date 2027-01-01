@@ -12,14 +12,14 @@ use quill::lang::{keys, tr};
 
 impl QuillApp {
     pub(super) fn set_session_ttl(&mut self, days: i32, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if let Err(err) = live.driver.set_inactive_session_ttl(days) {
                 self.set_note(StatusNote::error(user_error_for(
                     keys::Q_NOTES_FAILED_SESSION_TIMEOUT,
                     &err,
                 )));
             }
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.window_demo_mut() {
             demo.settings.privacy_data.inactive_session_ttl =
                 quill::state::saves::Optimistic::Ready(days);
         }
@@ -28,7 +28,7 @@ impl QuillApp {
 
     pub(super) fn begin_rename_device(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let current = self
-            .session()
+            .window_session()
             .map(|s| s.settings.device_prefs.custom_device_model.clone())
             .unwrap_or_default();
         self.privacy
@@ -73,10 +73,10 @@ impl QuillApp {
         let prefs = quill::settings::DevicePrefs {
             custom_device_model: quill::settings::clean_device_model(&raw),
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.settings.device_prefs = prefs;
             live.driver.save_device_prefs();
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.window_demo_mut() {
             demo.settings.device_prefs = prefs;
             self.set_note(StatusNote::silent(tr(
                 keys::Q_PREFS_DEMO_DEVICE_NAME_IS_NOT,

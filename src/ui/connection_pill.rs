@@ -139,7 +139,7 @@ impl QuillApp {
                 return column(if narrow { layout.list_column(rail) } else { 0. }, width);
             }
             if layout.chat {
-                let open = self.session().and_then(|s| s.open_chat_id()).is_some();
+                let open = self.main_session().and_then(|s| s.open_chat_id()).is_some();
                 return if open && !self.newsfeed.is_open() {
                     Place::Header
                 } else {
@@ -158,13 +158,13 @@ impl QuillApp {
     /// while it is fine, or while the pill says it instead.
     pub(super) fn header_connection(&self) -> Option<ConnectionIndicator> {
         // Chat windows are left as they were.
-        if self.windows.scope.is_some()
+        if self.windows.in_window()
             || !matches!(self.connection.outage, Outage::Shown)
             || self.connection_place() != Place::Header
         {
             return None;
         }
-        self.session()
+        self.main_session()
             .and_then(|session| connection_indicator(session.connection))
     }
 

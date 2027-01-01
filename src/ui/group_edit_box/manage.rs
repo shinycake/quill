@@ -28,7 +28,7 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let kind = session
             .and_then(|s| s.chats.get(&chat_id.0))
             .map(|chat| &chat.kind);
@@ -218,7 +218,7 @@ impl QuillApp {
         discussion: DiscussionControl,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let title = |id: ChatId| {
             session
                 .and_then(|s| s.chats.get(&id.0))
@@ -252,7 +252,7 @@ impl QuillApp {
 
     /// "Welcome Message", "On" while one is set.
     fn welcome_row(&self, chat_id: ChatId, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         if !session.chat_can_send_welcome_messages(chat_id) {
             return None;
         }
@@ -277,7 +277,7 @@ impl QuillApp {
         is_channel: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let edit = self.group_edit_box();
         let chosen = edit
             .and_then(|edit| edit.type_choice.clone())

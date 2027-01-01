@@ -2,6 +2,7 @@
 //! a message can.
 
 use crate::ui::task_rig_tests::*;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{TestAppContext, VisualTestContext};
 use quill::ids::ChatId;
@@ -11,11 +12,11 @@ use serde_json::{Value, json};
 /// The poll box over `chat`, filled in.
 fn poll_in(rig: &mut Live, chat: ChatId) {
     rig.open(chat);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.open_poll_dialog(window, cx)
     });
     frames(&mut rig.vcx);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         let dialog = app.chat_ui.poll_dialog.as_ref().expect("the box is open");
         dialog
             .question_input

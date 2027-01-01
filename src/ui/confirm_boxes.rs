@@ -238,7 +238,7 @@ impl QuillApp {
 
         let confirm = {
             let app = app.read(cx);
-            app.session()
+            app.window_session()
                 .and_then(|s| s.search.search.confirm.clone())
                 .or_else(|| app.search_ui.last_confirm.clone())
         };
@@ -360,7 +360,7 @@ crate::ui::shell::register_dialogs! {
     .close(|app, _, cx| app.cancel_close_secret_chat(cx)),
     SearchConfirm => DialogSpec::new(
         2954,
-        |app| app.session().is_some_and(|s| s.search.search.confirm.is_some()),
+        |app| app.window_session().is_some_and(|s| s.search.search.confirm.is_some()),
         QuillApp::build_search_confirm_dialog,
     )
     .close(|app, _, cx| app.dismiss_search_confirm(cx)),

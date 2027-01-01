@@ -90,7 +90,7 @@ impl QuillApp {
     pub(super) fn take_waiting_inline_return(&mut self, chat_id: ChatId) -> Option<InlineReturn> {
         self.drop_foreign_inline_return();
         let bot_id = self
-            .session()
+            .window_session()
             .and_then(|session| session.chats.get(&chat_id.0))
             .and_then(|chat| match &chat.kind {
                 ChatKind::Private { user_id } => Some(user_id.0),
@@ -104,7 +104,9 @@ impl QuillApp {
         if here {
             return self.composer_ui.inline_return.take();
         }
-        let account = self.session().map(|session| session.account.clone())?;
+        let account = self
+            .window_session()
+            .map(|session| session.account.clone())?;
         self.windows.take_slot_inline_return(bot_id, &account)
     }
 
@@ -122,7 +124,7 @@ impl QuillApp {
         if self.is_private_chat_with(origin, bot_id) {
             return;
         }
-        let Some(account) = self.session().map(|session| session.account.clone()) else {
+        let Some(account) = self.window_session().map(|session| session.account.clone()) else {
             return;
         };
         self.composer_ui.inline_return = Some(InlineReturn {
@@ -177,7 +179,7 @@ impl QuillApp {
     /// The round trip on screen's account, if it has one: a trip begun on
     /// another account is dropped.
     fn drop_foreign_inline_return(&mut self) {
-        let here = self.session().map(|session| session.account.clone());
+        let here = self.window_session().map(|session| session.account.clone());
         if self
             .composer_ui
             .inline_return
@@ -189,7 +191,7 @@ impl QuillApp {
     }
 
     fn is_private_chat_with(&self, chat_id: ChatId, bot_id: i64) -> bool {
-        self.session()
+        self.window_session()
             .and_then(|session| session.chats.get(&chat_id.0))
             .is_some_and(
                 |chat| matches!(&chat.kind, ChatKind::Private { user_id } if user_id.0 == bot_id),
@@ -218,7 +220,7 @@ impl QuillApp {
             return false;
         }
         let baseline = match self
-            .session()
+            .window_session()
             .and_then(|session| session.histories.get(&chat_id.0))
             .and_then(|history| history.messages.keys().max().copied())
         {
@@ -279,7 +281,7 @@ impl QuillApp {
             return;
         };
         let Some(history) = self
-            .session()
+            .window_session()
             .and_then(|session| session.histories.get(&open.0))
         else {
             return;

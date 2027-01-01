@@ -8,6 +8,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -46,7 +47,7 @@ fn shown_dialog(shell: &Entity<QuillShell>, vcx: &mut VisualTestContext) -> Opti
 }
 
 fn sheet(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<CeremonyView> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.privacy.passkeys.ceremony().map(CeremonyUi::sheet)
     })
 }
@@ -62,7 +63,7 @@ fn the_link_follows_the_app_config_switch(cx: &mut TestAppContext) {
         assert_eq!(link.label(), Some("Log in using passkey"));
         assert!(window.try_find("passkey-login-error").is_none());
     });
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.privacy.passkeys.demo_login_link = false;
         cx.notify();
     });
@@ -74,7 +75,7 @@ fn the_link_follows_the_app_config_switch(cx: &mut TestAppContext) {
 fn a_server_error_shows_under_the_link(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.privacy.passkeys.demo_login_error = Some("PASSKEY_CREDENTIAL_NOT_FOUND".into());
         cx.notify();
     });
@@ -91,7 +92,7 @@ fn a_server_error_shows_under_the_link(cx: &mut TestAppContext) {
 fn the_sign_in_dialog_waits_for_the_key_and_maps_failures(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.show_login_passkey_sheet(CeremonySheet::Key, cx);
     });
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::PasskeyCeremony));
@@ -102,9 +103,9 @@ fn the_sign_in_dialog_waits_for_the_key_and_maps_failures(cx: &mut TestAppContex
         );
     });
     // The link is busy while the dialog is open.
-    app.read_with(vcx, |app, _| assert!(app.passkey_login_busy()));
+    app.peek(vcx, |app, _| assert!(app.passkey_login_busy()));
     // A key without a passkey for the account: sign-in's own text.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.feed_ceremony_event(CeremonyEvent::Failed(CeremonyError::NoCredentials), cx);
     });
     assert_eq!(
@@ -121,7 +122,7 @@ fn the_sign_in_dialog_waits_for_the_key_and_maps_failures(cx: &mut TestAppContex
         );
     });
     // Anything else reads as tdesktop's login failure.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.show_login_passkey_sheet(CeremonySheet::Key, cx);
         app.feed_ceremony_event(CeremonyEvent::Failed(CeremonyError::Other("x".into())), cx);
     });
@@ -141,18 +142,18 @@ fn the_sign_in_dialog_waits_for_the_key_and_maps_failures(cx: &mut TestAppContex
 fn signing_in_or_cancelling_closes_the_dialog(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.show_login_passkey_sheet(CeremonySheet::Key, cx);
     });
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::PasskeyCeremony));
     vcx.update(|window, cx| window.click("passkey-ceremony-cancel", cx));
     assert_eq!(shown_dialog(&shell, vcx), None);
     assert_eq!(sheet(&app, vcx), None);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.show_login_passkey_sheet(CeremonySheet::Pin { invalid: false }, cx);
     });
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::PasskeyCeremony));
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.feed_ceremony_event(
             CeremonyEvent::SignedIn(Assertion {
                 credential_id: vec![1],
@@ -174,7 +175,7 @@ fn signing_in_or_cancelling_closes_the_dialog(cx: &mut TestAppContext) {
 fn a_windows_sign_in_waits_then_toasts_a_failure(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.show_login_passkey_sheet(CeremonySheet::System, cx)
     });
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::PasskeyCeremony));
@@ -185,7 +186,7 @@ fn a_windows_sign_in_waits_then_toasts_a_failure(cx: &mut TestAppContext) {
         );
         assert!(window.find("passkey-ceremony-cancel").visible());
     });
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.feed_ceremony_event(
             CeremonyEvent::Failed(CeremonyError::Other("hr 0x80090011".into())),
             cx,
@@ -193,7 +194,7 @@ fn a_windows_sign_in_waits_then_toasts_a_failure(cx: &mut TestAppContext) {
     });
     assert_eq!(sheet(&app, vcx), None);
     assert_eq!(shown_dialog(&shell, vcx), None);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(
             app.connection.status_note(),
             "Couldn't sign in with the security key."

@@ -4,6 +4,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -41,7 +42,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 
 fn set_text(app: &Entity<QuillApp>, cx: &mut VisualTestContext, text: &str) {
     cx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.composer.update(cx, |input, cx| {
                 input.set_value(text.to_string(), window, cx);
                 let end = text.len();
@@ -55,13 +56,13 @@ fn set_text(app: &Entity<QuillApp>, cx: &mut VisualTestContext, text: &str) {
 
 fn press_menu(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
-        app.update(cx, |app, cx| app.toggle_button_command_menu(window, cx));
+        app.act(cx, |app, cx| app.toggle_button_command_menu(window, cx));
     });
     cx.run_until_parked();
 }
 
 fn menu_commands(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Vec<String> {
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         app.command_menu_state(cx)
             .map(|(_, items)| items.iter().map(|item| item.command_text(false)).collect())
             .unwrap_or_default()
@@ -69,12 +70,12 @@ fn menu_commands(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Vec<Stri
 }
 
 fn composer_text(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> String {
-    app.read_with(cx, |app, cx| app.composer.read(cx).value().to_string())
+    app.peek(cx, |app, cx| app.composer.read(cx).value().to_string())
 }
 
 fn last_sent(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Option<String> {
-    app.read_with(cx, |app, _| {
-        let session = app.session()?;
+    app.peek(cx, |app, _| {
+        let session = app.main_session()?;
         let history = session.histories.get(&session.open_chat_id()?.0)?;
         history
             .messages
@@ -109,9 +110,9 @@ fn a_command_picked_from_the_menu_button_is_sent_and_the_draft_stays(cx: &mut Te
     let vcx = &mut vcx;
     set_text(&app, vcx, "hello");
     press_menu(&app, vcx);
-    app.update(vcx, |app, cx| assert!(app.step_command_menu(1, cx)));
+    app.act(vcx, |app, cx| assert!(app.step_command_menu(1, cx)));
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             assert!(app.pick_command_menu_selection(window, cx))
         });
     });
@@ -128,7 +129,7 @@ fn tab_on_the_menu_button_list_puts_the_command_in_front(cx: &mut TestAppContext
     set_text(&app, vcx, "hello");
     press_menu(&app, vcx);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             assert!(app.insert_command_menu_selection(window, cx))
         });
     });
@@ -144,7 +145,7 @@ fn typing_closes_the_menu_button_list(cx: &mut TestAppContext) {
     press_menu(&app, vcx);
     assert_eq!(menu_commands(&app, vcx).len(), 3);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.composer.update(cx, |input, cx| {
                 input.replace_text_in_range(None, "h", window, cx);
             });

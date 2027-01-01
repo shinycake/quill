@@ -5,6 +5,7 @@
 use super::open_tests::{frames, open_app};
 use crate::ui::app::QuillApp;
 use crate::ui::media_panel::PanelTab;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Entity, Modifiers, TestAppContext, VisualTestContext};
 use quill::ids::{ChatId, FileId};
 use quill::story_sibling_layout::sibling_layout;
@@ -17,7 +18,7 @@ const NEWS: i64 = 54;
 const MAYA: i64 = 52;
 
 fn shown(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<(i64, i32)> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.stories
             .viewer
             .current()
@@ -27,7 +28,7 @@ fn shown(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<(i64, i3
 }
 
 fn step(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, delta: i32) {
-    app.update(vcx, |app, cx| app.step_story_viewer(delta, cx));
+    app.act(vcx, |app, cx| app.step_story_viewer(delta, cx));
     frames(vcx);
 }
 
@@ -38,7 +39,7 @@ fn a_photo_story_moves_on_when_its_time_is_over(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
     let skip = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, by| {
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.stories.clock.skip(by);
             cx.notify();
         });
@@ -57,7 +58,7 @@ fn next_and_prev_cross_into_the_neighbour_posters(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
     assert_eq!(shown(&app, vcx), Some((LEO, 3)));
-    let prev = app.read_with(vcx, |app, _| app.story_step_available(-1));
+    let prev = app.peek(vcx, |app, _| app.story_step_available(-1));
     assert!(!prev, "no unread poster before Leo");
     step(&app, vcx, 1);
     assert_eq!(shown(&app, vcx), Some((NEWS, 1)), "the next poster");
@@ -86,12 +87,12 @@ fn a_reply_draft_does_not_follow_into_the_next_story(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
     let draft = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, cx| {
+        app.peek(vcx, |app, cx| {
             app.stories.reply_input.read(cx).value().to_string()
         })
     };
     let type_draft = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.update_in(vcx, |app, window, cx| {
+        app.act_in(vcx, |app, window, cx| {
             app.stories
                 .reply_input
                 .update(cx, |input, cx| input.set_value("congrats!", window, cx));
@@ -105,7 +106,7 @@ fn a_reply_draft_does_not_follow_into_the_next_story(cx: &mut TestAppContext) {
     assert_eq!(shown(&app, vcx), Some((NEWS, 1)));
     assert_eq!(draft(&app, vcx), "", "not sent to the next poster");
     type_draft(&app, vcx);
-    app.update(vcx, |app, cx| app.close_story_viewer(cx));
+    app.act(vcx, |app, cx| app.close_story_viewer(cx));
     frames(vcx);
     assert_eq!(draft(&app, vcx), "", "gone with the viewer");
 }
@@ -118,10 +119,10 @@ fn a_poster_reopens_on_the_story_last_shown_for_it(cx: &mut TestAppContext) {
     step(&app, vcx, 1);
     step(&app, vcx, 1);
     assert_eq!(shown(&app, vcx), Some((MAYA, 6)));
-    app.update(vcx, |app, cx| app.jump_story_poster(-1, cx));
+    app.act(vcx, |app, cx| app.jump_story_poster(-1, cx));
     frames(vcx);
     assert_eq!(shown(&app, vcx), Some((NEWS, 1)));
-    app.update(vcx, |app, cx| app.jump_story_poster(1, cx));
+    app.act(vcx, |app, cx| app.jump_story_poster(1, cx));
     frames(vcx);
     assert_eq!(
         shown(&app, vcx),
@@ -134,16 +135,16 @@ fn a_poster_reopens_on_the_story_last_shown_for_it(cx: &mut TestAppContext) {
 fn the_last_story_of_the_last_poster_closes_the_viewer(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.close_story_viewer(cx);
         app.open_story_viewer(ChatId(MAYA), 6, StoryOpenScope::Tray, cx);
     });
     frames(vcx);
     assert_eq!(shown(&app, vcx), Some((MAYA, 6)));
-    let next = app.read_with(vcx, |app, _| app.story_step_available(1));
+    let next = app.peek(vcx, |app, _| app.story_step_available(1));
     assert!(!next, "Maya is the last poster");
     step(&app, vcx, 1);
-    assert!(app.read_with(vcx, |app, _| !app.stories.viewer.is_open()));
+    assert!(app.peek(vcx, |app, _| !app.stories.viewer.is_open()));
 }
 
 #[gpui_kit::test]
@@ -167,13 +168,13 @@ fn a_click_on_the_right_preview_opens_that_poster(cx: &mut TestAppContext) {
 fn a_story_opened_from_a_card_shows_alone(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.close_story_viewer(cx);
         app.open_story_viewer(ChatId(LEO), 3, StoryOpenScope::Single, cx);
     });
     frames(vcx);
     assert_eq!(shown(&app, vcx), Some((LEO, 3)));
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.stories.viewer.tray_walk().is_none(), "no walk");
         assert_eq!(app.stories.viewer.position(), Some((1, 1)));
         assert!(!app.story_step_available(1));
@@ -182,7 +183,7 @@ fn a_story_opened_from_a_card_shows_alone(cx: &mut TestAppContext) {
     assert!(vcx.debug_bounds("story-sibling-right").is_none());
     step(&app, vcx, 1);
     assert!(
-        app.read_with(vcx, |app, _| !app.stories.viewer.is_open()),
+        app.peek(vcx, |app, _| !app.stories.viewer.is_open()),
         "Next past the story closes the viewer"
     );
 }
@@ -191,15 +192,15 @@ fn a_story_opened_from_a_card_shows_alone(cx: &mut TestAppContext) {
 fn a_neighbour_whose_story_is_gone_is_passed_over(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stories.stories.remove(&(NEWS, 1));
             session.stories.story_fetch.gone((NEWS, 1));
         }
         cx.notify();
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.story_step_available(1)));
+    assert!(app.peek(vcx, |app, _| app.story_step_available(1)));
     step(&app, vcx, 1);
     assert_eq!(shown(&app, vcx), Some((MAYA, 5)), "Quill News is skipped");
 }
@@ -210,29 +211,29 @@ fn a_neighbour_that_cannot_show_yet_neither_enables_next_nor_blocks_the_end(
 ) {
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stories.stories.remove(&(NEWS, 1));
         }
         cx.notify();
     });
     frames(vcx);
     assert!(
-        !app.read_with(vcx, |app, _| app.story_step_available(1)),
+        !app.peek(vcx, |app, _| app.story_step_available(1)),
         "Quill News is still loading"
     );
     assert!(vcx.debug_bounds("story-sibling-right").is_none());
     step(&app, vcx, 1);
-    assert!(app.read_with(vcx, |app, _| !app.stories.viewer.is_open()));
+    assert!(app.peek(vcx, |app, _| !app.stories.viewer.is_open()));
 }
 
 #[gpui_kit::test]
 fn an_archived_poster_walks_the_archive(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.close_story_viewer(cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             for chat in [LEO, MAYA] {
                 if let Some(entry) = session.stories.tray.get_mut(&chat) {
                     entry.list = Some(StoryListView::Archive);
@@ -242,7 +243,7 @@ fn an_archived_poster_walks_the_archive(cx: &mut TestAppContext) {
         app.open_story_viewer(ChatId(MAYA), 5, StoryOpenScope::Tray, cx);
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let walk = app.stories.viewer.tray_walk().expect("a walk");
         assert_eq!(walk.list(), StoryListView::Archive);
         let mut posters: Vec<i64> = [-1, 1]
@@ -283,7 +284,7 @@ fn the_reply_media_panel_hides_the_neighbours(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     assert!(vcx.debug_bounds("story-sibling-right").is_some());
     let toggle = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             if let Some(open) = app.stories.viewer_ui_mut() {
                 open.open_reply();
             }
@@ -292,7 +293,7 @@ fn the_reply_media_panel_hides_the_neighbours(cx: &mut TestAppContext) {
         frames(vcx);
     };
     toggle(&app, vcx);
-    assert!(app.read_with(vcx, |app, _| app.story_reply_panel_active()));
+    assert!(app.peek(vcx, |app, _| app.story_reply_panel_active()));
     assert!(
         vcx.debug_bounds("story-sibling-right").is_none(),
         "the panel sits where Quill News was"
@@ -309,25 +310,25 @@ fn a_poster_waiting_out_a_failed_fetch_is_passed_over(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
     assert_eq!(shown(&app, vcx), Some((LEO, 3)));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let now = app.stories.clock.now();
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stories.stories.remove(&(NEWS, 1));
             session.stories.story_fetch_failed((NEWS, 1), None, now);
         }
         cx.notify();
     });
     frames(vcx);
-    let next = app.read_with(vcx, |app, _| app.story_sibling_key(1));
+    let next = app.peek(vcx, |app, _| app.story_sibling_key(1));
     assert_eq!(next, Some((ChatId(MAYA), 5)), "Quill News is skipped");
     step(&app, vcx, 1);
     assert_eq!(shown(&app, vcx), Some((MAYA, 5)), "Next does not close");
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stories.story_fetch.forget_retries();
         }
     });
-    let back = app.read_with(vcx, |app, _| app.story_sibling_key(-1));
+    let back = app.peek(vcx, |app, _| app.story_sibling_key(-1));
     assert_eq!(back, Some((ChatId(NEWS), 1)), "once the wait is over");
 }
 
@@ -338,7 +339,7 @@ fn a_poster_waiting_out_a_failed_fetch_is_passed_over(cx: &mut TestAppContext) {
 fn a_story_opened_over_the_viewer_does_not_inherit_the_reply_draft(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.stories
             .reply_input
             .update(cx, |input, cx| input.set_value("congrats!", window, cx));
@@ -347,7 +348,7 @@ fn a_story_opened_over_the_viewer_does_not_inherit_the_reply_draft(cx: &mut Test
             .input
             .update(cx, |input, cx| input.set_value("so cool", window, cx));
     });
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let item = StoryViewerItem {
             chat_id: ChatId(MAYA),
             story_id: 5,
@@ -364,7 +365,7 @@ fn a_story_opened_over_the_viewer_does_not_inherit_the_reply_draft(cx: &mut Test
     });
     frames(vcx);
     assert_eq!(shown(&app, vcx), Some((MAYA, 5)));
-    let (reply, live) = app.read_with(vcx, |app, cx| {
+    let (reply, live) = app.peek(vcx, |app, cx| {
         (
             app.stories.reply_input.read(cx).value().to_string(),
             app.stories.live.input.read(cx).value().to_string(),
@@ -380,7 +381,7 @@ fn a_story_opened_over_the_viewer_does_not_inherit_the_reply_draft(cx: &mut Test
 fn a_refused_story_reply_keeps_the_text_and_the_row(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.toggle_story_reply(cx);
         app.stories
             .reply_input

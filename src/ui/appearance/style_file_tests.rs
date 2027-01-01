@@ -8,6 +8,7 @@ use crate::ui::chat_list_keys::ListRow;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::{ActiveTheme, Root};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Bounds, Entity, Pixels, TestAppContext, VisualTestContext, px, size};
@@ -84,7 +85,7 @@ pub(in crate::ui) fn frames(vcx: &mut VisualTestContext) {
 
 pub(in crate::ui) fn follow(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, file: &Named) {
     let path = file.0.clone();
-    app.update(vcx, |app, cx| app.follow_named_file(path, cx));
+    app.act(vcx, |app, cx| app.follow_named_file(path, cx));
     frames(vcx);
 }
 
@@ -119,7 +120,7 @@ fn row_height(vcx: &mut VisualTestContext) -> f32 {
 /// The height the list declared for the row, which the virtual list, the
 /// pin drag and the keyboard reckon with.
 pub(in crate::ui) fn declared(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> f32 {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.chat_list
             .items
             .iter()
@@ -145,10 +146,10 @@ fn a_file_sets_what_the_window_draws(cx: &mut TestAppContext) {
         f32::from(header.size.height)
     };
     let composer = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| f32::from(app.slices.window.pill_heights().1))
+        app.peek(vcx, |app, _| f32::from(app.slices.window.pill_heights().1))
     };
     let pinned = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             f32::from(app.frame.surfaces.pinned_bar_size.height.get())
         })
     };
@@ -167,16 +168,16 @@ fn a_file_sets_what_the_window_draws(cx: &mut TestAppContext) {
     // The rows reach further out than the header over them.
     let menu = bounds(vcx, "main-menu");
     assert_eq!(menu.left() - window.left(), px(9.));
-    let list = app.read_with(vcx, |app, _| app.list_width());
+    let list = app.peek(vcx, |app, _| app.list_width());
     assert!((f32::from(row.size.width) - (f32::from(list) - 6.)).abs() <= 1.);
-    app.read_with(vcx, |app, _| assert_eq!(app.shape().chat_row_photo, 58.));
+    app.peek(vcx, |app, _| assert_eq!(app.shape().chat_row_photo, 58.));
     assert_eq!(header(vcx) - header_before, 12.);
     // 56 before, 46 now.
     assert_eq!(composer(&app, vcx) - composer_before, -10.);
     assert_eq!(pinned(&app, vcx), 49.);
 
     // Compact is the smaller of the file's value and Classic's Compact.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |appearance| appearance.density = Density::Compact);
     });
     frames(vcx);
@@ -201,7 +202,7 @@ fn an_edit_shows_when_the_window_comes_to_the_front(cx: &mut TestAppContext) {
     assert_eq!(row_height(vcx), 50.);
 
     // The same file again is not another style.
-    let number = |vcx: &mut VisualTestContext| app.read_with(vcx, |app, _| app.style().number());
+    let number = |vcx: &mut VisualTestContext| app.peek(vcx, |app, _| app.style().number());
     let before = number(vcx);
     come_back(vcx);
     assert_eq!(number(vcx), before);
@@ -268,7 +269,7 @@ fn the_app_starts_whatever_the_file_is(cx: &mut TestAppContext) {
         }
         follow(&app, vcx, &file);
         assert_eq!(row_height(vcx), 64.);
-        app.read_with(vcx, |app, _| assert!(app.appearance.style.is_none()));
+        app.peek(vcx, |app, _| assert!(app.appearance.style.is_none()));
     }
     follow(&app, vcx, &folder);
     assert_eq!(row_height(vcx), 64.);
@@ -289,14 +290,14 @@ fn a_row_is_a_whole_number_of_device_pixels_everywhere(cx: &mut TestAppContext) 
     assert!(wanted != 62.3, "the scale {scale} rounds");
     assert_eq!(declared(&app, vcx), wanted);
     assert_eq!(row_height(vcx), wanted);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.shape().chat_row_height, wanted)
     });
 
     // The interface scale counts.
     crate::ui::interface_zoom::set_initial_zoom(1.);
-    app.update(vcx, |app, _| app.slices.window.scale.set(1.25));
-    app.read_with(vcx, |app, _| {
+    app.act(vcx, |app, _| app.slices.window.scale.set(1.25));
+    app.peek(vcx, |app, _| {
         assert_eq!(app.shape().chat_row_height * 1.25, 78.);
         // A second read is the same object, not another one.
         assert!(std::sync::Arc::ptr_eq(&app.shape(), &app.shape()));
@@ -311,8 +312,8 @@ fn a_new_style_keeps_the_place_in_the_list_and_the_history(cx: &mut TestAppConte
     let (app, mut vcx) = open(cx, 420.);
     let vcx = &mut vcx;
     follow(&app, vcx, &file);
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             crate::ui::demo::add_stress_chats(session, 60);
         }
         app.notify_sidebar(cx);
@@ -320,7 +321,7 @@ fn a_new_style_keeps_the_place_in_the_list_and_the_history(cx: &mut TestAppConte
     });
     frames(vcx);
     // A quarter into the twentieth item.
-    let (row, offset) = app.read_with(vcx, |app, _| {
+    let (row, offset) = app.peek(vcx, |app, _| {
         let items = &app.chat_list.items;
         let above: f32 = items.iter().take(19).map(|i| f32::from(i.height())).sum();
         let item = items.get(19).expect("twenty items");
@@ -329,7 +330,7 @@ fn a_new_style_keeps_the_place_in_the_list_and_the_history(cx: &mut TestAppConte
     let Some(ListRow::Chat(chat)) = row else {
         panic!("the twentieth item is a chat: {row:?}");
     };
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.chat_list
             .scroll
             .set_offset(gpui_kit::point(px(0.), px(-offset)));
@@ -340,12 +341,12 @@ fn a_new_style_keeps_the_place_in_the_list_and_the_history(cx: &mut TestAppConte
     });
     frames(vcx);
     let list_top = |vcx: &mut VisualTestContext| {
-        let list = app.read_with(vcx, |app, _| app.chat_list.scroll.bounds());
+        let list = app.peek(vcx, |app, _| app.chat_list.scroll.bounds());
         let row = bounds(vcx, chat_row(chat.0));
         (list.top() - row.top()) / row.size.height
     };
     let history_top = |vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, cx| {
+        app.peek(vcx, |app, cx| {
             app.history.scroller.read(cx).logical_scroll_top().item_ix
         })
     };
@@ -370,15 +371,15 @@ fn another_scale_keeps_the_place_in_the_list_and_the_history(cx: &mut TestAppCon
     file.write("chat_row.height: 88.7; message.gap: 5.3;");
     let (app, mut vcx) = open(cx, 420.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             crate::ui::demo::add_stress_chats(session, 400);
         }
         app.notify_sidebar(cx);
     });
     follow(&app, vcx, &file);
     // A tenth into the row a long way down.
-    let (row, offset) = app.read_with(vcx, |app, _| {
+    let (row, offset) = app.peek(vcx, |app, _| {
         let items = &app.chat_list.items;
         let above: f32 = items.iter().take(350).map(|i| f32::from(i.height())).sum();
         let item = items.get(350).expect("many items");
@@ -387,7 +388,7 @@ fn another_scale_keeps_the_place_in_the_list_and_the_history(cx: &mut TestAppCon
     let Some(ListRow::Chat(chat)) = row else {
         panic!("the item is a chat: {row:?}");
     };
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.chat_list
             .scroll
             .set_offset(gpui_kit::point(px(0.), px(-offset)));
@@ -397,12 +398,12 @@ fn another_scale_keeps_the_place_in_the_list_and_the_history(cx: &mut TestAppCon
     });
     frames(vcx);
     let list_top = |vcx: &mut VisualTestContext| {
-        let list = app.read_with(vcx, |app, _| app.chat_list.scroll.bounds());
+        let list = app.peek(vcx, |app, _| app.chat_list.scroll.bounds());
         let row = bounds(vcx, chat_row(chat.0));
         (list.top() - row.top()) / row.size.height
     };
     let history_top = |vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, cx| {
+        app.peek(vcx, |app, cx| {
             app.history.scroller.read(cx).logical_scroll_top().item_ix
         })
     };

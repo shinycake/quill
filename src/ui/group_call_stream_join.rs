@@ -34,9 +34,9 @@ impl QuillApp {
     pub(super) fn stream_join_failed(&mut self) {
         self.group_call_screen.clear_stream_joining();
         let reason = tr(keys::Q_OPS_STREAM_JOIN_FAILED).to_string();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             live.driver.session.calls.group_call_error = Some(reason);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             session.calls.group_call_error = Some(reason);
         }
     }
@@ -54,7 +54,7 @@ impl QuillApp {
         if joining_call != facts.id {
             self.stream_join_failed();
         } else if facts.joined
-            || self.session().is_some_and(|session| {
+            || self.main_session().is_some_and(|session| {
                 // The transport now waits on another join's request (a
                 // rejoin took its place): this join's request is no longer
                 // the one in flight, so it ends with no failure of its own.
@@ -67,7 +67,7 @@ impl QuillApp {
             })
         {
             self.group_call_screen.clear_stream_joining();
-        } else if self.session().is_some_and(|session| {
+        } else if self.main_session().is_some_and(|session| {
             // The call's transport failed: a join clears it, so while a
             // join waits it is that join's failure (a failed screen share
             // is kept apart, `screen_share_error`).
@@ -79,7 +79,7 @@ impl QuillApp {
         }) {
             // The connect failed without a join error.
             self.stream_join_failed();
-        } else if self.session().is_some_and(|session| {
+        } else if self.main_session().is_some_and(|session| {
             // The join's own stage is the transport's: it left `Joining`
             // with no answer and no connect (the request's error, or it
             // never went out). An error of anything else in the call is not
@@ -92,7 +92,7 @@ impl QuillApp {
         }) {
             // The join's refusal is already noted; say so only when not.
             if self
-                .session()
+                .main_session()
                 .is_some_and(|s| s.calls.group_call_error.is_some())
             {
                 self.group_call_screen.clear_stream_joining();
@@ -109,7 +109,7 @@ impl QuillApp {
             return;
         }
         let joined = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .is_some_and(|call| call.id == id && call.is_joined);
         if joined {
@@ -129,11 +129,10 @@ impl QuillApp {
         // The fetch of the call it asked for failed: no call will come for
         // this wish, whatever other call is tracked meanwhile.
         if let StreamJoinIntent::Call(id) | StreamJoinIntent::Join(id) = intent {
-            let failed = if let Some(live) = self.live.as_mut() {
+            let failed = if let Some(live) = self.main_client_mut() {
                 live.driver.session.calls.take_group_call_fetch_failure(id)
             } else {
-                self.demo_session
-                    .as_mut()
+                self.main_demo_mut()
                     .is_some_and(|session| session.calls.take_group_call_fetch_failure(id))
             };
             if failed {
@@ -142,13 +141,13 @@ impl QuillApp {
             }
         }
         let Some(call) = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
         else {
             // The request that fetches the call failed: no call will come
             // for this wish, so it must not join one much later.
             if self
-                .session()
+                .main_session()
                 .is_some_and(|s| s.calls.group_call_error.is_some())
             {
                 self.group_call_screen.clear_stream_wish();
@@ -179,9 +178,9 @@ impl QuillApp {
             StreamJoinIntent::Call(_) => {}
             StreamJoinIntent::Created { join_as, .. } => {
                 if join_as.is_some() {
-                    if let Some(live) = self.live.as_mut() {
+                    if let Some(live) = self.main_client_mut() {
                         live.driver.session.set_group_call_join_as(join_as);
-                    } else if let Some(session) = self.demo_session.as_mut() {
+                    } else if let Some(session) = self.main_demo_mut() {
                         session.set_group_call_join_as(join_as);
                     }
                 }

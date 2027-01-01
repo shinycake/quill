@@ -184,7 +184,7 @@ pub(crate) struct CallBoxes {
     /// to start and the rating afterwards show there
     /// (`QuillApp::call_card_window`). An answered call's card is the
     /// main window's.
-    pub(super) card_window: Option<quill::ids::ChatId>,
+    pub(super) card_window: Option<super::chat_window::WindowKey>,
 }
 
 impl CallBoxes {
@@ -214,7 +214,7 @@ impl super::on_screen::Farewell for CallBoxes {
         cx: &mut gpui_kit::Context<super::app::QuillApp>,
     ) {
         if app
-            .session()
+            .main_session()
             .is_some_and(|session| session.calls.call_link_stage.confirm().is_some())
         {
             app.cancel_call_link_leave(cx);
@@ -223,7 +223,7 @@ impl super::on_screen::Farewell for CallBoxes {
         app.end_call_add_people();
         // A confirmed link waiting for its call to end is abandoned too: it
         // must not open a join screen after switching back.
-        if let Some(live) = app.live.as_mut() {
+        if let Some(live) = app.main_client_mut() {
             live.driver.session.calls.call_link_stage.abandon();
         }
     }

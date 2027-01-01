@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -36,7 +37,7 @@ fn open_demo(cx: &mut TestAppContext) -> (Entity<QuillApp>, Entity<QuillShell>, 
 
 fn type_bio(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, text: &str) {
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             if let Some(dialog) = &app.dialogs.edit_profile_dialog {
                 dialog
                     .bio_input
@@ -51,23 +52,23 @@ fn type_bio(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, text: &str) {
 fn save_is_disabled_until_a_field_changes(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
-    assert!(!app.read_with(vcx, |app, cx| app.profile_form_can_save(cx)));
+    assert!(!app.peek(vcx, |app, cx| app.profile_form_can_save(cx)));
     // A click on the disabled Save sends nothing: the demo-mode note a
     // real attempt would leave stays unset.
     vcx.update(|window, cx| window.click("edit-profile-save", cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| {
+    assert!(app.peek(vcx, |app, _| {
         !app.connection.status_note().contains("Demo mode")
     }));
     type_bio(&app, vcx, "A new bio");
-    assert!(app.read_with(vcx, |app, cx| app.profile_form_can_save(cx)));
+    assert!(app.peek(vcx, |app, cx| app.profile_form_can_save(cx)));
     vcx.update(|window, cx| window.click("edit-profile-save", cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| {
+    assert!(app.peek(vcx, |app, _| {
         app.connection.status_note().contains("Demo mode")
     }));
     // Typing the opening text back disables it again.
-    let original = app.read_with(vcx, |app, _| {
+    let original = app.peek(vcx, |app, _| {
         app.dialogs
             .edit_profile_dialog
             .as_ref()
@@ -75,10 +76,10 @@ fn save_is_disabled_until_a_field_changes(cx: &mut TestAppContext) {
             .unwrap_or_default()
     });
     type_bio(&app, vcx, &original);
-    assert!(!app.read_with(vcx, |app, cx| app.profile_form_can_save(cx)));
+    assert!(!app.peek(vcx, |app, cx| app.profile_form_can_save(cx)));
     // Over the bio limit it stays disabled.
     type_bio(&app, vcx, &"x".repeat(200));
-    assert!(!app.read_with(vcx, |app, cx| app.profile_form_can_save(cx)));
+    assert!(!app.peek(vcx, |app, cx| app.profile_form_can_save(cx)));
 }
 
 #[gpui_kit::test]
@@ -116,7 +117,7 @@ fn escape_discards_the_edits(cx: &mut TestAppContext) {
     type_bio(&app, vcx, "Unsaved");
     vcx.update(|window, cx| window.press("escape", cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.dialogs.edit_profile_dialog.is_none()));
+    assert!(app.peek(vcx, |app, _| app.dialogs.edit_profile_dialog.is_none()));
     assert!(shell.read_with(vcx, |s, _| s.open_dialog != Some(DialogKind::EditProfile)));
 }
 
@@ -127,7 +128,7 @@ fn cancel_closes_without_saving(cx: &mut TestAppContext) {
     type_bio(&app, vcx, "Unsaved");
     vcx.update(|window, cx| window.click("edit-profile-cancel", cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.dialogs.edit_profile_dialog.is_none()));
+    assert!(app.peek(vcx, |app, _| app.dialogs.edit_profile_dialog.is_none()));
 }
 
 /// Sweep r4-10 round 4: opening the box again while an operation of the
@@ -140,8 +141,8 @@ fn reopening_the_box_forgets_its_wait_and_its_username_check(cx: &mut TestAppCon
     let (app, _shell, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
     let id = RequestId(51);
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.session_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.main_session_mut() {
             session.acks.expect(id);
             session
                 .users_state
@@ -152,16 +153,16 @@ fn reopening_the_box_forgets_its_wait_and_its_username_check(cx: &mut TestAppCon
             dialog.op = SectionOp::Sending(id);
         }
     });
-    vcx.update(|window, cx| app.update(cx, |app, cx| app.open_edit_profile_dialog(window, cx)));
-    app.update(vcx, |app, _| {
-        let Some(session) = app.session_mut() else {
+    vcx.update(|window, cx| app.act(cx, |app, cx| app.open_edit_profile_dialog(window, cx)));
+    app.act(vcx, |app, _| {
+        let Some(session) = app.main_session_mut() else {
             return;
         };
         assert_eq!(session.users_state.username_check.pending(), None);
         session.acks.settle(id, Answer::Done);
         assert!(session.acks.take(id).is_none(), "the old wait is forgotten");
     });
-    assert!(app.read_with(vcx, |app, _| {
+    assert!(app.peek(vcx, |app, _| {
         app.dialogs
             .edit_profile_dialog
             .as_ref()

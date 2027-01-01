@@ -21,7 +21,7 @@ pub(super) enum PlaylistSource {
 impl QuillApp {
     /// The list a press on `id` in the view in place starts from.
     pub(super) fn playlist_source_in_view(&self, chat: ChatId, id: MessageId) -> PlaylistSource {
-        let Some(session) = self.session() else {
+        let Some(session) = self.main_session() else {
             return PlaylistSource::Chat;
         };
         let holds = |messages: &HistoryMessages| messages.get(&id.0).is_some();
@@ -55,7 +55,7 @@ impl QuillApp {
     /// started from, while it is loaded; else the chat's history, or the
     /// topic holding the track when the history does not.
     pub(super) fn playlist_messages(&self, chat: ChatId) -> Option<&HistoryMessages> {
-        let session = self.session()?;
+        let session = self.main_session()?;
         let main = || session.histories.get(&chat.0).map(|h| &h.messages);
         let Some(track) = self
             .playback

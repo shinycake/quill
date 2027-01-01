@@ -55,7 +55,7 @@ impl QuillApp {
         user_id: i64,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let user = session.user(user_id)?;
         let info = session.user_full_info(user_id);
         let is_self = session.my_user_id == Some(user_id);

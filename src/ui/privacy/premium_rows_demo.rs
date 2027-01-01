@@ -24,7 +24,7 @@ register_demos![
 impl QuillApp {
     fn demo_privacy_premium(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let mode = std::env::var("QUILL_DEMO_PRIVACY").unwrap_or_default();
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);

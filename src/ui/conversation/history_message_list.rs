@@ -54,7 +54,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.begin_effect_notes_pass();
-        let session = self.session();
+        let session = self.window_session();
         let jump_serial = session.map_or(0, |s| s.search.chat_search.jump_serial);
         // The jump the rows highlight, by serial: the same message asked
         // for again is a new jump.
@@ -192,7 +192,7 @@ impl QuillApp {
             {
                 let plan = super::row_chrome::plan_media_remeasure_for(
                     &rows,
-                    self.session(),
+                    self.window_session(),
                     self.history.media_signature,
                     media_signature,
                 );
@@ -379,7 +379,7 @@ impl QuillApp {
         self.sync_sponsored_spots(id, cx);
         let (mentions, reactions, poll_votes) = chat
             .as_ref()
-            .and_then(|c| self.session().map(|s| s.corner_counts(c.id)))
+            .and_then(|c| self.window_session().map(|s| s.corner_counts(c.id)))
             .unwrap_or((0, 0, 0));
         let corner_buttons =
             self.jump_corner_buttons(mentions, reactions, poll_votes, unread_count, has_newer, cx);
@@ -393,7 +393,7 @@ impl QuillApp {
         let target = self.history_redraw_target();
         self.prepare_speed_pill(cx);
         self.players.inline_videos.begin_render(
-            self.windows.scope,
+            self.windows.here().os(),
             target,
             self.history.measure.get().pane(),
             cx,
@@ -448,7 +448,7 @@ impl QuillApp {
         // Built for a chat window: the work the rows defer (paging, GIF
         // autoplay, the jump button) runs with that window's state in
         // place (`in_window_scope`).
-        let window_chat = self.windows.scope;
+        let window_chat = self.windows.here();
         // The deferred work also belongs to the account on screen now.
         let screen = self.screen_epoch();
         super::selectable_text::selection_viewport(

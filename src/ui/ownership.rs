@@ -38,7 +38,9 @@ impl QuillApp {
     /// channels the viewer owns.
     fn can_offer_ownership(&self, chat_id: ChatId) -> bool {
         self.group_flavor(chat_id).is_some()
-            && self.session().is_some_and(|s| s.chat_is_owner(chat_id))
+            && self
+                .window_session()
+                .is_some_and(|s| s.chat_is_owner(chat_id))
     }
 
     /// Group info "Transfer ownership": pick the new owner, then confirm
@@ -85,7 +87,7 @@ impl QuillApp {
     ) {
         self.admin.ownership_dialog = Some(OwnershipDialog::new(window, cx, chat_id, stage));
         self.open_box(DialogKind::Ownership);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // A request that cannot be sent leaves its stage `Failed`: the
             // box draws it with Retry.
             live.driver.open_ownership(chat_id);
@@ -102,7 +104,7 @@ impl QuillApp {
     /// while one is out and none has people yet, the first failure when
     /// there is nobody to show.
     fn ownership_pool_state(&self, chat_id: ChatId) -> PoolView {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return PoolView::Ready;
         };
         let groups = &session.groups;
@@ -138,7 +140,7 @@ impl QuillApp {
 
     /// The people the new owner may be: admins, then members.
     fn ownership_candidates(&self, chat_id: ChatId) -> Vec<(i64, bool)> {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return Vec::new();
         };
         let mut pool: Vec<ParsedChatMember> = Vec::new();
@@ -172,7 +174,7 @@ impl QuillApp {
         if let Some(dialog) = self.admin.ownership_dialog.as_mut() {
             dialog.stage = stage;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver
                 .session
                 .groups
@@ -208,7 +210,7 @@ impl QuillApp {
         };
         let password = input.read(cx).value().to_string();
         let missing_password = password.is_empty();
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.window_client_mut().map(|live| {
             live.driver
                 .transfer_chat_ownership(chat_id, user_id, &password, leave_after)
         });
@@ -246,8 +248,7 @@ impl QuillApp {
     /// and, for "appoint and leave", leaves the chat.
     pub(super) fn finish_ownership_transfer_ui(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(done) = self
-            .live
-            .as_mut()
+            .window_client_mut()
             .and_then(|live| live.driver.session.groups.ownership.transfer.take_done())
         else {
             return false;
@@ -313,12 +314,12 @@ impl QuillApp {
                 GroupFlavor::BasicGroup => (false, true),
             };
             let chat_title = this
-                .session()
+                .window_session()
                 .and_then(|s| s.chats.get(&chat_id.0))
                 .map(|c| c.title.clone())
                 .unwrap_or_default();
             let ownership = this
-                .session()
+                .window_session()
                 .map(|s| s.groups.ownership.clone())
                 .unwrap_or_default();
             let muted = cx.theme().muted_foreground;
@@ -361,7 +362,7 @@ impl QuillApp {
                                     .label(tr(keys::Q_PEOPLE_RETRY))
                                     .ghost()
                                     .on_click(cx.listener(move |this, _, _, cx| {
-                                        if let Some(live) = this.live.as_mut() {
+                                        if let Some(live) = this.window_client_mut() {
                                             let _ =
                                                 live.driver.fetch_chat_owner_after_leaving(chat_id);
                                         }
@@ -457,7 +458,7 @@ impl QuillApp {
                                             .label(tr(keys::Q_PEOPLE_RETRY))
                                             .ghost()
                                             .on_click(cx.listener(move |this, _, _, cx| {
-                                                if let Some(live) = this.live.as_mut() {
+                                                if let Some(live) = this.window_client_mut() {
                                                     live.driver
                                                         .request_ownership_candidates(chat_id);
                                                 }
@@ -559,7 +560,7 @@ impl QuillApp {
                                         .label(tr(keys::Q_PEOPLE_RETRY))
                                         .ghost()
                                         .on_click(cx.listener(|this, _, _, cx| {
-                                            if let Some(live) = this.live.as_mut() {
+                                            if let Some(live) = this.window_client_mut() {
                                                 let _ = live.driver.check_can_transfer_ownership();
                                             }
                                             cx.notify();

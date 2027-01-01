@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::glass::probe::SystemGlass;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext, px, size};
@@ -87,7 +88,7 @@ fn appearance_page(
     });
     let app = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.set_appearance(cx, |a| a.material = Material::Glass);
         crate::ui::glass::set_system(reading, cx);
         app.open_settings(Some(Page::Appearance), cx);
