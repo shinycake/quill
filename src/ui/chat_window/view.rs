@@ -597,6 +597,11 @@ impl Element for WindowScope {
             window.on_key_event(move |_: &KeyUpEvent, phase, _, cx| released(phase, cx));
             window.on_action(TypeId::of::<Confirm>(), move |_, phase, _, cx| {
                 heard(phase, cx);
+                // Only listening: an action counts as handled once a bubble
+                // listener ran, and then its key goes no further.
+                if phase == DispatchPhase::Bubble {
+                    cx.propagate();
+                }
             });
         }
         let mut child = std::mem::replace(&mut self.child, Empty.into_any_element());

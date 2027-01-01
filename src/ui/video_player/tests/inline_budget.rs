@@ -2,6 +2,7 @@
 //! nothing, and those Quill's decoder takes over stay within it.
 
 use super::{Script, calls, queue_backend};
+use crate::ui::chat_window::OsWindow;
 use crate::ui::inline_players::{INLINE_DECODE_BUDGET, InlineVideos, Panel, RELEASE_AFTER};
 use crate::ui::inline_video::InlineTile;
 use crate::ui::message_media::MediaFrameKind;
@@ -45,9 +46,16 @@ fn next_clip(taken_over: bool) -> Rc<RefCell<Script>> {
 /// A history pass with `rows` rendered, `painted` of them in view.
 fn history_pass(cx: &mut TestAppContext, videos: &Rc<InlineVideos>, rows: &[Key], painted: &[Key]) {
     cx.update(|cx| {
-        videos.begin_render(None, None, px(800.), cx);
+        videos.begin_render(OsWindow::Main, None, px(800.), cx);
         for &key in rows {
-            videos.frame(None, key, tile(), None, || Some("clip.mp4".into()), cx);
+            videos.frame(
+                OsWindow::Main,
+                key,
+                tile(),
+                None,
+                || Some("clip.mp4".into()),
+                cx,
+            );
         }
         for key in painted {
             if let Some(player) = videos.player(*key) {
@@ -132,9 +140,16 @@ fn the_gif_panels_av1_clips_are_counted(cx: &mut TestAppContext) {
     let scripts: Vec<_> = cells.iter().map(|_| next_clip(true)).collect();
     let render = |cx: &mut TestAppContext, cells: &[Key]| {
         cx.update(|cx| {
-            videos.begin_panel_render(None, Panel::Gifs);
+            videos.begin_panel_render(OsWindow::Main, Panel::Gifs);
             for &key in cells {
-                videos.frame(None, key, tile(), None, || Some("clip.mp4".into()), cx);
+                videos.frame(
+                    OsWindow::Main,
+                    key,
+                    tile(),
+                    None,
+                    || Some("clip.mp4".into()),
+                    cx,
+                );
             }
         });
         cx.run_until_parked();

@@ -7,9 +7,8 @@
 //!
 //! The window goes when the clip's message is deleted, the app locks, the
 //! account it belongs to logs out (tdesktop's `itemRemoved`,
-//! `passcodeLockChanges`, `sessionChanges`), and when another sound
-//! starts ([`QuillApp::sound_starts`]). Switching to another account
-//! keeps it playing, as tdesktop keeps the other account's session.
+//! `passcodeLockChanges`, `sessionChanges`), when another sound starts
+//! ([`QuillApp::sound_starts`]), and when another account comes on screen.
 #![deny(clippy::indexing_slicing)]
 
 use super::*;
