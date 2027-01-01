@@ -144,3 +144,6 @@
 "qll_chatlist_suggestion_password_about" = "你的帳號受兩步驟驗證保護。還記得密碼嗎？";
 "qll_chatlist_suggestion_premium_title" = "升級到 Telegram Premium";
 "qll_chatlist_suggestion_premium_about" = "把 Telegram Premium 從每月付款改成每年付款。";
+// The account rows at the top of the main menu (screen-reader parts).
+"qll_chatlist_a11y_account" = "帳號：{name}";
+"qll_chatlist_a11y_account_unread#other" = "{count} 則未讀";

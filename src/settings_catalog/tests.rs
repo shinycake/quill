@@ -137,10 +137,10 @@ fn common_queries_land_on_the_right_setting() {
     );
     assert_eq!(
         top("update automatically").first(),
-        Some(&"system.auto_update")
+        Some(&"updates.auto_update")
     );
     for query in ["auto update", "automatic updates", "disable updates"] {
-        assert!(top(query).contains(&"system.auto_update"), "{query}");
+        assert!(top(query).contains(&"updates.auto_update"), "{query}");
     }
     assert!(top("drk mode").contains(&"appearance.night_mode"));
 }
@@ -268,4 +268,42 @@ fn autoplay_searches_land_on_battery_and_animations() {
     }
     // None of them is left on the Chats page.
     assert!(all().all(|entry| !entry.id.starts_with("chats.autoplay")));
+}
+
+#[test]
+fn the_update_settings_are_found_on_their_own_page() {
+    let page = Page::from_id("updates").expect("the page");
+    let above_about = Page::ALL.iter().position(|p| *p == page).map(|at| at + 1);
+    assert_eq!(
+        above_about,
+        Page::ALL.iter().position(|p| *p == Page::About)
+    );
+    for (query, id) in [
+        ("update automatically", "updates.auto_update"),
+        ("check for updates", "updates.check_updates"),
+        ("changelog", "updates.release_notes"),
+        ("disable updates", "updates.auto_update"),
+        ("quill updates", "updates.auto_update"),
+    ] {
+        let found = top(query);
+        assert!(found.contains(&id), "{query}: {found:?}");
+        assert_eq!(find(id).map(|entry| entry.page), Some(page));
+    }
+}
+
+#[test]
+fn recent_searches_saved_under_the_old_update_ids_open_the_new_page() {
+    let saved = r#"{"ids":["system.check_updates","updates.auto_update","gone.entry",
+        "system.release_notes","updates.auto_update","system.tray_icon"]}"#;
+    let recent: super::RecentSearches = serde_json::from_str(saved).expect("reads");
+    assert_eq!(
+        recent.ids().collect::<Vec<_>>(),
+        [
+            "updates.check_updates",
+            "updates.auto_update",
+            "updates.release_notes",
+            "system.tray_icon",
+        ],
+        "mapped in place, once each; unknown ids hidden"
+    );
 }

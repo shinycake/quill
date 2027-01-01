@@ -63,3 +63,24 @@ impl QuillApp {
 pub(in crate::ui) fn accounts_unread_pill(unread: AccountUnread, cx: &App) -> AnyElement {
     super::account_row::counter_pill("accounts-menu", unread, cx)
 }
+
+impl QuillApp {
+    /// What another account's row at the top of the main menu shows beside
+    /// its name: what the Accounts box shows.
+    pub(in crate::ui) fn menu_account_badge(&self, key: &AccountKey) -> RowBadge {
+        self.background
+            .client(key)
+            .map_or(RowBadge::Nothing, |client| {
+                super::account_row::row_badge(&client.stage.status(), client.unread)
+            })
+    }
+}
+
+/// Another account's counter on its row at the top of the main menu.
+pub(in crate::ui) fn menu_account_pill(
+    key: &AccountKey,
+    unread: AccountUnread,
+    cx: &App,
+) -> AnyElement {
+    super::account_row::counter_pill(&format!("menu-account-unread-{key}"), unread, cx)
+}

@@ -87,12 +87,13 @@ impl<S: JsonSender> ConnectDriver<S> {
         outcome.progress(
             self.system_proxy_tick(&crate::system_proxy::latest(self.wants_system_proxy())),
         );
+        // User avatars a view showed without a file. In the background only
+        // the main menu's account row asks: the account's own picture.
+        outcome.progress(self.download_claimed_avatars());
         let TickScope::OnScreen { settings_open } = scope else {
             outcome.progress(committed);
             return outcome;
         };
-        // User avatars the last frames showed without a file.
-        outcome.progress(self.download_claimed_avatars());
         // Settings → My Grams: the balance probe and unknown names.
         outcome.progress(self.grams_tick(settings_open));
         // Bots named by a group's command list that the app does not know.

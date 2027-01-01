@@ -693,7 +693,7 @@ fn a_claimed_avatar_survives_an_error_and_a_cancel_and_ignores_data_saver() {
     tick_on_screen(&mut driver);
     assert_eq!(avatar_downloads(&recorder, 94).len(), 1);
     driver.session.settings.media_prefs.data_saver = false;
-    // 4. Background scope never drains.
+    // 4. A background account's claim (its main menu row) is sent too.
     feed(&mut driver, &avatar_user(45, 95));
     assert_eq!(driver.session.user_photo_path(45), None);
     driver.poll_ticks(
@@ -701,7 +701,7 @@ fn a_claimed_avatar_survives_an_error_and_a_cancel_and_ignores_data_saver() {
         crate::clock::Instant::now(),
         ONLINE,
     );
-    assert!(avatar_downloads(&recorder, 95).is_empty());
+    assert_eq!(avatar_downloads(&recorder, 95).len(), 1);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

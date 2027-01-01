@@ -33,6 +33,7 @@ fn page_icon(page: Page) -> IconName {
         Page::System => IconName::Settings,
         Page::Telegram => IconName::Star,
         Page::About => IconName::Info,
+        Page::AppUpdates => IconName::Download,
         Page::Advanced => IconName::CodeXml,
     }
 }
@@ -57,6 +58,7 @@ fn page_id(page: Page) -> &'static str {
         Page::System => "settings-nav-system",
         Page::Telegram => "settings-nav-telegram",
         Page::About => "settings-nav-about",
+        Page::AppUpdates => "settings-nav-app-updates",
         Page::Advanced => "settings-nav-advanced",
     }
 }

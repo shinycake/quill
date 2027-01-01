@@ -1,6 +1,7 @@
 //! Release checks run off the UI thread. One button carries the update
 //! through its steps (`UpdateControl`): Check for updates, Update Quill,
-//! the download, Restart to update. It sits in Settings and, while there is
+//! the download, Restart to update. It is the App Updates page of Settings
+//! and, while there is
 //! an update to act on, in the title bar beside search (`update_pill`). Quill checks at launch and every few hours, and downloads a
 //! new release without a click; a downloaded update also installs the next
 //! time Quill starts (`update_install::apply_on_start`). "Update
@@ -379,21 +380,18 @@ impl QuillApp {
     pub(in crate::ui) fn update_settings_section(&self, cx: &mut Context<Self>) -> AnyElement {
         let control = self.update_control();
         let status = self.preferences.update_state.label();
+        // The page's title heads the card; a screen reader still hears what
+        // the group is.
         let mut section = div()
+            .id("quill-updates")
+            .role(Role::Group)
+            .aria_label(tr(keys::Q_OPS_QUILL_UPDATES))
             .flex()
             .flex_col()
             .gap_2()
             .child(
-                div()
-                    .id("quill-updates-heading")
-                    .role(Role::Heading)
-                    .aria_label(tr(keys::Q_OPS_QUILL_UPDATES))
-                    .font_semibold()
-                    .child(tr(keys::Q_OPS_QUILL_UPDATES)),
-            )
-            .child(
                 self.setting_spot(
-                    &["system.auto_update"],
+                    &["updates.auto_update"],
                     self.appearance_toggle_section(
                         cx,
                         tr(keys::SETTINGS_UPDATE_AUTOMATICALLY),
@@ -419,11 +417,14 @@ impl QuillApp {
             .child(
                 self.setting_stand_in(
                     self.known_release().is_none(),
-                    &["system.release_notes"],
+                    &["updates.release_notes"],
                     self.setting_spot(
-                        &["system.check_updates"],
+                        &["updates.check_updates"],
                         div()
                             .flex()
+                            // The two buttons do not fit one line of a narrow
+                            // window in every language.
+                            .flex_wrap()
                             .gap_2()
                             // While it downloads the status line above says so.
                             .when(
@@ -448,7 +449,7 @@ impl QuillApp {
             )
             .children(
                 self.update_release_notes(cx)
-                    .map(|notes| self.setting_spot(&["system.release_notes"], notes, cx)),
+                    .map(|notes| self.setting_spot(&["updates.release_notes"], notes, cx)),
             );
         if matches!(self.preferences.update_state, UpdateState::Installed(..)) {
             section = section.child(

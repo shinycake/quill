@@ -149,3 +149,9 @@
 "qll_chatlist_suggestion_password_about" = "Аккаунт защищён двухэтапной проверкой. Вы всё ещё помните пароль?";
 "qll_chatlist_suggestion_premium_title" = "Перейти на Telegram Premium";
 "qll_chatlist_suggestion_premium_about" = "Перейдите с ежемесячной оплаты на годовую подписку Telegram Premium.";
+// The account rows at the top of the main menu (screen-reader parts).
+"qll_chatlist_a11y_account" = "Аккаунт: {name}";
+"qll_chatlist_a11y_account_unread#one" = "{count} непрочитанное";
+"qll_chatlist_a11y_account_unread#few" = "{count} непрочитанных";
+"qll_chatlist_a11y_account_unread#many" = "{count} непрочитанных";
+"qll_chatlist_a11y_account_unread#other" = "{count} непрочитанных";

@@ -1,12 +1,15 @@
 //! The main menu (the chat list's top-left button): a popover with a
 //! filter field, a grid of icon tiles and the Night Mode switch. Which
 //! tiles exist, the filter and the keyboard moves are decided in
-//! `quill::main_menu`; this file draws them from `MainMenuUi`.
+//! `quill::main_menu`; this file draws them from `MainMenuUi`. With two or
+//! more accounts their rows (`main_menu_accounts`) sit above the field, and
+//! the whole panel scrolls in a window too short for it.
 #![deny(clippy::indexing_slicing)]
 
 use super::app::QuillApp;
 use super::navigation::NavigationAction;
 use super::pressable::{PressableDiv, focus_ring, hover_fill};
+use super::scroll_bar::ScrollBarred as _;
 use crate::ui::glass::{GlassRole, GlassSurface as _};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
@@ -16,8 +19,9 @@ use gpui_kit::component::switch::Switch;
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use quill::ids::AccountKey;
 use quill::lang::{keys, tr};
-use quill::main_menu::{Entry, Step, entries, matches_filter, step};
+use quill::main_menu::{Entry, Spot, Step, entries, matches_filter, menu_step};
 
 /// Tiles per grid row.
 const COLUMNS: usize = 3;
@@ -27,18 +31,22 @@ fn tile_selector(entry: Entry) -> String {
     format!("main-menu-tile-{entry:?}").to_lowercase()
 }
 
-/// Closed, or open with the tile Enter opens (moved with the arrow keys;
-/// `None` until an arrow is pressed or the filter has text).
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// The window's height the scrolling panel leaves free: the header above
+/// the menu, the popover's own padding, and the space below the menu.
+const ABOVE_MENU: Pixels = px(140.);
+
+/// Closed, or open with what Enter opens (moved with the arrow keys; `None`
+/// until an arrow is pressed or the filter has text).
+#[derive(Clone, PartialEq, Eq)]
 pub(super) enum MenuStage {
     Closed,
-    Open { highlight: Option<usize> },
+    Open { highlight: Option<Spot<AccountKey>> },
 }
 
 impl MenuStage {
-    fn highlight(self) -> Option<usize> {
+    fn highlight(&self) -> Option<&Spot<AccountKey>> {
         match self {
-            Self::Open { highlight } => highlight,
+            Self::Open { highlight } => highlight.as_ref(),
             Self::Closed => None,
         }
     }
@@ -47,6 +55,8 @@ impl MenuStage {
 pub(crate) struct MainMenuUi {
     pub(super) stage: MenuStage,
     pub(super) filter: Entity<InputState>,
+    /// The panel's scroll while it has account rows.
+    scroll: ScrollHandle,
 }
 
 impl MainMenuUi {
@@ -59,7 +69,7 @@ impl MainMenuUi {
                 if matches!(event, InputEvent::Change) {
                     let typed = !state.read(cx).value().trim().is_empty();
                     if let MenuStage::Open { highlight } = &mut this.main_menu.stage {
-                        *highlight = typed.then_some(0);
+                        *highlight = typed.then_some(Spot::Tile(0));
                     }
                     cx.notify();
                 }
@@ -69,6 +79,7 @@ impl MainMenuUi {
         Self {
             stage: MenuStage::Closed,
             filter,
+            scroll: ScrollHandle::new(),
         }
     }
 }
@@ -115,6 +126,15 @@ fn action(entry: Entry) -> NavigationAction {
         Entry::MarkRead => NavigationAction::MarkRead,
         Entry::Accounts => NavigationAction::Accounts,
         Entry::Settings => NavigationAction::Settings,
+    }
+}
+
+/// The scrolling panel's child that shows `spot`: the account rows, the
+/// line under them and the filter field, then the lines of tiles.
+fn scroll_child(spot: &Spot<AccountKey>, accounts: &[AccountKey]) -> Option<usize> {
+    match spot {
+        Spot::Account(key) => accounts.iter().position(|k| k == key),
+        Spot::Tile(i) => Some(accounts.len() + 2 + i / COLUMNS),
     }
 }
 
@@ -174,6 +194,7 @@ impl QuillApp {
             MenuStage::Closed
         };
         if open {
+            self.main_menu.scroll.set_offset(Point::default());
             self.main_menu
                 .filter
                 .update(cx, |input, cx| input.set_value("", window, cx));
@@ -196,24 +217,36 @@ impl QuillApp {
             _ => return,
         };
         let tiles = self.main_menu_tiles(cx);
+        let accounts: Vec<AccountKey> = self.menu_accounts().into_iter().map(|a| a.key).collect();
         match move_to {
             Some(dir) => {
+                let next = menu_step(
+                    self.main_menu.stage.highlight(),
+                    dir,
+                    &accounts,
+                    tiles.len(),
+                    COLUMNS,
+                );
+                if !accounts.is_empty()
+                    && let Some(child) = next.as_ref().and_then(|s| scroll_child(s, &accounts))
+                {
+                    self.main_menu.scroll.scroll_to_item(child);
+                }
                 if let MenuStage::Open { highlight } = &mut self.main_menu.stage {
-                    *highlight = step(*highlight, dir, tiles.len(), COLUMNS);
+                    *highlight = next;
                 }
                 cx.notify();
             }
-            None => {
-                let Some(entry) = self
-                    .main_menu
-                    .stage
-                    .highlight()
-                    .and_then(|i| tiles.get(i).copied())
-                else {
-                    return;
-                };
-                self.activate_main_menu(entry, window, cx);
-            }
+            None => match self.main_menu.stage.highlight().cloned() {
+                Some(Spot::Account(key)) => self.activate_menu_account(&key, window, cx),
+                Some(Spot::Tile(i)) => {
+                    let Some(entry) = tiles.get(i).copied() else {
+                        return;
+                    };
+                    self.activate_main_menu(entry, window, cx);
+                }
+                None => return,
+            },
         }
         cx.stop_propagation();
     }
@@ -257,41 +290,83 @@ impl QuillApp {
         self.with_other_accounts_dot(popover)
     }
 
-    fn main_menu_panel(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn main_menu_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let tiles = self.main_menu_tiles(cx);
-        let highlight = self.main_menu.stage.highlight();
-        let mut grid = div().grid().grid_cols(COLUMNS as u16).gap_1();
-        for (i, entry) in tiles.iter().copied().enumerate() {
-            grid = grid.child(self.main_menu_tile(entry, highlight == Some(i), cx));
-        }
-        let body = if tiles.is_empty() {
+        let accounts = self.menu_accounts();
+        let highlight = self.main_menu.stage.highlight().cloned();
+        let lit_tile = |i| highlight == Some(Spot::Tile(i));
+        let filter = Input::new(&self.main_menu.filter)
+            .prefix(Icon::new(IconName::Search))
+            .cleanable(true);
+        let (muted, border) = (cx.theme().muted_foreground, cx.theme().border);
+        let no_results = || {
             div()
                 .py_6()
                 .flex()
                 .justify_center()
                 .text_sm()
-                .text_color(cx.theme().muted_foreground)
+                .text_color(muted)
                 .child(tr(keys::Q_MEDIA_NO_RESULTS))
-                .into_any_element()
-        } else {
-            grid.into_any_element()
         };
-        div()
+        let line = move || div().h_px().bg(border);
+        let panel = div()
             .id("main-menu-panel")
             .flex()
             .flex_col()
-            .gap_2()
             .capture_key_down(cx.listener(|this, event, window, cx| {
                 this.main_menu_key(event, window, cx);
-            }))
-            .child(
-                Input::new(&self.main_menu.filter)
-                    .prefix(Icon::new(IconName::Search))
-                    .cleanable(true),
-            )
-            .child(body)
-            .child(div().h_px().bg(cx.theme().border))
-            .child(self.night_mode_row(cx))
+            }));
+        if accounts.is_empty() {
+            let body = if tiles.is_empty() {
+                no_results().into_any_element()
+            } else {
+                let mut grid = div().grid().grid_cols(COLUMNS as u16).gap_1();
+                for (i, entry) in tiles.iter().copied().enumerate() {
+                    grid = grid.child(self.main_menu_tile(entry, lit_tile(i), cx));
+                }
+                grid.into_any_element()
+            };
+            return panel
+                .gap_2()
+                .child(filter)
+                .child(body)
+                .child(line())
+                .child(self.night_mode_row(cx))
+                .into_any_element();
+        }
+        // Each account row and each line of tiles is a child of its own, so
+        // the keyboard can scroll to it (`scroll_child`).
+        let mut panel = panel
+            .debug_selector(|| "main-menu-scroll".into())
+            .max_h((window.viewport_size().height - ABOVE_MENU).max(px(120.)))
+            .overflow_y_scroll()
+            .scrollbar_for(&self.main_menu.scroll);
+        for account in &accounts {
+            let lit = highlight.as_ref() == Some(&Spot::Account(account.key.clone()));
+            let row = self.menu_account_row(account, lit, window, cx);
+            panel = panel.child(row.flex_none());
+        }
+        panel = panel
+            .child(line().flex_none().my_2())
+            .child(div().flex_none().mb_2().child(filter));
+        if tiles.is_empty() {
+            panel = panel.child(no_results().flex_none());
+        }
+        for (n, entries) in tiles.chunks(COLUMNS).enumerate() {
+            let mut grid = div()
+                .flex_none()
+                .grid()
+                .grid_cols(COLUMNS as u16)
+                .gap_1()
+                .when(n > 0, |grid| grid.mt_1());
+            for (i, entry) in entries.iter().copied().enumerate() {
+                grid = grid.child(self.main_menu_tile(entry, lit_tile(n * COLUMNS + i), cx));
+            }
+            panel = panel.child(grid);
+        }
+        panel
+            .child(line().flex_none().my_2())
+            .child(div().flex_none().child(self.night_mode_row(cx)))
             .into_any_element()
     }
 

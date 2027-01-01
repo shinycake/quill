@@ -252,7 +252,7 @@ impl Session {
     /// will send: the view that claimed draws nothing new, so no other
     /// pass may come for the poll loop's whole rest. A claim it would not
     /// send stays quiet, or a list with a stuck download pokes every frame.
-    pub(crate) fn user_photo_path_waking(&self, user_id: i64, wake: &Signal) -> Option<&str> {
+    pub fn user_photo_path_waking(&self, user_id: i64, wake: &Signal) -> Option<&str> {
         let file_id = self.users.get(&user_id)?.photo_small_file_id;
         self.claimed_avatar_path(file_id, wake)
     }

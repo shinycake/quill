@@ -144,3 +144,6 @@
 "qll_chatlist_suggestion_password_about" = "你的账号开着两步验证。密码还记得吗？";
 "qll_chatlist_suggestion_premium_title" = "升级到 Telegram Premium";
 "qll_chatlist_suggestion_premium_about" = "把 Telegram Premium 从按月付费改成按年付费。";
+// The account rows at the top of the main menu (screen-reader parts).
+"qll_chatlist_a11y_account" = "账号：{name}";
+"qll_chatlist_a11y_account_unread#other" = "{count} 条未读";

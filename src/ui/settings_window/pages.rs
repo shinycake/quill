@@ -171,13 +171,11 @@ impl QuillApp {
                 );
                 let mut system = vec![autostart, self.general_link_handler_section(cx)];
                 system.extend(self.general_send_to_section(cx));
-                column
-                    .children(cards(system))
-                    .children(cards(
-                        self.window_behavior_sections(quill::tray::tray_available(), cx),
-                    ))
-                    .children(cards([self.update_settings_section(cx)]))
+                column.children(cards(system)).children(cards(
+                    self.window_behavior_sections(quill::tray::tray_available(), cx),
+                ))
             }
+            Page::AppUpdates => column.children(cards([self.update_settings_section(cx)])),
             Page::Folders => column.child(self.folders_page(cx)),
             Page::DataStorage => column.child(self.data_storage_page(cx)),
             Page::Connection => column.child(self.proxy_settings_body(cx)),

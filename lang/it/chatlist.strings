@@ -145,3 +145,7 @@
 "qll_chatlist_suggestion_password_about" = "Il tuo account è protetto dalla verifica in due passaggi. Ti ricordi ancora la password?";
 "qll_chatlist_suggestion_premium_title" = "Passa a Telegram Premium";
 "qll_chatlist_suggestion_premium_about" = "Passa dal pagamento mensile a quello annuale per Telegram Premium.";
+// The account rows at the top of the main menu (screen-reader parts).
+"qll_chatlist_a11y_account" = "Account: {name}";
+"qll_chatlist_a11y_account_unread#one" = "{count} non letto";
+"qll_chatlist_a11y_account_unread#other" = "{count} non letti";
