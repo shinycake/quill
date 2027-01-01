@@ -9,7 +9,7 @@ use super::accent_strong;
 use super::actions::ShowAccount;
 use super::app::QuillApp;
 use super::background_accounts::chrome::menu_account_pill;
-use super::background_accounts::{ClientStage, Down};
+use super::background_accounts::{ClientStage, Down, RowBadge};
 use super::pressable::{PressableDiv, focus_ring, hover_fill};
 use crate::ui::glass::GlassRole;
 use gpui_kit::component::kbd::Kbd;
@@ -18,9 +18,9 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use quill::ids::AccountKey;
 use quill::lang::{keys, tr, tr_with, trn};
-use quill::notify_accounts::AccountUnread;
 use quill::settings::{AccountRecord, list_accounts};
 use quill::state::Session;
+use quill::wake::{self, Signal};
 use std::path::PathBuf;
 
 /// One row, as this draw reads it.
@@ -28,19 +28,20 @@ pub(super) struct MenuAccount {
     pub(super) key: AccountKey,
     name: String,
     photo: Option<PathBuf>,
-    /// Zero for the account on screen, as in the Accounts box.
-    unread: AccountUnread,
+    /// Nothing for the account on screen, as in the Accounts box.
+    badge: RowBadge,
     pub(super) active: bool,
     /// Its place in the registry, which the switch shortcuts count by.
     index: usize,
 }
 
-/// The signed-in user's name and downloaded picture.
-fn me(session: &Session, roots: &[PathBuf]) -> Option<(String, Option<PathBuf>)> {
+/// The signed-in user's name and downloaded picture. A missing picture is
+/// asked for, and `wake` pokes the loop that sends the request.
+fn me(session: &Session, roots: &[PathBuf], wake: &Signal) -> Option<(String, Option<PathBuf>)> {
     let id = session.my_user_id?;
     let name = session.user(id)?.display_name();
     let photo = session
-        .user_photo_path(id)
+        .user_photo_path_waking(id, wake)
         .and_then(|path| quill::local_path::sandboxed_display_path(path, roots));
     Some((name, photo))
 }
@@ -67,17 +68,18 @@ impl QuillApp {
         on_screen: Option<&AccountKey>,
     ) -> Option<MenuAccount> {
         let active = on_screen == Some(&record.key);
-        let mut unread = AccountUnread::default();
+        let mut badge = RowBadge::Nothing;
         let user = if active {
             self.session()
-                .and_then(|session| me(session, &self.media_display_roots()))
+                .and_then(|session| me(session, &self.media_display_roots(), &wake::UPDATES))
         } else {
+            badge = self.menu_account_badge(&record.key);
             let client = self.background.client(&record.key);
-            unread = client.map(|client| client.unread).unwrap_or_default();
             match client.map(|client| &client.stage) {
                 Some(ClientStage::Down(Down::NeedsSignIn | Down::SignedOut)) => return None,
                 Some(ClientStage::Ready(live) | ClientStage::Connecting(live)) => {
-                    me(&live.driver.session, &live.driver.tdlib_media_roots())
+                    let roots = live.driver.tdlib_media_roots();
+                    me(&live.driver.session, &roots, &wake::BACKGROUND_UPDATES)
                 }
                 Some(ClientStage::Down(Down::Failed(_))) | None => None,
             }
@@ -96,7 +98,7 @@ impl QuillApp {
             key: record.key,
             name,
             photo,
-            unread,
+            badge,
             active,
             index,
         })
@@ -111,11 +113,12 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let row = self.menu_accounts().into_iter().find(|row| &row.key == key);
+        // A row that signed out under the highlight does nothing.
+        let Some(row) = self.menu_accounts().into_iter().find(|row| &row.key == key) else {
+            return;
+        };
         self.set_main_menu_open(false, window, cx);
-        if let Some(row) = row
-            && !row.active
-        {
+        if !row.active {
             self.switch_account(&row.key, &row.name, window, cx);
         }
     }
@@ -128,11 +131,13 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let mut heard = tr_with(keys::Q_CHATLIST_A11Y_ACCOUNT, &[("name", &account.name)]);
-        if account.unread.count > 0 {
-            heard = format!(
-                "{heard}, {}",
-                trn(keys::Q_CHATLIST_A11Y_ACCOUNT_UNREAD, account.unread.count)
-            );
+        match &account.badge {
+            RowBadge::Status(status) => heard = format!("{heard}, {status}"),
+            RowBadge::Unread(unread) => {
+                let count = trn(keys::Q_CHATLIST_A11Y_ACCOUNT_UNREAD, unread.count);
+                heard = format!("{heard}, {count}");
+            }
+            RowBadge::Nothing => {}
         }
         if account.active {
             heard = format!("{heard}, {}", tr(keys::USERNAMES_ACTIVE));
@@ -152,6 +157,17 @@ impl QuillApp {
         let glass = super::glass::lens(GlassRole::Highlight, cx);
         let key = account.key.clone();
         let selector = format!("main-menu-account-{}", account.key);
+        let picture = if account.photo.is_some() {
+            format!("main-menu-photo-{}", account.key)
+        } else {
+            format!("main-menu-initials-{}", account.key)
+        };
+        let named = format!("main-menu-name-{}", account.name);
+        let status_selector = format!("main-menu-status-{}", account.key);
+        let status = match &account.badge {
+            RowBadge::Status(status) => Some(status.clone()),
+            RowBadge::Unread(_) | RowBadge::Nothing => None,
+        };
         div()
             .id(SharedString::from(selector.clone()))
             .debug_selector(move || selector)
@@ -176,6 +192,7 @@ impl QuillApp {
             })
             .child(
                 div()
+                    .debug_selector(move || picture)
                     .flex_none()
                     .p(px(1.))
                     .rounded_full()
@@ -195,13 +212,31 @@ impl QuillApp {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_sm()
-                    .truncate()
-                    .child(super::bidi_line::name_line(account.name.clone())),
+                    .child(
+                        div()
+                            .debug_selector(move || named)
+                            .text_sm()
+                            .truncate()
+                            .child(super::bidi_line::name_line(account.name.clone())),
+                    )
+                    // Why the account could not start, in full.
+                    .when_some(status, |column, status| {
+                        column.child(
+                            div()
+                                .debug_selector(move || status_selector)
+                                .text_xs()
+                                .text_color(muted)
+                                .child(status),
+                        )
+                    }),
             )
-            .when(account.unread.count > 0, |row| {
-                row.child(menu_account_pill(&account.key, account.unread, cx))
-            })
+            .when_some(
+                match account.badge {
+                    RowBadge::Unread(unread) => Some(unread),
+                    RowBadge::Status(_) | RowBadge::Nothing => None,
+                },
+                |row, unread| row.child(menu_account_pill(&account.key, unread, cx)),
+            )
             // As the context menus show one.
             .when_some(shortcut, |row, shortcut| {
                 row.aria_keyshortcuts(shortcut.clone()).child(

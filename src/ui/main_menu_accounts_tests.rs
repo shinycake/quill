@@ -2,19 +2,31 @@
 //! what they say, what a click and the keyboard do, and that six long names
 //! stay inside a small window. Every test works in a temporary app root.
 use crate::ui::app::QuillApp;
+use crate::ui::background_accounts::test_support::background;
 use crate::ui::background_accounts::{BackgroundClient, ClientStage, Down};
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
+use crate::ui::scroll_bar::tests::{show_bars, thumb};
 use crate::ui::shell::QuillShell;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     AppContext as _, Bounds, Entity, Pixels, TestAppContext, VisualTestContext, px, size,
 };
+use quill::connect::{DriverMode, LiveConnect, prepare_connect};
+use quill::credentials::TelegramCredentials;
+use quill::diagnostics::{DiagnosticSink, MemorySink};
 use quill::ids::AccountKey;
+use quill::lang::{keys, tr};
 use quill::notify_accounts::AccountUnread;
+use quill::platform::MemorySecretStore;
 use quill::settings::{add_account, rename_account};
+use quill::telegram::client::{OwnedEnvelope, copy_and_parse};
+use serde_json::{Value, json};
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::AtomicU64;
+use std::sync::mpsc::Sender;
 
 struct Menu {
     app: Entity<QuillApp>,
@@ -85,7 +97,8 @@ impl Menu {
             for n in 1..=count {
                 app.background.clients_mut().push(BackgroundClient {
                     key: key(n),
-                    stage: ClientStage::Down(Down::Failed("offline".into())),
+                    // A stand-in with nothing to say: no client runs.
+                    stage: ClientStage::Down(Down::Failed(String::new())),
                     unread: AccountUnread {
                         count: unread,
                         muted: false,
@@ -96,6 +109,19 @@ impl Menu {
         });
         frames(&mut vcx);
         Self { app, vcx, root }
+    }
+
+    /// `key(n)`'s client could not start, for the reason `why`.
+    fn fail(&mut self, n: usize, why: &str) {
+        let why = why.to_string();
+        self.app.update(&mut self.vcx, |app, cx| {
+            app.background
+                .client_mut(&key(n))
+                .expect("the client")
+                .stage = ClientStage::Down(Down::Failed(why));
+            cx.notify();
+        });
+        frames(&mut self.vcx);
     }
 
     fn open(&mut self) {
@@ -252,6 +278,188 @@ fn the_keyboard_goes_from_the_accounts_to_the_tiles(cx: &mut TestAppContext) {
     assert!(!menu.is_open());
 }
 
+/// A second account whose client runs in the background on a recording
+/// `tdjson`.
+struct Running {
+    updates: Sender<OwnedEnvelope>,
+    seq: AtomicU64,
+    sink: Arc<dyn DiagnosticSink>,
+    /// A folder its pictures may be shown from.
+    files: PathBuf,
+}
+
+const ME: i64 = 7;
+const PICTURE: i32 = 92;
+
+fn my_user(name: &str) -> Value {
+    json!({"@type": "updateUser", "user": {"id": ME, "first_name": name, "last_name": "Lee",
+        "type": {"@type": "userTypeRegular"}, "profile_photo": {"@type": "profilePhoto",
+        "small": {"@type": "file", "id": PICTURE, "local": {"@type": "localFile", "path": "",
+        "can_be_downloaded": true, "is_downloading_completed": false}}, "big": null}}})
+}
+
+impl Running {
+    fn parsed(&self, update: Value) -> OwnedEnvelope {
+        copy_and_parse(&update.to_string(), &self.seq, &self.sink).expect("parses")
+    }
+}
+
+impl Menu {
+    /// Put a signed-in client for `key(1)` in the background, in place of
+    /// its stand-in.
+    fn run_second(&mut self) -> Running {
+        let credentials = TelegramCredentials {
+            api_id: 99,
+            api_hash: "unit-test-hash-not-for-network".into(),
+        };
+        let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
+        let prepared = prepare_connect(&self.root, key(1), &MemorySecretStore::new(), &credentials)
+            .expect("prepare");
+        let (mut live, updates) =
+            LiveConnect::stub(credentials, prepared, sink.clone()).expect("stub");
+        live.driver.session.account = key(1);
+        let files = live.driver.tdlib_media_roots()[0].clone();
+        let running = Running {
+            updates,
+            seq: AtomicU64::new(0),
+            sink,
+            files,
+        };
+        for update in [
+            json!({"@type": "updateAuthorizationState",
+                "authorization_state": {"@type": "authorizationStateReady"}}),
+            json!({"@type": "updateOption", "name": "my_id",
+                "value": {"@type": "optionValueInteger", "value": ME.to_string()}}),
+            my_user("Ann"),
+        ] {
+            let _ = live.driver.ingest(running.parsed(update));
+        }
+        live.driver.set_driver_mode(DriverMode::Background);
+        self.app.update(&mut self.vcx, |app, cx| {
+            app.background
+                .clients_mut()
+                .retain(|client| client.key != key(1));
+            background(app, live);
+            cx.notify();
+        });
+        frames(&mut self.vcx);
+        running
+    }
+
+    /// One background pass, and only what it asks to redraw.
+    fn pass(&mut self) {
+        self.app.update(&mut self.vcx, |app, cx| {
+            app.poll_background(cx);
+        });
+        self.vcx.run_until_parked();
+    }
+
+    /// The `downloadFile` requests the background client sent.
+    fn downloads(&mut self) -> Vec<i64> {
+        self.app.update(&mut self.vcx, |app, _| {
+            let live: &mut LiveConnect = app.background.live_of(&key(1)).expect("running");
+            live.stub_sent()
+                .iter()
+                .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
+                .filter(|ask| ask["@type"] == "downloadFile")
+                .filter_map(|ask| ask["file_id"].as_i64())
+                .collect()
+        })
+    }
+}
+
+#[gpui_kit::test]
+fn a_background_accounts_picture_downloads_for_its_row(cx: &mut TestAppContext) {
+    let mut menu = Menu::new(cx, (1100., 800.), &["Work"], 0);
+    let running = menu.run_second();
+    menu.pass();
+    assert_eq!(menu.downloads(), [] as [i64; 0], "no row shows it yet");
+    menu.open();
+    assert_eq!(menu.bounds("main-menu-photo-account-1"), None);
+    menu.pass();
+    menu.pass();
+    assert_eq!(menu.downloads(), [i64::from(PICTURE)]);
+
+    std::fs::create_dir_all(&running.files).expect("the files folder");
+    let path = running.files.join("ann.jpg");
+    std::fs::write(&path, b"picture").expect("written");
+    let done = json!({"@type": "updateFile", "file": {"@type": "file", "id": PICTURE,
+        "size": 7, "local": {"@type": "localFile", "path": path.to_string_lossy(),
+        "can_be_downloaded": true, "is_downloading_completed": true}}});
+    running
+        .updates
+        .send(running.parsed(done))
+        .expect("the bridge");
+    menu.pass();
+    assert!(menu.bounds("main-menu-photo-account-1").is_some());
+    assert_eq!(menu.downloads(), [i64::from(PICTURE)], "asked once");
+}
+
+#[gpui_kit::test]
+fn a_name_changed_in_a_background_account_shows_while_open(cx: &mut TestAppContext) {
+    let mut menu = Menu::new(cx, (1100., 800.), &["Work"], 0);
+    let running = menu.run_second();
+    menu.open();
+    // The picture's request goes out first, so the next pass only renames.
+    menu.pass();
+    assert!(menu.bounds("main-menu-name-Ann Lee").is_some());
+    running
+        .updates
+        .send(running.parsed(my_user("Annie")))
+        .expect("the bridge");
+    menu.pass();
+    assert!(menu.bounds("main-menu-name-Annie Lee").is_some());
+}
+
+#[gpui_kit::test]
+fn an_account_that_could_not_start_says_so(cx: &mut TestAppContext) {
+    let mut menu = Menu::new(cx, (1100., 800.), &["Work"], 0);
+    menu.fail(1, "Connection closed");
+    menu.open();
+    assert!(menu.bounds("main-menu-status-account-1").is_some());
+    assert_eq!(menu.heard()[1], "Account: Work, Connection closed");
+    // The click switches as before.
+    crate::ui::task_rig_tests::record(&menu.app, &mut menu.vcx);
+    menu.click(ROWS[1]);
+    assert!(menu.asks_about_the_recording());
+}
+
+#[gpui_kit::test]
+fn enter_on_an_account_that_signed_out_does_nothing(cx: &mut TestAppContext) {
+    for names in [&["Work", "Family"][..], &["Work"][..]] {
+        let mut menu = Menu::new(cx, (1100., 800.), names, 0);
+        crate::ui::task_rig_tests::record(&menu.app, &mut menu.vcx);
+        menu.open();
+        menu.keys("down down");
+        menu.app.update(&mut menu.vcx, |app, cx| {
+            app.background
+                .client_mut(&key(1))
+                .expect("the client")
+                .stage = ClientStage::Down(Down::SignedOut);
+            cx.notify();
+        });
+        frames(&mut menu.vcx);
+        menu.keys("enter");
+        assert!(menu.is_open(), "{names:?}: the menu stays");
+        assert!(!menu.asks_about_the_recording(), "{names:?}");
+    }
+}
+
+#[gpui_kit::test]
+fn a_menu_with_more_below_shows_a_scrollbar(cx: &mut TestAppContext) {
+    let mut menu = Menu::new(cx, (1100., 480.), &["Work"], 0);
+    show_bars(&mut menu.vcx);
+    menu.open();
+    let view = menu.bounds("main-menu-scroll").expect("the menu scrolls");
+    assert!(thumb(&mut menu.vcx, view).is_some(), "more below: a bar");
+    menu.keys("escape");
+    menu.vcx.simulate_resize(size(px(1100.), px(1400.)));
+    frames(&mut menu.vcx);
+    menu.open();
+    let view = menu.bounds("main-menu-scroll").expect("the menu");
+    assert_eq!(thumb(&mut menu.vcx, view), None, "all of it shows: no bar");
+}
+
 /// A language's own strings, on this test's thread only.
 fn speak(code: &str) {
     if code == "en" {
@@ -292,6 +500,8 @@ fn six_long_names_fit_a_small_window_in_every_language(cx: &mut TestAppContext) 
     };
     for code in ["en", "it", "ru", "zh-hans", "zh-hant"] {
         speak(code);
+        // The status is said in the language it failed in.
+        menu.fail(1, tr(keys::Q_STARTUP_FAILED_TITLE));
         menu.open();
         let view = menu.bounds("main-menu-scroll").expect("the menu scrolls");
         assert!(inside(view), "{code}: {view:?}");
@@ -302,6 +512,13 @@ fn six_long_names_fit_a_small_window_in_every_language(cx: &mut TestAppContext) 
                 "{code} {row}: {drawn:?} in {view:?}"
             );
         }
+        let status = menu
+            .bounds("main-menu-status-account-1")
+            .expect("the failed account says so");
+        assert!(
+            status.left() >= view.left() && status.right() <= view.right(),
+            "{code}: {status:?} in {view:?}"
+        );
         // The keyboard brings each row, and the last tile, into view.
         for row in ROWS {
             menu.keys("down");

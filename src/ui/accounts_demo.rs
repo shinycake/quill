@@ -7,6 +7,7 @@ use super::app::QuillApp;
 use super::background_accounts::{BackgroundClient, ClientStage, Down};
 use super::screenshot_demo::{DemoSpec, register_demos};
 use gpui_kit::*;
+use quill::lang::{keys, tr};
 use quill::notify_accounts::AccountUnread;
 use quill::settings::{add_account, list_accounts, safe_app_root};
 
@@ -22,7 +23,7 @@ fn open_with_accounts(app: &mut QuillApp, cx: &mut Context<QuillApp>) {
 
 /// The main menu open over the on-screen account and `names`, the other
 /// accounts holding unread counts. No TDLib client runs in a demo: each one
-/// stands as a client that could not start, which the menu still lists.
+/// is a stand-in with an empty failure, which shows as a running client.
 fn open_menu_with_accounts(
     app: &mut QuillApp,
     names: &[&str],
@@ -66,6 +67,10 @@ register_demos![
         // with no chat open.
         app.back_to_chat_list(window, cx);
         open_menu_with_accounts(app, &names, window, cx);
+        // "Family" shows an account that could not start.
+        if let Some(client) = app.background.clients_mut().get_mut(1) {
+            client.stage = ClientStage::Down(Down::Failed(tr(keys::Q_STARTUP_FAILED_TITLE).into()));
+        }
     }),
     DemoSpec::chat_list("ready-accounts").setup(|app, _, cx| open_with_accounts(app, cx)),
     DemoSpec::chat_list("ready-accounts-rename").setup(|app, window, cx| {

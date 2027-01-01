@@ -9,6 +9,7 @@
 use super::app::QuillApp;
 use super::navigation::NavigationAction;
 use super::pressable::{PressableDiv, focus_ring, hover_fill};
+use super::scroll_bar::ScrollBarred as _;
 use crate::ui::glass::{GlassRole, GlassSurface as _};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
@@ -30,8 +31,8 @@ fn tile_selector(entry: Entry) -> String {
     format!("main-menu-tile-{entry:?}").to_lowercase()
 }
 
-/// The room left above the menu: the window's header and the popover's own
-/// padding.
+/// The window's height the scrolling panel leaves free: the header above
+/// the menu, the popover's own padding, and the space below the menu.
 const ABOVE_MENU: Pixels = px(140.);
 
 /// Closed, or open with what Enter opens (moved with the arrow keys; `None`
@@ -339,7 +340,7 @@ impl QuillApp {
             .debug_selector(|| "main-menu-scroll".into())
             .max_h((window.viewport_size().height - ABOVE_MENU).max(px(120.)))
             .overflow_y_scroll()
-            .track_scroll(&self.main_menu.scroll);
+            .scrollbar_for(&self.main_menu.scroll);
         for account in &accounts {
             let lit = highlight.as_ref() == Some(&Spot::Account(account.key.clone()));
             let row = self.menu_account_row(account, lit, window, cx);

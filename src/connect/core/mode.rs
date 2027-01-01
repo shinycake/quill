@@ -7,7 +7,8 @@
 //! shortcuts). What the unread badges count is kept: the archive is paged as
 //! on screen, and forum topics are preloaded (fewer at once) and refreshed.
 //! Of the chat pictures, only those of chats with a queued notification are
-//! downloaded.
+//! downloaded, and of the user pictures only the account's own, for its row
+//! in the main menu.
 //! Promoting a driver from [`DriverMode::Background`] to
 //! [`DriverMode::OnScreen`] triggers a catch-up refresh so everything the
 //! screen shows populates immediately.
@@ -41,7 +42,13 @@ impl<S: JsonSender> ConnectDriver<S> {
     /// fetches skipped while in the background.
     pub fn set_driver_mode(&mut self, mode: DriverMode) {
         let promoted = self.driver_mode == DriverMode::Background && mode == DriverMode::OnScreen;
+        let demoted = self.driver_mode == DriverMode::OnScreen && mode == DriverMode::Background;
         self.driver_mode = mode;
+        if demoted {
+            // Pictures the screen asked for and no tick sent yet: no view
+            // shows them now, and they are claimed again by one that does.
+            let _ = self.session.take_avatar_claims();
+        }
         if promoted {
             self.catch_up_on_screen();
         }

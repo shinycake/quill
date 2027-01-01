@@ -6,6 +6,7 @@ mod ai_compose;
 mod ai_tools;
 mod archive_mute;
 mod auth_leftovers;
+mod background_avatars;
 mod background_forum_unread;
 mod birthday_gift;
 mod boost_box;

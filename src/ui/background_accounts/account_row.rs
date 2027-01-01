@@ -13,7 +13,7 @@ use quill::notify_accounts::notify_from_all_setting_visible;
 
 /// What a background account's row shows beside its name.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum RowBadge {
+pub(in crate::ui) enum RowBadge {
     /// A status that needs saying ("Not signed in", "Signed out", why it
     /// could not start); it hides the counter.
     Status(String),
@@ -23,7 +23,9 @@ pub(super) enum RowBadge {
 
 /// The row's badge for an account in `status` with `unread` messages.
 pub(super) fn row_badge(status: &BackgroundStatus, unread: AccountUnread) -> RowBadge {
-    match status.label() {
+    // A status with no words says nothing: the screenshot demos' and tests'
+    // stand-ins for a running client.
+    match status.label().filter(|label| !label.is_empty()) {
         Some(label) => RowBadge::Status(label.to_string()),
         None if unread.count > 0 => RowBadge::Unread(unread),
         None => RowBadge::Nothing,
