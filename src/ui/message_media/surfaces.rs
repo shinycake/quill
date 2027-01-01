@@ -3,7 +3,6 @@
 
 use super::*;
 use crate::ui::render_decode::{OffRender, made_or_start};
-use quill::lang::{keys, tr};
 use quill::telegram::envelope::MessageContent;
 
 /// An autoplaying clip's picture, cropped to the media frame and rounded to
@@ -95,6 +94,7 @@ pub(super) fn live_tile(
 /// The "GIF" badge in a GIF tile's top-left corner.
 pub(super) fn gif_badge() -> Div {
     div()
+        .debug_selector(|| "gif-badge".to_string())
         .absolute()
         .top_1()
         .left_1()
@@ -169,11 +169,23 @@ pub(super) fn note_duration_badge(duration: String, unseen: bool) -> Div {
         )
 }
 
+/// How a spoiler cover takes presses and what it tells a screen reader.
+pub(in crate::ui) enum SpoilerCoverMode {
+    /// Still covered: clicking reveals the spoiler; carries contextual `aria_label`.
+    Interactive(SharedString),
+    /// Still covered while the file uploads: clicking reveals it, but it has
+    /// no role, name or tab stop, so the upload disc is the one control.
+    ClickOnly,
+    /// Fading out over the already-revealed media: purely visual, no button or click.
+    Fading,
+}
+
 /// A hidden spoiler (photo, video or GIF): Telegram Desktop covers it with
 /// a soft preview under drifting "dust"; a click reveals it for good (until
 /// the app restarts). The preview is the inline minithumbnail when there
 /// is one: too small to show detail, it reads as a blur. A video keeps its
 /// play disc and duration over the cover (tdesktop `Gif::draw`).
+#[allow(clippy::too_many_arguments)]
 pub(in crate::ui) fn spoiler_cover(
     row_id: u64,
     chat_id: ChatId,
@@ -185,6 +197,7 @@ pub(in crate::ui) fn spoiler_cover(
     corners: MediaCorners,
     // The file is going up: the upload's disc takes the play disc's place.
     uploading: bool,
+    mode: SpoilerCoverMode,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     let key = crate::ui::spoiler_fx::media_key(chat_id, message_id);
@@ -218,22 +231,27 @@ pub(in crate::ui) fn spoiler_cover(
         }
         _ => None,
     };
-    spoiler_surface(row_id, minithumbnail, frame_w, frame_h, corners)
-        .children(video_marks.into_iter().flatten().flatten())
-        .role(gpui_kit::Role::Button)
-        .aria_label(tr(keys::Q_REST_REVEAL_SPOILER))
-        .tab_index(0)
-        .cursor_pointer()
-        .on_click(cx.listener(move |this, _, _, cx| {
-            this.message_ui.revealed.reveal_spoiler(key);
-            crate::ui::spoiler_fx::mark_revealed(key);
-            if let Some(file_id) = download {
-                this.request_media_download(file_id, None, cx);
-            }
-            cx.notify();
-        }))
-        .test_support()
-        .into_any_element()
+    let surface = spoiler_surface(row_id, minithumbnail, frame_w, frame_h, corners)
+        .children(video_marks.into_iter().flatten().flatten());
+    let reveal = cx.listener(move |this: &mut QuillApp, _: &ClickEvent, _, cx| {
+        this.message_ui.revealed.reveal_spoiler(key);
+        crate::ui::spoiler_fx::mark_revealed(key);
+        if let Some(file_id) = download {
+            this.request_media_download(file_id, None, cx);
+        }
+        cx.notify();
+    });
+    let surface = match mode {
+        SpoilerCoverMode::Interactive(label) => surface
+            .role(gpui_kit::Role::Button)
+            .aria_label(label)
+            .tab_index(0)
+            .cursor_pointer()
+            .on_click(reveal),
+        SpoilerCoverMode::ClickOnly => surface.cursor_pointer().on_click(reveal),
+        SpoilerCoverMode::Fading => surface,
+    };
+    surface.test_support().into_any_element()
 }
 
 /// `media` under the cover of its just-revealed spoiler, fading out at

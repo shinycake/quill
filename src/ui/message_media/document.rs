@@ -56,15 +56,21 @@ pub(in crate::ui) fn action_disc(
     outgoing: bool,
     icon: gpui_kit::assets::IconName,
     ring: Option<Option<f32>>,
-    label: &'static str,
+    label: impl Into<SharedString>,
     cx: &App,
 ) -> Stateful<Div> {
     let id = id.into();
+    let label: SharedString = label.into();
+    let debug_action = label
+        .split(',')
+        .next()
+        .unwrap_or(label.as_ref())
+        .to_string();
     let (bg, fg) = disc_colors(outgoing, cx);
     div()
         .id(id.clone())
-        // Tests tell the disc's press by the label it announces.
-        .debug_selector(move || format!("action-disc:{label}"))
+        // Tests tell the disc's press by the action prefix it announces.
+        .debug_selector(move || format!("action-disc:{debug_action}"))
         .relative()
         .size(px(44.))
         .flex_none()
@@ -129,6 +135,63 @@ impl DocOrigin {
     }
 }
 
+/// Primary button `aria_label` for a document row (`doc-disc` or `doc-thumb`):
+/// `{Open {name} | Cancel download, {name} | Retry download, {name} | Download {name}}[, {size}][, {N of M}][, {caption}]`.
+pub(super) fn document_primary_a11y_label(
+    name: &str,
+    size_label: &str,
+    ready: bool,
+    downloading_now: bool,
+    failed_now: bool,
+    item: Option<&quill::message_a11y::MediaItemA11y>,
+) -> String {
+    let with_name = |verb: &str| {
+        if name.is_empty() {
+            verb.to_string()
+        } else {
+            format!("{verb}, {name}")
+        }
+    };
+    let action = if ready {
+        tr_with(keys::Q_MISC_OPEN_2, &[("name", name)])
+    } else if downloading_now {
+        with_name(tr(keys::Q_MISC_CANCEL_DOWNLOAD))
+    } else if failed_now {
+        with_name(tr(keys::Q_MISC_RETRY_DOWNLOAD))
+    } else {
+        tr_with(keys::Q_MISC_DOWNLOAD, &[("name", name)])
+    };
+    join_doc_a11y_parts(action, size_label, item)
+}
+
+/// Context suffix for an uploading document's `row_disc`:
+/// `{name}[, {size}][, {N of M}][, {caption}]`.
+pub(super) fn document_upload_a11y_context(
+    name: &str,
+    size_label: &str,
+    item: Option<&quill::message_a11y::MediaItemA11y>,
+) -> String {
+    join_doc_a11y_parts(name.to_string(), size_label, item)
+}
+
+fn join_doc_a11y_parts(
+    head: String,
+    size_label: &str,
+    item: Option<&quill::message_a11y::MediaItemA11y>,
+) -> String {
+    let mut parts = vec![head];
+    if !size_label.is_empty() {
+        parts.push(size_label.to_string());
+    }
+    if let Some(pos) = item.and_then(quill::message_a11y::MediaItemA11y::position_label) {
+        parts.push(pos);
+    }
+    if let Some(caption) = item.and_then(quill::message_a11y::MediaItemA11y::caption_text) {
+        parts.push(caption.to_string());
+    }
+    parts.join(", ")
+}
+
 /// A document row (tdesktop `HistoryDocument`): a round action disc —
 /// download, progress ring with cancel, open, or retry — then the name and
 /// a compact meta line ("450 KB · PDF", "1.2 MB of 3.4 MB") carrying the
@@ -155,6 +218,7 @@ pub(in crate::ui) fn document_chip(
     upload: Option<UploadUi>,
     // Room to keep free for the time at the end of the last line.
     corner: Option<CornerRoom>,
+    item: Option<quill::message_a11y::MediaItemA11y>,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     if doc.thumbnail.is_some() {
@@ -171,6 +235,7 @@ pub(in crate::ui) fn document_chip(
             can_preview,
             upload,
             corner,
+            item,
             cx,
         );
     }
@@ -215,24 +280,23 @@ pub(in crate::ui) fn document_chip(
         doc.file_name.clone()
     };
     let (disc_bg, disc_fg) = disc_colors(outgoing, cx);
-    let (disc_icon, disc_label) = if ready {
-        (gpui_kit::assets::IconName::File, tr(keys::Q_MISC_OPEN))
+    let disc_icon = if ready {
+        gpui_kit::assets::IconName::File
     } else if downloading_now {
-        (
-            gpui_kit::assets::IconName::X,
-            tr(keys::Q_MISC_CANCEL_DOWNLOAD),
-        )
+        gpui_kit::assets::IconName::X
     } else if failed_now {
-        (
-            gpui_kit::assets::IconName::RotateCcw,
-            tr(keys::Q_MISC_RETRY_DOWNLOAD),
-        )
+        gpui_kit::assets::IconName::RotateCcw
     } else {
-        (
-            gpui_kit::assets::IconName::ArrowDown,
-            tr(keys::MEDIA_DOWNLOAD),
-        )
+        gpui_kit::assets::IconName::ArrowDown
     };
+    let disc_label = document_primary_a11y_label(
+        &name,
+        &size_label,
+        ready,
+        downloading_now,
+        failed_now,
+        item.as_ref(),
+    );
     let primary_action = move |this: &mut QuillApp, cx: &mut Context<QuillApp>| {
         if ready {
             origin.open(file_id, this, cx);
@@ -271,7 +335,10 @@ pub(in crate::ui) fn document_chip(
         .child(Icon::new(disc_icon).size(px(20.)).text_color(disc_fg))
         .on_click(cx.listener(move |this, _, _, cx| primary_action(this, cx)));
     let disc = match upload {
-        Some(upload) => row_disc(row_id, upload, disc_bg, disc_fg, cx),
+        Some(upload) => {
+            let context = document_upload_a11y_context(&name, &size_label, item.as_ref());
+            row_disc(row_id, upload, disc_bg, disc_fg, context, cx)
+        }
         None => file_disc.into_any_element(),
     };
     let link_color = (!outgoing).then_some(cx.theme().primary);
@@ -280,7 +347,7 @@ pub(in crate::ui) fn document_chip(
             .id(id)
             .when_some(link_color, |this, color| this.text_color(color))
             .role(gpui_kit::Role::Button)
-            .aria_label(label)
+            .aria_label(format!("{label}, {name}"))
             .tab_index(0)
             .cursor_pointer()
             .font_medium()
@@ -321,12 +388,6 @@ pub(in crate::ui) fn document_chip(
                         file_look::name_size(div().id(("doc-chip-name", row_id))),
                         name.clone(),
                     )
-                    .role(gpui_kit::Role::Button)
-                    .aria_label(tr_with(
-                        keys::Q_MISC_OPEN_DOCUMENT,
-                        &[("name", &name.to_string())],
-                    ))
-                    .tab_index(0)
                     .cursor_pointer()
                     .font_medium()
                     .on_click(cx.listener(move |this, _, _, cx| primary_action(this, cx))),
@@ -446,7 +507,8 @@ pub(in crate::ui) fn format_bytes(n: i64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::document_kind_label;
+    use super::{document_kind_label, document_primary_a11y_label, document_upload_a11y_context};
+    use quill::message_a11y::MediaItemA11y;
 
     #[test]
     fn document_kind_prefers_extension_then_mime_subtype() {
@@ -454,5 +516,34 @@ mod tests {
         assert_eq!(document_kind_label("notes", "text/plain"), "PLAIN");
         assert_eq!(document_kind_label("", ""), "");
         assert_eq!(document_kind_label("weird.verylongext", ""), "");
+    }
+
+    #[test]
+    fn document_a11y_labels_cover_all_states_size_and_album_item() {
+        quill::lang::isolate_thread();
+        let item = MediaItemA11y {
+            position: Some((2, 3)),
+            caption: Some("Q4 notes".into()),
+        };
+        assert_eq!(
+            document_primary_a11y_label("report.pdf", "450 KB", true, false, false, None),
+            "Open report.pdf, 450 KB"
+        );
+        assert_eq!(
+            document_primary_a11y_label("report.pdf", "450 KB", false, true, false, None),
+            "Cancel download, report.pdf, 450 KB"
+        );
+        assert_eq!(
+            document_primary_a11y_label("report.pdf", "450 KB", false, false, true, Some(&item)),
+            "Retry download, report.pdf, 450 KB, 2 of 3, Q4 notes"
+        );
+        assert_eq!(
+            document_primary_a11y_label("report.pdf", "", false, false, false, Some(&item)),
+            "Download report.pdf, 2 of 3, Q4 notes"
+        );
+        assert_eq!(
+            document_upload_a11y_context("report.pdf", "450 KB", Some(&item)),
+            "report.pdf, 450 KB, 2 of 3, Q4 notes"
+        );
     }
 }

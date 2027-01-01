@@ -266,6 +266,13 @@ pub(in crate::ui) fn session_history_row(
     let upload = upload_ui(message, session);
     let extra_media = match content {
         content if quill::media_spoiler::has_media_spoiler(content) => {
+            let mode = if upload.is_some() {
+                SpoilerCoverMode::ClickOnly
+            } else {
+                SpoilerCoverMode::Interactive(
+                    quill::message_a11y::media_spoiler_a11y_label(content, None).into(),
+                )
+            };
             let cover = spoiler_cover(
                 message.id.0 as u64,
                 message.chat_id,
@@ -276,9 +283,11 @@ pub(in crate::ui) fn session_history_row(
                 (frame_w, frame_h),
                 corners,
                 upload.is_some(),
+                mode,
                 cx,
             );
-            Some(with_upload(message.id.0 as u64, cover, upload, cx))
+            let context = quill::message_a11y::album_tile_a11y_label(content, None);
+            Some(with_upload(message.id.0 as u64, cover, upload, context, cx))
         }
         MessageContent::Photo(photo) => {
             Some(photo_attachment(
@@ -298,7 +307,7 @@ pub(in crate::ui) fn session_history_row(
         }
         MessageContent::Document(doc) if crate::ui::message_media::file_look::framed_as_photo(doc) => {
             let gif = gif_play.filter(|_| animation_playing);
-            let picture = picture_file_attachment(
+            Some(picture_file_attachment(
                 message.id.0 as u64,
                 doc,
                 files,
@@ -308,9 +317,9 @@ pub(in crate::ui) fn session_history_row(
                 (frame_w, frame_h),
                 corners,
                 gif,
+                upload,
                 cx,
-            );
-            Some(with_upload(message.id.0 as u64, picture, upload, cx))
+            ))
         }
         MessageContent::Document(doc) => Some(document_chip(
             message.id.0 as u64,
@@ -329,6 +338,7 @@ pub(in crate::ui) fn session_history_row(
             can_preview && !session.is_some_and(|s| s.chat_has_protected_content(message.chat_id)),
             upload,
             file_room,
+            None,
             cx,
         )),
         MessageContent::Sticker(sticker) => Some(crate::ui::send_fly::wrap(
@@ -386,6 +396,7 @@ pub(in crate::ui) fn session_history_row(
                 room,
                 upload,
                 file_room,
+                None,
                 cx,
             )
         }),
@@ -711,6 +722,7 @@ pub(in crate::ui) fn session_history_row(
                     (frame_w, frame_h),
                     corners,
                     upload.is_some(),
+                    SpoilerCoverMode::Fading,
                     cx,
                 )
             });

@@ -1864,3 +1864,1397 @@ fn tab_right_after_entering_the_history_reaches_the_row_s_control(cx: &mut TestA
         Some(last)
     );
 }
+
+#[gpui_kit::test]
+fn clicking_spoilers_and_collapsed_quote_invalidates_conversation_and_updates_a11y_labels(
+    cx: &mut TestAppContext,
+) {
+    use crate::ui::frame_clock::take_slice_renders;
+    use quill::ids::FileId;
+    use quill::lang::{keys, tr};
+    use quill::state::{HistoryMessage, SendState};
+    use quill::telegram::envelope::{MessageContent, PhotoContent, PhotoSizeView, TextContent};
+    use quill::text::{TextEntity, TextEntityKind};
+
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+
+    let chat = app
+        .read_with(vcx, |app, _| app.session().and_then(|s| s.open_chat_id()))
+        .expect("open chat");
+
+    let make_msg = |id: i64, content: MessageContent| HistoryMessage {
+        sender: None,
+        id: MessageId(id),
+        chat_id: chat,
+        is_outgoing: false,
+        date: 1_790_633_000,
+        content,
+        send: SendState::Delivered,
+        reply_to: None,
+        forward_info: None,
+        extras: Default::default(),
+        interaction_info: None,
+        is_pinned: false,
+        media_album_id: 0,
+        reply_markup: None,
+        self_destruct: None,
+        auto_delete: None,
+        author_signature: None,
+        ephemeral: None,
+    };
+
+    let spoiler_id = 99_001;
+    let photo_id = 99_002;
+    let quote_id = 99_003;
+
+    app.update(vcx, |app, cx| {
+        let session = app.demo_session.as_mut().expect("demo session");
+        let hist = session.histories.get_mut(&chat.0).expect("chat history");
+        hist.messages.clear();
+        hist.messages.insert(
+            spoiler_id,
+            make_msg(
+                spoiler_id,
+                MessageContent::Text(TextContent {
+                    text: "SecretWord".into(),
+                    entities: vec![TextEntity {
+                        utf8_start: 0,
+                        utf8_end: "SecretWord".len(),
+                        kind: TextEntityKind::Spoiler,
+                    }],
+                    animated: None,
+                    link_preview: None,
+                    link_preview_options: None,
+                }),
+            ),
+        );
+        hist.messages.insert(
+            photo_id,
+            make_msg(
+                photo_id,
+                MessageContent::Photo(PhotoContent {
+                    caption: "PicCaption".into(),
+                    caption_entities: Vec::new(),
+                    show_caption_above_media: false,
+                    sizes: vec![PhotoSizeView {
+                        type_name: "m".into(),
+                        width: 240,
+                        height: 160,
+                        file_id: FileId(71),
+                    }],
+                    is_secret: false,
+                    has_spoiler: true,
+                    has_stickers: false,
+                    minithumbnail: None,
+                }),
+            ),
+        );
+        let quote_text = "qline1\nqline2\nqline3\nqline4";
+        hist.messages.insert(
+            quote_id,
+            make_msg(
+                quote_id,
+                MessageContent::Text(TextContent {
+                    text: quote_text.into(),
+                    entities: vec![TextEntity {
+                        utf8_start: 0,
+                        utf8_end: quote_text.len(),
+                        kind: TextEntityKind::ExpandableBlockQuote,
+                    }],
+                    animated: None,
+                    link_preview: None,
+                    link_preview_options: None,
+                }),
+            ),
+        );
+        app.notify_conversation(cx);
+    });
+    frames(vcx);
+
+    let find_item_label = |tree: &A11yTreeSnapshot, needle: &str| -> Option<String> {
+        tree.nodes
+            .iter()
+            .filter(|n| n.role == Role::ListItem)
+            .filter_map(|n| n.label.clone())
+            .find(|label| label.contains(needle))
+    };
+
+    let tree = draw_a11y_tree(vcx);
+    let spoiler_item =
+        find_item_label(&tree, tr(keys::MENU_FORMATTING_SPOILER)).expect("text spoiler ListItem");
+    assert!(!spoiler_item.contains("SecretWord"), "{spoiler_item:?}");
+    assert!(
+        tree.nodes.iter().any(|n| {
+            n.role == Role::Label && n.label.as_deref() == Some(tr(keys::MENU_FORMATTING_SPOILER))
+        }),
+        "msg-par-wrap Role::Label must mask hidden text spoiler"
+    );
+    assert!(
+        !tree.nodes.iter().any(|n| n.role == Role::Label
+            && n.label.as_deref().is_some_and(|l| l.contains("SecretWord"))),
+        "hidden spoiler text must not leak into any Role::Label"
+    );
+
+    let photo_item = find_item_label(&tree, "PicCaption").expect("spoiler photo ListItem");
+    assert!(
+        photo_item.contains(tr(keys::SR_MESSAGE_SPOILER)),
+        "{photo_item:?}"
+    );
+
+    let quote_item = find_item_label(&tree, "qline1").expect("collapsed quote ListItem");
+    assert!(
+        quote_item.contains(tr(keys::Q_MEDIA_A11Y_COLLAPSED)),
+        "{quote_item:?}"
+    );
+    assert!(!quote_item.contains("qline4"), "{quote_item:?}");
+    assert!(
+        tree.nodes.iter().any(|n| {
+            n.role == Role::Label
+                && n.label
+                    .as_deref()
+                    .is_some_and(|l| l.contains("qline1") && !l.contains("qline4"))
+        }),
+        "collapsed quote msg-par-wrap must truncate at 3 lines"
+    );
+
+    // 1. Click text spoiler -> invalidates SliceKind::Conversation and updates ListItem + Role::Label.
+    let spoiler_bounds = vcx
+        .debug_bounds("msg-par-99001-0-0")
+        .expect("text spoiler paragraph bounds");
+    let _ = take_slice_renders();
+    vcx.simulate_click(spoiler_bounds.center(), Modifiers::none());
+    frames(vcx);
+    let renders = take_slice_renders();
+    assert!(
+        renders.contains_key("conversation"),
+        "clicking text spoiler must invalidate Conversation slice: {renders:?}"
+    );
+    let tree = draw_a11y_tree(vcx);
+    let revealed_item =
+        find_item_label(&tree, "SecretWord").expect("revealed text spoiler ListItem");
+    assert!(
+        !revealed_item.contains(tr(keys::MENU_FORMATTING_SPOILER)),
+        "{revealed_item:?}"
+    );
+    assert!(
+        tree.nodes
+            .iter()
+            .any(|n| n.role == Role::Label && n.label.as_deref() == Some("SecretWord")),
+        "revealed text spoiler must update msg-par-wrap Role::Label"
+    );
+
+    // 2. Click media spoiler -> invalidates SliceKind::Conversation and removes "Hidden media".
+    let expected_spoiler_label = format!(
+        "{}, {}",
+        tr(keys::Q_MISC_REVEAL_SPOILER),
+        tr(keys::IN_DLG_PHOTO)
+    );
+    let media_spoiler_btn = tree
+        .nodes
+        .iter()
+        .find(|n| n.role == Role::Button && n.label.as_deref() == Some(&expected_spoiler_label))
+        .and_then(|n| n.bounds)
+        .expect("media spoiler reveal button bounds");
+    let _ = take_slice_renders();
+    vcx.simulate_click(media_spoiler_btn.center(), Modifiers::none());
+    frames(vcx);
+    let renders = take_slice_renders();
+    assert!(
+        renders.contains_key("conversation"),
+        "clicking media spoiler must invalidate Conversation slice: {renders:?}"
+    );
+    let tree = draw_a11y_tree(vcx);
+    let revealed_photo = find_item_label(&tree, "PicCaption").expect("revealed photo ListItem");
+    assert!(
+        !revealed_photo.contains(tr(keys::SR_MESSAGE_SPOILER)),
+        "{revealed_photo:?}"
+    );
+
+    // 3. Click "Show more" on collapsed quote -> invalidates SliceKind::Conversation and expands ListItem + Role::Label.
+    let show_more_btn = tree
+        .nodes
+        .iter()
+        .find(|n| n.role == Role::Button && n.label.as_deref() == Some(tr(keys::Q_MISC_SHOW_MORE)))
+        .and_then(|n| n.bounds)
+        .expect("Show more button bounds");
+    let _ = take_slice_renders();
+    vcx.simulate_click(show_more_btn.center(), Modifiers::none());
+    frames(vcx);
+    let renders = take_slice_renders();
+    assert!(
+        renders.contains_key("conversation"),
+        "clicking Show more must invalidate Conversation slice: {renders:?}"
+    );
+    let tree = draw_a11y_tree(vcx);
+    let expanded_quote = find_item_label(&tree, "qline4").expect("expanded quote ListItem");
+    assert!(
+        !expanded_quote.contains(tr(keys::Q_MEDIA_A11Y_COLLAPSED)),
+        "{expanded_quote:?}"
+    );
+    assert!(
+        tree.nodes
+            .iter()
+            .any(|n| n.role == Role::Label
+                && n.label.as_deref().is_some_and(|l| l.contains("qline4"))),
+        "expanded quote must update msg-par-wrap Role::Label"
+    );
+}
+
+#[gpui_kit::test]
+fn history_row_a11y_name_handles_channel_own_post_saved_messages_and_album_translation(
+    cx: &mut TestAppContext,
+) {
+    use quill::ids::FileId;
+    use quill::state::{HistoryMessage, SendState, Translation};
+    use quill::telegram::envelope::{
+        ChatKind, MessageContent, MessageForwardInfo, MessageOrigin, PhotoContent, PhotoSizeView,
+        TextContent,
+    };
+
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+
+    let chat = app
+        .read_with(vcx, |app, _| app.session().and_then(|s| s.open_chat_id()))
+        .expect("open chat");
+
+    let photo_msg = |id: i64, caption: &str| HistoryMessage {
+        sender: None,
+        id: MessageId(id),
+        chat_id: chat,
+        is_outgoing: false,
+        date: 1_790_633_000,
+        content: MessageContent::Photo(PhotoContent {
+            caption: caption.into(),
+            caption_entities: Vec::new(),
+            show_caption_above_media: false,
+            sizes: vec![PhotoSizeView {
+                type_name: "m".into(),
+                width: 240,
+                height: 160,
+                file_id: FileId(71),
+            }],
+            is_secret: false,
+            has_spoiler: false,
+            has_stickers: false,
+            minithumbnail: None,
+        }),
+        send: SendState::Delivered,
+        reply_to: None,
+        forward_info: None,
+        extras: Default::default(),
+        interaction_info: None,
+        is_pinned: false,
+        media_album_id: 55_001,
+        reply_markup: None,
+        self_destruct: None,
+        auto_delete: None,
+        author_signature: None,
+        ephemeral: None,
+    };
+
+    // 1. 2-photo album with strictly 1 caption on the second item + chat translation.
+    app.update(vcx, |app, cx| {
+        let session = app.demo_session.as_mut().expect("demo session");
+        let hist = session.histories.get_mut(&chat.0).expect("chat history");
+        hist.messages.clear();
+        hist.messages.insert(901, photo_msg(901, ""));
+        hist.messages.insert(902, photo_msg(902, "Bonjour"));
+        session.set_chat_translated_to(chat, Some("en"));
+        session.messages.translate.messages.insert(
+            (chat.0, 902, "en".to_string()),
+            Translation::Done {
+                text: "Hello".into(),
+                entities: Vec::new(),
+            },
+        );
+        session.messages.translate.revision = session.messages.translate.revision.wrapping_add(1);
+        app.notify_conversation(cx);
+    });
+    frames(vcx);
+
+    let album_translated = app.read_with(vcx, |app, _| {
+        let row = app
+            .history
+            .rows
+            .iter()
+            .find(|r| r.contains(MessageId(901)))
+            .expect("album row");
+        app.history_row_a11y_name(row)
+    });
+    assert!(
+        album_translated.contains("Translated\n2 photos, Hello"),
+        "expected Translated + translated single caption on album: {album_translated:?}"
+    );
+
+    // 2. Simultaneous AI summary + translation on that single captioned item -> AI summary wins.
+    app.update(vcx, |app, cx| {
+        let session = app.demo_session.as_mut().expect("demo session");
+        session.messages.summaries.entries.insert(
+            quill::ids::ChatMessage::new(chat, MessageId(902)),
+            MessageSummary::Shown(SummaryText {
+                text: "Short summary".into(),
+                entities: Vec::new(),
+                language: Some("en".into()),
+            }),
+        );
+        session.messages.summaries.revision = session.messages.summaries.revision.wrapping_add(1);
+        app.notify_conversation(cx);
+    });
+    frames(vcx);
+
+    let album_summary = app.read_with(vcx, |app, _| {
+        let row = app
+            .history
+            .rows
+            .iter()
+            .find(|r| r.contains(MessageId(901)))
+            .expect("album row");
+        app.history_row_a11y_name(row)
+    });
+    assert!(
+        album_summary.contains("AI summary\n2 photos, Short summary"),
+        "AI summary must take precedence over Translated: {album_summary:?}"
+    );
+    assert!(!album_summary.contains("Translated"), "{album_summary:?}");
+
+    // 3. Saved Messages: lift forward origin without duplicate "Forwarded from" and omit "Me"/"Not seen".
+    app.update(vcx, |app, cx| {
+        let session = app.demo_session.as_mut().expect("demo session");
+        session.my_user_id = Some(chat.0);
+        session.users.insert(
+            chat.0,
+            quill::telegram::envelope::ParsedUser {
+                id: chat.0,
+                first_name: "Self".into(),
+                ..Default::default()
+            },
+        );
+        if let Some(c) = session.chats.get_mut(&chat.0) {
+            c.kind = ChatKind::Private {
+                user_id: quill::ids::UserId(chat.0),
+            };
+        }
+        let hist = session.histories.get_mut(&chat.0).expect("chat history");
+        hist.messages.clear();
+        let make_saved = |id: i64, origin: MessageOrigin, text: &str| HistoryMessage {
+            sender: None,
+            id: MessageId(id),
+            chat_id: chat,
+            is_outgoing: true,
+            date: 1_790_633_000,
+            content: MessageContent::Text(TextContent::plain(text)),
+            send: SendState::Delivered,
+            reply_to: None,
+            forward_info: Some(MessageForwardInfo {
+                origin,
+                date: 1_790_600_000,
+                source: None,
+                psa_type: String::new(),
+            }),
+            extras: Default::default(),
+            interaction_info: None,
+            is_pinned: false,
+            media_album_id: 0,
+            reply_markup: None,
+            self_destruct: None,
+            auto_delete: None,
+            author_signature: None,
+            ephemeral: None,
+        };
+        hist.messages.insert(
+            910,
+            make_saved(
+                910,
+                MessageOrigin::HiddenUser {
+                    sender_name: "Grace".into(),
+                },
+                "Saved note",
+            ),
+        );
+        hist.messages.insert(
+            911,
+            make_saved(
+                911,
+                MessageOrigin::User {
+                    user_id: quill::ids::UserId(chat.0),
+                },
+                "Self forward",
+            ),
+        );
+        app.notify_conversation(cx);
+    });
+    frames(vcx);
+
+    let (saved_name, self_fwd_name) = app.read_with(vcx, |app, _| {
+        let find = |id| {
+            let row = app
+                .history
+                .rows
+                .iter()
+                .find(|r| r.contains(MessageId(id)))
+                .expect("saved row");
+            app.history_row_a11y_name(row)
+        };
+        (find(910), find(911))
+    });
+    assert!(
+        saved_name.starts_with("Grace\nSaved note\nSent"),
+        "Saved Messages should lift forward author without duplicate: {saved_name:?}"
+    );
+    assert!(!saved_name.contains("Forwarded from"), "{saved_name:?}");
+    assert!(!saved_name.contains("Not seen"), "{saved_name:?}");
+    assert!(
+        self_fwd_name.starts_with("Forwarded from Self\nSelf forward\nSent"),
+        "Saved Messages self-forward must not lift as sender: {self_fwd_name:?}"
+    );
+    assert!(!self_fwd_name.contains("Not seen"), "{self_fwd_name:?}");
+
+    // Inside a Saved Messages sublist, forward is not lifted and Not seen/Seen stays suppressed.
+    let sublist_name = app.update(vcx, |app, _| {
+        let session = app.demo_session.as_mut().expect("demo session");
+        session.threads.saved.sublist = Some(quill::state::SavedSublistView {
+            topic_id: 5,
+            history: Default::default(),
+        });
+        let row = app
+            .history
+            .rows
+            .iter()
+            .find(|r| r.contains(MessageId(910)))
+            .expect("saved row");
+        let name = app.history_row_a11y_name(row);
+        app.demo_session
+            .as_mut()
+            .expect("demo session")
+            .threads
+            .saved
+            .sublist = None;
+        name
+    });
+    assert!(
+        sublist_name.starts_with("Forwarded from Grace\nSaved note\nSent"),
+        "Saved sublist must keep Forwarded from and suppress Not seen: {sublist_name:?}"
+    );
+    assert!(!sublist_name.contains("Not seen"), "{sublist_name:?}");
+    assert!(!sublist_name.contains("Seen"), "{sublist_name:?}");
+
+    // 4. Channel OwnPost::Incoming: chrome.outgoing == false, message.is_outgoing == true -> Sending at start, no channel title.
+    app.update(vcx, |app, cx| {
+        let style =
+            quill::style::Style::parse(b"format: 1;\nbase: floating;\nchannel_post.own: incoming;")
+                .expect("valid OwnPost::Incoming style")
+                .style;
+        app.appearance.style = Some(style);
+        let session = app.demo_session.as_mut().expect("demo session");
+        session.my_user_id = Some(1);
+        if let Some(c) = session.chats.get_mut(&chat.0) {
+            c.title = "News Channel".into();
+            c.kind = ChatKind::Supergroup {
+                supergroup_id: 42,
+                is_channel: true,
+            };
+        }
+        let hist = session.histories.get_mut(&chat.0).expect("chat history");
+        hist.messages.clear();
+        hist.messages.insert(
+            920,
+            HistoryMessage {
+                sender: Some(quill::telegram::envelope::MessageSender::Chat { chat_id: chat.0 }),
+                id: MessageId(920),
+                chat_id: chat,
+                is_outgoing: true,
+                date: 1_790_633_000,
+                content: MessageContent::Text(TextContent::plain("Breaking news")),
+                send: SendState::Unconfirmed,
+                reply_to: None,
+                forward_info: None,
+                extras: Default::default(),
+                interaction_info: None,
+                is_pinned: false,
+                media_album_id: 0,
+                reply_markup: None,
+                self_destruct: None,
+                auto_delete: None,
+                author_signature: None,
+                ephemeral: None,
+            },
+        );
+        app.notify_conversation(cx);
+    });
+    frames(vcx);
+
+    let (chrome_outgoing, channel_name) = app.read_with(vcx, |app, _| {
+        let row = app
+            .history
+            .rows
+            .iter()
+            .find(|r| r.contains(MessageId(920)))
+            .expect("channel row");
+        (row.chrome().outgoing, app.history_row_a11y_name(row))
+    });
+    assert!(
+        !chrome_outgoing,
+        "OwnPost::Incoming style must render admin channel post with chrome.outgoing == false"
+    );
+    assert!(
+        channel_name.starts_with("Sending\nBreaking news"),
+        "channel OwnPost::Incoming must still read Sending at start: {channel_name:?}"
+    );
+    assert!(
+        !channel_name.contains("News Channel"),
+        "channel posts must omit channel title: {channel_name:?}"
+    );
+}
+
+/// Assert that no `Role::Button` inside `root` has a descendant with `Role::Button`.
+fn assert_no_nested_buttons(tree: &A11yTreeSnapshot, root: NodeId) {
+    let mut stack = vec![(root, None::<String>)];
+    while let Some((id, button_ancestor)) = stack.pop() {
+        let Some(node) = find_node(tree, id) else {
+            continue;
+        };
+        let next_ancestor = if node.role == Role::Button {
+            if let Some(parent_label) = &button_ancestor {
+                panic!(
+                    "nested Role::Button detected: {:?} inside {:?}",
+                    node.label, parent_label
+                );
+            }
+            Some(node.label.clone().unwrap_or_default())
+        } else {
+            button_ancestor
+        };
+        for &child in &node.children {
+            stack.push((child, next_ancestor.clone()));
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn history_media_controls_have_contextual_labels_and_clean_roles(cx: &mut TestAppContext) {
+    use quill::ids::FileId;
+    use quill::state::{HistoryMessage, SendState};
+    use quill::telegram::envelope::{
+        AlbumCoverThumb, AudioContent, DocumentContent, LinkPreview, LinkPreviewKind,
+        LocalFileState, MessageContent, ParsedFile, PhotoContent, PhotoSizeView, TextContent,
+        VideoNoteContent, VoiceNoteContent,
+    };
+    use quill::text::{TextEntity, TextEntityKind};
+
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    let chat = app
+        .read_with(vcx, |app, _| app.session().and_then(|s| s.open_chat_id()))
+        .expect("open chat");
+
+    let make_msg =
+        |id: i64, outgoing: bool, album_id: i64, content: MessageContent| HistoryMessage {
+            sender: None,
+            id: MessageId(id),
+            chat_id: chat,
+            is_outgoing: outgoing,
+            date: 1_790_633_000 + id as i32,
+            content,
+            send: SendState::Delivered,
+            reply_to: None,
+            forward_info: None,
+            extras: Default::default(),
+            interaction_info: None,
+            is_pinned: false,
+            media_album_id: album_id,
+            reply_markup: None,
+            self_destruct: None,
+            auto_delete: None,
+            author_signature: None,
+            ephemeral: None,
+        };
+
+    // Phase 1a: non-downloaded document, ready thumbed document, and rich link preview.
+    app.update(vcx, |app, cx| {
+        let session = app.demo_session.as_mut().expect("demo session");
+        session.media.files.insert(ParsedFile {
+            id: FileId(5101),
+            size: 450 * 1024,
+            expected_size: 450 * 1024,
+            remote_unique_id: String::new(),
+            local: LocalFileState::Absent { can_download: true },
+        });
+        session.media.files.insert(ParsedFile {
+            id: FileId(5102),
+            size: 200 * 1024,
+            expected_size: 200 * 1024,
+            remote_unique_id: String::new(),
+            local: LocalFileState::Complete {
+                path: "/tmp/cover.pdf".into(),
+                can_download: true,
+                downloaded_size: 200 * 1024,
+            },
+        });
+        session.media.files.insert(ParsedFile {
+            id: FileId(5104),
+            size: 1024 * 1024,
+            expected_size: 1024 * 1024,
+            remote_unique_id: String::new(),
+            local: LocalFileState::Downloading {
+                path: String::new(),
+                can_download: true,
+                downloaded_size: 256 * 1024,
+                download_offset: 0,
+                downloaded_prefix_size: 256 * 1024,
+            },
+        });
+        session
+            .media
+            .downloads
+            .begin(5104, quill::state::DownloadOrigin::User);
+
+        let hist = session.histories.get_mut(&chat.0).expect("chat history");
+        hist.messages.clear();
+        hist.messages.insert(
+            96_001,
+            make_msg(
+                96_001,
+                false,
+                0,
+                MessageContent::Document(DocumentContent {
+                    file_name: "report.pdf".into(),
+                    mime_type: "application/pdf".into(),
+                    caption: String::new(),
+                    caption_entities: Vec::new(),
+                    file_id: FileId(5101),
+                    thumbnail: None,
+                    minithumbnail: None,
+                    size: 450 * 1024,
+                }),
+            ),
+        );
+        hist.messages.insert(
+            96_002,
+            make_msg(
+                96_002,
+                false,
+                0,
+                MessageContent::Document(DocumentContent {
+                    file_name: "cover.pdf".into(),
+                    mime_type: "application/pdf".into(),
+                    caption: String::new(),
+                    caption_entities: Vec::new(),
+                    file_id: FileId(5102),
+                    thumbnail: Some(AlbumCoverThumb {
+                        width: 72,
+                        height: 72,
+                        file_id: FileId(0),
+                    }),
+                    minithumbnail: None,
+                    size: 200 * 1024,
+                }),
+            ),
+        );
+        hist.messages.insert(
+            96_006,
+            make_msg(
+                96_006,
+                false,
+                0,
+                MessageContent::Text(TextContent {
+                    text: "https://t.me/quill".into(),
+                    entities: Vec::new(),
+                    animated: None,
+                    link_preview: Some(LinkPreview {
+                        url: "https://t.me/quill".into(),
+                        display_url: "t.me/quill".into(),
+                        site_name: "Telegram".into(),
+                        title: "Quill News".into(),
+                        description: "Fast native client".into(),
+                        show_large_media: false,
+                        has_large_media: false,
+                        show_media_above_description: false,
+                        show_above_text: false,
+                        instant_view_version: 0,
+                        photo: None,
+                        kind: LinkPreviewKind::Plain,
+                        view_button: Some("View channel"),
+                    }),
+                    link_preview_options: None,
+                }),
+            ),
+        );
+        app.notify_conversation(cx);
+    });
+    frames(vcx);
+
+    let can_preview = vcx.update(|window, _| window.can_preview_files());
+    let collect_roles = |tree: &A11yTreeSnapshot, role: Role| -> Vec<String> {
+        let list_id = find_history_list(tree).id;
+        subtree_ids(tree, list_id)
+            .into_iter()
+            .filter_map(|id| find_node(tree, id))
+            .filter(|n| n.role == role)
+            .filter_map(|n| n.label.clone())
+            .collect()
+    };
+
+    let tree = draw_a11y_tree(vcx);
+    let buttons = collect_roles(&tree, Role::Button);
+    let links = collect_roles(&tree, Role::Link);
+    assert!(
+        buttons.iter().any(|l| l == "Download report.pdf, 450 KB"),
+        "non-downloaded document disc must carry name + size: {buttons:?}"
+    );
+    assert!(
+        !buttons.iter().any(|l| l.contains("Open document")),
+        "doc-chip-name must not be a second tab-stop button: {buttons:?}"
+    );
+    assert!(
+        buttons.iter().any(|l| l == "Open cover.pdf, 200 KB"),
+        "thumbed document primary button must carry name + size: {buttons:?}"
+    );
+    assert!(
+        buttons.iter().any(|l| l == "Open With, cover.pdf"),
+        "thumbed document secondary action must include file name: {buttons:?}"
+    );
+    if can_preview {
+        assert!(
+            buttons.iter().any(|l| l == "Quick Look, cover.pdf"),
+            "thumbed document Quick Look must include file name: {buttons:?}"
+        );
+    }
+    assert!(
+        links.iter().any(|l| {
+            l == "Link preview: Telegram, Quill News, Fast native client, View channel"
+        }),
+        "link preview Role::Link must carry rich label: {links:?}"
+    );
+
+    // Phase 1b: outgoing unplayed voice note (idle + playing), downloading audio track, view-once video note.
+    app.update(vcx, |app, cx| {
+        let session = app.demo_session.as_mut().expect("demo session");
+        let voice_path = crate::ui::demo::demo_media_allowlist()
+            .join("demo-voice.ogg")
+            .to_string_lossy()
+            .into_owned();
+        session.media.files.insert(ParsedFile {
+            id: FileId(5103),
+            size: 16 * 1024,
+            expected_size: 16 * 1024,
+            remote_unique_id: String::new(),
+            local: LocalFileState::Complete {
+                path: voice_path,
+                can_download: true,
+                downloaded_size: 16 * 1024,
+            },
+        });
+        let hist = session.histories.get_mut(&chat.0).expect("chat history");
+        hist.messages.clear();
+        hist.messages.insert(
+            96_003,
+            make_msg(
+                96_003,
+                true,
+                0,
+                MessageContent::VoiceNote(VoiceNoteContent {
+                    duration: 12,
+                    waveform: Vec::new(),
+                    mime_type: "audio/ogg".into(),
+                    caption: String::new(),
+                    caption_entities: Vec::new(),
+                    is_listened: false,
+                    file_id: FileId(5103),
+                    transcription: None,
+                }),
+            ),
+        );
+        hist.messages.insert(
+            96_004,
+            make_msg(
+                96_004,
+                false,
+                0,
+                MessageContent::Audio(AudioContent {
+                    duration: 180,
+                    title: "Nocturne".into(),
+                    performer: "Chopin".into(),
+                    file_name: "nocturne.mp3".into(),
+                    mime_type: "audio/mpeg".into(),
+                    caption: String::new(),
+                    caption_entities: Vec::new(),
+                    album_cover_minithumbnail: None,
+                    album_cover_thumbnail: None,
+                    external_album_covers: Vec::new(),
+                    file_id: FileId(5104),
+                    size: 1024 * 1024,
+                }),
+            ),
+        );
+        hist.messages.insert(
+            96_005,
+            make_msg(
+                96_005,
+                false,
+                0,
+                MessageContent::VideoNote(VideoNoteContent {
+                    duration: 9,
+                    transcription: None,
+                    waveform: Vec::new(),
+                    length: 240,
+                    is_viewed: false,
+                    is_secret: true,
+                    file_id: FileId(5105),
+                    thumb_file_id: None,
+                    thumb_width: 0,
+                    thumb_height: 0,
+                }),
+            ),
+        );
+        app.notify_conversation(cx);
+    });
+    frames(vcx);
+
+    let tree = draw_a11y_tree(vcx);
+    let buttons = collect_roles(&tree, Role::Button);
+    assert!(
+        buttons
+            .iter()
+            .any(|l| l == "Play voice message, 00:12, Not played"),
+        "outgoing unplayed voice-play must include duration and Not played: {buttons:?}"
+    );
+    assert!(
+        buttons
+            .iter()
+            .any(|l| l == "Cancel download, Nocturne, Chopin"),
+        "downloading audio-play must use Cancel download with title & performer: {buttons:?}"
+    );
+    assert!(
+        !buttons.iter().any(|l| l.contains("Play video message")),
+        "view-once video note must not expose a Play button: {buttons:?}"
+    );
+
+    // Playing an unplayed voice note must say Pause + duration and NEVER "Not played".
+    app.update(vcx, |app, cx| {
+        app.toggle_voice_playback(chat, MessageId(96_003), FileId(5103), false, 12.0, cx);
+        app.notify_conversation(cx);
+    });
+    frames(vcx);
+    let playing_tree = draw_a11y_tree(vcx);
+    let playing_buttons = collect_roles(&playing_tree, Role::Button);
+    assert!(
+        playing_buttons.iter().any(|l| l == "Pause, 00:12"),
+        "playing voice note must expose Pause + duration without Not played: {playing_buttons:?}"
+    );
+    assert!(
+        !playing_buttons.iter().any(|l| l.contains("Not played")),
+        "playing voice note must not say Not played: {playing_buttons:?}"
+    );
+    app.update(vcx, |app, cx| {
+        app.stop_voice_playback();
+        app.notify_conversation(cx);
+    });
+    frames(vcx);
+
+    // Phase 2: 2-photo album with a covered spoiler on tile 1 and spoiler-tagged sole caption on tile 2.
+    app.update(vcx, |app, cx| {
+        let session = app.demo_session.as_mut().expect("demo session");
+        let hist = session.histories.get_mut(&chat.0).expect("chat history");
+        hist.messages.clear();
+        hist.messages.insert(
+            96_101,
+            make_msg(
+                96_101,
+                false,
+                88_001,
+                MessageContent::Photo(PhotoContent {
+                    caption: String::new(),
+                    caption_entities: Vec::new(),
+                    show_caption_above_media: false,
+                    sizes: vec![PhotoSizeView {
+                        type_name: "m".into(),
+                        width: 240,
+                        height: 200,
+                        file_id: FileId(71),
+                    }],
+                    is_secret: false,
+                    has_spoiler: true,
+                    has_stickers: false,
+                    minithumbnail: None,
+                }),
+            ),
+        );
+        let caption_text = "Check secret";
+        hist.messages.insert(
+            96_102,
+            make_msg(
+                96_102,
+                false,
+                88_001,
+                MessageContent::Photo(PhotoContent {
+                    caption: caption_text.into(),
+                    caption_entities: vec![TextEntity {
+                        utf8_start: 6,
+                        utf8_end: caption_text.len(),
+                        kind: TextEntityKind::Spoiler,
+                    }],
+                    show_caption_above_media: false,
+                    sizes: vec![PhotoSizeView {
+                        type_name: "m".into(),
+                        width: 240,
+                        height: 200,
+                        file_id: FileId(71),
+                    }],
+                    is_secret: false,
+                    has_spoiler: false,
+                    has_stickers: false,
+                    minithumbnail: None,
+                }),
+            ),
+        );
+        app.notify_conversation(cx);
+    });
+    frames(vcx);
+
+    let tree = draw_a11y_tree(vcx);
+    let list_id = find_history_list(&tree).id;
+    assert_no_nested_buttons(&tree, list_id);
+    let spoiler_bounds = tree
+        .nodes
+        .iter()
+        .find(|n| {
+            n.role == Role::Button && n.label.as_deref() == Some("Reveal spoiler, Photo 1 of 2")
+        })
+        .and_then(|n| n.bounds)
+        .expect("covered album tile spoiler button");
+    assert!(
+        tree.nodes
+            .iter()
+            .any(|n| n.role == Role::Button
+                && n.label.as_deref() == Some("Photo 2 of 2, Check Spoiler")),
+        "album tile must carry N of M and spoiler-safe sole caption"
+    );
+
+    // Clicking tile 1's spoiler starts fade: fading cover must not create nested buttons.
+    vcx.simulate_click(spoiler_bounds.center(), Modifiers::none());
+    frames(vcx);
+    let tree = draw_a11y_tree(vcx);
+    let list_id = find_history_list(&tree).id;
+    assert_no_nested_buttons(&tree, list_id);
+    assert!(
+        tree.nodes
+            .iter()
+            .any(|n| n.role == Role::Button && n.label.as_deref() == Some("Photo 1 of 2")),
+        "revealed album tile must expose Photo 1 of 2 button"
+    );
+
+    // Phase 3: non-uploading Video and Animation must have zero nested buttons while keeping both GIF actions accessible.
+    app.update(vcx, |app, cx| {
+        use quill::telegram::envelope::{AnimationContent, Thumb, VideoContent};
+
+        let session = app.demo_session.as_mut().expect("demo session");
+        let hist = session.histories.get_mut(&chat.0).expect("chat history");
+        hist.messages.clear();
+        hist.messages.insert(
+            96_201,
+            make_msg(
+                96_201,
+                false,
+                0,
+                MessageContent::Video(VideoContent {
+                    duration: 14,
+                    width: 320,
+                    height: 180,
+                    file_name: "clip.mp4".into(),
+                    mime_type: "video/mp4".into(),
+                    caption: String::new(),
+                    caption_entities: Vec::new(),
+                    show_caption_above_media: false,
+                    has_spoiler: false,
+                    is_secret: false,
+                    start_timestamp: 0,
+                    supports_streaming: true,
+                    has_stickers: false,
+                    file_id: FileId(5201),
+                    thumb: Thumb::None,
+                    minithumbnail: None,
+                    alternatives: Vec::new(),
+                }),
+            ),
+        );
+        hist.messages.insert(
+            96_202,
+            make_msg(
+                96_202,
+                false,
+                0,
+                MessageContent::Animation(AnimationContent {
+                    caption: String::new(),
+                    caption_entities: Vec::new(),
+                    show_caption_above_media: false,
+                    file_id: FileId(5202),
+                    file_name: "loop.mp4".into(),
+                    mime_type: "video/mp4".into(),
+                    duration: 3,
+                    width: 240,
+                    height: 180,
+                    minithumbnail: None,
+                    thumb: Thumb::None,
+                    has_spoiler: false,
+                    is_secret: false,
+                }),
+            ),
+        );
+        let photo_path = crate::ui::demo::demo_media_allowlist()
+            .join("demo-gif-still-wide.jpg")
+            .to_string_lossy()
+            .into_owned();
+        session.media.files.insert(ParsedFile {
+            id: FileId(5203),
+            size: 32 * 1024,
+            expected_size: 32 * 1024,
+            remote_unique_id: String::new(),
+            local: LocalFileState::Complete {
+                path: photo_path,
+                can_download: true,
+                downloaded_size: 32 * 1024,
+            },
+        });
+        let hist = session.histories.get_mut(&chat.0).expect("chat history");
+        let mut photo_msg = make_msg(
+            96_203,
+            false,
+            0,
+            MessageContent::Photo(PhotoContent {
+                caption: "Channel caption".into(),
+                caption_entities: Vec::new(),
+                show_caption_above_media: false,
+                sizes: vec![PhotoSizeView {
+                    type_name: "m".into(),
+                    width: 320,
+                    height: 180,
+                    file_id: FileId(5203),
+                }],
+                is_secret: false,
+                has_spoiler: false,
+                has_stickers: false,
+                minithumbnail: None,
+            }),
+        );
+        photo_msg.forward_info = Some(quill::telegram::envelope::MessageForwardInfo {
+            origin: quill::telegram::envelope::MessageOrigin::Channel {
+                chat_id: chat,
+                message_id: MessageId(1),
+                author_signature: String::new(),
+            },
+            date: 1_790_600_000,
+            source: None,
+            psa_type: String::new(),
+        });
+        hist.messages.insert(96_203, photo_msg);
+        app.notify_conversation(cx);
+    });
+    frames(vcx);
+
+    let chat_title = app
+        .read_with(vcx, |app, _| {
+            app.session()
+                .and_then(|s| s.chats.get(&chat.0))
+                .map(|c| c.title.clone())
+        })
+        .expect("chat title");
+    let expected_forward = format!("Forwarded from {chat_title}");
+
+    let tree = draw_a11y_tree(vcx);
+    let list_id = find_history_list(&tree).id;
+    assert_no_nested_buttons(&tree, list_id);
+    let buttons = collect_roles(&tree, Role::Button);
+    assert!(
+        buttons.iter().any(|l| l == "Open video"),
+        "non-uploading video must expose Open video button: {buttons:?}"
+    );
+    assert!(
+        buttons.iter().any(|l| l == "Open GIF"),
+        "non-uploading GIF visual must expose Open GIF button: {buttons:?}"
+    );
+    assert!(
+        buttons.iter().any(|l| l == "Play"),
+        "non-uploading GIF sibling disc must expose Play button: {buttons:?}"
+    );
+    assert!(
+        buttons.iter().any(|l| l == "Open photo"),
+        "downloaded single photo must expose Open photo button in AccessKit: {buttons:?}"
+    );
+    assert!(
+        buttons.iter().any(|l| l == &expected_forward),
+        "clickable forward header must expose named Button: {buttons:?}"
+    );
+    let groups = collect_roles(&tree, Role::Group);
+    assert!(
+        !groups.iter().any(|l| l == &expected_forward),
+        "clickable forward header must not wrap its button in a duplicate Role::Group: {groups:?}"
+    );
+    focus_history_keyboard(&app, vcx);
+    vcx.simulate_keystrokes("end");
+    frames(vcx);
+    assert_eq!(
+        app.read_with(vcx, |app, _| app.chat_ui.focus.row()),
+        Some(MessageId(96_203))
+    );
+    vcx.simulate_keystrokes("tab");
+    frames(vcx);
+    let tabbed_fwd = draw_a11y_tree(vcx);
+    let focused_fwd = tabbed_fwd
+        .focus
+        .and_then(|id| find_node(&tabbed_fwd, id))
+        .expect("focused forward button");
+    assert_eq!(focused_fwd.role, Role::Button);
+    assert_eq!(
+        focused_fwd.label.as_deref(),
+        Some(expected_forward.as_str())
+    );
+
+    vcx.simulate_keystrokes("tab");
+    frames(vcx);
+    let tabbed = draw_a11y_tree(vcx);
+    let focused = tabbed
+        .focus
+        .and_then(|id| find_node(&tabbed, id))
+        .expect("focused photo button");
+    assert_eq!(focused.role, Role::Button);
+    assert_eq!(focused.label.as_deref(), Some("Open photo"));
+
+    // User-initiated downloads on a GIF and a VideoNote must announce Cancel download.
+    app.update(vcx, |app, cx| {
+        let session = app.demo_session.as_mut().expect("demo session");
+        for fid in [5202_i32, 5204_i32] {
+            session.media.files.insert(ParsedFile {
+                id: FileId(fid),
+                size: 128 * 1024,
+                expected_size: 128 * 1024,
+                remote_unique_id: String::new(),
+                local: LocalFileState::Downloading {
+                    path: String::new(),
+                    can_download: true,
+                    downloaded_size: 32 * 1024,
+                    download_offset: 0,
+                    downloaded_prefix_size: 32 * 1024,
+                },
+            });
+            session
+                .media
+                .downloads
+                .begin(fid, quill::state::DownloadOrigin::User);
+        }
+        let hist = session.histories.get_mut(&chat.0).expect("chat history");
+        hist.messages.insert(
+            96_204,
+            make_msg(
+                96_204,
+                false,
+                0,
+                MessageContent::VideoNote(VideoNoteContent {
+                    duration: 8,
+                    transcription: None,
+                    waveform: Vec::new(),
+                    length: 240,
+                    is_viewed: true,
+                    is_secret: false,
+                    file_id: FileId(5204),
+                    thumb_file_id: None,
+                    thumb_width: 0,
+                    thumb_height: 0,
+                }),
+            ),
+        );
+        app.notify_conversation(cx);
+    });
+    frames(vcx);
+    let tree = draw_a11y_tree(vcx);
+    let buttons = collect_roles(&tree, Role::Button);
+    assert_eq!(
+        buttons
+            .iter()
+            .filter(|l| l.as_str() == "Cancel download")
+            .count(),
+        2,
+        "user-downloading GIF disc and VideoNote must both announce Cancel download: {buttons:?}"
+    );
+    assert!(
+        !buttons
+            .iter()
+            .any(|l| l == "Play video message" || l == "Play"),
+        "user-downloading GIF and VideoNote must not keep stale Play labels: {buttons:?}"
+    );
+}
+
+#[gpui_kit::test]
+fn uploading_media_has_no_nested_buttons_and_contextual_row_disc(cx: &mut TestAppContext) {
+    use crate::ui::history::upload_demo::{
+        UPLOAD_SIZE, pending_document, pending_video, pending_voice, uploading_file,
+    };
+
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    let chat = app
+        .read_with(vcx, |app, _| app.session().and_then(|s| s.open_chat_id()))
+        .expect("open chat");
+
+    let apply_batch =
+        |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, updates: Vec<String>| {
+            app.update(vcx, |app, cx| {
+                if let Some(session) = app.demo_session.as_mut()
+                    && let Some(hist) = session.histories.get_mut(&chat.0)
+                {
+                    hist.messages.clear();
+                }
+                app.apply_demo_uploads(updates, cx);
+            });
+            frames(vcx);
+            app.update(vcx, |app, cx| app.jump_to_latest_messages(cx));
+            frames(vcx);
+        };
+
+    // Batch 1: uploading video album + uploading file album + uploading voice note.
+    apply_batch(
+        &app,
+        vcx,
+        vec![
+            pending_video(9711, 97_500, 9711, UPLOAD_SIZE / 2, false, ""),
+            pending_video(9712, 97_500, 9712, UPLOAD_SIZE / 4, false, ""),
+            pending_document(9713, 97_600, 9713, UPLOAD_SIZE / 8),
+            pending_document(9714, 97_600, 9714, 0),
+            pending_voice(9715, 9715, UPLOAD_SIZE / 5),
+        ],
+    );
+    let tree = draw_a11y_tree(vcx);
+    let list_id = find_history_list(&tree).id;
+    assert_no_nested_buttons(&tree, list_id);
+    let buttons: Vec<String> = subtree_ids(&tree, list_id)
+        .into_iter()
+        .filter_map(|id| find_node(&tree, id))
+        .filter(|n| n.role == Role::Button)
+        .filter_map(|n| n.label.clone())
+        .collect();
+    assert!(
+        buttons
+            .iter()
+            .any(|l| l == "Cancel Upload, Video, 03:07, 1 of 2"),
+        "uploading 2-video album tile 1 must carry contextual Cancel Upload: {buttons:?}"
+    );
+    assert!(
+        buttons
+            .iter()
+            .any(|l| l == "Cancel Upload, Video, 03:07, 2 of 2"),
+        "uploading 2-video album tile 2 must carry contextual Cancel Upload: {buttons:?}"
+    );
+    assert!(
+        buttons
+            .iter()
+            .any(|l| l == "Cancel Upload, Quarterly report.pdf, 12.0 MB, 1 of 2"),
+        "uploading file-album row_disc must carry name, size, and position: {buttons:?}"
+    );
+    assert!(
+        buttons
+            .iter()
+            .any(|l| l == "Cancel Upload, Voice message, 00:14"),
+        "uploading voice row_disc must carry voice message and duration: {buttons:?}"
+    );
+
+    // Batch 2: uploading single video, uploading thumbed document, and uploading video note.
+    let thumb_file = uploading_file(9721, UPLOAD_SIZE / 3);
+    let pending_thumbed_doc = format!(
+        r#"{{"@type":"updateNewMessage","message":{{"id":9721,"chat_id":11,"is_outgoing":true,"date":1790640000,"sending_state":{{"@type":"messageSendingStatePending","sending_id":1}},"content":{{"@type":"messageDocument","document":{{"@type":"document","file_name":"cover.pdf","mime_type":"application/pdf","minithumbnail":null,"thumbnail":{{"@type":"thumbnail","format":{{"@type":"thumbnailFormatJpeg"}},"width":72,"height":72,"file":{{"@type":"file","id":0,"size":0,"expected_size":0,"local":{{"@type":"localFile","path":"","can_be_downloaded":false,"can_be_deleted":false,"is_downloading_active":false,"is_downloading_completed":false,"download_offset":0,"downloaded_prefix_size":0,"downloaded_size":0}},"remote":{{"@type":"remoteFile","id":"","unique_id":"","is_uploading_active":false,"is_uploading_completed":false,"uploaded_size":0}}}}}},"document":{thumb_file}}},"caption":{{"@type":"formattedText","text":"","entities":[]}}}}}}}}"#
+    );
+    let vn_file = uploading_file(9722, UPLOAD_SIZE / 4);
+    let pending_video_note = format!(
+        r#"{{"@type":"updateNewMessage","message":{{"id":9722,"chat_id":11,"is_outgoing":true,"date":1790640000,"sending_state":{{"@type":"messageSendingStatePending","sending_id":1}},"content":{{"@type":"messageVideoNote","video_note":{{"@type":"videoNote","duration":6,"waveform":"","length":240,"minithumbnail":null,"thumbnail":null,"speech_recognition_result":null,"video":{vn_file}}},"is_viewed":false,"is_secret":false}}}}}}"#
+    );
+    apply_batch(
+        &app,
+        vcx,
+        vec![
+            pending_video(9720, 0, 9720, UPLOAD_SIZE / 2, false, ""),
+            pending_thumbed_doc,
+            pending_video_note,
+        ],
+    );
+    let tree = draw_a11y_tree(vcx);
+    let list_id = find_history_list(&tree).id;
+    assert_no_nested_buttons(&tree, list_id);
+    let buttons: Vec<String> = subtree_ids(&tree, list_id)
+        .into_iter()
+        .filter_map(|id| find_node(&tree, id))
+        .filter(|n| n.role == Role::Button)
+        .filter_map(|n| n.label.clone())
+        .collect();
+    assert!(
+        buttons.iter().any(|l| l == "Cancel Upload, Video"),
+        "uploading single video must carry contextual Cancel Upload: {buttons:?}"
+    );
+    assert!(
+        !buttons.iter().any(|l| l == "Open video"),
+        "uploading single video must not expose Open video button: {buttons:?}"
+    );
+    assert!(
+        buttons
+            .iter()
+            .any(|l| l == "Cancel Upload, cover.pdf, 12.0 MB"),
+        "uploading thumbed document row_disc must carry name and size: {buttons:?}"
+    );
+    assert!(
+        !buttons.iter().any(|l| l == "Download, cover.pdf"),
+        "uploading thumbed document must not expose Download button: {buttons:?}"
+    );
+    assert!(
+        buttons.iter().any(|l| l == "Cancel Upload, Video message"),
+        "uploading video note must carry contextual Cancel Upload: {buttons:?}"
+    );
+    assert!(
+        !buttons.iter().any(|l| l.contains("Play video message")),
+        "uploading video note must not expose Play video message button: {buttons:?}"
+    );
+
+    // Batch 3: uploading photo and uploading picture_file suppress Open buttons and label Cancel Upload.
+    let photo_file = uploading_file(9730, UPLOAD_SIZE / 2);
+    let pending_photo = format!(
+        r#"{{"@type":"updateNewMessage","message":{{"id":9730,"chat_id":11,"is_outgoing":true,"date":1790640000,"sending_state":{{"@type":"messageSendingStatePending","sending_id":1}},"content":{{"@type":"messagePhoto","photo":{{"@type":"photo","has_stickers":false,"minithumbnail":null,"sizes":[{{"@type":"photoSize","type":"m","photo":{photo_file},"width":320,"height":240,"progressive_sizes":[]}}]}},"caption":{{"@type":"formattedText","text":"","entities":[]}},"show_caption_above_media":false,"has_spoiler":false,"is_secret":false}}}}}}"#
+    );
+    let pic_file = uploading_file(9731, UPLOAD_SIZE / 3);
+    let pic_thumb = crate::ui::demo::demo_file_json(
+        9732,
+        &crate::ui::demo::demo_media_allowlist()
+            .join("demo-gif-still-wide.jpg")
+            .to_string_lossy(),
+        true,
+    );
+    let pending_picture_file = format!(
+        r#"{{"@type":"updateNewMessage","message":{{"id":9731,"chat_id":11,"is_outgoing":true,"date":1790640000,"sending_state":{{"@type":"messageSendingStatePending","sending_id":1}},"content":{{"@type":"messageDocument","document":{{"@type":"document","file_name":"diagram.png","mime_type":"image/png","minithumbnail":null,"thumbnail":{{"@type":"thumbnail","format":{{"@type":"thumbnailFormatJpeg"}},"width":320,"height":180,"file":{pic_thumb}}},"document":{pic_file}}},"caption":{{"@type":"formattedText","text":"","entities":[]}}}}}}}}"#
+    );
+    apply_batch(&app, vcx, vec![pending_photo, pending_picture_file]);
+    let tree = draw_a11y_tree(vcx);
+    let list_id = find_history_list(&tree).id;
+    assert_no_nested_buttons(&tree, list_id);
+    let buttons: Vec<String> = subtree_ids(&tree, list_id)
+        .into_iter()
+        .filter_map(|id| find_node(&tree, id))
+        .filter(|n| n.role == Role::Button)
+        .filter_map(|n| n.label.clone())
+        .collect();
+    assert!(
+        buttons.iter().any(|l| l == "Cancel Upload, Photo"),
+        "uploading photo must carry contextual Cancel Upload: {buttons:?}"
+    );
+    assert!(
+        !buttons.iter().any(|l| l == "Open photo"),
+        "uploading photo must not expose Open photo button: {buttons:?}"
+    );
+    assert!(
+        buttons.iter().any(|l| l == "Cancel Upload, diagram.png"),
+        "uploading picture_file must carry file name on Cancel Upload: {buttons:?}"
+    );
+    assert!(
+        !buttons.iter().any(|l| l.starts_with("Open ")),
+        "uploading photo/picture_file must not expose Open buttons: {buttons:?}"
+    );
+}
+
+#[path = "history_a11y_upload_tests.rs"]
+mod upload_mouse;

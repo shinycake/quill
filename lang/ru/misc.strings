@@ -44,7 +44,6 @@
 "qll_misc_camera" = "Камера";
 "qll_misc_camera_device_linking_is_available" = "Привязка устройства по камере доступна на macOS.";
 "qll_misc_cancel_download" = "Отменить загрузку";
-"qll_misc_cancel_download_of" = "Отменить загрузку {name}";
 "qll_misc_cannot_forward_this_message" = "Это сообщение нельзя переслать";
 "qll_misc_change_tab_layout" = "Изменить расположение вкладок";
 "qll_misc_changing_colors_needs_telegram_premium" = "Для смены цветов нужен Telegram Premium.";
@@ -342,12 +341,9 @@
 "qll_misc_off_keeps_quill_out_of" = "Выключено — Quill не показывается на панели задач; открыть его можно из трея.";
 "qll_misc_older_message_prepended_the_visible" = "Старое сообщение добавлено в начало — видимый якорь должен остаться на месте.";
 "qll_misc_only_a_bot_can_ask" = "Только бот может запросить ваш номер";
-"qll_misc_open" = "Открыть";
 "qll_misc_open_2" = "Открыть {name}";
 "qll_misc_open_a_chat_to_jump" = "Откройте чат, чтобы перейти к дате";
-"qll_misc_open_document" = "Открыть документ {name}";
 "qll_misc_open_gif" = "Открыть GIF";
-"qll_misc_open_link_preview" = "Открыть предпросмотр ссылки";
 "qll_misc_open_location_in_maps" = "Открыть местоположение в Картах";
 "qll_misc_open_map" = "🗺 Открыть карту";
 "qll_misc_open_photo" = "Открыть фото";

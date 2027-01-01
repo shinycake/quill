@@ -36,10 +36,17 @@ pub(in crate::ui) struct HistoryRowsKey {
     highlight: Option<MessageId>,
     ui: u64,
     translate: u64,
+    shows_translations: bool,
     today: i64,
 }
 
 impl HistoryRowsKey {
+    /// Whether these rows apply in-place chat translations
+    /// (`RowsSource::translated.is_some()`).
+    pub(in crate::ui) fn shows_translations(&self) -> bool {
+        self.shows_translations
+    }
+
     /// Same rows as `other` except for the messages: changed in place,
     /// added or removed.
     fn differs_only_in_messages(&self, other: &Self) -> bool {
@@ -109,6 +116,7 @@ impl QuillApp {
             highlight,
             ui: self.history_rows_ui_hash(),
             translate: self.translate_revision(),
+            shows_translations: source.translated.is_some(),
             today,
         };
         let input = match self.history.rows_key.as_ref() {

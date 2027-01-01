@@ -128,7 +128,8 @@ pub(in crate::ui) fn video_note_attachment(
     // Over the thumbnail too: a press while the clip downloads for the
     // user cancels it.
     let clip_downloading = file_is_downloading(play_id, files, downloading);
-    let disc = if clip_downloading && downloading.is_user(play_id.0) {
+    let canceling = clip_downloading && downloading.is_user(play_id.0);
+    let disc = if canceling {
         MediaDisc::Cancel(download_fraction(play_id, files))
     } else if clip_downloading {
         MediaDisc::PlayProgress(download_fraction(play_id, files))
@@ -165,15 +166,22 @@ pub(in crate::ui) fn video_note_attachment(
                 .when(unseen && !live, |this| {
                     this.border_2().border_color(cx.theme().primary)
                 })
-                .role(gpui_kit::Role::Button)
-                .aria_label(if sounding {
-                    tr(keys::Q_AV_PAUSE_VIDEO_MESSAGE)
-                } else {
-                    tr(keys::Q_AV_PLAY_VIDEO_MESSAGE)
+                .when(!blocked && upload.is_none(), |this| {
+                    this.role(gpui_kit::Role::Button)
+                        .aria_label(if sounding {
+                            tr(keys::Q_AV_PAUSE_VIDEO_MESSAGE)
+                        } else if canceling {
+                            tr(keys::Q_MISC_CANCEL_DOWNLOAD)
+                        } else {
+                            tr(keys::Q_AV_PLAY_VIDEO_MESSAGE)
+                        })
+                        .tab_index(0)
                 })
-                .tab_index(0)
-                .cursor_pointer()
-                .on_click(cx.listener(move |this, _, _, cx| toggle(this, cx)))
+                // While it uploads the press stays, without the role.
+                .when(!blocked || upload.is_some(), |this| {
+                    this.cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| toggle(this, cx)))
+                })
                 .child(picture)
                 .children(seek_ring)
                 // Over the video, so the ring stays visible.
@@ -192,7 +200,9 @@ pub(in crate::ui) fn video_note_attachment(
                             .child(media_disc(("video-note-disc", row_id), disc)),
                     )
                 })
-                .children(upload.map(|upload| upload_layer(row_id, upload, None, cx)))
+                .children(upload.map(|upload| {
+                    upload_layer(row_id, upload, None, tr(keys::IN_DLG_VIDEO_MESSAGE), cx)
+                }))
                 .when(!layered, |this| {
                     this.child(
                         note_duration_badge(duration, unseen)

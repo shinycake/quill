@@ -33,6 +33,7 @@ pub(in crate::ui) fn photo_attachment(
     upload: Option<UploadUi>,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
+    let uploading = upload.is_some();
     let picture = photo_picture(
         row_id,
         photo,
@@ -41,12 +42,13 @@ pub(in crate::ui) fn photo_attachment(
         media_roots,
         sponsored,
         viewer,
+        uploading,
         corners,
         caption_width,
         width_max,
         cx,
     );
-    with_upload(row_id, picture, upload, cx)
+    with_upload(row_id, picture, upload, tr(keys::IN_DLG_PHOTO), cx)
 }
 
 #[allow(clippy::too_many_arguments)] // `photo_attachment` without the upload
@@ -58,6 +60,7 @@ fn photo_picture(
     media_roots: &[PathBuf],
     sponsored: Option<(ChatId, i64)>,
     viewer: Option<(ChatId, MessageId)>,
+    uploading: bool,
     corners: MediaCorners,
     caption_width: i32,
     width_max: i32,
@@ -85,41 +88,51 @@ fn photo_picture(
             .largest_size()
             .or_else(|| photo.thumb_size())
             .map(|size| (size.width, size.height));
-        return img(crate::ui::image_budget::sized_media(
-            &path,
-            (frame_w, frame_h),
-            dims,
-            crate::ui::image_budget::Fit::Cover,
-        ))
-        .id(("photo-img", row_id))
-        .debug_selector(move || format!("photo-{row_id}"))
-        .w(frame_w)
-        .h(frame_h)
-        .aspect_ratio(frame_w / frame_h)
-        .map(|this| corners.round(this))
-        .object_fit(ObjectFit::Cover)
-        .when_some(viewer, |this, (chat_id, message_id)| {
-            this.role(gpui_kit::Role::Button)
-                .aria_label(tr(keys::Q_MISC_OPEN_PHOTO))
-                .tab_index(0)
+        return div()
+            .id(("photo-img", row_id))
+            .debug_selector(move || format!("photo-{row_id}"))
+            .w(frame_w)
+            .h(frame_h)
+            .aspect_ratio(frame_w / frame_h)
+            .map(|this| corners.round(this))
+            .overflow_hidden()
+            // While it uploads the disc is the one control a screen reader
+            // and Tab find; the mouse still opens the picture.
+            .when_some(viewer, |this, (chat_id, message_id)| {
+                this.when(!uploading, |this| {
+                    this.role(gpui_kit::Role::Button)
+                        .aria_label(tr(keys::Q_MISC_OPEN_PHOTO))
+                        .tab_index(0)
+                        .pressable(cx.theme())
+                })
                 .cursor_pointer()
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.open_media_viewer(chat_id, message_id, cx);
                 }))
-        })
-        .with_fallback(move || {
-            div()
-                .w(frame_w)
-                .h(frame_h)
+            })
+            .child(
+                img(crate::ui::image_budget::sized_media(
+                    &path,
+                    (frame_w, frame_h),
+                    dims,
+                    crate::ui::image_budget::Fit::Cover,
+                ))
+                .size_full()
                 .map(|this| corners.round(this))
-                .bg(fill_muted())
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(tr(keys::Q_MISC_PHOTO))
-                .into_any_element()
-        })
-        .into_any_element();
+                .object_fit(ObjectFit::Cover)
+                .with_fallback(move || {
+                    div()
+                        .size_full()
+                        .map(|this| corners.round(this))
+                        .bg(fill_muted())
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(tr(keys::Q_MISC_PHOTO))
+                        .into_any_element()
+                }),
+            )
+            .into_any_element();
     }
     let downloading_now = file_is_downloading(open_id, files, downloading);
     let ready = files
@@ -177,30 +190,34 @@ fn photo_picture(
         // download when needed); spoiler photos keep the old
         // click-to-download placeholder, secret photos stay inert.
         .when_some(viewer_open, |this, (chat_id, message_id)| {
-            this.role(gpui_kit::Role::Button)
-                .aria_label(tr(keys::Q_MISC_OPEN_PHOTO))
-                .tab_index(0)
-                .cursor_pointer()
-                .pressable(cx.theme())
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.open_media_viewer(chat_id, message_id, cx);
-                }))
+            this.when(!uploading, |this| {
+                this.role(gpui_kit::Role::Button)
+                    .aria_label(tr(keys::Q_MISC_OPEN_PHOTO))
+                    .tab_index(0)
+            })
+            .cursor_pointer()
+            .pressable(cx.theme())
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.open_media_viewer(chat_id, message_id, cx);
+            }))
         })
         .when(
             !has_viewer_open && photo.click_requests_download(),
             |this| {
-                this.role(gpui_kit::Role::Button)
-                    .aria_label(tr(keys::Q_MISC_DOWNLOAD_PHOTO))
-                    .tab_index(0)
-                    .cursor_pointer()
-                    .pressable(cx.theme())
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.request_media_download(open_id, sponsored, cx);
-                    }))
+                this.when(!uploading, |this| {
+                    this.role(gpui_kit::Role::Button)
+                        .aria_label(tr(keys::Q_MISC_DOWNLOAD_PHOTO))
+                        .tab_index(0)
+                })
+                .cursor_pointer()
+                .pressable(cx.theme())
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.request_media_download(open_id, sponsored, cx);
+                }))
             },
         )
         .map(|this| {
-            if viewable {
+            if viewable && !uploading {
                 this.child(media_disc(
                     ("photo-disc", row_id),
                     if downloading_now {
@@ -209,6 +226,8 @@ fn photo_picture(
                         MediaDisc::Download
                     },
                 ))
+            } else if viewable {
+                this
             } else {
                 this.child(
                     div()
@@ -330,12 +349,9 @@ pub(in crate::ui) fn animation_attachment(
     let play_id = animation.play_file_id().unwrap_or(FileId(0));
     let thumb_id = animation.thumb_file_id().unwrap_or(FileId(0));
     let mime = animation.mime_type.clone();
-    let play_label = if playing {
-        tr(keys::Q_MISC_PAUSE)
-    } else {
-        tr(keys::Q_MISC_PLAY)
-    };
     let gif = gif.filter(|_| playing);
+    // The upload's sizes take the corner of the "GIF" badge.
+    let uploading = upload.is_some();
     // The GIF and the controls over it are drawn by the animation layer.
     let gif_live = gif.is_some() && !(animation.is_secret || animation.has_spoiler);
     // A still only: the clip itself is not a picture. A `.gif` file is one.
@@ -429,7 +445,7 @@ pub(in crate::ui) fn animation_attachment(
                         .map(|this| corners.round(this))
                         .object_fit(ObjectFit::Cover),
                 )
-                .child(gif_badge())
+                .when(!uploading, |this| this.child(gif_badge()))
                 .child(
                     div()
                         .absolute()
@@ -474,7 +490,15 @@ pub(in crate::ui) fn animation_attachment(
         .into_any_element()
     };
     let clip_downloading = !playing && file_is_downloading(play_id, files, downloading);
-    let gif_disc = if clip_downloading && downloading.is_user(play_id.0) {
+    let canceling = clip_downloading && downloading.is_user(play_id.0);
+    let play_label = if canceling {
+        tr(keys::Q_MISC_CANCEL_DOWNLOAD)
+    } else if playing {
+        tr(keys::Q_MISC_PAUSE)
+    } else {
+        tr(keys::Q_MISC_PLAY)
+    };
+    let gif_disc = if canceling {
         MediaDisc::Cancel(download_fraction(play_id, files))
     } else if clip_downloading {
         MediaDisc::PlayProgress(download_fraction(play_id, files))
@@ -485,78 +509,84 @@ pub(in crate::ui) fn animation_attachment(
     } else {
         MediaDisc::Play
     };
+    let gif_visual = div()
+        .id(("gif-visual", row_id))
+        .relative()
+        .when_some(
+            (!blocked).then_some(viewer).flatten(),
+            |this, (chat_id, message_id)| {
+                this.when(!uploading, |this| {
+                    this.role(gpui_kit::Role::Button)
+                        .aria_label(tr(keys::Q_MISC_OPEN_GIF))
+                        .tab_index(0)
+                })
+                .cursor_pointer()
+                .pressable(cx.theme())
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.open_media_viewer(chat_id, message_id, cx);
+                }))
+            },
+        )
+        .child(picture)
+        .when(!live && !gif_live && !uploading, |this| {
+            this.child(gif_badge())
+        });
+    let gif_frame = div()
+        .relative()
+        .group(MEDIA_VISUAL_GROUP)
+        .child(gif_visual)
+        // Autoplaying GIFs show no play control (Telegram Desktop).
+        .when(!blocked && !live && !uploading, |this| {
+            this.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        media_disc(("gif-disc", row_id), gif_disc)
+                            .role(gpui_kit::Role::Button)
+                            .aria_label(play_label)
+                            .cursor_pointer()
+                            .map(|disc| match (playing, gif_live) {
+                                // Drawn with the GIF; this one
+                                // only takes the click.
+                                (true, true) => disc.opacity(0.),
+                                (true, false) => disc
+                                    .invisible()
+                                    .group_hover(MEDIA_VISUAL_GROUP, |s| s.visible()),
+                                (false, _) => disc,
+                            })
+                            // The press bubbles, so the frame's drag can start
+                            // from the disc; a click on the disc stops here and
+                            // does not also open the viewer.
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                if let Some((chat_id, sponsored_id)) = sponsored {
+                                    this.click_sponsored_message(chat_id, sponsored_id, true, cx);
+                                }
+                                let mime = mime.clone();
+                                this.press_media(play_id, cx, |this, cx| {
+                                    this.toggle_animation_playback(message_id, play_id, mime, cx);
+                                });
+                            })),
+                    ),
+            )
+        })
+        .into_any_element();
     div()
         .id(("gif-row", row_id))
         .flex()
         .flex_col()
         .gap_1()
-        .child(
-            div()
-                .id(("gif-visual", row_id))
-                .relative()
-                .when_some(
-                    (!blocked).then_some(viewer).flatten(),
-                    |this, (chat_id, message_id)| {
-                        this.role(gpui_kit::Role::Button)
-                            .aria_label(tr(keys::Q_MISC_OPEN_GIF))
-                            .tab_index(0)
-                            .cursor_pointer()
-                            .pressable(cx.theme())
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.open_media_viewer(chat_id, message_id, cx);
-                            }))
-                    },
-                )
-                .group(MEDIA_VISUAL_GROUP)
-                .child(picture)
-                .when(!live && !gif_live, |this| this.child(gif_badge()))
-                // Autoplaying GIFs show no play control (Telegram Desktop).
-                .when(!blocked && !live && upload.is_none(), |this| {
-                    this.child(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(
-                                media_disc(("gif-disc", row_id), gif_disc)
-                                    .role(gpui_kit::Role::Button)
-                                    .aria_label(play_label)
-                                    .cursor_pointer()
-                                    .map(|disc| match (playing, gif_live) {
-                                        // Drawn with the GIF; this one
-                                        // only takes the click.
-                                        (true, true) => disc.opacity(0.),
-                                        (true, false) => disc
-                                            .invisible()
-                                            .group_hover(MEDIA_VISUAL_GROUP, |s| s.visible()),
-                                        (false, _) => disc,
-                                    })
-                                    // The press bubbles, so the frame's drag can start
-                                    // from the disc; a click on the disc stops here and
-                                    // does not also open the viewer.
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        cx.stop_propagation();
-                                        if let Some((chat_id, sponsored_id)) = sponsored {
-                                            this.click_sponsored_message(
-                                                chat_id,
-                                                sponsored_id,
-                                                true,
-                                                cx,
-                                            );
-                                        }
-                                        let mime = mime.clone();
-                                        this.press_media(play_id, cx, |this, cx| {
-                                            this.toggle_animation_playback(
-                                                message_id, play_id, mime, cx,
-                                            );
-                                        });
-                                    })),
-                            ),
-                    )
-                }),
-        )
+        .child(with_upload(
+            row_id,
+            gif_frame,
+            upload,
+            tr(keys::Q_MEDIA_GIF),
+            cx,
+        ))
         .into_any_element()
 }
 
@@ -699,68 +729,71 @@ pub(in crate::ui) fn video_attachment(
     } else {
         MediaDisc::Play
     };
-    let visual_layer = upload.map(|upload| upload_layer(row_id, upload, None, cx));
+    let uploading = upload.is_some();
+    // Phase 4.5: clicking the visual opens the viewer (the viewer
+    // triggers the download when nothing is local yet). The
+    // Play/Pause button below keeps its own handler.
+    let secret_viewable = video.is_secret && !video.has_spoiler && video.file_id.0 != 0;
+    let viewer_open = (!blocked || secret_viewable).then_some(viewer).flatten();
+    let video_visual = div()
+        .id(("video-visual", row_id))
+        .debug_selector(move || format!("video-{row_id}"))
+        .relative()
+        .when_some(viewer_open, |this, (chat_id, message_id)| {
+            this.when(!uploading, |this| {
+                this.role(gpui_kit::Role::Button)
+                    .aria_label(tr(keys::Q_MISC_OPEN_VIDEO))
+                    .tab_index(0)
+            })
+            .cursor_pointer()
+            .pressable(cx.theme())
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.open_media_viewer(chat_id, message_id, cx);
+            }))
+        })
+        .group(MEDIA_VISUAL_GROUP)
+        .child(picture)
+        .when(!live, |this| this.child(video_badge(duration, false)))
+        .when(!blocked && !live && !uploading, |this| {
+            this.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        media_disc(("video-disc", row_id), video_disc)
+                            .when(viewer_open.is_none(), |this| {
+                                this.role(gpui_kit::Role::Button).aria_label(play_label)
+                            })
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                if let Some((chat_id, sponsored_id)) = sponsored {
+                                    this.click_sponsored_message(chat_id, sponsored_id, true, cx);
+                                }
+                                // Videos play in the media viewer
+                                // (Telegram Desktop's behavior).
+                                if let Some((chat_id, message_id)) = viewer {
+                                    this.open_media_viewer(chat_id, message_id, cx);
+                                }
+                            })),
+                    ),
+            )
+        })
+        .into_any_element();
     div()
         .id(("video-row", row_id))
         .flex()
         .flex_col()
         .gap_1()
-        .child({
-            // Phase 4.5: clicking the visual opens the viewer (the viewer
-            // triggers the download when nothing is local yet). The
-            // Play/Pause button below keeps its own handler.
-            let secret_viewable = video.is_secret && !video.has_spoiler && video.file_id.0 != 0;
-            let viewer_open = (!blocked || secret_viewable).then_some(viewer).flatten();
-            div()
-                .id(("video-visual", row_id))
-                .debug_selector(move || format!("video-{row_id}"))
-                .relative()
-                .when_some(viewer_open, |this, (chat_id, message_id)| {
-                    this.role(gpui_kit::Role::Button)
-                        .aria_label(tr(keys::Q_MISC_OPEN_VIDEO))
-                        .tab_index(0)
-                        .cursor_pointer()
-                        .pressable(cx.theme())
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.open_media_viewer(chat_id, message_id, cx);
-                        }))
-                })
-                .group(MEDIA_VISUAL_GROUP)
-                .child(picture)
-                .when(!live, |this| this.child(video_badge(duration, false)))
-                .children(visual_layer)
-                .when(!blocked && !live && upload.is_none(), |this| {
-                    this.child(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(
-                                media_disc(("video-disc", row_id), video_disc)
-                                    .role(gpui_kit::Role::Button)
-                                    .aria_label(play_label)
-                                    .cursor_pointer()
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        cx.stop_propagation();
-                                        if let Some((chat_id, sponsored_id)) = sponsored {
-                                            this.click_sponsored_message(
-                                                chat_id,
-                                                sponsored_id,
-                                                true,
-                                                cx,
-                                            );
-                                        }
-                                        // Videos play in the media viewer
-                                        // (Telegram Desktop's behavior).
-                                        if let Some((chat_id, message_id)) = viewer {
-                                            this.open_media_viewer(chat_id, message_id, cx);
-                                        }
-                                    })),
-                            ),
-                    )
-                })
-        })
+        .child(with_upload(
+            row_id,
+            video_visual,
+            upload,
+            tr(keys::IN_DLG_VIDEO),
+            cx,
+        ))
         .into_any_element()
 }

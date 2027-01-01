@@ -6,12 +6,13 @@
 //! downloads and plays the item.
 
 use super::super::message_media::{
-    MediaCorners, MediaDisc, UploadUi, download_fraction, fading_spoiler, file_is_downloading,
-    media_disc, photo_display_path, sent_picture, spoiler_cover, upload_layer, video_badge,
+    MediaCorners, MediaDisc, SpoilerCoverMode, UploadUi, download_fraction, fading_spoiler,
+    file_is_downloading, media_disc, photo_display_path, sent_picture, spoiler_cover, upload_layer,
+    video_badge,
 };
 use super::super::spoiler_fx::MediaCover;
 use super::*;
-use quill::lang::{keys, tr};
+use quill::message_a11y::{MediaItemA11y, album_tile_a11y_label, media_spoiler_a11y_label};
 use quill::voice::format_voice_duration;
 
 #[cfg(test)]
@@ -19,6 +20,7 @@ use quill::voice::format_voice_duration;
 #[path = "video_spoiler_tests.rs"]
 mod tests;
 
+#[allow(clippy::too_many_arguments)]
 pub(in crate::ui) fn album_tile(
     message: &HistoryMessage,
     part: &quill::album::AlbumRect,
@@ -30,6 +32,8 @@ pub(in crate::ui) fn album_tile(
     // Which item of the message the tile is (a bought paid-media album
     // holds several under one message id); 0 for ordinary albums.
     item_offset: usize,
+    // Album position and sanitized per-item caption for accessibility labels.
+    item_a11y: Option<MediaItemA11y>,
     // What a press on the tile that moves picks up, when it may.
     drag: Option<quill::forward_drag::ForwardDrag>,
     // The tile's spoiler cover, while it shows (`spoiler_fx::media_cover`).
@@ -61,7 +65,14 @@ pub(in crate::ui) fn album_tile(
         .h(size.1)
         .map(|this| corners.round(this))
         .overflow_hidden();
+    let tile_label = album_tile_a11y_label(&message.content, item_a11y.as_ref());
     let tile = if covered {
+        let spoiler_mode = if upload.is_some() {
+            SpoilerCoverMode::ClickOnly
+        } else {
+            let spoiler_label = media_spoiler_a11y_label(&message.content, item_a11y.as_ref());
+            SpoilerCoverMode::Interactive(spoiler_label.into())
+        };
         frame
             .child(spoiler_cover(
                 row_id,
@@ -73,9 +84,12 @@ pub(in crate::ui) fn album_tile(
                 size,
                 corners,
                 upload.is_some(),
+                spoiler_mode,
                 cx,
             ))
-            .children(upload.map(|upload| upload_layer(row_id, upload, Some(size.1), cx)))
+            .children(
+                upload.map(|upload| upload_layer(row_id, upload, Some(size.1), tile_label, cx)),
+            )
             .into_any_element()
     } else {
         let media = plain_tile(
@@ -102,6 +116,7 @@ pub(in crate::ui) fn album_tile(
                         size,
                         corners,
                         upload.is_some(),
+                        SpoilerCoverMode::Fading,
                         cx,
                     )
                 });
@@ -109,16 +124,21 @@ pub(in crate::ui) fn album_tile(
             }
             _ => media,
         };
+        let upload_context = tile_label.clone();
         frame
-            .role(gpui_kit::Role::Button)
-            .aria_label(tr(keys::Q_MEDIA_OPEN_ALBUM_MEDIA))
-            .tab_index(0)
+            .when(upload.is_none(), |this| {
+                this.role(gpui_kit::Role::Button)
+                    .aria_label(tile_label)
+                    .tab_index(0)
+            })
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.open_media_viewer_at(chat_id, message_id, item_offset, cx);
             }))
             .child(media)
-            .children(upload.map(|upload| upload_layer(row_id, upload, Some(size.1), cx)))
+            .children(
+                upload.map(|upload| upload_layer(row_id, upload, Some(size.1), upload_context, cx)),
+            )
             .into_any_element()
     };
     // A press on a tile that moves picks up that one message (`GroupPart`),

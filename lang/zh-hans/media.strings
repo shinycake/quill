@@ -360,7 +360,6 @@
 "qll_media_only_a_bot_can_open" = "只有机器人才能打开小程序。";
 "qll_media_only_photos_and_videos_stories" = "动态只能发图片和视频。";
 "qll_media_open" = "打开";
-"qll_media_open_album_media" = "打开相册媒体";
 "qll_media_open_app" = "打开应用";
 "qll_media_open_login_url" = "打开登录链接？";
 "qll_media_open_now" = "立即打开";
@@ -643,9 +642,7 @@
 "qll_media_count_files#other" = "{count} 个文件";
 "qll_media_count_audio#other" = "{count} 个音频文件";
 "qll_media_count_voice#other" = "{count} 条语音消息";
-"qll_media_a11y_via_bot" = "来自 @{bot}";
 "qll_media_a11y_at_time" = "在 {time}";
-"qll_media_a11y_downloaded" = "已下载";
 "qll_media_a11y_views#other" = "{count} 次观看";
 "qll_media_empty_media_title" = "没有可显示的内容";
 "qll_media_empty_photos_title" = "没有可显示的图片";
