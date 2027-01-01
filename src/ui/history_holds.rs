@@ -34,13 +34,13 @@ impl QuillApp {
                     .and_then(|intent| intent.target.player_chat()),
             )
             .chain(self.member_list_readers())
-            .chain(self.session().into_iter().flat_map(|session| {
+            .chain(self.main_session().into_iter().flat_map(|session| {
                 [session.info_panel_chat(), session.sponsored_report_chat()]
                     .into_iter()
                     .flatten()
             }))
             .collect();
-        let Some(session) = self.session_mut() else {
+        let Some(session) = self.main_session_mut() else {
             return;
         };
         session.set_history_holds(holds);

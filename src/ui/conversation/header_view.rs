@@ -149,7 +149,7 @@ impl QuillApp {
         {
             return None;
         }
-        let session = self.session()?;
+        let session = self.window_session()?;
         let photo = if session.is_saved_messages(chat_id) {
             super::super::chat_row::saved_messages_avatar(HEADER_PHOTO)
         } else {
@@ -183,7 +183,7 @@ impl QuillApp {
         // live voice chat, or start one when none is live. Signaling only
         // (no audio transport yet).
         let (voice_ok, call) = self
-            .session()
+            .window_session()
             .and_then(|s| s.chats.get(&chat_id.0))
             .map(|c| {
                 let kind_ok = matches!(
@@ -220,7 +220,7 @@ impl QuillApp {
             // chat's info panel.
             .when_some(info_target, |this, target| {
                 let open = self
-                    .session()
+                    .window_session()
                     .is_some_and(|s| s.users_state.open_info_panel == Some(target));
                 this.child(chat_info_toggle(target, open, sizes.button, cx))
             })

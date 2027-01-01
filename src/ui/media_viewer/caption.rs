@@ -338,7 +338,7 @@ impl QuillApp {
     /// The caption's custom emoji pictures, resolved like message text's.
     pub(super) fn viewer_caption_emoji(&self, item: &MediaViewerItem) -> HashMap<i64, ImageSource> {
         let roots = self.media_display_roots();
-        self.session()
+        self.window_session()
             .map(|session| {
                 custom_emoji_paths(
                     &item.caption_entities,

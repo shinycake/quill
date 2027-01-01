@@ -394,7 +394,7 @@ impl QuillApp {
 
     /// The scroll key identifying the currently displayed history view.
     pub(super) fn current_scroll_key(&self) -> Option<ScrollKey> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let viewed_chat = self.viewed_chat()?;
         let viewed_topic = self.viewed_topic();
         let thread_id = session.thread_for_chat(viewed_chat).map(|t| t.thread_id);
@@ -421,7 +421,7 @@ impl QuillApp {
         {
             return &[];
         }
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return &[];
         };
         if session.thread_unavailable() {
@@ -745,7 +745,7 @@ impl QuillApp {
         let direct = self.message_ui.history_focus.is_focused(window);
         if extend {
             // Shift+Up / Down: grow the selection from the focused message.
-            let chat = self.session().and_then(|s| s.open_chat_id())?;
+            let chat = self.window_session().and_then(|s| s.open_chat_id())?;
             if !direct {
                 window.focus(&self.message_ui.history_focus, cx);
             }
@@ -761,7 +761,7 @@ impl QuillApp {
         }
         if matches!(key, A11yKey::Up | A11yKey::Down)
             && self
-                .session()
+                .window_session()
                 .and_then(|s| s.open_chat_id())
                 .is_some_and(|chat| self.selecting_in(chat))
         {

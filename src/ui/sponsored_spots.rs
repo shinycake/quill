@@ -45,7 +45,7 @@ impl QuillApp {
     /// The open chat's ads in its main history (the session's open chat,
     /// no topic, comment thread or Saved Messages view).
     fn sponsored_spots_now(&self) -> Vec<SponsoredSpot> {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return Vec::new();
         };
         let Some(chat_id) = session.open_chat_id() else {
@@ -172,8 +172,9 @@ impl QuillApp {
     /// rows end first, the chat's first ad goes after the last message and
     /// a later one waits for more rows.
     fn inject_sponsored(&mut self, cx: &mut Context<Self>) {
-        let Some(SponsoredLayout::BetweenPosts(between)) =
-            self.session().and_then(|s| s.open_sponsored_layout())
+        let Some(SponsoredLayout::BetweenPosts(between)) = self
+            .window_session()
+            .and_then(|s| s.open_sponsored_layout())
         else {
             return;
         };
@@ -190,14 +191,15 @@ impl QuillApp {
             return;
         }
         let mut placed_any = false;
-        while let Some((start, injected_any)) =
-            self.session().and_then(|s| s.sponsored_inject_start())
+        while let Some((start, injected_any)) = self
+            .window_session()
+            .and_then(|s| s.sponsored_inject_start())
         {
             let Some(after) = self.inject_target(start, injected_any, between, viewport, cx) else {
                 break;
             };
             let placed = self
-                .session_mut()
+                .window_session_mut()
                 .is_some_and(|session| session.place_sponsored_after(after));
             if !placed {
                 break;
@@ -247,7 +249,7 @@ impl QuillApp {
     fn inject_key(&self, viewport: Pixels) -> u64 {
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         let placed = self
-            .session()
+            .window_session()
             .and_then(|s| {
                 s.open_chat_id()
                     .and_then(|chat| s.messages.sponsored.get(&chat.0))
@@ -288,7 +290,7 @@ impl QuillApp {
             return false;
         }
         let placed = self
-            .session_mut()
+            .window_session_mut()
             .is_some_and(|session| session.place_sponsored_at_end(quill::clock::Instant::now()));
         if placed {
             self.notify_conversation(cx);
@@ -300,7 +302,7 @@ impl QuillApp {
     /// The history on screen is the open chat's own: no topic, comment
     /// thread or Saved Messages view, in the window of that chat.
     fn main_history_shown(&self) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         session.open_chat_id().is_some()

@@ -670,8 +670,10 @@ mod tests {
     }
 
     fn open_chat(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> ChatId {
-        app.peek(cx, |app, _| app.session().and_then(|s| s.open_chat_id()))
-            .expect("the demo opens a chat")
+        app.peek(cx, |app, _| {
+            app.window_session().and_then(|s| s.open_chat_id())
+        })
+        .expect("the demo opens a chat")
     }
 
     fn selected(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Vec<MessageId> {

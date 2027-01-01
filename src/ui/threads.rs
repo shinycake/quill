@@ -155,7 +155,7 @@ impl QuillApp {
         // Comments on a channel post open in the main window, in the
         // discussion group; a thread of a group stays in this window.
         let channel = self
-            .session()
+            .window_session()
             .and_then(|session| session.chats.get(&chat_id.0))
             .is_some_and(|chat| {
                 matches!(
@@ -183,15 +183,13 @@ impl QuillApp {
         self.flush_leaving_draft(cx);
         // The session resolves it for this window.
         let asker = ThreadAsker::of(self.windows.in_place.chat());
-        let opened = self.clients.live.as_mut().map(|live| {
+        let opened = self.window_client_mut().map(|live| {
             live.driver
                 .open_thread_for(chat_id, message_id, asker)
                 .is_ok()
         });
         if let Some(thread) = self
-            .clients
-            .live
-            .as_mut()
+            .window_client_mut()
             .and_then(|live| live.driver.session.threads.thread.as_mut())
             .filter(|thread| thread.origin_message_id == message_id)
         {
@@ -206,12 +204,13 @@ impl QuillApp {
     /// Whether a thread is opening (resolving, switching chat or failed)
     /// without its messages on screen yet.
     pub(super) fn thread_pending(&self) -> bool {
-        self.session().is_some_and(Session::thread_unavailable)
+        self.window_session()
+            .is_some_and(Session::thread_unavailable)
     }
 
     /// Whether the open chat shows a loaded thread.
     pub(super) fn thread_active(&self) -> bool {
-        self.session().is_some_and(|s| {
+        self.window_session().is_some_and(|s| {
             s.open_chat_id()
                 .and_then(|c| s.thread_for_chat(c))
                 .is_some()
@@ -222,7 +221,7 @@ impl QuillApp {
     /// window): move to the thread's chat once TDLib resolved it, request
     /// the first page, and keep paging while "jump to root" is pending.
     pub(super) fn advance_thread(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.session().is_some_and(|session| {
+        if self.window_session().is_some_and(|session| {
             session
                 .threads
                 .thread
@@ -235,12 +234,12 @@ impl QuillApp {
         let in_chat_window = self.windows.in_window();
         let scope = self.windows.in_place.chat();
         let asker = self
-            .session()
+            .window_session()
             .and_then(|session| session.threads.thread.as_ref())
             .map_or(ThreadAsker::Nobody, |thread| thread.asker);
         let asker_is_here =
             thread_asker_is_here(asker, scope, |chat| self.windows.has_window(chat));
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         if live.driver.thread_needs_start() {
@@ -264,14 +263,14 @@ impl QuillApp {
                     MoveTo::ThreadSwitch(thread.chat_id, Some(topic))
                 });
             if self.hold_queued_move(to, cx, |this, cx| {
-                if let Some(live) = this.clients.live.as_mut() {
+                if let Some(live) = this.window_client_mut() {
                     live.driver.session.close_thread();
                 }
                 cx.notify();
             }) {
                 return;
             }
-            let Some(live) = self.clients.live.as_mut() else {
+            let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) else {
                 return;
             };
             // An opened thread lands at its first unread reply or its
@@ -327,7 +326,7 @@ impl QuillApp {
         {
             self.jump_to_replied_message(comment, cx);
         }
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) else {
             return;
         };
         // The reducer replaced the window (an own send while newer replies
@@ -411,8 +410,8 @@ impl QuillApp {
             return;
         }
         self.chat_ui.info_card.close_thread();
-        let Some(live) = self.clients.live.as_mut() else {
-            if let Some(session) = self.clients.demo.as_deref_mut() {
+        let Some(live) = self.window_client_mut() else {
+            if let Some(session) = self.window_demo_mut() {
                 session.close_thread();
             }
             cx.notify();
@@ -427,7 +426,7 @@ impl QuillApp {
             .map(|thread| thread.origin_message_id);
         // Save the thread's draft while the thread is still the open slot.
         self.flush_leaving_draft(cx);
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         let back = live.driver.close_thread();
@@ -463,11 +462,11 @@ impl QuillApp {
         }) {
             return;
         }
-        if self.clients.live.as_ref().is_none() {
+        if self.window_client().is_none() {
             return;
         }
         self.flush_leaving_draft(cx);
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         let root = live
@@ -491,7 +490,7 @@ impl QuillApp {
     pub(super) fn jump_to_thread_root(&mut self, cx: &mut Context<Self>) {
         let thread_id = self
             .viewed_chat()
-            .and_then(|chat| self.session()?.thread_for_chat(chat))
+            .and_then(|chat| self.window_session()?.thread_for_chat(chat))
             .map(|thread| thread.thread_id);
         if let Some(thread_id) = thread_id {
             self.history.aim = ScrollAim::Goal(ScrollGoal::ThreadRoot { thread_id });
@@ -531,7 +530,7 @@ impl QuillApp {
     /// The bar under the header with the thread's root post, while the post
     /// is off screen (tdesktop's replies root view). A click scrolls to it.
     pub(super) fn thread_root_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let thread = session.thread_for_chat(session.open_chat_id()?)?;
         let root = thread.root_message()?;
         if self.thread_root_on_screen(thread) {
@@ -585,7 +584,7 @@ impl QuillApp {
     /// The pane shown while a thread is opening or failed to open.
     pub(super) fn thread_status_pane(&self, cx: &mut Context<Self>) -> AnyElement {
         let status = self
-            .session()
+            .window_session()
             .and_then(|s| s.threads.thread.as_ref())
             .map(|thread| thread.status.clone());
         let failed = match &status {
@@ -629,9 +628,7 @@ impl QuillApp {
                                 .label(tr(keys::Q_OPS_RETRY))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     let sent = this
-                                        .clients
-                                        .live
-                                        .as_mut()
+                                        .window_client_mut()
                                         .map(|live| live.driver.retry_thread().is_ok());
                                     if sent == Some(false) {
                                         this.set_note(StatusNote::error(tr(

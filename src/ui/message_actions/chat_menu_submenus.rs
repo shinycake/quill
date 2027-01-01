@@ -116,7 +116,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let saved = self
-            .session()
+            .window_session()
             .is_some_and(|session| session.is_saved_messages(menu.chat_id));
         if !mute_offered(saved, chat.is_forum_chat()) {
             return None;
@@ -124,7 +124,7 @@ impl QuillApp {
         let chat_id = menu.chat_id;
         // tdesktop's `isMuted` counts the scope default too.
         let muted = self
-            .session()
+            .window_session()
             .is_some_and(|session| session.effective_muted(chat));
         if muted {
             return Some(
@@ -291,7 +291,7 @@ impl QuillApp {
         hover: Hsla,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let folders = &session.chat_list.chat_folders;
         if folders.is_empty() || !chat.supported() {
             return None;
@@ -429,7 +429,10 @@ impl QuillApp {
         rows: &mut Vec<(u8, AnyElement)>,
         cx: &mut Context<Self>,
     ) {
-        let Some(forum) = self.session().and_then(|s| s.chat_row_forum(chat_id)) else {
+        let Some(forum) = self
+            .window_session()
+            .and_then(|s| s.chat_row_forum(chat_id))
+        else {
             return;
         };
         if let Some(topic_id) = forum.jump
@@ -437,7 +440,7 @@ impl QuillApp {
             && let Some(topic_name) = quill::chat_row_a11y::clean_forum_topic_name(&topic.name)
         {
             let already_open = self.open_chat_id() == Some(chat_id)
-                && self.session().and_then(|s| s.open_forum_topic()) == Some(topic_id);
+                && self.window_session().and_then(|s| s.open_forum_topic()) == Some(topic_id);
             if !already_open {
                 let label = tr_with(keys::Q_CHATLIST_OPEN_TOPIC, &[("topic", &topic_name)]);
                 rows.push((

@@ -208,7 +208,7 @@ impl QuillApp {
         cx: &mut Context<QuillApp>,
     ) -> AnyElement {
         let art = self
-            .session()
+            .window_session()
             .and_then(|s| s.stickers.reaction_art.stickers(emoji));
         if art.is_none() {
             self.ask_for_reaction_art(emoji, cx);
@@ -260,7 +260,7 @@ impl QuillApp {
         cx: &mut Context<QuillApp>,
     ) -> ReactionChipArt {
         let mut out = ReactionChipArt::default();
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return out;
         };
         out.star = self.star_burst_art(message, cx);
@@ -461,7 +461,7 @@ impl QuillApp {
 
     /// The first frame of `ask`'s sticker, kept for the session once drawn.
     fn reaction_still(&self, ask: ViewAsk, cx: &mut Context<QuillApp>) -> Option<Arc<RenderImage>> {
-        let account = self.session()?.account.clone();
+        let account = self.window_session()?.account.clone();
         let window = self.windows.here().os();
         let key = (account, ask.file, ask.key(window).edge);
         if let Some(frame) = self

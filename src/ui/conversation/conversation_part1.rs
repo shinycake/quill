@@ -173,16 +173,18 @@ impl QuillApp {
     fn composer_note(&self, mode: PaneMode, composer: bool) -> Option<String> {
         match mode {
             PaneMode::Connecting => Some(tr(keys::Q_CHAT_SIGN_IN_TO_SEND_MESSAGES).to_string()),
-            PaneMode::Ready if !composer && self.session().is_some_and(|s| s.is_frozen()) => {
+            PaneMode::Ready
+                if !composer && self.window_session().is_some_and(|s| s.is_frozen()) =>
+            {
                 Some(tr(keys::Q_CHAT_YOUR_ACCOUNT_IS_FROZEN_AND_2).to_string())
             }
             PaneMode::Ready if !composer => {
-                let open = self.session().and_then(|s| s.open_chat_id());
+                let open = self.window_session().and_then(|s| s.open_chat_id());
                 let in_topic = self
-                    .session()
+                    .window_session()
                     .is_some_and(|s| s.open_forum_topic().is_some());
                 let is_channel = open.is_some_and(|id| {
-                    self.session()
+                    self.window_session()
                         .and_then(|s| s.chats.get(&id.0).map(|c| c.is_channel()))
                         .unwrap_or(false)
                 });
@@ -196,7 +198,7 @@ impl QuillApp {
                     // Parity slice 4: closed topics and a missing send
                     // permission hide the composer with an explanatory note.
                     let topic_closed = open.is_some_and(|id| {
-                        self.session().is_some_and(|s| {
+                        self.window_session().is_some_and(|s| {
                             s.open_topic_info(id)
                                 .is_some_and(|t| s.topic_closed_to_viewer(id, &t))
                         })
@@ -218,7 +220,7 @@ impl QuillApp {
                     // instead of the generic unsupported note.
                     self.secret_composer_note()
                         .or_else(|| {
-                            self.session()
+                            self.window_session()
                                 .and_then(|s| {
                                     open.and_then(|id| {
                                         s.chats.get(&id.0).and_then(|c| c.kind.gate_reason())
@@ -280,7 +282,7 @@ impl QuillApp {
     fn composer_block(&mut self, mode: PaneMode, cx: &mut Context<Self>) -> AnyElement {
         // `None`: the chat takes no polls at all, so no Poll entry. Else
         // whether the viewer's rights allow one.
-        let polls_allowed = self.session().and_then(|session| {
+        let polls_allowed = self.window_session().and_then(|session| {
             let chat = session.chats.get(&session.open_chat_id()?.0)?;
             session
                 .chat_takes_polls(chat)
@@ -355,7 +357,7 @@ impl QuillApp {
                     && !self.forward_bar_here()
                     // Selecting here: the header carries the buttons.
                     && !self
-                        .session()
+                        .window_session()
                         .and_then(|s| s.open_chat_id())
                         .is_some_and(|chat| self.selecting_in(chat)),
                 |this| {
@@ -565,7 +567,7 @@ impl QuillApp {
         if let Some(chat_id) = self.open_pinned_view_chat() {
             return self.pinned_messages_body(chat_id, cx);
         }
-        let session = self.session();
+        let session = self.window_session();
         let open = session.and_then(|s| s.open_chat_id());
         let title = open
             .and_then(|id| session.and_then(|s| s.chats.get(&id.0).map(|c| c.title.clone())))

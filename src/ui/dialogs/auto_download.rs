@@ -153,7 +153,7 @@ fn slider_id(group: AutoDownloadLimitGroup) -> &'static str {
 
 impl QuillApp {
     fn auto_download_settings(&self) -> AutoDownloadSettings {
-        self.session()
+        self.window_session()
             .map(|s| (*s.settings.media_prefs.auto_download).clone())
             .unwrap_or_default()
     }
@@ -161,7 +161,7 @@ impl QuillApp {
     /// The source a chat this account knows belongs to.
     fn auto_download_source_of(&self) -> impl Fn(ChatId) -> Option<AutoDownloadSource> + '_ {
         move |chat: ChatId| {
-            self.session()
+            self.window_session()
                 .and_then(|s| s.chats.get(&chat.0))
                 .map(|chat| AutoDownloadSource::of_chat(&chat.kind))
         }
@@ -170,7 +170,7 @@ impl QuillApp {
     /// The section on the Data and storage page.
     pub(crate) fn auto_download_section(&self, cx: &mut Context<Self>) -> AnyElement {
         let paused = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.settings.media_prefs.data_saver);
         let settings = self.auto_download_settings();
         let mut rows = vec![self.setting_spot(
@@ -446,7 +446,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Div {
         let mut chats: Vec<(i64, String)> = self
-            .session()
+            .window_session()
             .map(|s| {
                 let mut seen = BTreeSet::new();
                 let listed = s.ordered_chats().into_iter().map(|chat| chat.id.0);

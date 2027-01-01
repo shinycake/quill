@@ -186,7 +186,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let sink: Arc<dyn DiagnosticSink> = self.demo_ui.sink.clone();
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         self.demo_ui

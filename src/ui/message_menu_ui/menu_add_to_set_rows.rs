@@ -10,7 +10,7 @@ impl QuillApp {
         emoji: bool,
         cx: &mut Context<Self>,
     ) -> Vec<MenuRow> {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return Vec::new();
         };
         let message = session.loaded_message(chat_id, message_id);

@@ -400,7 +400,7 @@ impl QuillApp {
         let (older, newer) = preload_due(above, below, viewport);
         if older {
             self.maybe_auto_load_older(cx);
-        } else if let Some(live) = self.clients.live.as_mut()
+        } else if let Some(live) = self.window_client_mut()
             && let Some(chat_id) = live.driver.session.open_chat_id()
             && let Some(history) = live.driver.session.histories.get_mut(&chat_id.0)
         {

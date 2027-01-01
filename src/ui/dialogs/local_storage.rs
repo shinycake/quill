@@ -47,7 +47,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
         stats: &StorageStats,
     ) -> Div {
-        let session = self.session();
+        let session = self.window_session();
         let categories = storage_category_entries(stats);
         let mut section = div().flex().flex_col().gap_2();
         section = section.child(
@@ -241,7 +241,7 @@ impl QuillApp {
         if chat_id == 0 {
             return tr(keys::Q_OPS_OTHER_CHATS).to_string();
         }
-        self.session()
+        self.window_session()
             .and_then(|s| s.chats.get(&chat_id).map(|c| c.title.clone()))
             .unwrap_or_else(|| format!("chat {chat_id}"))
     }
@@ -259,11 +259,11 @@ impl QuillApp {
             ),
             StorageClear::Chat(chat_id) => (Vec::new(), vec![chat_id]),
         };
-        let sent = if let Some(live) = self.clients.live.as_mut() {
+        let sent = if let Some(live) = self.window_client_mut() {
             // Send failures land on `data_storage_error`, shown on this
             // dialog (the S3 pattern).
             live.driver.clear_storage(&types, &chats).is_ok()
-        } else if let Some(demo) = self.clients.demo.as_deref_mut() {
+        } else if let Some(demo) = self.window_demo_mut() {
             demo.settings.storage_stats = Default::default();
             demo.settings.storage_clear = quill::state::StorageClear::Freed(54_525_952);
             true
@@ -355,7 +355,7 @@ impl QuillApp {
             return;
         }
         let limits = self
-            .session()
+            .window_session()
             .map(|s| s.settings.storage_limits)
             .unwrap_or_default();
         self.set_step_slider(
@@ -417,7 +417,7 @@ impl QuillApp {
     /// The release of a limit slider: send the limits both sliders are on.
     pub(in crate::ui) fn apply_storage_sliders(&mut self, cx: &mut Context<Self>) {
         let (size, keep) = self.storage_slider_limits(cx);
-        let account = self.session().map(|s| s.account.clone());
+        let account = self.window_session().map(|s| s.account.clone());
         match (self.send_storage_limits(size, keep), account) {
             (Some(requests), Some(account)) => {
                 self.index_sliders.storage = StorageDrag::Sent { account, requests };
@@ -442,7 +442,7 @@ impl QuillApp {
         let StorageDrag::Sent { account, requests } = &self.index_sliders.storage else {
             return;
         };
-        let Some(session) = self.session().filter(|s| s.account == *account) else {
+        let Some(session) = self.window_session().filter(|s| s.account == *account) else {
             self.index_sliders.storage = StorageDrag::Settled;
             return;
         };
@@ -472,7 +472,7 @@ impl QuillApp {
             size,
             keep,
         } = drag
-            && self.session().is_some_and(|s| s.account == account)
+            && self.window_session().is_some_and(|s| s.account == account)
         {
             self.send_storage_limits(size, keep);
         }
@@ -486,9 +486,9 @@ impl QuillApp {
         size: Option<i64>,
         keep: Option<i64>,
     ) -> Option<Vec<quill::ids::RequestId>> {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.set_storage_limits(size, keep).ok()
-        } else if let Some(demo) = self.clients.demo.as_deref_mut() {
+        } else if let Some(demo) = self.window_demo_mut() {
             for (name, value) in options_for(size, keep) {
                 let value = match value {
                     StorageOptionValue::Boolean(on) => {

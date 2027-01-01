@@ -185,7 +185,7 @@ impl QuillApp {
         history: Option<&quill::state::HistoryState>,
         highlight: Option<MessageId>,
     ) -> (HistoryRowsKey, RowsInput) {
-        let session = self.session();
+        let session = self.window_session();
         let joined = chat.and_then(|chat| {
             let strip = session?.similar_strip(chat)?;
             Some((strip.joined_at, strip.expanded))
@@ -278,7 +278,7 @@ impl QuillApp {
         let (scope, history) = self.saved_history()?;
         let source = RowsSource {
             list: "saved-history",
-            chat: self.session().and_then(|s| s.open_chat_id()),
+            chat: self.window_session().and_then(|s| s.open_chat_id()),
             scope,
             messages: Some(&history.messages),
             extra: 0,
@@ -314,7 +314,7 @@ impl QuillApp {
         if self.history.follow_revision_in_tests {
             return true;
         }
-        self.clients.live.as_ref().is_some() || super::demo::demo_stress_size().is_some()
+        self.window_client().is_some() || super::demo::demo_stress_size().is_some()
     }
 }
 

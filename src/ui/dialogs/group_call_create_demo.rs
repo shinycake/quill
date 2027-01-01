@@ -29,7 +29,7 @@ register_demos![
 
 impl QuillApp {
     fn demo_group_call_manager(&mut self) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);

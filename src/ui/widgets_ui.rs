@@ -47,7 +47,7 @@ impl QuillApp {
         else {
             return None;
         };
-        let message = self.session()?.loaded_message(chat_id, message_id)?;
+        let message = self.window_session()?.loaded_message(chat_id, message_id)?;
         match &message.content {
             MessageContent::Widget(widget) => Some((widget, message.is_outgoing)),
             _ => None,
@@ -79,7 +79,7 @@ impl QuillApp {
     pub(in crate::ui) fn widget_dir(&self) -> Option<std::path::PathBuf> {
         // No account, no folder: never `widgets/default`. A logged-out
         // account's folder is gone and stays gone.
-        self.session()?;
+        self.window_session()?;
         if self.widgets.storage == WidgetStorage::Forgotten {
             return None;
         }
@@ -476,7 +476,7 @@ impl QuillApp {
                 let content = content.clone();
                 let (theme, background) = self.widget_theme(outgoing, cx);
                 let chat_type = self
-                    .session()
+                    .window_session()
                     .and_then(|s| s.chats.get(&chat_id.0))
                     .map(|chat| match chat.kind {
                         ChatKind::Private { .. } | ChatKind::Secret { .. } => "private",
@@ -715,9 +715,7 @@ impl QuillApp {
                 // The query is known by the request it went out as; a send
                 // that failed answers the widget at once.
                 let sent = self
-                    .clients
-                    .live
-                    .as_mut()
+                    .window_client_mut()
                     .and_then(|live| live.driver.send_widget_query(key, data.as_bytes()).ok());
                 match sent {
                     Some(request) => {
@@ -866,7 +864,7 @@ impl QuillApp {
                 // `bots.widget_answers` until the drain lands it (held back
                 // while the app is locked), and is not a dropped one.
                 Poll::Asking { request, .. }
-                    if self.session().is_some_and(|session| {
+                    if self.window_session().is_some_and(|session| {
                         session.requests.get(request).is_none()
                             && !session.bots.widget_answers.iter().any(|answer| {
                                 matches!(answer, WidgetAnswer::PublicData { request: asked, .. } if *asked == request)
@@ -892,9 +890,7 @@ impl QuillApp {
             .collect();
         for key in due {
             let asked = self
-                .clients
-                .live
-                .as_mut()
+                .window_client_mut()
                 .and_then(|live| live.driver.poll_widget_public_data(key).ok());
             if let Some(entry) = self.widgets.entries.get_mut(&key) {
                 entry.poll = match asked {
@@ -970,7 +966,7 @@ impl QuillApp {
     pub(super) fn forget_widget_storage(&mut self, account: &quill::ids::AccountKey) {
         // The widgets kept are of the main window's account.
         if self
-            .session()
+            .main_session()
             .is_some_and(|session| session.account != *account)
         {
             return;

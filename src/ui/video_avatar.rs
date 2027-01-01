@@ -100,7 +100,7 @@ impl QuillApp {
         if !on_screen || !super::video_player::supported() {
             return None;
         }
-        self.session()?.info_cover_animation()
+        self.window_session()?.info_cover_animation()
     }
 
     /// Open, keep, pause or drop the cover player to match the state.
@@ -165,7 +165,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Cover {
         let roots = self.media_display_roots();
-        let Some(path) = self.session().and_then(|session| {
+        let Some(path) = self.window_session().and_then(|session| {
             session
                 .media
                 .files

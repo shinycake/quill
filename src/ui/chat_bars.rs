@@ -133,7 +133,7 @@ impl QuillApp {
     }
 
     fn chat_action_bar_view(&self, chat_id: ChatId, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let state = self.session().and_then(|session| {
+        let state = self.window_session().and_then(|session| {
             if session.shows_auto_spam_bar(chat_id) {
                 Some(crate::ui::surface_reveal::ActionBarShown::AutoSpam)
             } else {
@@ -186,7 +186,7 @@ impl QuillApp {
         shown: &crate::ui::surface_reveal::ActionBarShown,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let bar = match shown {
             crate::ui::surface_reveal::ActionBarShown::AutoSpam => {
                 return self.auto_spam_bar(session, chat_id, cx);
@@ -403,7 +403,7 @@ impl QuillApp {
     ) {
         let name = self.contact_display_name(user_id);
         let phone = self
-            .session()
+            .window_session()
             .and_then(|s| s.my_user_id.and_then(|me| s.user(me)))
             .map(|u| u.phone_number.clone())
             .filter(|p| !p.is_empty())
@@ -434,13 +434,13 @@ impl QuillApp {
     }
 
     fn submit_bar_share_phone(&mut self, chat_id: ChatId, user_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if live.driver.share_phone_number(chat_id, user_id).is_err() {
                 self.set_note(StatusNote::error(tr(
                     keys::Q_CHAT_COULD_NOT_SHARE_YOUR_PHONE,
                 )));
             }
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.set_chat_action_bar(chat_id.0, None);
         }
         cx.notify();
@@ -451,7 +451,7 @@ impl QuillApp {
     /// the chat that window shows.
     fn bar_report_spam(&mut self, chat_id: ChatId, window: &mut Window, cx: &mut Context<Self>) {
         let kind = self
-            .session()
+            .window_session()
             .and_then(|s| s.chats.get(&chat_id.0))
             .map(|c| &c.kind);
         let text = match kind {
@@ -480,7 +480,7 @@ impl QuillApp {
 
     fn submit_bar_report(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
         let leave = self
-            .session()
+            .window_session()
             .and_then(|s| s.chats.get(&chat_id.0))
             .is_some_and(|chat| chat.kind.can_be_left());
         self.start_bar_work(
@@ -630,7 +630,7 @@ impl QuillApp {
     /// The chat's voice chat, as `ChatCall`.
     pub(in crate::ui) fn chat_call(&self, chat_id: ChatId) -> ChatCall {
         ChatCall::of(
-            self.session()
+            self.window_session()
                 .and_then(|s| s.chats.get(&chat_id.0))
                 .and_then(|chat| chat.video_chat.as_ref()),
         )
@@ -641,7 +641,7 @@ impl QuillApp {
     /// it (docs/decisions/main-thread-stack.md).
     #[inline(never)]
     fn voice_chat_bar_body(&self, chat_id: ChatId, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat = session.chats.get(&chat_id.0)?;
         if session
             .calls

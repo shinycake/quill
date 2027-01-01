@@ -28,7 +28,7 @@ impl QuillApp {
     /// The stored draft without the ids deleted since they were picked.
     fn live_forward_draft(&self) -> Option<ForwardDraft> {
         let draft = self.share.forward.draft()?;
-        let session = self.session();
+        let session = self.window_session();
         let live = draft.clone().retaining(|id| {
             session.is_none_or(|session| !session.message_deleted(draft.from_chat_id, id))
         });

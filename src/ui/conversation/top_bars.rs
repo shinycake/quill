@@ -8,7 +8,7 @@ use crate::ui::chrome::frame::ConversationFrame;
 impl QuillApp {
     /// The history shows a reply thread's list (`history_body`).
     fn thread_shown(&self) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         !session.thread_unavailable()
@@ -181,7 +181,7 @@ impl QuillApp {
         if let Some(chat_id) = self.open_pinned_view_chat() {
             return (self.pinned_messages_header(chat_id, cx), Vec::new());
         }
-        let session = self.session();
+        let session = self.window_session();
         let open = session.and_then(|s| s.open_chat_id());
         let chat = open.and_then(|id| session.and_then(|s| s.chats.get(&id.0)));
         let title = chat

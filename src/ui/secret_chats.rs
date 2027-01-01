@@ -16,7 +16,7 @@ impl QuillApp {
     /// secret chat with a known record. Used for the TGX
     /// `SecretChatFeatureUnsupported` gate (round videos need layer ≥ 66).
     pub(super) fn open_secret_chat_peer_layer(&self) -> Option<(String, i32)> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let open = self.viewed_chat()?;
         let chat = session.chats.get(&open.0)?;
         let secret_chat_id = chat.secret_chat_id()?;
@@ -32,7 +32,7 @@ impl QuillApp {
     /// Phase S2: the open chat is a secret chat (TGX's
     /// `ChatId.isSecret` check in the alert trigger).
     pub(super) fn open_chat_is_secret(&self) -> bool {
-        let session = self.session();
+        let session = self.window_session();
         session
             .as_ref()
             .and_then(|s| s.open_chat_id())
@@ -65,13 +65,13 @@ impl QuillApp {
         let Some(chat_id) = self.chat_list.pending_close_secret_chat.take() else {
             return;
         };
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = live.driver.close_secret_chat(chat_id);
             self.set_note(match result {
                 Ok(_) => StatusNote::silent(tr(keys::Q_OPS_CLOSING_SECRET_CHAT)),
                 Err(_) => StatusNote::error(tr(keys::Q_OPS_COULD_NOT_CLOSE_SECRET_CHAT)),
             });
-        } else if self.clients.demo.as_deref().is_some() {
+        } else if self.main_demo().is_some() {
             self.set_note(StatusNote::silent(tr(
                 keys::Q_OPS_DEMO_SECRET_CHAT_CLOSE_NO,
             )));
@@ -91,13 +91,13 @@ impl QuillApp {
     /// opens when its `updateNewChat` arrives; the state (Pending →
     /// Ready) arrives as `updateSecretChat`.
     pub(super) fn start_secret_chat_for_user(&mut self, user_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = live.driver.start_secret_chat(user_id);
             self.set_note(match result {
                 Ok(_) => StatusNote::silent(tr(keys::Q_OPS_CREATING_SECRET_CHAT)),
                 Err(_) => StatusNote::error(tr(keys::Q_OPS_COULD_NOT_START_SECRET_CHAT)),
             });
-        } else if self.clients.demo.as_deref().is_some() {
+        } else if self.main_demo().is_some() {
             self.set_note(StatusNote::silent(tr(
                 keys::Q_OPS_DEMO_SECRET_CHAT_CREATE_NO,
             )));
@@ -117,7 +117,7 @@ impl QuillApp {
         }
         let now_ms = unix_ms_now();
         if self
-            .session()
+            .window_session()
             .is_some_and(|session| session.open_chat_has_live_self_destruct(now_ms))
         {
             // Only the slice that draws the badges, not the whole app.
@@ -132,7 +132,7 @@ impl QuillApp {
     /// Demo: apply the same update through the reducer so the screenshot
     /// fixture shows the new timer immediately.
     pub(super) fn apply_chat_ttl(&mut self, chat_id: ChatId, secs: i32, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = live.driver.set_chat_message_auto_delete_time(chat_id, secs);
             // A refused send keeps the picker, so the pick can be retried
             // (as the sound and mute pickers do).
@@ -148,7 +148,7 @@ impl QuillApp {
             return;
         }
         self.close_ttl_picker();
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.window_demo_mut() {
             if let Some(chat) = session.chats.get_mut(&chat_id.0) {
                 chat.message_auto_delete_time = secs;
             }
@@ -185,7 +185,7 @@ impl QuillApp {
     /// the peer's display name (TGX `DeleteSecretChat{Pending,Closed,}`
     /// `Confirm` strings, verbatim).
     pub(super) fn secret_close_copy(&self) -> (String, String, &'static str) {
-        let session = self.session();
+        let session = self.window_session();
         let user_id = self
             .chat_list
             .pending_close_secret_chat
@@ -250,7 +250,7 @@ impl QuillApp {
     /// online…", accent) or Closed ("Secret chat closed", muted) secret chat.
     /// `None` for anything else.
     pub(super) fn secret_status_subtitle(&self, chat_id: ChatId) -> Option<(String, bool)> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat = session.chats.get(&chat_id.0)?;
         let ChatKind::Secret { user_id, .. } = &chat.kind else {
             return None;
@@ -280,7 +280,7 @@ impl QuillApp {
     /// The open chat's id when it is a closed secret chat that can be deleted
     /// from the chat list (used to show a "Delete chat" button in the footer).
     pub(super) fn open_closed_secret_chat_to_delete(&self) -> Option<ChatId> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let open = session.open_chat_id()?;
         let chat = session.chats.get(&open.0)?;
         let is_closed_secret = matches!(chat.kind, ChatKind::Secret { .. })
@@ -296,7 +296,7 @@ impl QuillApp {
     /// when the open chat is not a secret chat or is Ready (the composer
     /// shows then).
     pub(super) fn secret_composer_note(&self) -> Option<String> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let open = session.open_chat_id()?;
         let chat = session.chats.get(&open.0)?;
         let ChatKind::Secret { user_id, .. } = &chat.kind else {

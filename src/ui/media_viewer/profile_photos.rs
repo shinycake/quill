@@ -22,7 +22,7 @@ impl QuillApp {
     fn viewer_gallery_photo(&self) -> Option<(PhotoGallery, GalleryPhoto)> {
         let owner = self.viewer.state.source().profile_owner()?;
         let item = self.viewer.state.current()?;
-        let gallery = self.session()?.photo_gallery(owner)?;
+        let gallery = self.window_session()?.photo_gallery(owner)?;
         let photo = gallery
             .photos
             .iter()
@@ -40,7 +40,7 @@ impl QuillApp {
 
     pub(in crate::ui) fn profile_photo_facts(&self) -> Option<ProfilePhotoFacts> {
         let (gallery, photo) = self.viewer_gallery_photo()?;
-        let session = self.session()?;
+        let session = self.window_session()?;
         let header_owner = match gallery.owner {
             PhotoOwner::User(_) => PhotoHeaderOwner::User,
             PhotoOwner::Chat(chat_id) => match session.chats.get(&chat_id.0).map(|c| &c.kind) {
@@ -104,7 +104,7 @@ impl QuillApp {
         let Some(PhotoOwner::Chat(chat_id)) = self.viewer.state.source().profile_owner() else {
             return;
         };
-        if let (Some(message_id), Some(live)) = (photo.message_id, self.clients.live.as_mut()) {
+        if let (Some(message_id), Some(live)) = (photo.message_id, self.window_client_mut()) {
             let _ = live.driver.fetch_message_menu_actions(chat_id, message_id);
         }
     }

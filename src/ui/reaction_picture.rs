@@ -43,7 +43,7 @@ pub(super) enum CellView {
 impl QuillApp {
     /// A selector opens: each lookup that failed gets one more try.
     pub(super) fn retry_reaction_art(&mut self) {
-        let session = self.session_mut();
+        let session = self.window_session_mut();
         if let Some(session) = session {
             session.stickers.reaction_art.retry_failed_lookups();
         }
@@ -83,7 +83,7 @@ impl QuillApp {
         let item = art.select;
         // A row built past the viewport downloads nothing.
         let here = on_screen
-            || self.session().is_some_and(|s| {
+            || self.window_session().is_some_and(|s| {
                 s.media
                     .files
                     .get(&item.file_id.0)
@@ -120,14 +120,14 @@ impl QuillApp {
     /// or failed.
     pub(super) fn ask_for_reaction_art(&self, emoji: &str, cx: &mut Context<Self>) {
         let unasked = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.reaction_stickers_needed(emoji));
-        if !unasked || self.clients.live.as_ref().is_none() {
+        if !unasked || self.window_client().is_none() {
             return;
         }
         let emoji = emoji.to_string();
         self.defer_screen(cx, move |this, _| {
-            if let Some(live) = this.clients.live.as_mut() {
+            if let Some(live) = this.window_client_mut() {
                 let _ = live.driver.ensure_reaction_stickers(&emoji);
             }
         });

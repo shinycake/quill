@@ -73,7 +73,7 @@ impl QuillApp {
     ) -> AnyElement {
         let chat_id = menu.chat_id;
         let Some(chat) = self
-            .session()
+            .window_session()
             .and_then(|session| session.chats.get(&chat_id.0))
             .cloned()
         else {
@@ -156,7 +156,7 @@ impl QuillApp {
                 this.message_ui.menu.close_menu();
                 this.chat_list.keys.set_search_keyboard(None);
                 if let Some(target) = this
-                    .session()
+                    .window_session()
                     .and_then(|session| session.chat_info_target(chat_id))
                 {
                     this.open_info_panel_target(target, window, cx);
@@ -244,7 +244,7 @@ impl QuillApp {
     ) -> AnyElement {
         let chat_id = menu.chat_id;
         let chat = self
-            .session()
+            .window_session()
             .and_then(|session| session.chats.get(&chat_id.0))
             .cloned();
         let hover = cx.theme().accent;

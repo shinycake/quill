@@ -23,7 +23,7 @@ struct AppRow {
 
 impl QuillApp {
     fn app_row(&self, bot_id: i64) -> Option<AppRow> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let user = session.users.get(&bot_id)?;
         let subtitle = session
             .bots
@@ -59,7 +59,7 @@ impl QuillApp {
     }
 
     fn apps_tab_sources(&self) -> (Vec<i64>, quill::state::fetch::Fetch<Vec<i64>>) {
-        self.session()
+        self.window_session()
             .map(|session| {
                 let used: Vec<i64> = session
                     .bots
@@ -76,7 +76,7 @@ impl QuillApp {
 
     /// Retry of the failed Apps list.
     pub(super) fn retry_grossing_apps(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.fetch_grossing_web_app_bots();
         }
         cx.notify();

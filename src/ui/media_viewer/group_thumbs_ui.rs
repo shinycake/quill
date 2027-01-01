@@ -58,7 +58,7 @@ impl QuillApp {
             .group_strip_before(lane_width(viewport_w))
             .filter(|from| from.group == strip.group);
         let roots = self.media_display_roots();
-        let files = self.session().map(|session| &session.media.files);
+        let files = self.window_session().map(|session| &session.media.files);
         let items = self.viewer.state.items();
         let positions = strip
             .thumbs
@@ -111,7 +111,7 @@ impl QuillApp {
             return;
         };
         let wanted = self.viewer.state.strip_downloads(lane);
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             #[cfg(test)]
             self.viewer.extra.strip_asked.extend(wanted);
             return;

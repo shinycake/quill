@@ -31,7 +31,7 @@ fn question(plan: &ClearHistoryPlan, title: &str) -> String {
 impl QuillApp {
     /// Whether the chat row menu offers "Clear history" for `chat_id`.
     pub(in crate::ui) fn clear_history_plan(&self, chat: &ChatSummary) -> Option<ClearHistoryPlan> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         plan(chat, session.is_saved_messages(chat.id))
     }
 
@@ -43,7 +43,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let Some(chat) = session.chats.get(&chat_id.0) else {
@@ -96,7 +96,7 @@ impl QuillApp {
     /// for everyone). TDLib answers asynchronously; a refusal surfaces
     /// through `Session::chat_action_error`.
     fn clear_history_now(&mut self, chat_id: ChatId, revoke: bool, cx: &mut Context<Self>) {
-        let note = match self.clients.live.as_mut() {
+        let note = match self.window_client_mut() {
             Some(live) => match live.driver.clear_chat_history(chat_id, revoke) {
                 Ok(Some(_)) => tr(keys::Q_PEOPLE_CLEARING_HISTORY).to_string(),
                 Ok(None) => tr(keys::Q_PEOPLE_REQUEST_ALREADY_IN_FLIGHT).to_string(),

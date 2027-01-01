@@ -11,7 +11,7 @@ impl QuillApp {
     /// (the slot in place); the chat-row and top-person menus are the main
     /// window's.
     pub(in crate::ui) fn close_menus_of_gone_targets(&mut self) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let message_gone = self.message_ui.menu.at().is_some_and(|menu| {

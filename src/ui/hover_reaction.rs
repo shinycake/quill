@@ -281,7 +281,7 @@ impl QuillApp {
     ) -> Option<Geometry> {
         let view = self.history.viewport.get()?;
         let safe = crate::ui::history::clear_of_scrollbar(view.readable, view.full, cx);
-        let session = self.session()?;
+        let session = self.window_session()?;
         let message = session.loaded_message(button.target.chat, button.target.message)?;
         let right = quill::chat_wide::has_right_layout(message.is_outgoing, self.chat_wide());
         // The bubbles are mirrored in a right-to-left interface.
@@ -478,7 +478,7 @@ impl QuillApp {
         }
         button.asked = Asked::Done;
         let target = button.target;
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live
                 .driver
                 .fetch_message_reactions(target.chat, target.message);
@@ -571,7 +571,7 @@ impl QuillApp {
     pub(super) fn hover_reaction_forget(&mut self, at: ChatMessage) {
         // A demo's options are seeded once; only a driver can ask again
         // (the tests seed their own, and watch them go).
-        if self.clients.live.as_ref().is_some() || cfg!(test) {
+        if self.window_client().is_some() || cfg!(test) {
             self.forget_message_reactions(at.chat, at.message);
         }
     }
@@ -631,7 +631,7 @@ impl QuillApp {
             || self.message_ui.menu.is_open()
             || self.selecting_in(button.target.chat)
             || !self
-                .session()
+                .window_session()
                 .is_some_and(|s| s.settings.media_prefs.corner_reaction);
         // The history scrolled another row under a resting pointer: the
         // corner buttons moved there, and so does this.

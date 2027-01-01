@@ -914,7 +914,7 @@ pub(in crate::ui) fn message_rich_block(
                 .ghost()
                 .disabled(loading_full)
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    if let Some(live) = this.clients.live.as_mut() {
+                    if let Some(live) = this.window_client_mut() {
                         match live.driver.fetch_full_rich_message(chat_id, message_id) {
                             Ok(_) => this.set_note(StatusNote::silent(tr(
                                 keys::Q_MISC_LOADING_FULL_MESSAGE,

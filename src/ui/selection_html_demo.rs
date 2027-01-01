@@ -96,7 +96,7 @@ pub(super) fn rich_blocks() -> Value {
 
 impl QuillApp {
     fn demo_save_html(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
@@ -274,7 +274,7 @@ mod tests {
     fn protected_chats_never_offer_it(cx: &mut TestAppContext) {
         let (app, mut cx) = new_app(cx);
         app.act(&mut cx, |app, cx| {
-            if let Some(session) = app.clients.demo.as_deref_mut() {
+            if let Some(session) = app.clients.main_demo_mut() {
                 let seq = std::sync::atomic::AtomicU64::new(session.last_seq + 1);
                 let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> =
                     app.demo_ui.sink.clone();

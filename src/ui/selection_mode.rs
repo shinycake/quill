@@ -418,9 +418,7 @@ impl QuillApp {
             return;
         }
         let sent = self
-            .clients
-            .live
-            .as_mut()
+            .window_client_mut()
             .is_none_or(|live| live.driver.ensure_media_files(&missing).is_ok());
         self.set_note(match missing.len() {
             _ if !sent => StatusNote::error(tr(keys::Q_OPS_REQUEST_NOT_SENT)),
@@ -437,7 +435,7 @@ impl QuillApp {
         let Some(draft) = self.forward_draft() else {
             return false;
         };
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         if draft.from_chat_id != chat_id
@@ -473,7 +471,7 @@ impl QuillApp {
     /// lines, oldest first.
     pub(super) fn selected_messages_text(&self) -> Option<(ChatId, String)> {
         let draft = self.forward_draft()?;
-        let session = self.session()?;
+        let session = self.window_session()?;
         let shown = self.shown_history(draft.from_chat_id)?;
         let mut ids = draft.message_ids.clone();
         ids.sort_by_key(|id| id.0);
@@ -519,7 +517,7 @@ impl QuillApp {
             return;
         };
         let (chat_id, ids) = (draft.from_chat_id, draft.message_ids.clone());
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         // Every message must be yours and still open to "delete for
@@ -549,7 +547,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let account = session.account.clone();
@@ -628,14 +626,14 @@ impl QuillApp {
                     let _ = app.update(cx, |this, cx| {
                         // The box was opened for one account: after a
                         // switch it must not delete in the new one.
-                        if this.session().is_none_or(|s| s.account != account) {
+                        if this.window_session().is_none_or(|s| s.account != account) {
                             return;
                         }
                         // Reports and "delete all" name the messages, so
                         // they go out before the delete; a send that fails
                         // keeps the box open and deletes nothing.
                         if let (Some((choice, people)), Some(live)) =
-                            (&picked, this.clients.live.as_mut())
+                            (&picked, this.window_client_mut())
                             && live
                                 .driver
                                 .moderate_selection(chat_id, people, *choice)
@@ -684,14 +682,14 @@ impl QuillApp {
             .iter()
             .copied()
             .filter(|id| {
-                self.session()
+                self.window_session()
                     .is_none_or(|session| !session.message_deleted(chat_id, *id))
             })
             .collect();
         let ids = ids.as_slice();
         let mut went_out = true;
         if !ids.is_empty() {
-            if let Some(live) = self.clients.live.as_mut() {
+            if let Some(live) = self.window_client_mut() {
                 match live.driver.delete_selected(chat_id, ids, revoke) {
                     Err(_) => {
                         went_out = false;
@@ -701,13 +699,13 @@ impl QuillApp {
                     }
                     Ok(request) => {
                         if self.begin_vanish(chat_id, ids, Deletion::Sent(request))
-                            && let Some(live) = self.clients.live.as_mut()
+                            && let Some(live) = self.window_client_mut()
                         {
                             live.driver.session.acks.expect(request);
                         }
                     }
                 }
-            } else if self.clients.demo.as_deref().is_some() {
+            } else if self.main_demo().is_some() {
                 self.begin_vanish(chat_id, ids, Deletion::Local);
                 for id in ids {
                     self.apply_demo_delete(chat_id, *id);

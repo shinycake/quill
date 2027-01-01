@@ -32,7 +32,7 @@ impl QuillApp {
         // than copied into a per-render snapshot.
         let no_files = quill::state::FileMap::default();
         let no_ids = quill::state::DownloadIntents::default();
-        let session = self.session();
+        let session = self.window_session();
         let files = session.map_or(&no_files, |s| &s.media.files);
         let downloading = session.map_or(&no_ids, |s| &s.media.downloads);
         // Settings → Appearance: font size + bubble/plain style.
@@ -186,7 +186,7 @@ impl QuillApp {
                     &inputs.chrome,
                     message,
                     &look.sizes.forward,
-                    self.session(),
+                    self.window_session(),
                     &shared.media_roots,
                 );
                 let chrome = saved.as_ref().map_or(&inputs.chrome, |(chrome, _)| chrome);
@@ -282,7 +282,7 @@ impl QuillApp {
                     &self.message_ui.revealed,
                     inputs.is_secret,
                     inputs.fact_check_expanded,
-                    self.session(),
+                    self.window_session(),
                     // Settings → Appearance: font size + bubble/plain style;
                     // grouping from the neighbouring rows.
                     BubbleLook {
@@ -437,7 +437,7 @@ impl QuillApp {
     /// load the next newer page (the driver dedupes in-flight requests).
     pub(in crate::ui) fn maybe_auto_load_newer(&mut self, cx: &mut Context<Self>) {
         let in_thread = self.thread_active();
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && (in_thread || live.driver.session.threads.thread.is_none())
             && live.driver.session.threads.saved.sublist.is_none()
             && live
@@ -472,7 +472,7 @@ impl QuillApp {
         self.forget_scroll_on_return_to_latest();
         // Also when the view only scrolls: a later window would still land
         // on an old jump's target.
-        if let Some(session) = self.session_mut() {
+        if let Some(session) = self.window_session_mut() {
             session.cancel_jump();
         }
         let in_thread = self.thread_active();
@@ -480,31 +480,25 @@ impl QuillApp {
         // divider goes, and a window short of the newest replies is
         // replaced (the scroller lands at the end when the page arrives).
         let in_topic = self
-            .clients
-            .live
-            .as_ref()
+            .window_client()
             .is_some_and(|live| live.driver.session.open_forum_topic().is_some());
         // A Saved Messages sublist (or tag filter) pages from its newest
         // message, so it never stops short of it; the chat's own history
         // under it is not this view's.
-        let in_sublist = self.session().is_some_and(|session| {
+        let in_sublist = self.window_session().is_some_and(|session| {
             session.threads.saved.sublist.is_some()
                 || session.threads.saved.tag_view.search().is_some()
         });
         let replaced = if in_sublist {
             false
         } else if in_thread {
-            self.clients
-                .live
-                .as_mut()
+            self.window_client_mut()
                 .is_some_and(|live| matches!(live.driver.thread_jump_to_latest(), Ok(Some(_))))
         } else if in_topic {
-            self.clients
-                .live
-                .as_mut()
+            self.window_client_mut()
                 .is_some_and(|live| matches!(live.driver.topic_jump_to_latest(), Ok(Some(_))))
         } else {
-            self.clients.live.as_mut().is_some_and(|live| {
+            self.window_client_mut().is_some_and(|live| {
                 live.driver
                     .session
                     .open_chat_id()
@@ -515,7 +509,7 @@ impl QuillApp {
         if !replaced {
             if !in_thread
                 && !in_sublist
-                && let Some(session) = self.session_mut()
+                && let Some(session) = self.window_session_mut()
                 && let Some(chat) = session.open_chat_id()
                 && let Some(history) = session.histories.get_mut(&chat.0)
             {
@@ -531,7 +525,7 @@ impl QuillApp {
     /// The "Couldn't load messages · Retry" row: ask for the first page
     /// again.
     pub(in crate::ui) fn retry_history_load(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live.driver.retry_history().is_err()
         {
             self.set_note(StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_LOAD_HISTORY)));
@@ -582,7 +576,7 @@ impl QuillApp {
 
     /// The topic pane's Retry row: ask for the topic's first page again.
     pub(in crate::ui) fn retry_topic_load(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live.driver.retry_topic_history().is_err()
         {
             self.set_note(StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_LOAD_HISTORY)));
@@ -625,7 +619,7 @@ impl QuillApp {
     }
 
     pub(in crate::ui) fn maybe_auto_load_older(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // Phase 5.1: a topic view pages its own history.
             let result = if live
                 .driver

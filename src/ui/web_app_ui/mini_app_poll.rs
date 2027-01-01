@@ -91,7 +91,7 @@ impl QuillApp {
         self.mini_apps.window.is_some()
             || self.mini_apps.flow.is_waiting()
             || !self.mini_apps.data_sends.is_empty()
-            || self.session().is_some_and(|session| {
+            || self.window_session().is_some_and(|session| {
                 session.bots.web_apps.opening().is_some() || session.web_app_answer_due()
             })
     }
@@ -110,7 +110,7 @@ impl QuillApp {
             _ => return,
         };
         let lost = self
-            .session()
+            .window_session()
             .is_some_and(|session| session.requests.get(waiting).is_none());
         if lost {
             self.with_window(|window| {

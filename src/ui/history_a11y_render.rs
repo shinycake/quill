@@ -556,7 +556,7 @@ impl QuillApp {
             }
         };
         let chrome = row.chrome();
-        let session = self.session();
+        let session = self.window_session();
         let sender_name = (!message.is_outgoing)
             .then(|| session.and_then(|s| s.sender_name_and_accent(message.sender).0))
             .flatten();

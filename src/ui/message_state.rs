@@ -124,16 +124,16 @@ impl super::on_screen::Farewell for MessageUi {
     ) {
         super::emoji_effect::forget_account_notes();
         if app
-            .session()
+            .main_session()
             .is_some_and(|session| session.messages.message_report.is_some())
         {
             app.close_message_report(window, cx);
         }
-        if let Some(session) = app.session_mut() {
+        if let Some(session) = app.main_session_mut() {
             session.messages.instant_view = None;
         }
         if app
-            .session()
+            .main_session()
             .is_some_and(|session| session.users_state.replies_block.is_some())
         {
             app.close_replies_block(cx);

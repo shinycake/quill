@@ -52,9 +52,7 @@ impl QuillApp {
         }
         if !missing.is_empty() {
             let sent = self
-                .clients
-                .live
-                .as_mut()
+                .window_client_mut()
                 .is_none_or(|live| live.driver.ensure_media_files(&missing).is_ok());
             self.set_note(if sent {
                 StatusNote::silent(tr(keys::Q_CHAT_DOWNLOADING_CHOOSE_SAVE_AGAIN_WHEN))

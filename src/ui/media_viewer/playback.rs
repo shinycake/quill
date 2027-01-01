@@ -501,7 +501,7 @@ impl QuillApp {
     /// window's clip player.
     fn apply_playback_volume(&mut self, cx: &mut Context<Self>) {
         self.players.audio.set_volume(self.players.volume());
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             live.driver.set_stream_volume(self.players.volume());
         }
         let volume = self.players.volume();
@@ -521,14 +521,14 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let mut prefs = self
-            .session()
+            .window_session()
             .map(|session| session.settings.media_prefs.clone())
             .unwrap_or_default();
         update(&mut prefs);
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.settings.media_prefs = prefs;
             live.driver.save_media_prefs();
-        } else if let Some(demo) = self.clients.demo.as_deref_mut() {
+        } else if let Some(demo) = self.window_demo_mut() {
             demo.settings.media_prefs = prefs;
         }
         cx.notify();
@@ -538,7 +538,7 @@ impl QuillApp {
     /// else the remembered pref (grouped when remembering is off).
     pub(in crate::ui) fn composer_group_media_effective(&self) -> bool {
         self.pending_send().group_media.unwrap_or_else(|| {
-            self.session()
+            self.window_session()
                 .map(|s| s.settings.media_prefs.default_grouping())
                 .unwrap_or(true)
         })
@@ -550,7 +550,7 @@ impl QuillApp {
         let next = !self.composer_group_media_effective();
         self.set_composer_group_media(Some(next));
         if self
-            .session()
+            .window_session()
             .is_some_and(|s| s.settings.media_prefs.media_grouping.is_remembered())
         {
             self.set_media_pref(|prefs| prefs.media_grouping.choose(next), cx);
@@ -567,7 +567,7 @@ impl QuillApp {
     /// MED1: flip the "remember media grouping" setting itself.
     pub(in crate::ui) fn toggle_remember_media_grouping(&mut self, cx: &mut Context<Self>) {
         let next = !self
-            .session()
+            .window_session()
             .map(|s| s.settings.media_prefs.media_grouping.is_remembered())
             .unwrap_or(false);
         // Turning it on snapshots the current grouping choice.

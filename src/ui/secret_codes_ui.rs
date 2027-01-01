@@ -72,7 +72,7 @@ impl QuillApp {
         let signed_in = matches!(self.current_auth(), AuthorizationState::Ready);
         // A screenshot demo's sign-in screen (`demo_inputs`) takes them too,
         // with no connection behind it.
-        if !signed_in && (self.clients.live.as_ref().is_some() || self.auth_demo.demo_inputs) {
+        if !signed_in && (self.window_client().is_some() || self.auth_demo.demo_inputs) {
             return Some(CodeScreen::SignIn);
         }
         (signed_in && self.settings.open() && self.settings.sub().is_none())
@@ -133,7 +133,7 @@ impl QuillApp {
     /// `testmode`: with one signed-out account, add one in the other
     /// environment and switch to it (tdesktop `Domain::addActivated`).
     fn switch_test_environment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.clients.live.as_ref().is_none() {
+        if self.window_client().is_none() {
             self.demo_switch_test_environment(cx);
             return;
         }

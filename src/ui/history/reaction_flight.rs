@@ -122,7 +122,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let adding = self
-            .session()
+            .window_session()
             .and_then(|s| s.loaded_message(chat_id, message_id))
             .is_some_and(|message| !message.chosen_reaction(&choice));
         if !self.toggle_reaction(chat_id, message_id, choice.clone(), cx) || !adding {

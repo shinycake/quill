@@ -286,7 +286,7 @@ impl QuillApp {
     /// `(file_paths_revision, download_intents_revision)`: a change remeasures
     /// rows whose files changed (media grew or download state changed in place).
     pub(in crate::ui) fn history_media_signature(&self) -> (u64, u64) {
-        self.session()
+        self.window_session()
             .map(|s| (s.media.files.paths_revision(), s.media.downloads.revision()))
             .unwrap_or_default()
     }
@@ -295,7 +295,9 @@ impl QuillApp {
     /// in a way the chrome may show, or every render when the session's
     /// revision does not cover every change (screenshot demos).
     pub(in crate::ui) fn chrome_mark(&self) -> ChromeMark {
-        let revision = self.session().map(Session::revision_without_file_progress);
+        let revision = self
+            .window_session()
+            .map(Session::revision_without_file_progress);
         let epoch = if self.chrome_follows_revision() && self.history.chrome_seen == revision {
             self.history.chrome_epoch
         } else {
@@ -456,7 +458,7 @@ impl QuillApp {
         }
         let media_plan = plan_media_remeasure_for(
             &self.history.rows,
-            self.session(),
+            self.window_session(),
             prev_media,
             media_signature,
         );

@@ -92,7 +92,7 @@ impl QuillApp {
         self.close_live_pip(cx);
         self.close_media_viewer(cx);
         let last_volume = self.players.volume.last_audible();
-        let account = self.session().map(|session| session.account.clone());
+        let account = self.window_session().map(|session| session.account.clone());
         let weak = cx.entity().downgrade();
         // The link belongs to the viewer of the window that opened it.
         let scope = self.windows.here();
@@ -250,7 +250,7 @@ impl QuillApp {
         {
             let file_id = stream.buffer.file_id();
             stream.buffer.cancel();
-            if let Some(live) = self.clients.live.as_mut() {
+            if let Some(live) = self.window_client_mut() {
                 let _ = live.driver.cancel_download(file_id);
             }
         }
@@ -265,7 +265,7 @@ impl QuillApp {
         };
         // The clip's own account: the one on screen or a background client.
         let session = self
-            .session()
+            .window_session()
             .filter(|session| &session.account == account)
             .or_else(|| {
                 let live = self.background.client(account)?.live()?;
@@ -288,7 +288,7 @@ impl QuillApp {
         Option<crate::ui::viewer_parts::ActiveVideoStream>,
     )> {
         let link = self.viewer.pip.as_ref()?;
-        let account = self.session().map(|session| session.account.clone());
+        let account = self.window_session().map(|session| session.account.clone());
         if !link.clip.is(item) || link.item.chat_id != item.chat_id || account != link.account {
             return None;
         }
@@ -340,7 +340,7 @@ impl QuillApp {
         let Some(link) = self.viewer.pip.as_ref() else {
             return;
         };
-        let account = self.session().map(|session| session.account.clone());
+        let account = self.window_session().map(|session| session.account.clone());
         if account != link.account {
             return;
         }

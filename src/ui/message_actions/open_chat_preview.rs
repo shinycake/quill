@@ -41,7 +41,7 @@ impl QuillApp {
             .open_peek(ChatPreviewState { chat_id, anchor });
         // Live fetch for unopened chats; already-loaded history renders
         // immediately. Demo/no-driver sessions skip the network.
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.fetch_chat_preview_history(chat_id);
         }
         cx.notify();

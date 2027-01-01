@@ -201,7 +201,7 @@ impl super::app::QuillApp {
         // lightness).
         let (theme, dark, outgoing_text) = match self
             .viewed_chat()
-            .and_then(|chat| self.session()?.chat_theme_settings(chat.0, dark))
+            .and_then(|chat| self.window_session()?.chat_theme_settings(chat.0, dark))
         {
             Some(theme) => (Some(theme), dark, None),
             None => match self.default_chat_theme() {

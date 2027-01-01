@@ -13,7 +13,7 @@ register_demos![
 impl QuillApp {
     fn demo_file_album(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let sink: std::sync::Arc<dyn DiagnosticSink> = self.demo_ui.sink.clone();
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         self.demo_ui

@@ -12,7 +12,7 @@ impl QuillApp {
         message: &quill::state::HistoryMessage,
         cx: &mut Context<Self>,
     ) -> Vec<MenuRow> {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return Vec::new();
         };
         let message_id = message.id;
@@ -266,7 +266,7 @@ impl QuillApp {
                             tr(keys::Q_CHAT_SHOW_MORE)
                         })
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(live) = this.clients.live.as_mut() {
+                            if let Some(live) = this.window_client_mut() {
                                 let _ = live.driver.fetch_reactors_tab(
                                     chat_id,
                                     message_id,
@@ -349,7 +349,7 @@ impl QuillApp {
                     &self.frame.menu.items,
                     cx,
                     move |this, _, cx| {
-                        if let Some(live) = this.clients.live.as_mut() {
+                        if let Some(live) = this.window_client_mut() {
                             let _ = live.driver.fetch_message_menu_actions(chat_id, message_id);
                         }
                         cx.notify();

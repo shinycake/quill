@@ -17,7 +17,7 @@ impl QuillApp {
         // The row's own chat: a thread's messages need not be of the chat
         // viewed.
         let chat = self.hover_reaction_chat(first)?;
-        let session = self.session()?;
+        let session = self.window_session()?;
         if !session.settings.media_prefs.corner_reaction
             || self.selecting_in(chat)
             || self.message_ui.selection_drag.is_some()
@@ -57,7 +57,7 @@ impl QuillApp {
     /// What the button offers, the quick reaction first
     /// (`LookupPossibleReactions`): tags keep their order.
     pub(super) fn hover_reaction_items(&self, at: ChatMessage) -> Vec<Item> {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return Vec::new();
         };
         let known = &session.stickers.message_reaction_options;

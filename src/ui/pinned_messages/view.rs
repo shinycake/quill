@@ -64,7 +64,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let total = self
-            .session()
+            .window_session()
             .map_or(0, |session| session.pinned_total_count(chat_id));
         let title = if total > 0 {
             trn(keys::PINNED_MESSAGES_TITLE, total)
@@ -112,7 +112,7 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let total = session.map_or(0, |s| s.pinned_total_count(chat_id));
         let newest = session
             .and_then(|s| s.pinned_list(chat_id).first().map(|m| m.id))
@@ -171,7 +171,7 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let chat: Option<ChatSummary> = session.and_then(|s| s.chats.get(&chat_id.0).cloned());
         let sender_name = chat
             .as_ref()
@@ -216,7 +216,7 @@ impl QuillApp {
         if needs_rebuild {
             let built_rows = {
                 let chrome_inputs = ChromeInputs {
-                    session: self.session(),
+                    session: self.window_session(),
                     chat: chat.as_ref(),
                     sender_name: &sender_name,
                     media_roots: &media_roots,

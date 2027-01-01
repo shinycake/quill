@@ -35,11 +35,11 @@ fn weekday_headers() -> [&'static str; 7] {
 
 impl QuillApp {
     pub(super) fn open_jump_date_ui(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if live.driver.open_history_calendar().is_err() {
                 self.set_note(StatusNote::silent(tr(keys::Q_MISC_OPEN_A_CHAT_TO_JUMP)));
             }
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.open_history_calendar(now_unix());
         }
         cx.notify();
@@ -50,11 +50,11 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) {
-        let opened = if let Some(live) = self.clients.live.as_mut() {
+        let opened = if let Some(live) = self.window_client_mut() {
             live.driver
                 .session
                 .open_delete_by_date_calendar(chat_id, now_unix())
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.open_delete_by_date_calendar(chat_id, now_unix())
         } else {
             false
@@ -67,7 +67,7 @@ impl QuillApp {
 
     pub(super) fn pick_delete_by_date_day(&mut self, day: i64, cx: &mut Context<Self>) {
         if let Some(cal) = self
-            .session_mut()
+            .window_session_mut()
             .and_then(|session| session.search.history_calendar.as_mut())
         {
             cal.pick_delete_day(day);
@@ -76,21 +76,19 @@ impl QuillApp {
     }
 
     pub(super) fn close_jump_date_ui(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.close_history_calendar();
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.close_history_calendar();
         }
         cx.notify();
     }
 
     fn jump_date_month(&mut self, month: YearMonth, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.show_calendar_month(month);
         } else if let Some(calendar) = self
-            .clients
-            .demo
-            .as_deref_mut()
+            .window_demo_mut()
             .and_then(|s| s.search.history_calendar.as_mut())
         {
             calendar.show_month(month);
@@ -99,7 +97,7 @@ impl QuillApp {
     }
 
     fn jump_date_pick(&mut self, day: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // `Ok(None)`: the jump was refused locally (nothing sent), so
             // there is nothing to say "Jumping" about.
             let note = match live.driver.jump_to_date(day) {
@@ -112,7 +110,7 @@ impl QuillApp {
                     .connection
                     .set_note_for(&self.screen.windows, note);
             }
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.close_history_calendar();
         }
         cx.notify();
@@ -129,7 +127,7 @@ impl QuillApp {
                 this.close_jump_date_ui(cx);
             });
         app.update(cx, |this, cx| {
-            let delete_mode = this.session().is_some_and(|s| {
+            let delete_mode = this.window_session().is_some_and(|s| {
                 s.search
                     .history_calendar
                     .as_ref()
@@ -155,7 +153,7 @@ impl QuillApp {
 
     pub(super) fn jump_date_body(&self, cx: &mut Context<Self>) -> AnyElement {
         let Some(calendar) = self
-            .session()
+            .window_session()
             .and_then(|s| s.search.history_calendar.clone())
         else {
             return div().into_any_element();
@@ -356,7 +354,7 @@ impl QuillApp {
             )
         };
         let note = self
-            .session()
+            .window_session()
             .and_then(|s| s.search.date_jump_note(s.view_in_place()));
         div()
             .id("jump-date")
@@ -384,7 +382,7 @@ crate::ui::shell::register_dialogs! {
         // Slice parity:platform-shortcuts-reference: informational, lowest
         // priority.
         7100,
-        |app| app.session().is_some_and(|s| s.search.history_calendar.is_some()),
+        |app| app.window_session().is_some_and(|s| s.search.history_calendar.is_some()),
         QuillApp::build_jump_date_dialog,
     )
     .close(|app, _, cx| app.close_jump_date_ui(cx)),

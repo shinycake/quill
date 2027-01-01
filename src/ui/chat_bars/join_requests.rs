@@ -9,7 +9,7 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let count = session
             .groups
             .pending_join_request_counts
@@ -105,7 +105,7 @@ impl QuillApp {
 
     /// Ask for the list: see `ConnectDriver::ask_join_requests`.
     pub(in crate::ui) fn ask_join_requests(&mut self, chat_id: ChatId, query: &str, refresh: bool) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.ask_join_requests(chat_id, query, refresh);
         }
     }
@@ -118,7 +118,7 @@ impl QuillApp {
             .as_ref()
             .map(|dialog| dialog.search.read(cx).value().trim().to_string())
             .unwrap_or_default();
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.retry_join_requests(chat_id, &query);
         }
         cx.notify();
@@ -132,7 +132,7 @@ impl QuillApp {
         query: &str,
         cx: &mut Context<Self>,
     ) {
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         let current = live
@@ -219,7 +219,7 @@ impl QuillApp {
     ) {
         self.screen.connection.set_note_for(
             &self.screen.windows,
-            match self.clients.live.as_mut() {
+            match self.clients.of_window_mut(self.screen.windows.in_place) {
                 Some(live) => match live.driver.process_all_chat_join_requests(chat_id, approve) {
                     Ok(_) => StatusNote::silent(tr(keys::Q_CHAT_PROCESSING_JOIN_REQUESTS)),
                     Err(_) => StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_PROCESS_JOIN_REQUESTS)),
@@ -232,7 +232,7 @@ impl QuillApp {
 
     /// B8: next page of the join-request list.
     pub(super) fn load_more_join_requests(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live.driver.load_more_chat_join_requests(chat_id).is_err()
         {
             self.set_status_note(
@@ -274,7 +274,7 @@ impl QuillApp {
                     .on_close(on_close);
             };
             let is_channel = this
-                .session()
+                .window_session()
                 .and_then(|s| s.chats.get(&chat_id.0))
                 .is_some_and(|c| c.kind.is_channel());
             let add_label = if is_channel {
@@ -283,7 +283,7 @@ impl QuillApp {
                 tr(keys::Q_CHAT_ADD_TO_GROUP)
             };
             let fetch = this
-                .session()
+                .window_session()
                 .and_then(|s| s.groups.join_requests.get(&chat_id.0))
                 .cloned();
             // A next page is on its way while the list holds its request id.
@@ -379,7 +379,7 @@ impl QuillApp {
                         let uid = request.user_id;
                         let name = this.contact_display_name(uid);
                         let photo = this
-                            .session()
+                            .window_session()
                             .and_then(|s| s.user_photo_path(uid))
                             .map(std::path::PathBuf::from);
                         body = body.child(

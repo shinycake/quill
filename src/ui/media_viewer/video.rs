@@ -56,7 +56,7 @@ impl QuillApp {
         let Some(play_id) = item.play_file_id else {
             return false;
         };
-        self.session()
+        self.window_session()
             .and_then(|session| session.media.files.get(&play_id.0))
             .is_some_and(|file| file.size > 0 && file.local.can_be_downloaded())
     }
@@ -180,7 +180,7 @@ impl QuillApp {
             return;
         };
         let Some(file) = self
-            .session()
+            .window_session()
             .and_then(|s| s.media.files.get(&play_id.0))
             .cloned()
         else {
@@ -265,7 +265,7 @@ impl QuillApp {
             Ok(player) => player,
             Err(err) => {
                 stream.cancel();
-                if let Some(live) = self.clients.live.as_mut() {
+                if let Some(live) = self.window_client_mut() {
                     let _ = live.driver.cancel_download(play_id);
                 }
                 self.stop_viewer_video();
@@ -352,7 +352,7 @@ impl QuillApp {
         let Ok(offset_i64) = i64::try_from(offset) else {
             return;
         };
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match live
                 .driver
                 .download_file_stream(stream.file_id(), offset_i64, 0)
@@ -361,7 +361,7 @@ impl QuillApp {
                 Ok(None) => {}
                 Err(_) => stream.fail(tr(keys::Q_OPS_COULD_NOT_DOWNLOAD_PLEASE_TRY)),
             }
-        } else if let Some(session) = self.clients.demo.as_deref_mut()
+        } else if let Some(session) = self.window_demo_mut()
             && session.wants_play_download(stream.file_id())
         {
             session.begin_user_download(stream.file_id());
@@ -388,7 +388,7 @@ impl QuillApp {
         if live_streams.is_empty() {
             return;
         }
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let mut changed = false;
@@ -524,7 +524,7 @@ impl QuillApp {
             || (String::new(), String::new()),
             |(name, _)| {
                 let chat = self
-                    .session()
+                    .window_session()
                     .and_then(|s| s.chats.get(&item.chat_id.0))
                     .map(|chat| chat.title.clone())
                     .unwrap_or_default();
@@ -551,7 +551,7 @@ impl QuillApp {
         {
             let file_id = stream.buffer.file_id();
             stream.buffer.cancel();
-            if let Some(live) = self.clients.live.as_mut() {
+            if let Some(live) = self.window_client_mut() {
                 let _ = live.driver.cancel_download(file_id);
             }
         }

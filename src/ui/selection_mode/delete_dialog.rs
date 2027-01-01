@@ -76,11 +76,11 @@ impl QuillApp {
         };
         // A secret chat always deletes for both, so there is nothing to choose.
         let secret = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.is_secret_chat(confirm.chat_id));
-        let account = self.session().map(|s| s.account.clone());
+        let account = self.window_session().map(|s| s.account.clone());
         let label = (confirm.can_revoke && !secret).then(|| {
-            let session = self.session();
+            let session = self.window_session();
             match session
                 .and_then(|s| s.chats.get(&confirm.chat_id.0))
                 .map(|chat| &chat.kind)
@@ -271,7 +271,7 @@ impl QuillApp {
                     let mut refused = false;
                     let _ = app.update(cx, |this, cx| {
                         // Opened for one account: a switch since cancels it.
-                        if this.session().map(|s| &s.account) != account.as_ref() {
+                        if this.window_session().map(|s| &s.account) != account.as_ref() {
                             return;
                         }
                         // Reports and "delete all" name the user's
@@ -280,7 +280,7 @@ impl QuillApp {
                         // nothing: the admin retries (every step is
                         // idempotent on the server).
                         if let (true, Some(offer), Some(live)) =
-                            (picked.any(), offer.clone(), this.clients.live.as_mut())
+                            (picked.any(), offer.clone(), this.window_client_mut())
                             && live
                                 .driver
                                 .moderate_message(offer.chat_id, &ids, offer.user_id, picked)

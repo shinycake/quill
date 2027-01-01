@@ -28,7 +28,7 @@ impl QuillApp {
             return;
         };
         let picture = self
-            .session()
+            .window_session()
             .and_then(|s| s.loaded_message(chat_id, message_id))
             .is_some_and(|message| match &message.content {
                 MessageContent::Document(doc) => picture_opens_in_app(&path, doc),
@@ -86,7 +86,7 @@ impl QuillApp {
             item,
             files,
             downloading,
-            self.session().map(|s| &s.media.folder_saves),
+            self.window_session().map(|s| &s.media.folder_saves),
         ))
     }
 
@@ -112,7 +112,7 @@ impl QuillApp {
         if item.kind.is_playable() || self.viewer_ttl().is_some() {
             return false;
         }
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         if session.chat_has_protected_content(item.chat_id) {

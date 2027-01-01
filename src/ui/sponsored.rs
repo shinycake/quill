@@ -317,7 +317,7 @@ impl QuillApp {
         is_media_click: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.click_chat_sponsored_message(
                 chat_id,
                 message_id,
@@ -341,7 +341,7 @@ impl QuillApp {
         can_preview: bool,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat_id = session.open_chat_id()?;
         let ad = spot
             .card
@@ -461,7 +461,7 @@ impl QuillApp {
         if !window_active || shown.is_empty() {
             return;
         }
-        let Some(chat_id) = self.session().and_then(|s| s.open_chat_id()) else {
+        let Some(chat_id) = self.window_session().and_then(|s| s.open_chat_id()) else {
             return;
         };
         // Painted in another chat (it changed between the paint and this
@@ -474,7 +474,7 @@ impl QuillApp {
         if shown.is_empty() {
             return;
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.view_sponsored_messages(chat_id, &shown);
         }
     }
@@ -489,7 +489,7 @@ impl QuillApp {
         message_id: i64,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.hide_sponsored_messages(chat_id, message_id) {
@@ -498,7 +498,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_OPS_COULD_NOT_HIDE_ADS)),
                 },
             );
-        } else if let Some(session) = self.clients.demo.as_deref_mut()
+        } else if let Some(session) = self.window_demo_mut()
             && session.begin_sponsored_hide(chat_id, message_id) == Some(true)
         {
             session.accept_sponsored_hidden(chat_id);
@@ -559,7 +559,7 @@ impl QuillApp {
         message_id: i64,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live
@@ -571,7 +571,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_OPS_COULD_NOT_SEND_REPORT)),
                 },
             );
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.clients.window_demo_mut(self.screen.windows.in_place) {
             if session
                 .begin_sponsored_report(chat_id, message_id)
                 .is_some()
@@ -604,12 +604,12 @@ impl QuillApp {
     /// `reportSponsoredResultOk` through the same reducer.
     pub(super) fn pick_sponsored_report_option(&mut self, option_id: &str, cx: &mut Context<Self>) {
         let Some(flight) = self
-            .session()
+            .window_session()
             .and_then(|s| s.messages.sponsored_report.flight().cloned())
         else {
             return;
         };
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.report_sponsored_message(
@@ -621,7 +621,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_OPS_COULD_NOT_SEND_REPORT)),
                 },
             );
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.clients.window_demo_mut(self.screen.windows.in_place) {
             let extra = session.request(
                 RequestPurpose::ReportChatSponsoredMessage,
                 Some(flight.chat_id),
@@ -640,18 +640,18 @@ impl QuillApp {
     }
 
     pub(super) fn dismiss_sponsored_report_ui(&mut self, cx: &mut Context<Self>) {
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.window_demo_mut() {
             session.dismiss_sponsored_report();
-        } else if let Some(live) = self.clients.live.as_mut() {
+        } else if let Some(live) = self.window_client_mut() {
             live.driver.session.dismiss_sponsored_report();
         }
         cx.notify();
     }
 
     pub(super) fn dismiss_sponsored_outcome_ui(&mut self, cx: &mut Context<Self>) {
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.window_demo_mut() {
             session.clear_sponsored_report_outcome();
-        } else if let Some(live) = self.clients.live.as_mut() {
+        } else if let Some(live) = self.window_client_mut() {
             live.driver.session.clear_sponsored_report_outcome();
         }
         cx.notify();

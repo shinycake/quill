@@ -150,14 +150,14 @@ pub(super) static ESC_LAYERS: &[EscLayer] = &[
     // The window's page layers are under the viewers they open.
     layer!(
         "instant-view",
-        |app| app.clients.live.as_ref().is_some_and(|live| live
+        |app| app.window_client().is_some_and(|live| live
             .driver
             .session
             .messages
             .instant_view
             .is_some()),
         |app, _, cx| {
-            if let Some(live) = app.clients.live.as_mut() {
+            if let Some(live) = app.window_client_mut() {
                 live.driver.session.messages.instant_view = None;
             }
             cx.notify();
@@ -185,7 +185,7 @@ pub(super) static ESC_LAYERS: &[EscLayer] = &[
     layer!(
         "payment-receipt",
         |app| app
-            .session()
+            .window_session()
             .is_some_and(|session| session.payments.receipt.is_open()),
         |app, _, cx| app.close_payment_receipt(cx)
     ),
@@ -242,7 +242,7 @@ pub(super) static ESC_LAYERS: &[EscLayer] = &[
     ),
     layer!(
         "sponsored-report",
-        |app| app.session().is_some_and(|session| session
+        |app| app.window_session().is_some_and(|session| session
             .messages
             .sponsored_report
             .flight()
@@ -279,14 +279,14 @@ pub(super) static ESC_LAYERS: &[EscLayer] = &[
     // jump closes the gallery into a chat search).
     layer!(
         "shared-media",
-        |app| app.session().is_some_and(|session| {
+        |app| app.window_session().is_some_and(|session| {
             session.media.shared_media.open()
                 || session.media.shared_media.playlist_user().is_some()
         }),
         |app, _, cx| {
             // Esc leaves the Playlist page first, back to the gallery.
             if app
-                .session()
+                .window_session()
                 .is_some_and(|session| session.media.shared_media.playlist_user().is_some())
             {
                 app.close_playlist_ui(cx);
@@ -304,7 +304,7 @@ pub(super) static ESC_LAYERS: &[EscLayer] = &[
         "chat-search-list",
         |app| app.chat_search_is_open()
             && app
-                .session()
+                .window_session()
                 .is_some_and(|session| session.search.chat_search.list_shown()),
         |app, _, cx| app.fold_chat_search_list(cx)
     ),
@@ -340,7 +340,7 @@ pub(super) static ESC_LAYERS: &[EscLayer] = &[
     layer!(
         "selection-mode",
         |app| app
-            .session()
+            .window_session()
             .and_then(|session| session.open_chat_id())
             .is_some_and(|chat| app.selecting_in(chat)),
         |app, window, cx| app.end_selection(window, cx)
@@ -384,7 +384,7 @@ pub(super) static ESC_LAYERS: &[EscLayer] = &[
         "info-panel",
         |app| !app.profile_modal_active()
             && app
-                .session()
+                .window_session()
                 .is_some_and(|session| session.users_state.open_info_panel.is_some()),
         |app, _, cx| app.close_info_panel(cx)
     ),
@@ -880,7 +880,7 @@ mod dispatch_tests {
         let (app, mut vcx) = new_app(cx);
         let vcx = &mut vcx;
         app.act_in(vcx, |app, window, cx| {
-            if let Some(session) = app.clients.demo.as_deref_mut() {
+            if let Some(session) = app.window_demo_mut() {
                 session.calls.active_group_call = Some(quill::state::ActiveGroupCall::fresh(77));
             }
             app.open_call_box(crate::ui::group_call_state::CallBox::Rename(
