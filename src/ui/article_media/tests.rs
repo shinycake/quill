@@ -267,6 +267,51 @@ fn a_click_opens_the_picture_and_the_viewer_steps_through_the_article(cx: &mut T
     });
 }
 
+/// A chat window draws its own viewer: the reader it was opened from gives
+/// way to it, and is back when it closes.
+#[gpui_kit::test]
+fn a_chat_windows_reader_gives_way_to_its_viewer(cx: &mut TestAppContext) {
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    Place::Bubble.show(&app, vcx, &[paragraph("a page")]);
+    app.update_in(vcx, |app, window, cx| {
+        app.open_chat_window_at(CHAT, None, window, cx)
+    });
+    vcx.run_until_parked();
+    let main = vcx.update(|window, _| window.window_handle().window_id());
+    let own = vcx
+        .windows()
+        .into_iter()
+        .find(|handle| handle.window_id() != main)
+        .expect("the chat window opened");
+    let reader = |vcx: &mut VisualTestContext| {
+        own.update(vcx, |_, window, cx| {
+            window.render_frame(cx);
+            window.try_find("instant-view-body").is_some()
+        })
+        .expect("the window is open")
+    };
+    let in_it = |vcx: &mut VisualTestContext, run: fn(&mut QuillApp, &mut Context<QuillApp>)| {
+        app.update(vcx, |app, cx| {
+            app.in_window_scope(Some(CHAT), cx, |app, cx| {
+                run(app, cx);
+                cx.notify();
+            })
+            .expect("the window's scope");
+        });
+        frames(vcx);
+    };
+    in_it(vcx, |app, _| app.demo_page_open(&Files::Local.blocks()));
+    assert!(reader(vcx));
+    in_it(vcx, |app, cx| {
+        app.open_media_viewer(CHAT, Place::Page.owner().item_id(0), cx);
+        assert_eq!(app.viewer.state.source(), ViewerSource::Page);
+    });
+    assert!(!reader(vcx), "the viewer shows, not the reader over it");
+    in_it(vcx, |app, cx| app.close_media_viewer(cx));
+    assert!(reader(vcx));
+}
+
 #[gpui_kit::test]
 fn a_page_photo_with_a_link_opens_it_and_a_messages_does_not(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
