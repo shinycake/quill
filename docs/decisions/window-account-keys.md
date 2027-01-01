@@ -45,3 +45,53 @@ name into a key with `window_named`.
 A basic group that became a supergroup replaces its chat window. The new
 window is another opening, so a recording under way moves to it when it
 opens (`RecordingUi::move_window`).
+
+## Named clients
+
+`QuillApp::live`, `session()` and `session_mut()` are gone. They meant "the
+client on screen", whoever asked. Now each place says which account it means
+(`src/ui/clients.rs`): `window_*`, `main_*`, `account(id)` or
+`every_account()`. The fields behind them are private to that file.
+
+- **No window in place means no client.** `window_*` is empty at
+  `InPlace::Rest` and records `no-window-in-place` in the diagnostics.
+- **Rest is reached.** Input used to leave the window's state in place until
+  the main window's next draw or poll, so whatever ran next found it by
+  luck. `rest_after_input` ends the scope with the update that handled the
+  input. Deferred closures, subscriptions and observers name their window.
+- **Key releases count as input.** GPUI completes a keyboard click when the
+  key comes up, and the keystroke interceptor sees only the press. The root
+  `WindowScope` (`Part::Surface`) hears every release first. It also scopes
+  the kit's layers (boxes, menus), which are drawn beside the window's view.
+- **Paging looks again as the window it drew.** `scroll_load::after_layout`
+  takes the app and defers under the window in place.
+- **The agent driver fails closed.** With no window in place every box would
+  look closed to it, so `driver_surface` answers "blocked".
+- **A recording** tells the account of the window it was made in that it
+  ended, also once that window has closed.
+- **Helper windows** (the call windows, the screen chooser) act for the main
+  window's account: `in_helper_window`, `helper_probe`.
+
+What follows the main window's account even when a chat window asks: calls
+and group calls with their windows and Picture-in-Picture, the player bar and
+playlists, notifications and the settings for all chats, the agent, the proxy, sign-in,
+the passcode, storage, the settings page, and the one gate for GIF downloads.
+There is one of each in the app, or they belong to the main window. What a
+menu does to one chat (mute, pin, archive, mark as read, export) goes through
+the window the menu is in.
+
+These places have no clear answer yet and keep today's behavior, the main
+window's account:
+
+- a call or a group call started from another account's chat window;
+- `compute_media_display_roots`, the folders pictures may be shown from;
+- the draft save timer (`schedule_draft_commit`), which commits whatever
+  draft waits on the client;
+- the similar channels strip, whose timer names an `AccountKey`;
+- `send_prep`'s client lookup, which also goes by `AccountKey`;
+- a dialog's "still asked" check (`ask_waits`);
+- the sound of a live story;
+- the mini app widgets' storage.
+
+A story in a chat window's viewer that moves to the Picture-in-Picture goes
+on as the main window's.

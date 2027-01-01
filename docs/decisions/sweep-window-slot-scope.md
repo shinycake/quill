@@ -10,6 +10,10 @@ render, its input and the poll loop. Anything that finishes later (a
 timer, a file picker, a background job, a TDLib answer) ran with whatever
 was in place then, which is usually the main window's state.
 
+Since issue #1838, steps 1 and 2, the scope is `windows.in_place`, an
+`InPlace` that names the account too, and it goes to rest when the input or
+draw that set it ends (window-account-keys.md).
+
 ## What was affected
 
 Async completions in `src/ui` that read or write window state, as of
@@ -92,7 +96,7 @@ fixed, and blind spots in the lint. Changes:
 **The recording belongs to its window.** The capture in progress carries
 the window it started in (`recording_state::Capture { media, origin,
 purpose }`). The only way to make one is `QuillApp::hold_capture`, which
-reads `windows.scope`; all four starts go through it (`begin_voice_capture`,
+reads `windows.in_place`; all four starts go through it (`begin_voice_capture`,
 `begin_video_note_capture`, and the story reply's
 `begin_story_voice_capture` / `begin_story_video_capture`). The permission
 prompt's continuation runs with `spawn_scoped`, so a capture starts in the

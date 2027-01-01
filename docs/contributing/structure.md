@@ -149,7 +149,7 @@ state is in place then, so it has to say which window it belongs to:
   made in, but an edit made inside another window's scope is delivered
   after that scope ends.
 - A subscription without a window (`cx.subscribe` on a viewer slider): read
-  `self.windows.scope` when you make it and run the body in
+  `self.windows.in_place` when you make it and run the body in
   `in_window_scope(scope, ...)`.
 - State that outlives one window's draw but belongs to one window (the
   recording) carries that window inside the value itself
@@ -157,11 +157,33 @@ state is in place then, so it has to say which window it belongs to:
   takes the window with it, and goes through `in_window_scope` with it. A
   separate "which window" field next to it goes stale.
 
+Whose client it reaches is part of the same question
+(`src/ui/clients.rs`, docs/decisions/window-account-keys.md). There is no
+"current client":
+
+- `window_session()` / `window_client()`: the account of the window in place.
+  Use it for what a window's input, frame or task does. It is empty with no
+  window in place, so code that forgot to name its window does nothing.
+- `main_session()` / `main_client()`: the account in the main window, for the
+  chat list, the tray, global shortcuts, calls and the poll of its client.
+- `account(id)`: one account by its `AccountId`, for an answer or a window's
+  own bookkeeping. `every_account()`: all of them (badges, the lock, quit).
+
+A window's state and client are in place while it draws and while it handles
+a pointer event, a key press or a key release. Everything GPUI runs later
+(`cx.defer`, a subscription, an observer, a timer) starts with none.
+`check-window-scope.py` flags a closure of that kind that asks for
+`window_*`; one that is right says why with `// window-client: <why>`.
+
+A test acts as the main window with `app.act(..)`, `act_in(..)` and
+`peek(..)` (`src/ui/test_act.rs`), and `two_accounts_rig_tests::Two` is the window over
+two signed-in accounts.
+
 The account on screen is the outer owner of the same kind
 (docs/decisions/account-scoped-ui-state.md): a continuation (`cx.spawn`,
 `spawn_in`, `cx.defer`, `defer_in`, `window.spawn`, `window.defer`,
 `on_next_frame`) acts for the account that was on screen when it started.
-One that touches that account's state (`live`, `session()`, the screen's
+One that touches that account's state (`clients`, `main_session()`, the screen's
 feature structs, or a method that does) starts with `spawn_scoped*`,
 `spawn_screen*` or `defer_screen*`, or does that work inside
 `in_screen_scope(epoch, ...)`; after a switch its update comes back `Gone`

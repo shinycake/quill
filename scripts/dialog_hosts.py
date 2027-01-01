@@ -220,7 +220,7 @@ def keys_of(code, fns, depth=0):
                 break
             fields.append(p)
         # What is in place names a window, not a box's flag.
-        if fields[-2:] == ["windows", "in_place"] or fields[:1] == ["clients"]:
+        if fields[-2:] == ["windows", "in_place"]:
             continue
         if len(fields) >= 2:
             out.add(".".join(fields[-2:]))

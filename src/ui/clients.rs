@@ -17,8 +17,6 @@
 //! forgot to name its window does nothing, instead of acting for whichever
 //! account is on screen (docs/decisions/window-account-keys.md).
 #![deny(clippy::indexing_slicing)]
-// Until the folders of src/ui have moved over.
-#![allow(dead_code)]
 
 use super::app::QuillApp;
 use super::chat_window::{InPlace, Place};
@@ -31,8 +29,8 @@ use quill::state::Session;
 /// (`background_accounts`).
 #[derive(Default)]
 pub(super) struct Clients {
-    pub(super) live: Option<LiveConnect>,
-    pub(super) demo: Option<Box<Session>>,
+    live: Option<LiveConnect>,
+    demo: Option<Box<Session>>,
 }
 
 /// The methods of `Clients` name the account like `QuillApp`'s, for code
@@ -146,18 +144,6 @@ impl Clients {
     /// ([`QuillApp::fill_demo`] puts it back).
     pub(super) fn take_demo(&mut self) -> Option<Box<Session>> {
         self.demo.take()
-    }
-}
-
-/// The old names, for the folders that still use them: the client on screen,
-/// whoever asks.
-impl QuillApp {
-    pub(crate) fn session(&self) -> Option<&Session> {
-        self.main_session()
-    }
-
-    pub(crate) fn session_mut(&mut self) -> Option<&mut Session> {
-        self.main_session_mut()
     }
 }
 

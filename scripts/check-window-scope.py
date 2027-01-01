@@ -46,8 +46,7 @@ The screen rule (docs/decisions/account-scoped-ui-state.md): a
 continuation (`cx.spawn`, `spawn_in`, `cx.defer`, `defer_in`,
 `window.spawn`, `window.defer`, `on_next_frame`) acts for the account that
 was on screen when it started. One that reads or writes the account on
-screen (`live`, `demo_session`, `session()`, `session_mut()`, a field of
-`OnScreen`, or a `QuillApp` method that does) must start with
+screen (`clients`, `window_*`, `main_*`, a field of `OnScreen`, or a `QuillApp` method that does) must start with
 `spawn_scoped*` / `spawn_screen*` / `defer_screen*`, or do that work inside
 `in_screen_scope(epoch, ...)` in the closure. A `spawn_app*` body (the
 app's own work, which runs whichever account is on screen) must not touch
@@ -59,6 +58,16 @@ Subscriptions and observers are not continuations: they react to events
 and act for the account on screen at event time, and one made on a
 screen-owned entity dies with it. The `OnScreen` field list is read from
 the `on_screen_fields!` declaration in src/ui/on_screen.rs.
+
+The client rule (src/ui/clients.rs): what GPUI runs later, an action
+chosen in a menu, a hover and a popover's callback start with no window in
+place, and `window_session()` / `window_client()` are empty then. A closure
+of that kind that reaches them, directly or through a `QuillApp` method,
+names its window first (`in_window_scope`, `in_window_of`,
+`window_listener`, ...), asks for `main_*` when it means the main window's
+account, or says what puts a window in place with
+
+    // window-client: <why>
 
 The upkeep rule: `frame_upkeep` (app_render/frame_upkeep.rs) and
 `flush_notifications` (notifications/mod.rs) run in the main window's
@@ -79,7 +88,7 @@ chat windows from the main window's frame kept coming back (the video chat
 and stream boxes, the AI style notices, the Premium limit toasts), because
 the per-window test above only sees the swapped fields, and a box flag
 that is the screen's (`group_call_boxes`) or the session's passes it.
-Inline work (`self.field`, `self.session()...` written in the body) fails
+Inline work (`self.field`, `self.main_session()...` written in the body) fails
 too: it goes in a step method that says why it is the main window's. The
 lock gate, the profiler tick and the `per_window_upkeep` call itself are
 the only unmarked lines.
@@ -139,7 +148,7 @@ CONTINUATION = re.compile(
 # The app's own work, whose body must not touch the screen's state.
 APP_WORK = re.compile(r"\bspawn_app(?:_in)?\s*\(")
 ON_SCREEN_FIELD = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?([a-z_][a-z0-9_]*)\s*:", re.M)
-SCREEN_ACCESS = r"clients\b|(?:window|main)_(?:client|session|demo)(?:_mut)?\s*\(|session(?:_mut)?\s*\("
+SCREEN_ACCESS = r"clients\b|(?:window|main)_(?:client|session|demo)(?:_mut)?\s*\("
 # The client of the window in place (src/ui/clients.rs): empty with none.
 WINDOW_CLIENT = re.compile(
     r"\bwindow_(?:client|session|demo)(?:_mut)?\s*\(|\bof_window(?:_mut)?\s*\("

@@ -18,7 +18,7 @@ import re
 
 LIST = "scripts/session-dialogs.txt"
 SESSION_READ = re.compile(
-    r"\bsession\(\)|\bclients\.(?:live|demo)\b|\b(?:window|main)_(?:client|session|demo)(?:_mut)?\(|\baccount(?:_\w+_mut)?\(|driver\.session"
+    r"\b(?:window|main)_(?:client|session|demo)(?:_mut)?\(|\baccount(?:_\w+_mut)?\(|driver\.session"
 )
 CALL = re.compile(r"\b(?:self|app)\.([a-z_][a-z0-9_]*)\(")
 
