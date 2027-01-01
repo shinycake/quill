@@ -94,7 +94,7 @@ fn a_song_plays_on_at_its_new_place_and_stops_when_it_is_gone(cx: &mut TestAppCo
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let (one, two) = (Files::Local.audio(20, ""), Files::Local.audio(41, ""));
-    show(&app, vcx, &[one.clone()]);
+    show(&app, vcx, std::slice::from_ref(&one));
     let disc = item(vcx, 0).origin + point(px(20.), px(22.));
     press(vcx, disc);
     let playing = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
@@ -127,7 +127,7 @@ fn a_press_waiting_for_its_song_follows_it(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let (one, two) = (Files::Remote.audio(20, ""), Files::Remote.audio(41, ""));
-    show(&app, vcx, &[one.clone()]);
+    show(&app, vcx, std::slice::from_ref(&one));
     app.update(vcx, |app, cx| {
         let file = quill::ids::FileId(FILES + 20);
         app.toggle_audio_playback(CHAT, OWNER.item_id(0), file, 214., cx);

@@ -50,6 +50,17 @@ Schema: `pageBlockPhoto`, `pageBlockVideo`, `pageBlockAnimation`,
 - The words of a collapsible block are the bubble's own text color, a step
   quieter. The theme's grey could not be read on a colored bubble.
 
+## Long articles
+
+A draw of the article builds every item, on screen or not. With 300 pictures
+in a 1100 x 900 window (optimized build, Linux, GPUI's test platform, median
+of 30 frames) a frame that redraws the article takes 20 ms in a bubble and
+19 ms in the reader; with 30 pictures, 5 ms. Building the items is 1.3 ms of
+it; the rest is the whole frame's layout and paint, not measured apart. The copy of
+all the blocks the reader used to make was 0.2 ms; it makes none now, and a
+picture's content is copied only when its clip plays. A frame that replays
+the cached conversation does none of this work.
+
 ## Saving
 
 A file of a message's article follows its message and chat (protected
