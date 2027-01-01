@@ -213,12 +213,12 @@ impl PasskeysUi {
 
 impl QuillApp {
     fn passkeys_state(&self) -> Option<&PasskeysState> {
-        self.session().map(|s| &s.settings.passkeys)
+        self.window_session().map(|s| &s.settings.passkeys)
     }
 
     /// A look at the passkeys: asks for the list unless it is fresh.
     pub(in crate::ui) fn request_passkeys(&mut self) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.request_passkeys();
         }
     }
@@ -273,13 +273,13 @@ impl QuillApp {
     /// another device) is over, with nothing to reset from a render.
     pub(in crate::ui) fn passkey_confirm(&self) -> Option<&str> {
         let id = self.privacy.passkeys.confirm()?;
-        self.session()
+        self.window_session()
             .is_some_and(|s| s.settings.passkeys.find(id).is_some())
             .then_some(id)
     }
 
     pub(in crate::ui) fn ask_delete_passkey(&mut self, passkey_id: String, cx: &mut Context<Self>) {
-        if let Some(session) = self.session_mut() {
+        if let Some(session) = self.window_session_mut() {
             session.settings.passkeys.dismiss_remove_error();
         }
         self.privacy.passkeys.ask_delete(passkey_id);
@@ -290,7 +290,7 @@ impl QuillApp {
     /// failed attempt's error.
     fn dismiss_delete_passkey(&mut self, cx: &mut Context<Self>) {
         self.privacy.passkeys.dismiss_confirm();
-        if let Some(session) = self.session_mut() {
+        if let Some(session) = self.window_session_mut() {
             session.settings.passkeys.dismiss_remove_error();
         }
         cx.notify();
@@ -302,9 +302,9 @@ impl QuillApp {
         let Some(id) = self.passkey_confirm().map(str::to_string) else {
             return;
         };
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.remove_passkey(&id);
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             // The demo has no server: the removal and the refetch at once.
             let passkeys = &mut session.settings.passkeys;
             passkeys.finish_remove(&id);
@@ -327,7 +327,7 @@ impl QuillApp {
         if custom_emoji_id == 0 {
             return None;
         }
-        let session = self.session()?;
+        let session = self.window_session()?;
         let item = session
             .stickers
             .emoji
@@ -878,7 +878,7 @@ pub(in crate::ui) fn demo_passkeys_list() -> Vec<Passkey> {
 impl QuillApp {
     /// The demo account's passkeys, allowed by the (demo) app config.
     pub(in crate::ui) fn seed_demo_passkeys(&mut self) {
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.window_demo_mut() {
             let passkeys = &mut session.settings.passkeys;
             passkeys.display_allowed = true;
             let demo_ask = RequestId(0);

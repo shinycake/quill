@@ -64,7 +64,7 @@ impl QuillApp {
             return;
         }
         if self
-            .session()
+            .main_session()
             .is_some_and(|s| s.settings.account_export.is_some())
         {
             self.dialogs.account_export.show_progress();
@@ -118,7 +118,7 @@ impl QuillApp {
         let Some(draft) = self.screen.dialogs.account_export.draft_mut() else {
             return;
         };
-        let started = match self.clients.live.as_mut() {
+        let started = match self.clients.main_mut() {
             Some(live) => live.driver.start_account_export(draft.settings.clone()),
             None => Err(std::io::Error::other(tr(
                 keys::Q_OPS_CONNECT_TO_EXPORT_YOUR_DATA,
@@ -382,7 +382,7 @@ crate::ui::shell::register_dialogs! {
             app.dialogs.account_export.is_options()
                 || (app.dialogs.account_export.is_progress()
                     && app
-                        .session()
+                        .main_session()
                         .is_some_and(|s| s.settings.account_export.is_some()))
         },
         QuillApp::build_account_export_dialog,

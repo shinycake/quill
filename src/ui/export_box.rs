@@ -99,7 +99,7 @@ impl QuillApp {
             return;
         }
         if self
-            .session()
+            .window_session()
             .is_some_and(|s| s.settings.chat_export.is_some())
         {
             // A draft left open by another window gives way to the run.
@@ -109,7 +109,7 @@ impl QuillApp {
             return;
         }
         let title = self
-            .session()
+            .window_session()
             .and_then(|s| s.chats.get(&chat_id.0))
             .map(|c| c.title.clone())
             .unwrap_or_else(|| "chat".to_string());
@@ -631,7 +631,7 @@ crate::ui::shell::register_dialogs! {
             app.dialogs.chat_export.is_options()
                 || (app.dialogs.chat_export.is_progress()
                     && app
-                        .session()
+                        .main_session()
                         .is_some_and(|s| s.settings.chat_export.is_some()))
         },
         QuillApp::build_chat_export_dialog,

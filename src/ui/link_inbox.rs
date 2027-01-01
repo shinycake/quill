@@ -561,7 +561,7 @@ impl super::QuillApp {
     /// An account is signed in, on screen or in the background: closing
     /// the window on a Mac hides it ([`Self::close_main_window`]).
     pub fn signed_in(&self) -> bool {
-        self.session().is_some_and(|session| {
+        self.main_session().is_some_and(|session| {
             matches!(
                 session.auth,
                 quill::telegram::envelope::AuthorizationState::Ready

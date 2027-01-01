@@ -40,7 +40,7 @@ impl QuillApp {
 
     /// The open chat when the viewer may write there (`canWriteMessage()`).
     pub(super) fn writable_open_chat(&self) -> Option<quill::ids::ChatId> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat = session.chats.get(&session.open_chat_id()?.0)?;
         (chat.can_post() && !session.is_frozen()).then_some(chat.id)
     }
@@ -174,7 +174,7 @@ impl QuillApp {
         if self.shortcut_blocked(window, cx) {
             return false;
         }
-        let Some(chat_id) = self.session().and_then(|s| s.open_chat_id()) else {
+        let Some(chat_id) = self.window_session().and_then(|s| s.open_chat_id()) else {
             return false;
         };
         self.toggle_archive(chat_id, cx);
@@ -188,7 +188,7 @@ impl QuillApp {
         if self.shortcut_blocked(window, cx) {
             return false;
         }
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         let Some(chat_id) = session.open_chat_id() else {

@@ -953,7 +953,7 @@ impl QuillApp {
             .child(
                 Switch::new("appearance-large-emoji")
                     .checked(
-                        self.session()
+                        self.window_session()
                             .is_none_or(|s| s.settings.media_prefs.big_emoji),
                     )
                     .accessibility_label(tr(keys::Q_PREFS_LARGE_EMOJI))

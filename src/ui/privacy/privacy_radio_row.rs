@@ -130,11 +130,11 @@ impl QuillApp {
     /// Checked = read dates hidden (`!show_read_date`).
     pub(super) fn read_date_toggle_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let hidden = !self
-            .session()
+            .window_session()
             .and_then(|s| s.settings.read_date.show())
             .unwrap_or(true);
         let loading = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.settings.read_date.in_flight());
         div()
             .id("privacy-hide-read-time")
@@ -179,10 +179,10 @@ impl QuillApp {
     /// flip the fixture.
     pub(super) fn toggle_read_date(&mut self, cx: &mut Context<Self>) {
         let next = !self
-            .session()
+            .window_session()
             .and_then(|s| s.settings.read_date.show())
             .unwrap_or(true);
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = { live.driver.set_read_date_privacy(next) };
             if let Err(err) = result {
                 self.set_note(StatusNote::error(user_error_for(
@@ -190,7 +190,7 @@ impl QuillApp {
                     &err,
                 )));
             }
-        } else if let Some(demo) = self.clients.demo.as_deref_mut() {
+        } else if let Some(demo) = self.window_demo_mut() {
             demo.settings.read_date = quill::state::ReadDate::Known(next);
         }
         cx.notify();
@@ -212,7 +212,7 @@ impl QuillApp {
     #[inline(never)]
     fn privacy_exceptions_overlay_body(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (target, kind) = self.privacy.layer.exceptions()?;
-        let session = self.session()?;
+        let session = self.window_session()?;
         let PrivacyEditorTarget::Rule(key) = target else {
             return None;
         };
@@ -333,7 +333,7 @@ impl QuillApp {
                             this.privacy.layer.open_exception_picker(
                                 crate::ui::privacy_layer::ExceptionPicker::Contacts,
                             );
-                            if let Some(live) = this.clients.live.as_mut() {
+                            if let Some(live) = this.window_client_mut() {
                                 let _ = live.driver.fetch_contacts();
                             }
                             cx.notify();
@@ -415,7 +415,7 @@ impl QuillApp {
     /// What a contact picker with no row says: the contacts are still
     /// coming, they could not be loaded (with Retry), or all are used.
     pub(super) fn empty_contact_picker_note(&self, cx: &mut Context<Self>) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let failed = session.is_some_and(|s| s.users_state.contacts.error().is_some());
         let loading = session.is_some_and(|s| !s.contacts_settled());
         let muted = cx.theme().muted_foreground;
@@ -450,7 +450,7 @@ impl QuillApp {
         kind: PrivacyExceptionKind,
         detail: &PrivacyRuleDetail,
     ) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let rows: Vec<ContactRow> = session.map(|s| s.contact_rows()).unwrap_or_default();
         let rows: Vec<&ContactRow> = rows
             .iter()
@@ -505,7 +505,7 @@ impl QuillApp {
         detail: &PrivacyRuleDetail,
     ) -> AnyElement {
         let groups: Vec<(i64, String)> = self
-            .session()
+            .window_session()
             .map(|s| {
                 s.ordered_chats()
                     .into_iter()
@@ -580,7 +580,7 @@ impl QuillApp {
         edit: impl FnOnce(&mut PrivacyRuleDetail),
         cx: &mut Context<Self>,
     ) -> bool {
-        let current = self.session().and_then(|s| {
+        let current = self.window_session().and_then(|s| {
             s.settings
                 .privacy
                 .get(&key)

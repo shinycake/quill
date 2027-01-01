@@ -27,7 +27,7 @@ struct Profile {
 
 impl QuillApp {
     fn account_profile(&self) -> Option<Profile> {
-        let session = self.session()?;
+        let session = self.main_session()?;
         let me = session.my_user_id?;
         let user = session.user(me)?;
         let info = session.user_full_info(me);
@@ -228,11 +228,11 @@ impl QuillApp {
     /// Contacts: sync with the servers, import a vCard, delete synced ones.
     fn account_contacts(&self, cx: &mut Context<Self>) -> AnyElement {
         let sync_on = self
-            .session()
+            .main_session()
             .map(|s| s.settings.contact_prefs.sync_enabled)
             .unwrap_or(true);
         let notice = self
-            .session()
+            .main_session()
             .and_then(|s| s.users_state.contacts_notice.clone());
         div()
             .flex()

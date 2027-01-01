@@ -54,7 +54,7 @@ const VOICE_PREMIUM_REF: &str = "voice_restrictions_require_premium";
 
 impl QuillApp {
     pub(super) fn privacy_premium(&self) -> bool {
-        self.session().is_some_and(|s| s.my_is_premium())
+        self.window_session().is_some_and(|s| s.my_is_premium())
     }
 
     pub(super) fn privacy_subscribe_row(
@@ -136,7 +136,7 @@ impl QuillApp {
         detail: PrivacyRuleDetail,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = { live.driver.set_privacy_rules(key, detail) };
             if let Err(err) = result {
                 self.set_note(StatusNote::error(user_error_for(
@@ -144,7 +144,7 @@ impl QuillApp {
                     &err,
                 )));
             }
-        } else if let Some(demo) = self.clients.demo.as_deref_mut() {
+        } else if let Some(demo) = self.window_demo_mut() {
             demo.settings
                 .privacy
                 .insert(key, PrivacyKeyState::Ready(detail));

@@ -94,7 +94,7 @@ impl QuillApp {
         if action.outcome != Outcome::Done || !self.agent_settings_on_open_account() {
             return None;
         }
-        let session = self.session()?;
+        let session = self.main_session()?;
         let chat = ChatId(action.chat_id);
         if SENDS.contains(&action.tool.as_str()) {
             // Only the user's own messages: a logged id that is someone

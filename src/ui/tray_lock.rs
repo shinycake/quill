@@ -11,11 +11,11 @@ use gpui_kit::*;
 impl QuillApp {
     /// The tray icon and menu for the account on screen and the lock.
     pub(crate) fn sync_system_tray(&self) {
-        quill::tray::sync_tray(self.session(), self.refused_while_locked());
+        quill::tray::sync_tray(self.main_session(), self.refused_while_locked());
     }
 
     pub(crate) fn sync_system_tray_startup(&self) {
-        quill::tray::sync_tray_startup(self.session(), self.refused_while_locked());
+        quill::tray::sync_tray_startup(self.main_session(), self.refused_while_locked());
     }
 
     /// The tray's "Disable/Enable notifications".

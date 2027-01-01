@@ -125,14 +125,14 @@ impl QuillApp {
     pub(super) fn device_link_busy(&self) -> bool {
         self.privacy.device_link.is_busy()
             || self
-                .session()
+                .main_session()
                 .is_some_and(|session| session.settings.device_login.is_active())
     }
 
     /// The line the Devices page shows above the link controls.
     pub(super) fn device_link_notice(&self) -> Option<&'static str> {
         if self
-            .session()
+            .main_session()
             .is_some_and(|session| session.settings.device_login.is_waiting())
         {
             return Some(tr(keys::Q_MISC_WAITING_FOR_TELEGRAM_TO_LINK));
@@ -142,7 +142,7 @@ impl QuillApp {
 
     pub(super) fn scan_device_qr(&mut self, cx: &mut Context<Self>) {
         if self.device_link_busy()
-            || !self.clients.live.as_ref().is_some_and(|live| {
+            || !self.main_client().is_some_and(|live| {
                 matches!(
                     live.driver.session.auth,
                     quill::telegram::envelope::AuthorizationState::Ready
@@ -158,7 +158,7 @@ impl QuillApp {
         cx.notify();
     }
     pub(super) fn poll_device_qr(&mut self, cx: &mut Context<Self>) {
-        if !self.clients.live.as_ref().is_some_and(|live| {
+        if !self.main_client().is_some_and(|live| {
             matches!(
                 live.driver.session.auth,
                 quill::telegram::envelope::AuthorizationState::Ready
@@ -168,9 +168,7 @@ impl QuillApp {
             return;
         }
         if let Some(linked) = self
-            .clients
-            .live
-            .as_mut()
+            .main_client_mut()
             .and_then(|live| live.driver.session.settings.device_login.take_result())
         {
             self.privacy.device_link = DeviceLink::failed(match linked {
@@ -210,7 +208,7 @@ impl QuillApp {
     /// is never logged.
     pub(super) fn paste_device_login_link(&mut self, cx: &mut Context<Self>) {
         if self.device_link_busy()
-            || !self.clients.live.as_ref().is_some_and(|live| {
+            || !self.main_client().is_some_and(|live| {
                 matches!(
                     live.driver.session.auth,
                     quill::telegram::envelope::AuthorizationState::Ready
@@ -242,9 +240,7 @@ impl QuillApp {
             return;
         };
         let result = self
-            .clients
-            .live
-            .as_mut()
+            .main_client_mut()
             .map(|live| live.driver.confirm_device_login(&link));
         self.privacy.device_link = if let Some(Ok(_)) = result {
             DeviceLink::default()
@@ -258,7 +254,7 @@ impl QuillApp {
     /// matched to no asker.
     pub(super) fn clear_device_qr(&mut self) {
         self.privacy.device_link = DeviceLink::default();
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             live.driver.session.settings.device_login.discard();
         }
     }

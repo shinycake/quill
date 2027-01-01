@@ -398,13 +398,13 @@ impl QuillShell {
             // An ask made since the last sync reads its requests now: the
             // code that asked has run, so its own request is out.
             if app.windows.has_unread_asks()
-                && let Some(live) = app.clients.live.as_ref()
+                && let Some(live) = app.window_client()
             {
                 let pending = live.driver.session.requests.pending_ids();
                 app.windows.read_ask_waits(&pending);
             }
             for (kind, waits) in app.windows.asked_dialogs() {
-                let settled = app.clients.live.as_ref().is_some_and(|live| {
+                let settled = app.window_client().is_some_and(|live| {
                     waits.settled(|id| live.driver.session.requests.get(id).is_some())
                 });
                 if settled && !Self::flag_open(app, kind) {

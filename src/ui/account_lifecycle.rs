@@ -119,12 +119,12 @@ impl QuillApp {
         self.close_all_notify_windows(cx);
         // A failure line is the last open's: a cached TTL or auto-delete
         // time skips the fetch that would clear it.
-        if let Some(session) = self.session_mut() {
+        if let Some(session) = self.main_session_mut() {
             session.settings.account_ttl.clear_error();
             session.settings.account_write.clear_error();
             session.settings.default_auto_delete.clear_error();
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let _ = live.driver.get_account_ttl();
             let _ = live.driver.get_default_auto_delete();
             let _ = live.driver.fetch_password_state();
@@ -148,7 +148,7 @@ impl QuillApp {
     /// from the authoritative `ok` (never an optimistic write); the
     /// driver gates one mutation at a time and surfaces `account_error`.
     pub(crate) fn submit_account_ttl(&mut self, days: i32, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.main_client_mut()
             && let Err(err) = live.driver.set_account_ttl(days)
         {
             self.set_note(StatusNote::error(user_error_for(
@@ -163,14 +163,14 @@ impl QuillApp {
     /// Privacy → Auto-delete messages). The confirmed value lands from the
     /// authoritative `ok`; the demo session applies it directly.
     pub(crate) fn submit_default_auto_delete(&mut self, seconds: i32, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             if let Err(err) = live.driver.set_default_auto_delete(seconds) {
                 self.set_note(StatusNote::error(user_error_for(
                     keys::Q_NOTES_FAILED_SET_AUTO_DELETE,
                     &err,
                 )));
             }
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             session.settings.default_auto_delete.replace_data(seconds);
         }
         cx.notify();
@@ -261,7 +261,7 @@ impl QuillApp {
             .read(cx)
             .value()
             .to_string();
-        let sent = match self.clients.live.as_mut() {
+        let sent = match self.main_client_mut() {
             Some(live) => live.driver.delete_account(&reason, &password).map(|_| ()),
             None => Ok(()),
         };
@@ -299,12 +299,12 @@ impl QuillApp {
     /// the caller closes its box then. `false` leaves it open, with the
     /// error note, so the user does not believe the log-out started.
     pub(crate) fn submit_logout(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.clients.live.as_ref().is_none() && self.clients.demo.as_deref().is_none() {
+        if self.main_client().is_none() && self.main_demo().is_none() {
             self.set_note(StatusNote::error(tr(keys::Q_NOTES_FAILED_LOG_OUT)));
             cx.notify();
             return false;
         }
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.main_client_mut()
             && let Err(err) = live.driver.request_logout()
         {
             // N2 fix-up: a failed send must not silently close the
@@ -353,7 +353,7 @@ impl QuillApp {
             },
         );
         app.update(cx, |this, cx| {
-            let session = this.session();
+            let session = this.main_session();
             let ttl_days = session
                 .as_ref()
                 .and_then(|s| s.settings.account_ttl.data().copied());

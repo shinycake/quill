@@ -515,7 +515,7 @@ impl QuillApp {
 
     /// The open forum topic of the content being built now.
     pub(super) fn viewed_topic(&self) -> Option<i32> {
-        self.session()
+        self.window_session()
             .and_then(|session| session.open_forum_topic())
     }
 
@@ -723,7 +723,7 @@ impl QuillApp {
     ) -> bool {
         while let Some(&(chat_id, bounds)) = self.windows.closed.last() {
             let known = self
-                .session()
+                .main_session()
                 .is_some_and(|session| session.chats.contains_key(&chat_id.0));
             if !known {
                 // The chat is gone: there is nothing to bring back.
@@ -889,16 +889,16 @@ impl QuillApp {
             super::sticker_player::Leaving::Chat,
             cx,
         );
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let _ = live.driver.deselect_chat();
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             session.leave_open_chat();
         }
         self.set_composer_markup("", window, cx);
         self.composer_ui.echo.set(SharedString::default());
         self.history.invalidate_rows();
         if self
-            .session()
+            .main_session()
             .is_some_and(|session| session.users_state.open_info_panel.is_some())
         {
             self.close_info_panel(cx);

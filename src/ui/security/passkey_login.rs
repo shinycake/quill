@@ -30,7 +30,7 @@ impl QuillApp {
     /// Whether the link shows: the server allows passkeys and WebAuthn is
     /// available (demos set it by hand).
     pub(in crate::ui) fn passkey_login_link_shown(&self) -> bool {
-        match self.session() {
+        match self.main_session() {
             Some(session) => session.settings.passkeys.login_link_shown(),
             None => self.privacy.passkeys.demo_login_link,
         }
@@ -44,9 +44,7 @@ impl QuillApp {
             .ceremony()
             .is_some_and(|ui| ui.mode == CeremonyMode::Login)
             || self
-                .clients
-                .live
-                .as_ref()
+                .main_client()
                 .is_some_and(|live| live.driver.passkey_login_pending())
     }
 
@@ -59,7 +57,7 @@ impl QuillApp {
             .passkeys
             .ceremony()
             .is_some_and(|ui| ui.mode == CeremonyMode::Login);
-        if !login_open || self.clients.live.as_ref().is_none() || signing_in(&self.current_auth()) {
+        if !login_open || self.main_client().is_none() || signing_in(&self.current_auth()) {
             return false;
         }
         // Dropping the ceremony cancels it.
@@ -75,7 +73,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let _ = self.passkey_pin_input(window, cx);
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.main_client_mut() else {
             return;
         };
         if live.driver.begin_login().is_err() {
@@ -94,7 +92,7 @@ impl QuillApp {
         }
         let busy = self.passkey_login_busy();
         let error = self
-            .session()
+            .main_session()
             .and_then(|s| s.settings.passkeys.login.error().map(str::to_string))
             .or_else(|| self.privacy.passkeys.demo_login_error.clone());
         let mut column = div().flex().flex_col().items_center().gap_1().child(

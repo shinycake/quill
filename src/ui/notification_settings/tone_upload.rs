@@ -19,7 +19,7 @@ impl QuillApp {
         target: SoundPickerTarget,
         list_id: &str,
     ) -> Vec<AnyElement> {
-        let uploading = match self.session().map(|s| &s.settings.tone_upload) {
+        let uploading = match self.window_session().map(|s| &s.settings.tone_upload) {
             Some(ToneUpload::Uploading { name, .. }) => Some(name.clone()),
             _ => None,
         };
@@ -92,13 +92,13 @@ impl QuillApp {
         });
         // The sound is the account's own: a picker answered after a switch
         // uploads nothing to the account switched to.
-        let asked_on = self.session().map(|session| session.account.clone());
+        let asked_on = self.window_session().map(|session| session.account.clone());
         self.spawn_screen(cx, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = picker.await
                 && let Some(path) = paths.into_iter().next()
             {
                 let _ = this.update(cx, |this, cx| {
-                    if this.session().map(|session| &session.account) == asked_on.as_ref() {
+                    if this.window_session().map(|session| &session.account) == asked_on.as_ref() {
                         this.begin_tone_upload(target, &path, cx);
                     }
                 });
@@ -121,11 +121,11 @@ impl QuillApp {
             self.wait_for_unlock(move |this, cx| this.begin_tone_upload(target, &path, cx));
             return;
         }
-        let started = if let Some(live) = self.clients.live.as_mut() {
+        let started = if let Some(live) = self.window_client_mut() {
             live.driver
                 .upload_notification_tone(path, target)
                 .map(|_| ())
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             let size = std::fs::metadata(path).map_or(0, |meta| meta.len());
             check_file(path, size, session.messages.tone_limits).map(|()| {
                 let request = session.request(
@@ -150,12 +150,10 @@ impl QuillApp {
     /// React to an upload that ended: select the new sound where it was
     /// asked for, or tell why it was refused.
     pub(in crate::ui) fn settle_tone_upload(&mut self, cx: &mut Context<Self>) {
-        let outcome = match self.clients.live.as_mut() {
+        let outcome = match self.window_client_mut() {
             Some(live) => live.driver.take_tone_upload_outcome(),
             None => self
-                .clients
-                .demo
-                .as_deref_mut()
+                .window_demo_mut()
                 .filter(|s| s.settings.tone_upload.is_settled())
                 .map(|s| std::mem::take(&mut s.settings.tone_upload)),
         };
@@ -183,7 +181,7 @@ impl QuillApp {
 
     fn tell_tone_problem(&mut self, problem: ToneProblem) {
         let limits = self
-            .session()
+            .window_session()
             .map(|s| s.messages.tone_limits)
             .unwrap_or_default();
         self.set_note(StatusNote::error(problem_message(problem, limits)));
@@ -203,7 +201,7 @@ impl QuillApp {
                 PopupMenuItem::new(tr(keys::BOX_DELETE)).on_click(move |_, _, cx| {
                     let _ = owner.update(cx, |this, cx| {
                         // tdesktop deletes from this menu without a box.
-                        if let Some(live) = this.clients.live.as_mut()
+                        if let Some(live) = this.window_client_mut()
                             && live.driver.remove_notification_tone(sound_id).is_err()
                         {
                             this.set_note(StatusNote::error(tr(keys::Q_TONE_DELETE_FAILED)));

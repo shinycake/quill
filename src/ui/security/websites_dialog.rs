@@ -16,7 +16,7 @@ impl QuillApp {
                 this.close_websites(cx);
             });
         app.update(cx, |this, cx| {
-            let session = this.session();
+            let session = this.window_session();
             let has_websites = session
                 .as_ref()
                 .is_some_and(|s| s.settings.connected_websites.data().is_some());

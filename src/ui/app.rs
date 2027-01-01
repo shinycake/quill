@@ -161,19 +161,17 @@ impl QuillApp {
     /// time: a replaced connection has a fresh bridge, so there is no flag
     /// to clear and none to go stale.
     pub(super) fn connection_lost(&self) -> bool {
-        self.clients
-            .live
-            .as_ref()
+        self.main_client()
             .is_some_and(|live| live.bridge.stopped_unexpectedly())
     }
 
     pub(super) fn current_auth(&self) -> AuthorizationState {
-        if let Some(live) = self.clients.live.as_ref() {
+        if let Some(live) = self.main_client() {
             super::connection_state::auth_for_bridge(
                 live.bridge.stopped_unexpectedly(),
                 live.driver.session.auth.clone(),
             )
-        } else if let Some(session) = self.clients.demo.as_deref() {
+        } else if let Some(session) = self.main_demo() {
             session.auth.clone()
         } else {
             self.auth_demo.stage.auth()
@@ -191,9 +189,9 @@ impl QuillApp {
     }
 
     fn compute_media_display_roots(&self) -> Vec<PathBuf> {
-        let primary = if let Some(live) = self.clients.live.as_ref() {
+        let primary = if let Some(live) = self.main_client() {
             live.driver.tdlib_media_roots()
-        } else if self.clients.demo.as_deref().is_some() {
+        } else if self.main_demo().is_some() {
             let mut roots = vec![demo_media_allowlist()];
             roots.extend(super::demo::demo_stress_avatar_dir());
             roots.extend(super::demo::demo_stress_photo_dir());
@@ -210,14 +208,14 @@ impl QuillApp {
 
     pub(super) fn pane_mode(&self) -> PaneMode {
         if self
-            .session()
+            .main_session()
             .is_some_and(|session| matches!(session.auth, AuthorizationState::Ready))
         {
             return PaneMode::Ready;
         }
         match self.auth_demo.stage {
             ConnectStage::NeedCredentials
-                if self.clients.live.as_ref().is_none() && !self.auth_demo.demo_inputs =>
+                if self.main_client().is_none() && !self.auth_demo.demo_inputs =>
             {
                 PaneMode::Synthetic
             }

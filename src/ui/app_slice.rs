@@ -829,7 +829,7 @@ impl QuillApp {
             SliceKind::Sidebar => {
                 if quill::launch_prewarm::glyphs_pending()
                     && self
-                        .session()
+                        .window_session()
                         .is_some_and(|session| !session.main_order.is_empty())
                 {
                     // Once this frame has drawn the chats, its glyphs are kept
@@ -838,7 +838,7 @@ impl QuillApp {
                 }
                 if quill::startup_trace::enabled()
                     && self
-                        .session()
+                        .window_session()
                         .is_some_and(|session| !session.main_order.is_empty())
                     && quill::startup_trace::mark("chat_list")
                 {

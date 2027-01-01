@@ -29,7 +29,7 @@ impl QuillApp {
     /// The menu's emoji status entry text, from the account's current status.
     pub(super) fn emoji_status_menu_label(&self) -> &'static str {
         let has_status = self
-            .session()
+            .main_session()
             .and_then(|s| s.my_user_id.and_then(|id| s.user(id)))
             .is_some_and(|u| u.emoji_status_id != 0);
         emoji_status_label(has_status)
@@ -39,7 +39,7 @@ impl QuillApp {
     /// the Premium preview when the account has no Premium (tdesktop
     /// `MainMenu::chooseEmojiStatus`).
     pub(super) fn open_emoji_status_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.session().is_some_and(|s| s.my_is_premium()) {
+        if !self.main_session().is_some_and(|s| s.my_is_premium()) {
             self.open_premium_at(quill::premium_hub::PremiumFeature::EmojiStatus, cx);
             return;
         }
@@ -48,7 +48,7 @@ impl QuillApp {
 
     /// My Stories: the account's own story page.
     pub(super) fn open_my_stories(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(me) = self.session().and_then(|s| s.my_user_id) {
+        if let Some(me) = self.main_session().and_then(|s| s.my_user_id) {
             self.open_story_page(ChatId(me), window, cx);
         }
     }
@@ -77,7 +77,7 @@ impl QuillApp {
         secs: i32,
         cx: &mut Context<Self>,
     ) -> bool {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let collectible = id.is_some_and(|id| {
                 live.driver
                     .session
@@ -104,7 +104,7 @@ impl QuillApp {
             cx.notify();
             return out;
         }
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.main_demo_mut() else {
             return false;
         };
         // The offline demo accepts the change the way TDLib would.
@@ -119,7 +119,7 @@ impl QuillApp {
     }
 
     fn my_chat_rows(&self, channels: bool) -> Vec<MyChatRow> {
-        let Some(session) = self.session() else {
+        let Some(session) = self.main_session() else {
             return Vec::new();
         };
         let mut rows: Vec<_> = session

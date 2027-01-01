@@ -178,7 +178,7 @@ impl QuillApp {
         let Some(background) = demo_background(&kind) else {
             return;
         };
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.main_demo_mut() else {
             return;
         };
         for dark in [false, true] {
@@ -205,7 +205,7 @@ impl QuillApp {
         let Some(background) = demo_background(&kind) else {
             return;
         };
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.main_demo_mut() else {
             return;
         };
         let Some(chat_id) = demo_private_chat(session) else {
@@ -243,7 +243,7 @@ impl QuillApp {
 
     fn demo_chat_look_wallpaper(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let premium = std::env::var("QUILL_DEMO_PREMIUM").is_ok_and(|value| value == "1");
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.main_demo_mut() else {
             return;
         };
         session.payments.premium_option = Some(premium);

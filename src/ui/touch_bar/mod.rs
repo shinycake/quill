@@ -109,7 +109,7 @@ impl QuillApp {
     /// tdesktop's `hasActiveChat`: a chat is open and the viewer may send
     /// stickers (`CanSendAnyOf(SendStickers | SendOther)`).
     fn touch_bar_chat_accepts(&self) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.main_session() else {
             return false;
         };
         let Some(chat) = session
@@ -122,7 +122,7 @@ impl QuillApp {
     }
 
     fn touch_bar_pinned(&self) -> PinnedPanel {
-        let Some(session) = self.session() else {
+        let Some(session) = self.main_session() else {
             return PinnedPanel::default();
         };
         let pin_of = |chat_id: i64, pinned: bool| -> Option<Pin> {
@@ -170,7 +170,7 @@ impl QuillApp {
     /// What the sticker scrubber lists (tdesktop `updateStickers`); the
     /// emoji are left empty (see `model::emoji_items`).
     pub(crate) fn touch_bar_picker_stickers(&self) -> PickerContents {
-        let Some(session) = self.session() else {
+        let Some(session) = self.main_session() else {
             return PickerContents::default();
         };
         let panel = &session.stickers.stickers;
@@ -217,7 +217,7 @@ impl QuillApp {
     /// The picker opened: load the first sets and the pictures it shows
     /// (tdesktop loads them as it builds the items).
     pub(crate) fn touch_bar_picker_shown(&mut self) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.main_session() else {
             return;
         };
         let sets: Vec<i64> = session
@@ -245,7 +245,7 @@ impl QuillApp {
                     .is_none()
             })
             .collect();
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let _ = live.driver.ensure_library_sets(&sets);
             let _ = live.driver.ensure_media_files(&missing);
         }
@@ -319,7 +319,7 @@ impl QuillApp {
     }
 
     fn touch_bar_reorder(&mut self, ids: Vec<i64>, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             match live.driver.set_pinned_chat_order(ChatList::Main, ids) {
                 // Out: the panel keeps the dropped order until the model
                 // shows it.
@@ -336,7 +336,7 @@ impl QuillApp {
                     mac::reorder_refused(cx);
                 }
             }
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             session.reorder_pinned_chats(ChatList::Main, &ids);
         } else {
             // Nothing took the order: the panel draws the model's again.

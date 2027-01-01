@@ -29,7 +29,7 @@ impl QuillApp {
     /// when it ended with the box hidden, say how it went and clear it.
     pub(super) fn poll_account_export_progress(&mut self) -> RedrawNeed {
         let Some(export) = self
-            .session()
+            .main_session()
             .and_then(|s| s.settings.account_export.as_ref())
         else {
             self.dialogs.account_export.end_progress();
@@ -38,7 +38,7 @@ impl QuillApp {
         let progress = export.progress();
         let hidden = !self.dialogs.account_export.is_progress();
         if progress.is_settled() && hidden {
-            if let Some(session) = self.session_mut() {
+            if let Some(session) = self.main_session_mut() {
                 session.settings.account_export = None;
             }
             self.set_note(StatusNote::info(ended_note(&progress)));
@@ -56,7 +56,7 @@ impl QuillApp {
     ) -> (AnyElement, AnyElement) {
         let muted = cx.theme().muted_foreground;
         let Some(export) = self
-            .session()
+            .main_session()
             .and_then(|s| s.settings.account_export.as_ref())
         else {
             return (div().into_any_element(), div().into_any_element());
@@ -138,7 +138,7 @@ impl QuillApp {
                     .label(tr(keys::BOX_DONE))
                     .primary()
                     .on_click(cx.listener(|this, _, window, cx| {
-                        if let Some(live) = this.clients.live.as_mut() {
+                        if let Some(live) = this.main_client_mut() {
                             live.driver.session.settings.account_export = None;
                         }
                         this.dialogs.account_export.close();
@@ -164,7 +164,7 @@ impl QuillApp {
                         .outline()
                         .on_click(cx.listener(|this, _, _, cx| {
                             if let Some(export) = this
-                                .session()
+                                .main_session()
                                 .and_then(|s| s.settings.account_export.as_ref())
                             {
                                 export.cancel();

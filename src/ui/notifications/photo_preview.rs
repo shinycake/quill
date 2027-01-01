@@ -157,7 +157,7 @@ impl QuillApp {
     /// while it is the account on screen, else the key of its background
     /// client.
     fn account_arg(&self, account: &AccountKey) -> Option<AccountKey> {
-        match self.session() {
+        match self.main_session() {
             Some(session) if &session.account == account => None,
             _ => Some(account.clone()),
         }
@@ -166,7 +166,7 @@ impl QuillApp {
     /// The downloaded photo file, on the account that queued it.
     fn preview_path(&self, account: Option<&AccountKey>, file: FileId) -> Option<PathBuf> {
         let live = match account {
-            None => self.clients.live.as_ref(),
+            None => self.main_client(),
             Some(key) => self.background.client(key)?.live(),
         }?;
         live.driver
@@ -182,7 +182,7 @@ impl QuillApp {
     /// come: no connection, data saver on, or the request failed.
     fn request_preview(&mut self, account: Option<&AccountKey>, file: FileId) -> bool {
         let live = match account {
-            None => self.clients.live.as_mut(),
+            None => self.main_client_mut(),
             Some(key) => self
                 .background
                 .client_mut(key)

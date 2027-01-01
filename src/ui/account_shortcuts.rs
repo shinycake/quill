@@ -69,7 +69,7 @@ impl QuillApp {
             return false;
         };
         let on_screen = self
-            .session()
+            .main_session()
             .map(|session| session.account.clone())
             .unwrap_or_else(|| active_account(&root));
         self.show_account_from_records(&list_accounts(&root), Some(&on_screen), index, window, cx)

@@ -96,7 +96,7 @@ impl QuillApp {
         // outlives the panel and a step to another story.
         for call in self.stories.manage_calls.clone() {
             let Some(done) = self
-                .session()
+                .window_session()
                 .map(|session| session.stories.manage.outcome(call.request))
                 .filter(|outcome| *outcome != StoryManageOutcome::InFlight)
             else {
@@ -113,7 +113,7 @@ impl QuillApp {
         // Phase 9.2: a story that vanished from the cache while being
         // viewed was deleted (`updateStoryDeleted`) — close the viewer.
         let current_deleted = self.stories.viewer.current().is_some_and(|item| {
-            self.session().is_some_and(|session| {
+            self.window_session().is_some_and(|session| {
                 !session
                     .stories
                     .stories

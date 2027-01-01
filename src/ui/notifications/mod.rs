@@ -237,7 +237,7 @@ impl QuillApp {
                     let now = quill::clock::Instant::now();
                     let active = this.frame.window_active.get();
                     let redraw = this.delivery.polled_redraw.next_due(active, now);
-                    this.clients.live.as_ref().map(|live| {
+                    this.main_client().map(|live| {
                         let timed = live.driver.next_deadline(now, quill::state::unix_ms_now());
                         PassEnd {
                             work_left,
@@ -259,7 +259,7 @@ impl QuillApp {
     }
 
     fn apply_pending_keybindings(&mut self, cx: &mut Context<Self>) {
-        let Some(live) = self.clients.live.as_ref() else {
+        let Some(live) = self.main_client() else {
             return;
         };
         let account = live.driver.session.account.clone();
@@ -330,7 +330,7 @@ impl QuillApp {
         let rows = rows
             .as_ref()
             .filter(|_| !self.screen.viewer.state.is_open());
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.clients.main_mut() {
             live.driver
                 .session
                 .note_rows_on_screen(rows.map(|rows| rows.as_slice()));
@@ -384,12 +384,10 @@ impl QuillApp {
         // Before the drain: a scan it brings in is followed by the removal
         // in the same pass.
         let files_in_use = self
-            .clients
-            .live
-            .as_ref()
+            .main_client()
             .is_some_and(|live| live.driver.storage_cleanup_wants_files())
             .then(|| self.files_in_use());
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.clients.main_mut() else {
             self.clear_device_qr();
             return false;
         };
@@ -532,9 +530,7 @@ impl QuillApp {
         // is minimized or hidden.
         if saw_logging_out
             && let Some(account) = self
-                .clients
-                .live
-                .as_ref()
+                .main_client()
                 .map(|live| live.driver.session.account.clone())
         {
             self.video_pip_account_ended(&account, cx);
@@ -607,7 +603,7 @@ impl QuillApp {
     /// breaks on `live.is_none()`) stops.
     pub(super) fn restart_live_connection(&mut self, cx: &mut Context<Self>) {
         self.payments.marketplace.forget();
-        let account = self.session().map(|session| session.account.clone());
+        let account = self.main_session().map(|session| session.account.clone());
         self.close_screen_client(cx);
         // D2 fix-up: the warning promises "Downloaded media will be
         // erased from this device" — TDLib destroyed its own data, but

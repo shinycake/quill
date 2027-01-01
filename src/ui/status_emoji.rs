@@ -71,7 +71,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Option<StatusGlyph> {
         let item = self
-            .session()?
+            .window_session()?
             .stickers
             .emoji
             .custom_emoji_stickers

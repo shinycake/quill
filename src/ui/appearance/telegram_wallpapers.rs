@@ -26,7 +26,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let dark = cx.theme().is_dark();
-        let session = self.session();
+        let session = self.window_session();
         let list = session.and_then(|s| {
             s.chats_state
                 .installed_backgrounds
@@ -51,7 +51,7 @@ impl QuillApp {
                         .label(tr(keys::Q_MONEY_RETRY))
                         .small()
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(live) = this.clients.live.as_mut() {
+                            if let Some(live) = this.window_client_mut() {
                                 let _ = live.driver.retry_installed_backgrounds(dark);
                             }
                             cx.notify();
@@ -219,7 +219,7 @@ impl QuillApp {
     /// Whether the gallery of the account on screen offers removing `id`
     /// right now (listed, not in use, not a Telegram default).
     pub(in crate::ui) fn wallpaper_removable(&self, id: i64, dark: bool) -> bool {
-        let session = self.session();
+        let session = self.window_session();
         let in_use = session
             .and_then(|s| s.chats_state.default_backgrounds.get(&dark))
             .map(|b| b.id)
@@ -230,7 +230,7 @@ impl QuillApp {
     }
 
     pub(super) fn remove_telegram_wallpaper(&mut self, background_id: i64, cx: &mut Context<Self>) {
-        match self.clients.live.as_mut() {
+        match self.window_client_mut() {
             Some(live) => {
                 if let Err(err) = live.driver.remove_installed_background(background_id) {
                     self.set_note(StatusNote::error(user_error_for(
@@ -240,7 +240,7 @@ impl QuillApp {
                 }
             }
             None => {
-                if let Some(session) = self.clients.demo.as_deref_mut() {
+                if let Some(session) = self.window_demo_mut() {
                     session
                         .chats_state
                         .installed_backgrounds
@@ -254,7 +254,7 @@ impl QuillApp {
     /// Appearance (or the look box) opened: a failed gallery request may be
     /// asked once more by the arrival that follows.
     pub(in crate::ui) fn retry_failed_wallpapers(&mut self) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver
                 .session
                 .chats_state
@@ -268,7 +268,7 @@ impl QuillApp {
     /// confirm for one of its wallpapers goes.
     pub(in crate::ui) fn leave_wallpaper_gallery(&mut self) {
         self.dialogs.wallpaper_remove = None;
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.chats_state.background_error = None;
         }
     }
@@ -278,7 +278,7 @@ impl QuillApp {
     /// a failed list, drawn with its Retry.
     pub(in crate::ui) fn ask_for_wallpapers(&mut self, cx: &mut Context<Self>) {
         let dark = cx.theme().is_dark();
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.fetch_installed_backgrounds(dark);
         }
     }
@@ -301,7 +301,7 @@ impl QuillApp {
     /// Start the photo and pattern downloads the gallery shows (each draw
     /// picks up what a new list needs; files done or in flight are skipped).
     pub(in crate::ui) fn download_wallpaper_files(&mut self) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.download_background_files();
         }
     }

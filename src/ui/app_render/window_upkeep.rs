@@ -41,19 +41,19 @@ impl QuillApp {
         // A chat marked as unread while this window showed it.
         self.leave_chat_marked_unread(window, cx);
         // Back from a thread or Saved Messages view onto a marked chat.
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.clear_uncovered_unread_mark();
         }
         self.close_search_of_left_topic(window, cx);
         // A jump whose message is in another topic or thread.
         self.jump_upkeep(cx);
         // The pinned list the view shows is asked for when it needs it.
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.sync_shown_pins();
         }
         // The info panel is the main window's.
         if !self.windows.in_window()
-            && let Some(live) = self.clients.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             live.driver.sync_panel_media_counts();
         }
@@ -286,7 +286,7 @@ impl QuillApp {
             return;
         }
         let payment_form = self
-            .session()
+            .window_session()
             .and_then(|s| s.payments.checkout.form().cloned());
         if let (Some(dialog), Some(form)) = (self.payments.dialog.as_mut(), payment_form) {
             dialog.prefill_from_form(&form, window, cx);
@@ -352,7 +352,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(session) = self.session_mut() else {
+        let Some(session) = self.window_session_mut() else {
             return;
         };
         let open_chat = session.open_chat_id();
@@ -433,9 +433,9 @@ impl QuillApp {
     /// Telegram Desktop keeps.
     fn leave_chat_marked_unread(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let holding = self.holds_the_shown_chat(window, cx);
-        let session = match self.clients.live.as_mut() {
+        let session = match self.window_client_mut() {
             Some(live) => Some(&mut live.driver.session),
-            None => self.clients.demo.as_deref_mut(),
+            None => self.window_demo_mut(),
         };
         if !session.is_some_and(|session| session.leave_marked_chat(holding)) {
             return;

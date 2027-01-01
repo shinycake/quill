@@ -714,7 +714,7 @@ impl QuillApp {
     /// The app's proxy list and IPv6 choice: the account on screen's, once
     /// it is loaded and no change of it is in flight.
     fn app_proxy_list(&self) -> Option<(Vec<quill::proxy::ProxyEntry>, bool)> {
-        let proxy = &self.clients.live.as_ref()?.driver.session.settings.proxy;
+        let proxy = &self.main_client()?.driver.session.settings.proxy;
         if proxy.busy() {
             return None;
         }

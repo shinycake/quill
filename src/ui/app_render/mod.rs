@@ -168,7 +168,7 @@ impl Render for QuillApp {
         }
         let auth_state = self.current_auth();
         let auth = view_for(&auth_state);
-        let inputs_live = (self.clients.live.as_ref().is_some() || self.auth_demo.demo_inputs)
+        let inputs_live = (self.window_client().is_some() || self.auth_demo.demo_inputs)
             && !self.shows_disk_screen();
         let show_phone = inputs_live && matches!(auth.action, AuthAction::EnterPhone);
         let show_code = inputs_live && matches!(auth.action, AuthAction::EnterCode);
@@ -178,7 +178,7 @@ impl Render for QuillApp {
         // (the 40ms `poll_live` loop applies `updateConnectionState` and
         // re-renders), so the indicator follows TDLib live.
         let connection = self
-            .session()
+            .window_session()
             .map(|session| session.connection)
             .and_then(connection_indicator);
         // Before the page is built: the chat header reads it too.
@@ -738,7 +738,7 @@ impl Render for QuillApp {
 impl QuillApp {
     fn show_demo_status_line(&self) -> bool {
         !cfg!(target_arch = "wasm32")
-            && self.clients.live.as_ref().is_none()
+            && self.window_client().is_none()
             && !self.connection.status_note().is_empty()
             && !self.demo_pins_toast()
             && std::env::var_os("QUILL_DEMO_HIDE_STATUS").is_none()
@@ -753,8 +753,10 @@ impl QuillApp {
             return true;
         }
         let layout = self.shell_layout();
-        let empty_drawer =
-            layout.drawer() && self.session().is_none_or(|s| s.open_chat_id().is_none());
+        let empty_drawer = layout.drawer()
+            && self
+                .window_session()
+                .is_none_or(|s| s.open_chat_id().is_none());
         layout.list.is_none()
             || (layout.list_column_hidden()
                 && !empty_drawer

@@ -222,7 +222,7 @@ impl QuillApp {
         let Some(root) = self.accounts_root() else {
             return;
         };
-        let Some((key, me, origin)) = self.session().map(|session| {
+        let Some((key, me, origin)) = self.main_session().map(|session| {
             (
                 session.account.clone(),
                 session.my_user_id,

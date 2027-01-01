@@ -150,7 +150,7 @@ pub(super) fn is_wallpaper_image(path: &Path) -> bool {
 impl QuillApp {
     /// Open the picker for a private chat.
     pub(super) fn open_chat_look_dialog(&mut self, chat_id: i64, cx: &mut Context<Self>) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let is_private = session.private_chat_user_id(ChatId(chat_id));
@@ -195,7 +195,7 @@ impl QuillApp {
         self.ask_for_wallpapers(cx);
         self.download_wallpaper_files();
         let boosted = self.is_boosted_look(chat_id);
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.download_chat_look_files(chat_id, true);
             if boosted {
                 let _ = live.driver.refresh_chat_boost_level(ChatId(chat_id));
@@ -256,7 +256,7 @@ impl QuillApp {
             .take()
             .map(|d| d.stage.in_flight())
             .unwrap_or_default();
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             for id in waiting {
                 live.driver.session.acks.forget(id);
             }
@@ -273,7 +273,7 @@ impl QuillApp {
             return;
         };
         let LookTarget::Chat(chat_id) = dialog.target;
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let current_theme = session.chats_state.chat_theme_names.get(&chat_id).cloned();
@@ -281,7 +281,7 @@ impl QuillApp {
         let dimming = dialog.dimming.percent(cx);
         let changes = plan_changes(current_theme.as_deref(), own, &dialog, dimming);
         let boosted = self.is_boosted_look(chat_id);
-        let premium = self.session().is_some_and(|s| s.my_is_premium());
+        let premium = self.window_session().is_some_and(|s| s.my_is_premium());
         // Boosted chats set the wallpaper for everyone, never for self only.
         let only_for_self = !boosted && !(both && premium);
         if dialog.stage.applying() {
@@ -302,7 +302,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        match self.clients.live.as_mut() {
+        match self.window_client_mut() {
             Some(live) => {
                 if changes.is_empty() {
                     self.close_chat_look_dialog(cx);
@@ -348,7 +348,7 @@ impl QuillApp {
             }
             None => {
                 // Screenshot demo: apply locally.
-                if let Some(session) = self.clients.demo.as_deref_mut() {
+                if let Some(session) = self.window_demo_mut() {
                     for change in changes {
                         match change {
                             LookChange::Theme(name) => session
@@ -382,7 +382,7 @@ impl QuillApp {
     /// the dialog once all are acknowledged; on a failure keep it open (the
     /// error shows inline, the next Apply sends only what failed).
     pub(super) fn drain_chat_look(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) else {
             return false;
         };
         let Some(dialog) = self.screen.dialogs.chat_look_dialog.as_mut() else {
@@ -468,7 +468,7 @@ impl QuillApp {
     fn chat_look_theme_row(&self, dialog: &ChatLookDialog, cx: &mut Context<Self>) -> AnyElement {
         let dark = cx.theme().is_dark();
         let muted = cx.theme().muted_foreground;
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return div().into_any_element();
         };
         let none_selected = dialog.theme.is_none();
@@ -573,7 +573,7 @@ impl QuillApp {
         let muted = cx.theme().muted_foreground;
         let dark = cx.theme().is_dark();
         let fetch = self
-            .session()
+            .window_session()
             .map(|s| s.chats_state.installed_backgrounds.theme(dark));
         let Some(list) = fetch.and_then(|f| f.data().cloned()) else {
             // A failed list shows its error with a Retry (the Appearance
@@ -589,7 +589,7 @@ impl QuillApp {
                             .label(tr(keys::Q_MONEY_RETRY))
                             .small()
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                if let Some(live) = this.clients.live.as_mut() {
+                                if let Some(live) = this.window_client_mut() {
                                     let _ = live.driver.retry_installed_backgrounds(dark);
                                 }
                                 cx.notify();
@@ -622,7 +622,7 @@ impl QuillApp {
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     // The grid shows thumbnails; the preview needs the photo.
-                    if let Some(live) = this.clients.live.as_mut()
+                    if let Some(live) = this.window_client_mut()
                         && let Some(bg) = live
                             .driver
                             .session
@@ -665,7 +665,7 @@ impl QuillApp {
             let (title, body, footer) = match &state.target {
                 LookTarget::Chat(chat_id) => {
                     let chat_id = *chat_id;
-                    let session = this.session();
+                    let session = this.window_session();
                     let own = session.and_then(|s| own_wallpaper(s, chat_id));
                     let has_own = own.is_some();
                     // The preview: pending wallpaper, else the chat's own,
@@ -815,7 +815,7 @@ impl QuillApp {
                     let applying = state.stage.applying();
                     let changed = {
                         let current_theme = this
-                            .session()
+                            .window_session()
                             .and_then(|s| s.chats_state.chat_theme_names.get(&chat_id).cloned());
                         !plan_changes(
                             current_theme.as_deref(),

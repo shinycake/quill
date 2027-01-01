@@ -49,7 +49,7 @@ impl QuillApp {
     /// The one-time result line of a finished step (tdesktop's inform
     /// boxes), shown above the status screen.
     pub(super) fn twofa_notice_line(&self) -> Option<String> {
-        let notice = self.session()?.auth_state.twofa_flow.notice()?;
+        let notice = self.window_session()?.auth_state.twofa_flow.notice()?;
         Some(match notice {
             TwofaNotice::PasswordRemoved => tr(keys::CLOUD_PASSWORD_REMOVED).to_string(),
             TwofaNotice::PasswordRecovered => tr(keys::CLOUD_PASSWORD_UPDATED).to_string(),
@@ -148,7 +148,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        let sent = match self.clients.live.as_mut() {
+        let sent = match self.window_client_mut() {
             Some(live) => live.driver.check_recovery_email_code(&code).is_ok(),
             None => true,
         };
@@ -168,7 +168,7 @@ impl QuillApp {
     ) -> Option<Div> {
         let pattern = state.login_email_address_pattern.clone();
         let required = self
-            .session()
+            .window_session()
             .is_some_and(|session| session.login_email_required());
         if pattern.is_empty() && !required {
             return None;
@@ -234,7 +234,7 @@ impl QuillApp {
 
     /// Recovery / reset screen.
     pub(super) fn twofa_recover_body(&self, cx: &mut Context<Self>, body: Div) -> Div {
-        let session = self.session();
+        let session = self.window_session();
         let state = session
             .as_ref()
             .and_then(|s| s.auth_state.password_state.get().cloned());
@@ -282,10 +282,9 @@ impl QuillApp {
                             .primary()
                             .disabled(loading)
                             .on_click(cx.listener(|this, _, _, cx| {
-                                let sent =
-                                    this.clients.live.as_mut().is_none_or(|live| {
-                                        live.driver.reset_twofa_password().is_ok()
-                                    });
+                                let sent = this
+                                    .window_client_mut()
+                                    .is_none_or(|live| live.driver.reset_twofa_password().is_ok());
                                 this.twofa_sent(sent);
                                 cx.notify();
                             })),
@@ -361,7 +360,7 @@ impl QuillApp {
                                     .ghost()
                                     .disabled(loading)
                                     .on_click(cx.listener(|this, _, _, cx| {
-                                        let sent = this.clients.live.as_mut().is_none_or(|live| {
+                                        let sent = this.window_client_mut().is_none_or(|live| {
                                             live.driver.request_twofa_recovery_code().is_ok()
                                         });
                                         this.twofa_sent(sent);
@@ -401,7 +400,7 @@ impl QuillApp {
                         .primary()
                         .disabled(loading)
                         .on_click(cx.listener(|this, _, _, cx| {
-                            let sent = this.clients.live.as_mut().is_none_or(|live| {
+                            let sent = this.window_client_mut().is_none_or(|live| {
                                 live.driver.request_twofa_recovery_code().is_ok()
                             });
                             this.twofa_sent(sent);
@@ -500,7 +499,7 @@ impl QuillApp {
                             .disabled(loading)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 // A refused send keeps the box open and says so.
-                                let sent = this.clients.live.as_mut().is_none_or(|live| {
+                                let sent = this.window_client_mut().is_none_or(|live| {
                                     match confirm {
                                         TwofaConfirm::Reset { .. } => {
                                             live.driver.reset_twofa_password()
@@ -542,10 +541,10 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        let sent = match self.clients.live.as_mut() {
+        let sent = match self.window_client_mut() {
             Some(live) => live.driver.check_twofa_recovery_code(&code).is_ok(),
             None => {
-                if let Some(demo) = self.clients.demo.as_deref_mut() {
+                if let Some(demo) = self.window_demo_mut() {
                     demo.auth_state.twofa_flow.mark_recovery_verified();
                 }
                 true
@@ -573,7 +572,7 @@ impl QuillApp {
         // The fields keep what was typed until the step is done
         // (`sync_twofa_forms`): a rejected code or password is corrected,
         // not retyped, and a request the driver refused says so.
-        let sent = match self.clients.live.as_mut() {
+        let sent = match self.window_client_mut() {
             Some(live) => live
                 .driver
                 .recover_twofa_password(&code, &new, &hint)
@@ -592,7 +591,7 @@ impl QuillApp {
     /// step reports on the status screen; a login email whose code was sent
     /// moves on to the code field.
     pub(super) fn sync_twofa_forms(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(flow) = self.session().map(|s| &s.auth_state.twofa_flow) else {
+        let Some(flow) = self.window_session().map(|s| &s.auth_state.twofa_flow) else {
             return;
         };
         let finished = flow.notice().is_some();
@@ -621,7 +620,7 @@ impl QuillApp {
 
     /// Login email: new address, then the code sent to it.
     pub(super) fn twofa_login_email_body(&self, cx: &mut Context<Self>, body: Div) -> Div {
-        let session = self.session();
+        let session = self.window_session();
         let code_sent_to = session
             .as_ref()
             .and_then(|s| s.auth_state.twofa_flow.login_email().map(str::to_string));
@@ -662,7 +661,7 @@ impl QuillApp {
                                 .ghost()
                                 .disabled(loading)
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    let sent = this.clients.live.as_mut().is_none_or(|live| {
+                                    let sent = this.window_client_mut().is_none_or(|live| {
                                         live.driver.resend_login_email_code().is_ok()
                                     });
                                     this.twofa_sent(sent);
@@ -710,7 +709,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        let sent = match self.clients.live.as_mut() {
+        let sent = match self.window_client_mut() {
             Some(live) => live.driver.set_login_email(&email).is_ok(),
             None => true,
         };
@@ -728,7 +727,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        let sent = match self.clients.live.as_mut() {
+        let sent = match self.window_client_mut() {
             Some(live) => live.driver.check_login_email_code(&code).is_ok(),
             None => true,
         };
@@ -744,7 +743,7 @@ impl QuillApp {
     /// dialog draws. Returns whether the view moved.
     pub(super) fn drain_twofa_step(&mut self) -> bool {
         let finished = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.auth_state.twofa_flow.notice().is_some());
         if !finished
             || !matches!(

@@ -35,7 +35,8 @@ impl QuillApp {
     /// The account on screen, for work that finishes later. `None` when
     /// there is no session (nothing could act anyway).
     pub(super) fn started_on(&self) -> Option<StartedOn> {
-        self.session().map(|_| StartedOn(self.screen_epoch()))
+        self.window_session()
+            .map(|_| StartedOn(self.screen_epoch()))
     }
 
     /// Whether the account `job` started on is still the one on screen.

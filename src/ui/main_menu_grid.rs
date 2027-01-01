@@ -143,7 +143,7 @@ impl QuillApp {
     /// The tiles the filter leaves, in grid order.
     fn main_menu_tiles(&self, cx: &App) -> Vec<Entry> {
         let archive_in_menu = quill::chatlist_archive::show_in_main_menu(
-            self.session().is_some_and(|s| s.has_archived_chats()),
+            self.main_session().is_some_and(|s| s.has_archived_chats()),
             self.appearance.archive_in_main_menu,
         );
         let query = self.main_menu.filter.read(cx).value().to_string();

@@ -170,7 +170,7 @@ impl TwoStepUi {
 /// outlives the other's view.
 impl QuillApp {
     fn twofa_flow_mut(&mut self) -> Option<&mut quill::state::TwofaFlow> {
-        self.session_mut()
+        self.main_session_mut()
             .map(|session| &mut session.auth_state.twofa_flow)
     }
 

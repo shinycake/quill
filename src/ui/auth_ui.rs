@@ -21,7 +21,7 @@ impl QuillApp {
             &mut quill::connect::ConnectDriver<quill::connect::LiveSender>,
         ) -> Result<quill::ids::RequestId, E>,
     ) -> Option<Result<quill::ids::RequestId, E>> {
-        let live = self.clients.live.as_mut()?;
+        let live = self.clients.main_mut()?;
         let screen = self.screen.epoch;
         let busy = self
             .screen
@@ -37,7 +37,7 @@ impl QuillApp {
     /// A sign-in submit is out: Enter in a field must not send a second one
     /// (the buttons are disabled by the same answer).
     pub(super) fn auth_submit_busy(&self) -> bool {
-        self.clients.live.as_ref().is_some_and(|live| {
+        self.main_client().is_some_and(|live| {
             self.auth_ui
                 .submit
                 .is_out(&live.driver.session.requests, self.screen.epoch)
@@ -45,7 +45,7 @@ impl QuillApp {
     }
 
     pub(super) fn cycle_auth(&mut self, cx: &mut Context<Self>) {
-        if self.clients.live.as_ref().is_some() {
+        if self.main_client().is_some() {
             return;
         }
         self.auth_demo.stage = ConnectStage::Shown(match &self.auth_demo.stage.auth() {
@@ -72,7 +72,7 @@ impl QuillApp {
         if self.auth_submit_busy() {
             return;
         }
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.clients.main_mut() else {
             return;
         };
         let mut email = self.screen.auth_ui.email_input.read(cx).value().to_string();
@@ -140,7 +140,7 @@ impl QuillApp {
         if self.auth_submit_busy() {
             return;
         }
-        let Some(live) = self.clients.live.as_ref() else {
+        let Some(live) = self.main_client() else {
             return;
         };
         let allowed = match live.driver.session.auth {
@@ -161,7 +161,7 @@ impl QuillApp {
         if self.switch_if_phone_signed_in(&number, window, cx) {
             return;
         }
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.clients.main_mut() else {
             return;
         };
         let result = live.driver.submit_phone(&number);
@@ -195,7 +195,7 @@ impl QuillApp {
         if self.auth_submit_busy() {
             return;
         }
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.clients.main_mut() else {
             return;
         };
         if !matches!(
@@ -226,7 +226,7 @@ impl QuillApp {
         if self.auth_submit_busy() {
             return;
         }
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.clients.main_mut() else {
             return;
         };
         if !matches!(
@@ -268,7 +268,7 @@ impl QuillApp {
         if self.auth_submit_busy() {
             return;
         }
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.main_client_mut() else {
             return;
         };
         if !matches!(
@@ -297,7 +297,7 @@ impl QuillApp {
         if self.auth_submit_busy() {
             return;
         }
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.main_client_mut() else {
             return;
         };
         let result = live.driver.request_qr_login();

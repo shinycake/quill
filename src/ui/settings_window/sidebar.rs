@@ -136,7 +136,7 @@ impl QuillApp {
 
     /// Your photo, name and phone; opens the Account page.
     fn settings_profile_card(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.main_session()?;
         let me = session.user(session.my_user_id?)?;
         let name = me.display_name();
         let detail = if me.phone_number.is_empty() {

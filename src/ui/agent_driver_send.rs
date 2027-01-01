@@ -40,7 +40,7 @@ impl QuillApp {
         let Some(chat_id) = self.open_chat_id() else {
             return;
         };
-        let Some(account) = self.session().map(|session| session.account.clone()) else {
+        let Some(account) = self.main_session().map(|session| session.account.clone()) else {
             return;
         };
         if text.trim().is_empty() {
@@ -48,7 +48,7 @@ impl QuillApp {
         }
         let reply = self.send_reply_for(chat_id, cx);
         let topic_id = self
-            .session()
+            .main_session()
             .and_then(|session| session.send_topic(chat_id));
         // A plain send: the composer's link preview choices travel, nothing
         // else the box could carry does (a schedule, a silent send, an
@@ -68,7 +68,7 @@ impl QuillApp {
             map.remove("@extra");
         }
         let chat_title = self
-            .session()
+            .main_session()
             .and_then(|session| session.chats.get(&chat_id.0))
             .map(|chat| chat.title.clone())
             .unwrap_or_default();
@@ -100,7 +100,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.session().map(|session| &session.account) != Some(account) {
+        if self.main_session().map(|session| &session.account) != Some(account) {
             return;
         }
         if self.open_chat_id().map(|chat| chat.0) != Some(chat_id) {
@@ -114,7 +114,7 @@ impl QuillApp {
         self.chat_ui.set_reply(None);
         let chat = ChatId(chat_id);
         let topic = self.open_draft_topic(chat);
-        match self.clients.live.as_mut() {
+        match self.main_client_mut() {
             Some(live) => {
                 let _ = live.driver.clear_draft_after_agent_send(chat, topic);
             }

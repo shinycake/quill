@@ -159,7 +159,7 @@ impl QuillApp {
     /// What an ask made now waits for: a live client's requests, read once
     /// the asking code has sent its own ([`AskWaits::Unread`]).
     pub(in crate::ui) fn ask_waits(&self) -> AskWaits {
-        match self.clients.live.as_ref() {
+        match self.main_client() {
             Some(_) => AskWaits::Unread,
             None => AskWaits::Demo,
         }

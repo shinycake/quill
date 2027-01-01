@@ -95,13 +95,13 @@ impl QuillApp {
     /// What the Dock menu shows now, given the registry.
     pub(crate) fn dock_model(&self, registry: &Registry) -> DockModel {
         let on_screen = self
-            .session()
+            .main_session()
             .map(|session| session.account.clone())
             .or_else(|| registry.active.clone());
         let own_name = self
-            .session()
+            .main_session()
             .and_then(|session| session.my_user_id)
-            .and_then(|id| self.session().and_then(|session| session.user(id)))
+            .and_then(|id| self.main_session().and_then(|session| session.user(id)))
             .map(|user| user.display_name());
         let accounts = registry
             .accounts
@@ -188,7 +188,7 @@ impl QuillApp {
         if self.refused_while_locked() {
             return;
         }
-        if self.session().map(|session| &session.account) != Some(key) {
+        if self.main_session().map(|session| &session.account) != Some(key) {
             self.switch_account(key, "", window, cx);
         }
     }

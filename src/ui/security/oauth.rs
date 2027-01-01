@@ -85,7 +85,7 @@ fn outcome_toast_text(domain: &str, phone_requested: bool, phone_shared: bool) -
 impl QuillApp {
     /// Entry point from `internalLinkTypeOauth` external deep links.
     pub(in crate::ui) fn open_oauth_url(&mut self, url: &str, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live.driver.open_oauth_link(url, "", "").is_ok()
         {
             self.open_box(DialogKind::OauthApproval);
@@ -95,9 +95,9 @@ impl QuillApp {
 
     /// Decline or clear when the OAuth dialog closes (Esc, backdrop, X, Farewell).
     pub(in crate::ui) fn close_oauth_dialog(&mut self) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.decline_oauth_request();
-        } else if let Some(demo) = self.clients.demo.as_deref_mut() {
+        } else if let Some(demo) = self.window_demo_mut() {
             demo.auth_state.oauth.clear();
         }
     }
@@ -106,7 +106,7 @@ impl QuillApp {
     /// redirect URLs or surfacing toast notifications).
     pub(in crate::ui) fn drain_oauth(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(outcome) = self
-            .session_mut()
+            .window_session_mut()
             .and_then(|session| session.auth_state.oauth.take_outcome())
         else {
             return false;
@@ -154,7 +154,7 @@ impl QuillApp {
         if info.bot_user_id <= 0 {
             return info.display_target();
         }
-        self.session()
+        self.window_session()
             .and_then(|s| s.user(info.bot_user_id))
             .map(|u| u.display_name())
             .unwrap_or_else(|| {
@@ -166,7 +166,7 @@ impl QuillApp {
     }
 
     fn own_oauth_identity(&self, info: &OauthLinkInfo) -> (Option<String>, Option<String>) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return (None, None);
         };
         let target_id = if info.user_id > 0 {
@@ -185,7 +185,7 @@ impl QuillApp {
     }
 
     fn oauth_stage(&self) -> OauthStage {
-        self.session()
+        self.window_session()
             .map(|s| s.auth_state.oauth.stage.clone())
             .unwrap_or_default()
     }
@@ -415,9 +415,9 @@ impl QuillApp {
                     .disabled(checking)
                     .loading(selected)
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(live) = this.clients.live.as_mut() {
+                        if let Some(live) = this.window_client_mut() {
                             let _ = live.driver.check_oauth_match_code(&value);
-                        } else if let Some(demo) = this.clients.demo.as_deref_mut() {
+                        } else if let Some(demo) = this.window_demo_mut() {
                             let req = quill::ids::RequestId(1);
                             demo.auth_state
                                 .oauth
@@ -590,7 +590,7 @@ impl QuillApp {
                     .small();
                 let btn = if picked { btn.primary() } else { btn.outline() };
                 row = row.child(btn.on_click(cx.listener(move |this, _, _, cx| {
-                    if let Some(session) = this.session_mut() {
+                    if let Some(session) = this.window_session_mut() {
                         session
                             .auth_state
                             .oauth
@@ -629,7 +629,7 @@ impl QuillApp {
                             .label(tr(keys::URL_AUTH_ALLOW_MESSAGES_LABEL))
                             .checked(allow_write)
                             .on_click(cx.listener(|this, &on: &bool, _, cx| {
-                                if let Some(session) = this.session_mut() {
+                                if let Some(session) = this.window_session_mut() {
                                     session.auth_state.oauth.set_allow_write(on);
                                 }
                                 cx.notify();
@@ -653,7 +653,7 @@ impl QuillApp {
                         .label(label)
                         .checked(allow_phone)
                         .on_click(cx.listener(|this, &on: &bool, _, cx| {
-                            if let Some(session) = this.session_mut() {
+                            if let Some(session) = this.window_session_mut() {
                                 session.auth_state.oauth.set_allow_phone(on);
                             }
                             cx.notify();
@@ -739,9 +739,9 @@ impl QuillApp {
                     .primary()
                     .disabled(!can_accept)
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(live) = this.clients.live.as_mut() {
+                        if let Some(live) = this.window_client_mut() {
                             let _ = live.driver.accept_oauth_request();
-                        } else if let Some(demo) = this.clients.demo.as_deref_mut() {
+                        } else if let Some(demo) = this.window_demo_mut() {
                             let req = quill::ids::RequestId(2);
                             demo.auth_state
                                 .oauth
@@ -759,7 +759,7 @@ impl QuillApp {
 crate::ui::shell::register_dialogs! {
     OauthApproval => DialogSpec::new(
         2450,
-        |app| app.session().is_some_and(|s| s.auth_state.oauth.is_open()),
+        |app| app.window_session().is_some_and(|s| s.auth_state.oauth.is_open()),
         QuillApp::build_oauth_dialog,
     )
     .close(|app, _, cx| {

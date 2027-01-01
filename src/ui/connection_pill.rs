@@ -139,7 +139,7 @@ impl QuillApp {
                 return column(if narrow { layout.list_column(rail) } else { 0. }, width);
             }
             if layout.chat {
-                let open = self.session().and_then(|s| s.open_chat_id()).is_some();
+                let open = self.main_session().and_then(|s| s.open_chat_id()).is_some();
                 return if open && !self.newsfeed.is_open() {
                     Place::Header
                 } else {
@@ -164,7 +164,7 @@ impl QuillApp {
         {
             return None;
         }
-        self.session()
+        self.main_session()
             .and_then(|session| connection_indicator(session.connection))
     }
 

@@ -183,7 +183,7 @@ impl QuillApp {
     /// Privacy shows too) and the auto-download settings "Use less data for
     /// calls" changes. It was drawn as loading until another screen asked.
     fn fetch_call_settings(&mut self) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             for key in [PrivacySettingKey::AllowCalls, PrivacySettingKey::PeerToPeer] {
                 let _ = live.driver.fetch_privacy_rules(key);
             }
@@ -433,7 +433,7 @@ crate::ui::screenshot_demo::register_demos![
         .setup(|app, _, cx| app.demo_settings(Page::Notifications, cx)),
     crate::ui::screenshot_demo::DemoSpec::chat_list("ready-settings-folders").setup(
         |app, _, cx| {
-            if let Some(session) = app.clients.demo.as_deref_mut() {
+            if let Some(session) = app.main_demo_mut() {
                 for (id, name, icon) in [
                     (1, "Work", "Work"),
                     (2, "Family", "Love"),
@@ -537,7 +537,7 @@ impl QuillApp {
     fn demo_blocked_users(&mut self) {
         let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> =
             self.demo_ui.sink.clone();
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.main_demo_mut() else {
             return;
         };
         let seq = std::sync::atomic::AtomicU64::new(session.last_seq);
@@ -568,7 +568,7 @@ impl QuillApp {
 
     /// Screenshot demos: Settings on `page`, signed in as the demo profile.
     fn demo_settings(&mut self, page: Page, cx: &mut Context<Self>) {
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui
                 .seq
                 .store(session.last_seq, std::sync::atomic::Ordering::SeqCst);

@@ -419,7 +419,7 @@ fn kit_icon(cx: &App, path: &str) -> Option<Retained<objc2_app_kit::NSImage>> {
 fn picker_contents(app: &QuillApp, state: &SyncState) -> PickerContents {
     let mut contents = app.touch_bar_picker_stickers();
     let recent = app
-        .session()
+        .main_session()
         .map(|session| session.settings.media_prefs.recent_emoji.clone())
         .unwrap_or_default();
     if let Ok(mut cache) = state.emoji.try_borrow_mut() {

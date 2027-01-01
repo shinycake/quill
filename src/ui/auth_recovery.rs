@@ -52,7 +52,7 @@ pub(crate) fn subscribe_recovery_input(
 
 impl QuillApp {
     fn password_recovery_stage(&self) -> PasswordRecovery {
-        self.session()
+        self.main_session()
             .map(|session| session.auth_state.password_recovery)
             .unwrap_or_default()
     }
@@ -80,7 +80,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.main_client_mut() else {
             return;
         };
         if !matches!(
@@ -115,7 +115,7 @@ impl QuillApp {
     /// Step 1 of login 2FA recovery: verify the emailed code with TDLib's
     /// `checkAuthenticationPasswordRecoveryCode` before final recovery.
     pub(crate) fn verify_recovery_code(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.main_client_mut() else {
             return;
         };
         if !matches!(
@@ -148,7 +148,7 @@ impl QuillApp {
 
     /// Slice A10 / Step 2: submit the verified recovery code to `recoverAuthenticationPassword`.
     pub(crate) fn submit_recovery_code(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.main_client_mut() else {
             return;
         };
         if !matches!(
@@ -188,7 +188,7 @@ impl QuillApp {
 
     /// Slice A10: leave recovery-code entry, back to password entry.
     pub(crate) fn cancel_password_recovery(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             live.driver.session.cancel_password_recovery();
         }
         cx.notify();

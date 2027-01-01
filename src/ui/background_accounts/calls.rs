@@ -96,7 +96,7 @@ impl QuillApp {
                 self.end_background_ring(cx);
             }
         }
-        let on_screen_in_call = self.session().is_some_and(|session| {
+        let on_screen_in_call = self.main_session().is_some_and(|session| {
             session.calls.active_call.is_some() || session.calls.active_group_call.is_some()
         });
         let ringing = self
@@ -234,7 +234,7 @@ impl QuillApp {
         // answer from the lock card (or the prompt) leaves no stale toast.
         self.end_background_ring(cx);
         self.switch_account_even_locked(&account, "", window, cx);
-        let ready = self.session().is_some_and(|session| {
+        let ready = self.main_session().is_some_and(|session| {
             session.account == account && ringing_incoming_call(session).is_some()
         });
         if ready {

@@ -64,7 +64,7 @@ impl QuillApp {
     fn shot_grants(&self) -> impl Fn(i64) -> bool + 'static {
         let grants = grants::for_account(&active_account());
         let classes: HashMap<i64, ChatClass> = self
-            .session()
+            .main_session()
             .map(|session| {
                 session
                     .chats
@@ -107,7 +107,7 @@ impl QuillApp {
     fn log_screenshot(&self, agent: &str, surface: &Surface, options: ShotOptions) {
         let chat_id = surface.open_chat().unwrap_or(0);
         let chat_title = self
-            .session()
+            .main_session()
             .and_then(|session| session.chats.get(&chat_id))
             .map(|chat| chat.title.clone())
             .unwrap_or_default();

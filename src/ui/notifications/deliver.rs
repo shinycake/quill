@@ -20,7 +20,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let picker_open = self.notify.sound_picker_open();
-        if let Some(drain) = self.clients.live.as_mut().map(|live| {
+        if let Some(drain) = self.main_client_mut().map(|live| {
             if !picker_open {
                 live.driver.session.settings.forget_sound_previews();
             }
@@ -111,7 +111,7 @@ impl QuillApp {
     /// The incoming call ringing on the account on screen: `(call id,
     /// caller user id, video)`.
     fn ringing_call(&self) -> Option<(i32, i64, bool)> {
-        self.session()
+        self.main_session()
             .and_then(quill::notify_accounts::ringing_incoming_call)
     }
 
@@ -123,7 +123,7 @@ impl QuillApp {
     /// or was answered) is dropped.
     pub(in crate::ui) fn answer_call_picks(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let ringing = self
-            .session()
+            .main_session()
             .map(|session| session.account.clone())
             .zip(self.ringing_call().map(|(call_id, ..)| call_id));
         let queue = self.calls.notify_clicks.clone();

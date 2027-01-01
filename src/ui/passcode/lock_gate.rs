@@ -106,8 +106,7 @@ impl QuillApp {
         // background client on screen since: that client stays, and the
         // call answered on it with it.
         let held = self.account.passcode.connect_at_unlock.take();
-        if held.is_some() && held == self.current_account() && self.clients.live.as_ref().is_none()
-        {
+        if held.is_some() && held == self.current_account() && self.main_client().is_none() {
             self.start_connection(cx);
         }
         self.ensure_background_accounts(cx);
@@ -202,7 +201,7 @@ impl QuillApp {
         // notifies again (`shown_in_active_window`).
         // A chat window's locked frame does not mark it active again
         // (`render_locked`).
-        if let Some(session) = self.session_mut() {
+        if let Some(session) = self.main_session_mut() {
             session.active_window_chats.clear();
         }
         // The call windows stay answerable, but their boxes and secrets go

@@ -508,7 +508,7 @@ impl QuillApp {
         if self.screen.client != ScreenClient::GoodbyesDue {
             return;
         }
-        if self.clients.live.as_ref().is_none() {
+        if self.main_client().is_none() {
             self.end_account_surfaces(window, cx);
             return;
         }
@@ -549,7 +549,7 @@ impl QuillApp {
         live.driver.session.communities.forget_outcomes();
         live.driver.session.forget_screen_outcomes();
         debug_assert!(
-            self.clients.live.as_ref().is_none(),
+            self.main_client().is_none(),
             "a client is already on screen"
         );
         debug_assert!(

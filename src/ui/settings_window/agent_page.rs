@@ -425,7 +425,7 @@ impl QuillApp {
             .copied()
             .collect();
         let listed = self
-            .session()
+            .main_session()
             .map_or(0, |s| listed_chats_fingerprint(s.chats.values(), &added));
         let key = (account, listed, added.clone());
         if self
@@ -438,7 +438,7 @@ impl QuillApp {
             return;
         }
         let mut choices: Vec<ChatChoice> = self
-            .session()
+            .main_session()
             .map(|s| {
                 s.chats
                     .values()
@@ -549,7 +549,7 @@ pub(super) fn demo_scroll_from_env(app: &mut QuillApp) {
 impl QuillApp {
     /// Screenshot demos: a private chat with a person in the fixture.
     fn demo_agent_chat(&self) -> Option<i64> {
-        let session = self.session()?;
+        let session = self.main_session()?;
         let mut ids: Vec<i64> = session
             .chats
             .values()

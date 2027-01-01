@@ -92,7 +92,7 @@ impl QuillApp {
     /// a block goes with the page.
     pub(crate) fn leave_privacy(&mut self) {
         self.close_privacy_layers();
-        if let Some(session) = self.session_mut() {
+        if let Some(session) = self.window_session_mut() {
             session.settings.leave_blocked_list();
         }
     }
@@ -102,7 +102,7 @@ impl QuillApp {
     /// the `ReadyPrivacy` fixture seeds state directly.
     pub(crate) fn fetch_privacy(&mut self) {
         let mut refreshed = false;
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             for key in PrivacySettingKey::all() {
                 let _ = live.driver.fetch_privacy_rules(key);
             }
@@ -233,7 +233,7 @@ impl QuillApp {
     /// (`lng_settings_top_peers_*`; TDLib option `disable_top_chats`).
     pub(crate) fn privacy_frequent_contacts_section(&self, cx: &mut Context<Self>) -> AnyElement {
         let enabled = !self
-            .session()
+            .window_session()
             .is_some_and(|s| s.search.search.top_chats_disabled);
         div()
             .flex()
@@ -286,7 +286,7 @@ impl QuillApp {
     /// `SettingsBlockedController`): list with two-step Unblock,
     /// "Block…" contact picker, and paging.
     pub(crate) fn privacy_blocked_section(&self, cx: &mut Context<Self>) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let total = session.map(|s| s.settings.blocked_total()).unwrap_or(0);
         let list: Vec<i64> = session
             .map(|s| s.settings.blocked_ids().to_vec())
@@ -328,7 +328,7 @@ impl QuillApp {
                             .ghost()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.privacy.layer.open_block_picker();
-                                if let Some(live) = this.clients.live.as_mut() {
+                                if let Some(live) = this.window_client_mut() {
                                     let _ = live.driver.fetch_contacts();
                                 }
                                 cx.notify();
@@ -399,10 +399,10 @@ impl QuillApp {
     /// their end (or the loaded ones do not fill the box).
     fn blocked_more(&mut self, cx: &mut Context<Self>, scrolled: bool) {
         // Paging needs a live connection; a demo session has nothing to ask.
-        if self.clients.live.as_ref().is_none() {
+        if self.window_client().is_none() {
             return;
         }
-        let Some(settings) = self.session().map(|s| &s.settings) else {
+        let Some(settings) = self.window_session().map(|s| &s.settings) else {
             return;
         };
         let loaded = settings.blocked_ids().len();
@@ -418,7 +418,7 @@ impl QuillApp {
         {
             return;
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.fetch_more_blocked_senders();
         }
         cx.notify();
@@ -428,7 +428,7 @@ impl QuillApp {
     /// `SettingsBlockedController` confirms before unblocking).
     fn blocked_user_row(&self, cx: &mut Context<Self>, user_id: i64) -> AnyElement {
         let name = self
-            .session()
+            .window_session()
             .and_then(|s| s.users.get(&user_id))
             .map(|u| u.display_name())
             .unwrap_or_else(|| tr_with(keys::Q_PREFS_USER, &[("user_id", &user_id.to_string())]));
@@ -482,7 +482,7 @@ impl QuillApp {
 
     /// Slice S3: block picker — contacts not already blocked.
     fn block_picker(&self, cx: &mut Context<Self>, blocked: &[i64]) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let rows: Vec<ContactRow> = session.map(|s| s.contact_rows()).unwrap_or_default();
         let rows: Vec<&ContactRow> = rows
             .iter()
@@ -547,7 +547,7 @@ impl QuillApp {
     /// `blockListMain`). Optimistic; the `ok`/error confirms or fails it.
     fn block_user(&mut self, user_id: i64, cx: &mut Context<Self>) {
         self.privacy.layer.close_block_picker();
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = {
                 live.driver
                     .block_sender(user_id, quill::state::BlockOrigin::PrivacyPage)
@@ -558,7 +558,7 @@ impl QuillApp {
                     &err,
                 )));
             }
-        } else if let Some(demo) = self.clients.demo.as_deref_mut() {
+        } else if let Some(demo) = self.window_demo_mut() {
             demo.settings
                 .block_change_sent(quill::ids::RequestId(0), user_id, true);
         }
@@ -569,7 +569,7 @@ impl QuillApp {
     /// block list — TGX `Tdlib.unblockSender`). Optimistic.
     fn unblock_user(&mut self, user_id: i64, cx: &mut Context<Self>) {
         self.privacy.layer.clear_unblock();
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = { live.driver.unblock_sender(user_id) };
             if let Err(err) = result {
                 self.set_note(StatusNote::error(user_error_for(
@@ -577,7 +577,7 @@ impl QuillApp {
                     &err,
                 )));
             }
-        } else if let Some(demo) = self.clients.demo.as_deref_mut() {
+        } else if let Some(demo) = self.window_demo_mut() {
             demo.settings
                 .block_change_sent(quill::ids::RequestId(0), user_id, false);
         }
@@ -598,7 +598,7 @@ impl QuillApp {
             PrivacyEditorTarget::FileOpen => return Some(self.file_open_editor(cx)),
             _ => {}
         }
-        let session = self.session();
+        let session = self.window_session();
         let current: Option<PrivacyWho> = match target {
             PrivacyEditorTarget::Rule(key) => session
                 .and_then(|s| s.settings.privacy.get(&key))

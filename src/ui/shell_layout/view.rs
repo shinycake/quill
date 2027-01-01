@@ -38,7 +38,7 @@ impl QuillApp {
     /// The one input every column decision reads, forum peek included.
     pub(in crate::ui) fn shell_input(&self) -> ShellInput {
         let width = f32::from(self.frame.main_width);
-        let session = self.session();
+        let session = self.window_session();
         let metrics = self.shape();
         ShellInput {
             width,
@@ -108,7 +108,7 @@ impl QuillApp {
         PanelSet {
             info: self
                 .info_panel_open()
-                .then(|| self.session()?.users_state.open_info_panel)
+                .then(|| self.window_session()?.users_state.open_info_panel)
                 .flatten(),
             downloads: self.downloads_panel_open(),
             shared_media: self.shared_media_panel_open(),
@@ -164,7 +164,7 @@ impl QuillApp {
         let input = self.shell_input();
         let layout = shell_layout(input);
         self.seed_history_width(chat_pane_width(input, &layout));
-        let open = self.session().and_then(|s| s.open_chat_id());
+        let open = self.window_session().and_then(|s| s.open_chat_id());
         let list = layout.list.and_then(|list| {
             let column = if self.pane_mode() == PaneMode::Ready {
                 self.docked_sidebar(&layout, cx)?

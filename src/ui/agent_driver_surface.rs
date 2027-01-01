@@ -305,7 +305,7 @@ impl QuillApp {
 
     /// The class of `chat_id` its grant defaults follow.
     pub(super) fn driver_chat_class(&self, chat_id: i64) -> ChatClass {
-        let session = self.session();
+        let session = self.main_session();
         match session.and_then(|s| s.chats.get(&chat_id)) {
             Some(chat) => match chat.kind {
                 ChatKind::Private { user_id } => {

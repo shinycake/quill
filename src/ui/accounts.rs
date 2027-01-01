@@ -259,7 +259,7 @@ impl QuillApp {
         let outgoing = self.current_account();
         let prepared = self.prepare_account_switch(key);
         if let Err(message) = &prepared
-            && self.clients.live.as_ref().is_some()
+            && self.main_client().is_some()
         {
             self.fail_account_switch(message.clone(), window, cx);
             return;
@@ -348,7 +348,7 @@ impl QuillApp {
         // tdesktop `Domain::maxAccounts`: three accounts, one more per
         // Premium account (this build only knows the connected one).
         let premium =
-            usize::from(self.session().and_then(|s| s.payments.premium_option) == Some(true));
+            usize::from(self.main_session().and_then(|s| s.payments.premium_option) == Some(true));
         if let Some(note) = quill::signin::add_account_blocker(list_accounts(&root).len(), premium)
         {
             self.fail_accounts_dialog(note);

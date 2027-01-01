@@ -99,7 +99,7 @@ impl QuillApp {
                 StoryContentView::Live { .. } | StoryContentView::Unsupported => {}
             }
         }
-        if let Some(session) = self.session() {
+        if let Some(session) = self.main_session() {
             paths.extend(
                 shown
                     .iter()

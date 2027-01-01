@@ -68,7 +68,7 @@ pub(super) enum AppearanceStage {
 impl QuillApp {
     /// The kind of chat, when it has an appearance at all.
     fn chat_appearance_kind(&self, chat_id: ChatId) -> Option<ChatAppearanceKind> {
-        match self.session()?.chats.get(&chat_id.0)?.kind {
+        match self.window_session()?.chats.get(&chat_id.0)?.kind {
             ChatKind::Supergroup {
                 is_channel: true, ..
             } => Some(ChatAppearanceKind::Channel),
@@ -79,7 +79,7 @@ impl QuillApp {
 
     /// The chat's current look from the cached `chat` object and updates.
     fn chat_appearance_current(&self, chat_id: ChatId) -> Option<ChatAppearanceDraft> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let accent = session
             .chats_state
             .chat_accents
@@ -107,7 +107,7 @@ impl QuillApp {
 
     /// The chat's boost level, once `getChatBoostStatus` answered.
     fn chat_appearance_level(&self, chat_id: ChatId) -> Option<i32> {
-        self.session()?.groups.boost_level(chat_id.0)
+        self.window_session()?.groups.boost_level(chat_id.0)
     }
 
     /// The level line: the level, "checking" while the status request is
@@ -130,7 +130,7 @@ impl QuillApp {
                 &[("level", &level.to_string())],
             ));
         }
-        let asking = self.session().is_some_and(|session| {
+        let asking = self.window_session().is_some_and(|session| {
             session
                 .groups
                 .boost_status_fetch(chat_id.0)
@@ -159,7 +159,7 @@ impl QuillApp {
     }
 
     fn chat_appearance_retry_level(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live.driver.fetch_chat_boost_status(chat_id).is_err()
         {
             self.set_note(StatusNote::error(tr(
@@ -171,7 +171,7 @@ impl QuillApp {
 
     fn chat_appearance_features(&self, chat_id: ChatId, kind: ChatAppearanceKind) -> FeatureLevels {
         FeatureLevels::from_features(
-            self.session()
+            self.window_session()
                 .and_then(|s| s.groups.chat_boost_features.get(&chat_id.0)),
             kind,
         )
@@ -185,7 +185,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         self.chat_appearance_kind(chat_id)?;
-        if !self.session()?.chat_can_change_info(chat_id) {
+        if !self.window_session()?.chat_can_change_info(chat_id) {
             return None;
         }
         let muted = cx.theme().muted_foreground;
@@ -218,7 +218,7 @@ impl QuillApp {
         ) else {
             return;
         };
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.open_chat_appearance(chat_id);
         }
         self.dialogs.chat_appearance_dialog = Some(ChatAppearanceDialog {
@@ -237,7 +237,7 @@ impl QuillApp {
 
     pub(super) fn close_chat_appearance_dialog(&mut self, cx: &mut Context<Self>) {
         if self.dialogs.chat_appearance_dialog.take().is_some()
-            && let Some(live) = self.clients.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             live.driver.close_chat_appearance();
         }
@@ -278,7 +278,7 @@ impl QuillApp {
         };
         let level = self.chat_appearance_level(chat_id);
         let outcome = {
-            let Some(session) = self.session() else {
+            let Some(session) = self.window_session() else {
                 return;
             };
             let rules = AppearanceRules {
@@ -292,7 +292,7 @@ impl QuillApp {
         match outcome {
             ApplyOutcome::Unchanged => self.close_chat_appearance_dialog(cx),
             ApplyOutcome::LevelUnknown => {
-                if let Some(live) = self.clients.live.as_mut() {
+                if let Some(live) = self.window_client_mut() {
                     let _ = live.driver.fetch_chat_boost_status(chat_id);
                 }
                 self.set_note(StatusNote::info(tr(
@@ -303,7 +303,7 @@ impl QuillApp {
                 self.set_appearance_stage(AppearanceStage::NeedsBoosts { required, have });
             }
             ApplyOutcome::Send(plan) => {
-                let Some(live) = self.clients.live.as_mut() else {
+                let Some(live) = self.window_client_mut() else {
                     self.set_note(StatusNote::info(tr(
                         keys::Q_MISC_DEMO_MODE_APPEARANCE_NEEDS_A,
                     )));
@@ -345,7 +345,7 @@ impl QuillApp {
             .chat_appearance_dialog
             .as_ref()
             .map(|d| d.stage.clone());
-        let Some(session) = self.session_mut() else {
+        let Some(session) = self.window_session_mut() else {
             return false;
         };
         let answers = &mut session.chats_state.appearance_answers;
@@ -407,7 +407,7 @@ impl QuillApp {
     /// draw.
     fn ask_chat_appearance_files(&mut self) {
         let fresh: Vec<_> = match (
-            self.clients.live.as_ref(),
+            self.window_client(),
             self.dialogs.chat_appearance_dialog.as_ref(),
         ) {
             (Some(live), Some(dialog)) => live
@@ -421,7 +421,7 @@ impl QuillApp {
         if fresh.is_empty() {
             return;
         }
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         let sent = live.driver.download_thumbnails(&fresh);
@@ -480,7 +480,7 @@ impl QuillApp {
     /// The thumbnail of a custom emoji known to the emoji panel, or its
     /// emoji character while the file is not local.
     fn chat_appearance_emoji_visual(&self, custom_emoji_id: i64, size: f32) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let roots = self.media_display_roots();
         let sticker = session.and_then(|s| {
             s.stickers
@@ -600,7 +600,7 @@ impl QuillApp {
         let stage = dialog.stage.clone();
         let kind = self.chat_appearance_kind(chat_id)?;
         let current = self.chat_appearance_current(chat_id)?;
-        let session = self.session()?;
+        let session = self.window_session()?;
         let title = session
             .chats
             .get(&chat_id.0)

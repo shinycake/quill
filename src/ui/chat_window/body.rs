@@ -55,7 +55,7 @@ impl QuillApp {
         });
         let forum_column = self.forum_column_layout(window);
         let topic_open = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.open_forum_topic().is_some());
         // A narrow forum window shows the topics until one is picked.
         let topics_only = forum_column == ForumColumn::Replacing && !topic_open;

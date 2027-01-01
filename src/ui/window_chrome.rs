@@ -44,7 +44,7 @@ impl QuillApp {
         if self.account.passcode.is_locked() {
             return window_title(None, 0, None);
         }
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return window_title(None, 0, None);
         };
         // Every account counts, like tdesktop's `Core::App().unreadBadge()`.

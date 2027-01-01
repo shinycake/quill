@@ -39,7 +39,7 @@ impl QuillApp {
                 this.close_twofa(window, cx);
             });
         app.update(cx, |this, cx| {
-            let session = this.session();
+            let session = this.window_session();
             let state = session
                 .as_ref()
                 .and_then(|s| s.auth_state.password_state.get().cloned());
@@ -122,7 +122,7 @@ impl QuillApp {
     pub(crate) fn sessions_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let this = self;
         {
-            let session = this.session();
+            let session = this.window_session();
             let sessions = session
                 .as_ref()
                 .and_then(|s| s.settings.sessions.data().cloned())
@@ -456,7 +456,7 @@ impl QuillApp {
                         // Phase S1: TGX `EncryptionKeyDescription`, verbatim,
                         // with the peer's display name.
                         let name = Self::secret_peer_name(
-                            self.session(),
+                            self.window_session(),
                             record.user_id,
                             tr(keys::Q_PREFS_YOUR_CONTACT),
                         );
@@ -484,10 +484,10 @@ impl QuillApp {
     /// Phase S2: refetch the storage stats. Live: drop the cache so the
     /// guarded fetch fires again. Demo: re-inject the fixture stats.
     pub(in crate::ui) fn refresh_storage_usage(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.refresh_storage_statistics();
             let _ = live.driver.maybe_fetch_storage_statistics();
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.settings.storage_stats = Fetch::Ready(demo_storage_stats());
         }
         cx.notify();
@@ -507,12 +507,14 @@ impl QuillApp {
         // The last change's error belongs to the box it was shown in; a
         // cached state skips the fetch that would clear it. One still in
         // flight keeps its answer's line.
-        if let Some(auth) = self.session_mut().map(|session| &mut session.auth_state)
+        if let Some(auth) = self
+            .window_session_mut()
+            .map(|session| &mut session.auth_state)
             && !auth.password_state_loading()
         {
             auth.clear_password_error();
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.fetch_password_state();
             let _ = live.driver.check_login_email_required();
         }
@@ -520,7 +522,7 @@ impl QuillApp {
     }
 
     pub(in crate::ui) fn check_login_email_required(&mut self) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.check_login_email_required();
         }
     }
@@ -541,7 +543,7 @@ impl QuillApp {
         self.open_box(DialogKind::TwoFa);
         self.twofa_open();
         self.goto_twofa_view(TwofaView::LoginEmail, window, cx);
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.fetch_password_state();
             let _ = live.driver.check_login_email_required();
         }
@@ -567,12 +569,12 @@ impl QuillApp {
         self.privacy.devices.close_all();
         // An earlier visit's failure line goes: with a list held, the
         // guarded fetch below sends nothing that would replace it.
-        if let Some(session) = self.session_mut() {
+        if let Some(session) = self.window_session_mut() {
             session.settings.sessions.clear_error();
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.maybe_fetch_active_sessions();
-        } else if let Some(demo) = self.clients.demo.as_deref_mut() {
+        } else if let Some(demo) = self.window_demo_mut() {
             let ttl = &mut demo.settings.privacy_data.inactive_session_ttl;
             if ttl.value().is_none() {
                 *ttl = quill::state::saves::Optimistic::Ready(180);
@@ -592,7 +594,7 @@ impl QuillApp {
     pub(crate) fn leave_devices(&mut self) {
         self.leave_device_link();
         self.privacy.devices.close_all();
-        if let Some(session) = self.session_mut() {
+        if let Some(session) = self.window_session_mut() {
             session.settings.leave_sessions();
         }
     }
@@ -614,9 +616,9 @@ impl QuillApp {
     /// Slice A3: refresh the list — live drops the cache so the guarded
     /// fetch refires; demo re-injects the fixture.
     pub(super) fn refresh_sessions(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.refresh_active_sessions();
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.settings.sessions = Fetch::Ready(demo_sessions());
         }
         cx.notify();
@@ -659,7 +661,7 @@ impl QuillApp {
         };
         // The form stays until the driver took the request: one it refused
         // (not connected, shutting down) keeps what was typed and says so.
-        let sent = match self.clients.live.as_mut() {
+        let sent = match self.window_client_mut() {
             Some(live) => live
                 .driver
                 .set_two_step_password(request.current, request.new, request.hint, request.email)
@@ -723,7 +725,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        let sent = match self.clients.live.as_mut() {
+        let sent = match self.window_client_mut() {
             Some(live) => live.driver.set_recovery_email(&current, &email).is_ok(),
             None => true,
         };
@@ -743,7 +745,7 @@ impl QuillApp {
     /// TDLib enforces its own server-side cooldown — no local countdown
     /// is invented.
     pub(super) fn resend_twofa_code(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.resend_recovery_email_code();
         }
         cx.notify();
@@ -785,7 +787,7 @@ impl QuillApp {
     /// never optimistically.
     pub(super) fn confirm_sessions_terminate(&mut self, cx: &mut Context<Self>) {
         let confirm = self.privacy.devices.take_confirm();
-        if let (Some(live), Some(confirm)) = (self.clients.live.as_mut(), confirm) {
+        if let (Some(live), Some(confirm)) = (self.window_client_mut(), confirm) {
             let result = match confirm {
                 SessionsConfirm::TerminateOne { session_id, .. } => {
                     live.driver.terminate_session(session_id).map(|_| ())

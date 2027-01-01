@@ -61,7 +61,7 @@ impl QuillApp {
         // Before a session exists the footer status line shows the note and
         // keeps showing it (a blocker stays until it is resolved), so it is
         // not toasted a second time.
-        if self.clients.live.as_ref().is_none() && !self.demo_pins_toast() {
+        if self.window_client().is_none() && !self.demo_pins_toast() {
             self.connection.drop_toasts();
             return None;
         }
@@ -158,7 +158,10 @@ impl QuillApp {
     /// height (a taller composer, with a reply or attachments, lifts it). A toast only shows with a session, when the footer
     /// line is absent (demos that pin the toast hide it).
     pub(super) fn toast_bottom(&self) -> Pixels {
-        let composer = if self.session().is_some_and(|s| s.open_chat_id().is_some()) {
+        let composer = if self
+            .window_session()
+            .is_some_and(|s| s.open_chat_id().is_some())
+        {
             self.slices.composer_height()
         } else {
             px(0.)
@@ -312,8 +315,8 @@ impl QuillApp {
     /// not run), for the captures that prove how a toast looks.
     #[cfg(feature = "demo-capture")]
     pub(super) fn demo_pins_toast(&self) -> bool {
-        self.clients.live.as_ref().is_none()
-            && self.clients.demo.as_deref().is_some()
+        self.window_client().is_none()
+            && self.main_demo().is_some()
             && (std::env::var_os("QUILL_DEMO_SHOW_TOAST").is_some() || pinned_for_tests())
     }
 

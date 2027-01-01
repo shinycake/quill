@@ -16,7 +16,7 @@ use quill::lang::{keys, tr};
 impl QuillApp {
     /// The prompt, or `None` when TDLib has no phone suggestion pending.
     pub(super) fn settings_phone_suggestion(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let phone = self.session()?.chat_list.suggestions.phone;
+        let phone = self.main_session()?.chat_list.suggestions.phone;
         if phone == PhoneSuggestion::Absent {
             return None;
         }
@@ -29,7 +29,7 @@ impl QuillApp {
     /// The outer function repeats this body's first check; keep the two in step.
     #[inline(never)]
     fn settings_phone_suggestion_body(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.main_session()?;
         if session.chat_list.suggestions.phone == PhoneSuggestion::Absent {
             return None;
         }
@@ -77,7 +77,7 @@ impl QuillApp {
                             .small()
                             .ghost()
                             .on_click(cx.listener(|this, _, _, cx| {
-                                if let Some(session) = this.session_mut() {
+                                if let Some(session) = this.main_session_mut() {
                                     session.chat_list.suggestions.answer_phone_no();
                                 }
                                 cx.notify();

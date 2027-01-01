@@ -211,7 +211,7 @@ impl QuillApp {
         {
             return false;
         }
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         let Some(chat_id) = session.open_chat_id() else {
@@ -286,7 +286,10 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> bool {
         if self.shortcut_blocked(window, cx)
-            || self.session().and_then(|s| s.open_chat_id()).is_none()
+            || self
+                .window_session()
+                .and_then(|s| s.open_chat_id())
+                .is_none()
         {
             return false;
         }
@@ -395,7 +398,7 @@ impl QuillApp {
         if self.shortcut_blocked(window, cx) {
             return false;
         }
-        let Some(chat_id) = self.session().and_then(|s| s.open_chat_id()) else {
+        let Some(chat_id) = self.window_session().and_then(|s| s.open_chat_id()) else {
             return false;
         };
         if !self.selecting_in(chat_id) {
@@ -423,7 +426,7 @@ impl QuillApp {
         if self.shortcut_blocked(window, cx) {
             return false;
         }
-        let Some(chat_id) = self.session().and_then(|s| s.open_chat_id()) else {
+        let Some(chat_id) = self.window_session().and_then(|s| s.open_chat_id()) else {
             return false;
         };
         let ids = self.loaded_selectable_ids(chat_id);
@@ -469,7 +472,7 @@ impl QuillApp {
             return;
         }
         let selecting = self
-            .session()
+            .window_session()
             .and_then(|s| s.open_chat_id())
             .is_some_and(|chat| self.selecting_in(chat));
         if (keystroke.key == "enter" || keystroke.key == "space")
@@ -555,7 +558,7 @@ impl QuillApp {
         if Self::focus_is_within(window, &[FOLDER_RAIL_CONTEXT]) {
             return false;
         }
-        let Some(chat_id) = self.session().and_then(|s| s.open_chat_id()) else {
+        let Some(chat_id) = self.window_session().and_then(|s| s.open_chat_id()) else {
             return false;
         };
         if !self.selecting_in(chat_id) {
@@ -610,7 +613,7 @@ impl QuillApp {
         if self.shortcut_blocked(window, cx) {
             return false;
         }
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         let pinned = session.pinned_chat_ids(self.chat_list.view.pin_list());
@@ -646,7 +649,7 @@ impl QuillApp {
             return false;
         }
         if !self
-            .session()
+            .window_session()
             .is_some_and(|session| session.chats.values().any(|chat| chat.in_archive()))
         {
             return false;
@@ -697,7 +700,7 @@ impl QuillApp {
         if self.shortcut_blocked(window, cx) {
             return false;
         }
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         let tabs: Vec<Option<i32>> = session
@@ -720,11 +723,11 @@ impl QuillApp {
         if self.shortcut_blocked(window, cx) {
             return false;
         }
-        let Some(chat_id) = self.session().and_then(|s| s.open_chat_id()) else {
+        let Some(chat_id) = self.window_session().and_then(|s| s.open_chat_id()) else {
             return false;
         };
         let unread = self
-            .session()
+            .window_session()
             .and_then(|s| s.chats.get(&chat_id.0))
             .is_some_and(|chat| chat.unread_count > 0 || chat.is_marked_as_unread);
         if unread {
@@ -739,7 +742,7 @@ impl QuillApp {
         if self.shortcut_blocked(window, cx) {
             return false;
         }
-        let Some(chat_id) = self.session().and_then(|s| s.open_chat_id()) else {
+        let Some(chat_id) = self.window_session().and_then(|s| s.open_chat_id()) else {
             return false;
         };
         let size = window.viewport_size();
@@ -761,7 +764,7 @@ impl QuillApp {
         if self.shortcut_blocked(window, cx) {
             return false;
         }
-        let Some(chat_id) = self.session().and_then(|s| s.open_chat_id()) else {
+        let Some(chat_id) = self.window_session().and_then(|s| s.open_chat_id()) else {
             return false;
         };
         let size = window.viewport_size();
