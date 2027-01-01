@@ -350,6 +350,19 @@ impl QuillApp {
             .into_any_element()
     }
 
+    /// A page's title. App Updates has one card and no heading of its own in
+    /// it, so its title is the heading a screen reader jumps to.
+    fn settings_page_title(&self, page: Page, title: &'static str) -> AnyElement {
+        let text = div().text_xl().font_semibold().child(title);
+        if page != Page::AppUpdates {
+            return text.into_any_element();
+        }
+        text.id("settings-page-title")
+            .role(Role::Heading)
+            .aria_label(title)
+            .into_any_element()
+    }
+
     /// The right side: a page title and the page in a readable column.
     fn settings_page_view(&mut self, page: Page, narrow: bool, cx: &mut Context<Self>) -> Div {
         let sub = self.settings.sub();
@@ -398,7 +411,7 @@ impl QuillApp {
                                         })),
                                 )
                             })
-                            .child(div().text_xl().font_semibold().child(title)),
+                            .child(self.settings_page_title(page, title)),
                     )
                     .child(body),
             );

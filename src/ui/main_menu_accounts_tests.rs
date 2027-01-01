@@ -4,6 +4,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::background_accounts::test_support::background;
 use crate::ui::background_accounts::{BackgroundClient, ClientStage, Down};
+use crate::ui::every_look_tests::speak;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::scroll_bar::tests::{show_bars, thumb};
@@ -458,24 +459,6 @@ fn a_menu_with_more_below_shows_a_scrollbar(cx: &mut TestAppContext) {
     menu.open();
     let view = menu.bounds("main-menu-scroll").expect("the menu");
     assert_eq!(thumb(&mut menu.vcx, view), None, "all of it shows: no bar");
-}
-
-/// A language's own strings, on this test's thread only.
-fn speak(code: &str) {
-    if code == "en" {
-        quill::lang::install(None);
-        return;
-    }
-    let plural = code.split('-').next().unwrap_or(code);
-    let mut pack = quill::lang::Snapshot::new(code, plural, false);
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("lang")
-        .join(code);
-    for entry in std::fs::read_dir(dir).expect("the language folder") {
-        let text = std::fs::read_to_string(entry.expect("a file").path()).expect("readable");
-        pack.layer_entries(&quill::lang::parse::parse_strings(&text).expect("parses"));
-    }
-    quill::lang::install(Some(pack));
 }
 
 #[gpui_kit::test]

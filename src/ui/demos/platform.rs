@@ -24,6 +24,9 @@ register_demos![
     DemoSpec::chat_list("ready-about-share").setup(|app, _, cx| {
         app.open_settings_on(quill::settings_catalog::Page::About, cx);
     }),
+    // The App Updates page with an update to install.
+    DemoSpec::chat_list("ready-settings-app-updates")
+        .setup(|app, _, cx| app.demo_update(UpdateDemo::Install, cx)),
     DemoSpec::chat_list("ready-update-changelog")
         .setup(|app, _, cx| app.demo_update(UpdateDemo::Changelog, cx)),
     DemoSpec::chat_list("ready-update-failure")
@@ -58,7 +61,7 @@ enum UpdateDemo {
 }
 
 impl QuillApp {
-    /// Settings → Updates with a fake 0.2.0 release (no network).
+    /// Settings → App Updates with a fake 0.2.0 release (no network).
     fn demo_update(&mut self, demo: UpdateDemo, cx: &mut gpui_kit::Context<Self>) {
         // The demo window is not an installed copy: show the update section
         // as on an install that can replace itself, or with
@@ -121,6 +124,6 @@ impl QuillApp {
         if std::env::var("QUILL_DEMO_UPDATE_IN").is_ok_and(|v| v == "chats") {
             return;
         }
-        self.open_settings_on(quill::settings_catalog::Page::System, cx);
+        self.open_settings_on(quill::settings_catalog::Page::AppUpdates, cx);
     }
 }

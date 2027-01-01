@@ -14,7 +14,7 @@ Owner, 2026-10-23: the in-app update was annoying. A found update showed a banne
 
 ## Update automatically (#1790)
 
-Settings > System > Quill updates has one switch, "Update automatically", on by default like tdesktop's `cAutoUpdate`. It is app-wide: `<app root>/app/update_prefs.json` (`settings/update_prefs.rs`), and a missing or unreadable file reads as on. The old `auto_update.json` stays ignored.
+Settings > App Updates has one switch, "Update automatically", on by default like tdesktop's `cAutoUpdate`. It is app-wide: `<app root>/app/update_prefs.json` (`settings/update_prefs.rs`), and a missing or unreadable file reads as on. The old `auto_update.json` stays ignored.
 
 With the switch off:
 

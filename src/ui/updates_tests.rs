@@ -309,7 +309,7 @@ fn the_switch_leaves_the_users_own_steps_alone(cx: &mut TestAppContext) {
     });
 }
 
-/// The switch in Settings > System turns it off for the next start too, and
+/// The switch in Settings > App Updates turns it off for the next start too, and
 /// the Check button stays.
 #[gpui_kit::test]
 fn the_settings_switch_is_kept_and_the_check_button_stays(cx: &mut TestAppContext) {
@@ -317,7 +317,7 @@ fn the_settings_switch_is_kept_and_the_check_button_stays(cx: &mut TestAppContex
     let _prefs = crate::ui::appearance::own_appearance_prefs("quill-auto-update-switch");
     let (app, mut vcx) = updatable_app(cx);
     app.update(&mut vcx, |app, cx| {
-        app.open_settings_on(quill::settings_catalog::Page::System, cx);
+        app.open_settings_on(page("updates"), cx);
     });
     for on in [false, true] {
         vcx.update(|window, cx| {
@@ -347,7 +347,7 @@ fn the_switch_and_the_button_fit_every_look(cx: &mut TestAppContext) {
     let _prefs = crate::ui::appearance::own_appearance_prefs("quill-auto-update-looks");
     let (app, mut vcx) = updatable_app(cx);
     app.update(&mut vcx, |app, cx| {
-        app.open_settings_on(quill::settings_catalog::Page::System, cx);
+        app.open_settings_on(page("updates"), cx);
     });
     for layout in [LayoutStyle::Classic, LayoutStyle::Floating] {
         for material in [Material::Solid, Material::Glass] {
@@ -380,4 +380,153 @@ fn the_switch_and_the_button_fit_every_look(cx: &mut TestAppContext) {
             }
         }
     }
+}
+
+/// Every test below opens pages by their stable ids.
+fn page(id: &str) -> quill::settings_catalog::Page {
+    quill::settings_catalog::Page::from_id(id).expect("the page")
+}
+
+fn frames(vcx: &mut VisualTestContext) {
+    for _ in 0..3 {
+        vcx.run_until_parked();
+        vcx.update(|window, cx| window.render_frame(cx));
+    }
+}
+
+fn shows(vcx: &mut VisualTestContext, id: &'static str) -> bool {
+    vcx.update(|window, _| window.try_find(id).is_some())
+}
+
+fn bounds(vcx: &mut VisualTestContext, id: &'static str) -> gpui_kit::Bounds<gpui_kit::Pixels> {
+    vcx.update(|window, _| window.find(id).bounds())
+}
+
+/// Where the sidebar's item called `label` is, as a screen reader has it.
+fn nav_item(vcx: &mut VisualTestContext, label: &str) -> gpui_kit::Bounds<gpui_kit::Pixels> {
+    vcx.update(|window, cx| {
+        window.set_a11y_forced(true);
+        window.draw(cx).clear(cx);
+        let tree = window.a11y_tree_snapshot().expect("a11y tree");
+        tree.nodes
+            .iter()
+            .filter(|node| node.label.as_deref() == Some(label))
+            .find_map(|node| node.bounds)
+            .unwrap_or_else(|| panic!("no sidebar item {label}"))
+    })
+}
+
+/// The labels a screen reader hears for nodes of `role`.
+fn heard(vcx: &mut VisualTestContext, role: gpui_kit::accesskit::Role) -> Vec<String> {
+    vcx.update(|window, cx| {
+        window.set_a11y_forced(true);
+        window.draw(cx).clear(cx);
+        let tree = window.a11y_tree_snapshot().expect("a11y tree");
+        tree.nodes
+            .into_iter()
+            .filter(|node| node.role == role)
+            .filter_map(|node| node.label.map(|label| label.to_string()))
+            .collect()
+    })
+}
+
+#[gpui_kit::test]
+fn app_updates_is_a_page_of_its_own_above_about(cx: &mut TestAppContext) {
+    let _forced = quill::update_install::force_answers();
+    quill::lang::isolate_thread();
+    let (app, mut vcx) = updatable_app(cx);
+    app.update(&mut vcx, |app, cx| {
+        app.preferences.update_state = UpdateState::Available(installable_release());
+        app.open_settings_on(quill::settings_catalog::Page::System, cx);
+    });
+    frames(&mut vcx);
+    assert!(!shows(&mut vcx, "quill-auto-update"), "not on System");
+    assert!(!shows(&mut vcx, "quill-update-button"), "not on System");
+    let telegram = nav_item(&mut vcx, "Telegram");
+    let updates = nav_item(&mut vcx, "App Updates");
+    let about = nav_item(&mut vcx, "About Quill");
+    assert!(telegram.bottom() <= updates.top() && updates.bottom() <= about.top());
+    assert!(
+        about.top() - updates.bottom() < updates.size.height,
+        "directly above About"
+    );
+
+    vcx.simulate_click(updates.center(), Default::default());
+    frames(&mut vcx);
+    assert!(shows(&mut vcx, "quill-auto-update"));
+    assert!(shows(&mut vcx, "quill-update-button"));
+    assert!(vcx.debug_bounds("quill-release-notes").is_some());
+    // The card's own heading went: the page's title is the heading now.
+    let headings = heard(&mut vcx, gpui_kit::accesskit::Role::Heading);
+    assert!(
+        headings.contains(&"App Updates".to_string()),
+        "{headings:?}"
+    );
+    assert!(
+        !headings.contains(&"Quill updates".to_string()),
+        "{headings:?}"
+    );
+    let groups = heard(&mut vcx, gpui_kit::accesskit::Role::Group);
+    assert!(groups.contains(&"Quill updates".to_string()), "{groups:?}");
+}
+
+#[gpui_kit::test]
+fn the_sidebar_and_the_page_fit_a_small_window_in_every_language(cx: &mut TestAppContext) {
+    let _forced = quill::update_install::force_answers();
+    quill::lang::isolate_thread();
+    let (app, mut vcx) = updatable_app(cx);
+    vcx.simulate_resize(size(px(380.), px(480.)));
+    app.update(&mut vcx, |app, _| {
+        app.preferences.update_state = UpdateState::Available(installable_release());
+    });
+    for code in ["en", "it", "ru", "zh-hans", "zh-hant"] {
+        crate::ui::every_look_tests::speak(code);
+        app.update(&mut vcx, |app, cx| {
+            app.close_settings();
+            app.open_settings(None, cx);
+            cx.notify();
+        });
+        frames(&mut vcx);
+        let item = nav_item(&mut vcx, quill::lang::tr(page("updates").title()));
+        assert!(
+            item.left() >= px(0.) && item.right() <= px(380.),
+            "{code}: {item:?}"
+        );
+        app.update(&mut vcx, |app, cx| {
+            app.open_settings_on(page("updates"), cx);
+        });
+        frames(&mut vcx);
+        for id in [
+            "quill-auto-update",
+            "quill-update-button",
+            "open-quill-release",
+        ] {
+            let control = bounds(&mut vcx, id);
+            assert!(
+                control.left() >= px(0.) && control.right() <= px(380.),
+                "{code} {id}: {control:?}"
+            );
+        }
+        let notes = vcx.debug_bounds("quill-release-notes").expect("the notes");
+        assert!(notes.right() <= px(380.), "{code}: {notes:?}");
+    }
+    crate::ui::every_look_tests::speak("en");
+}
+
+#[gpui_kit::test]
+fn the_page_demo_shows_an_update_available(cx: &mut TestAppContext) {
+    let _forced = quill::update_install::force_answers();
+    let (app, mut vcx) = new_app(cx);
+    app.update_in(&mut vcx, |app, window, cx| {
+        ScreenshotDemo::named("ready-settings-app-updates").setup(app, window, cx);
+    });
+    frames(&mut vcx);
+    app.read_with(&vcx, |app, _| {
+        assert!(matches!(
+            app.preferences.update_state,
+            UpdateState::Available(_)
+        ));
+    });
+    assert!(shows(&mut vcx, "quill-auto-update"));
+    assert!(shows(&mut vcx, "quill-update-button"));
 }

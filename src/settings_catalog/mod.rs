@@ -36,12 +36,13 @@ pub enum Page {
     Shortcuts,
     System,
     Telegram,
+    AppUpdates,
     About,
     Advanced,
 }
 
 impl Page {
-    pub const ALL: [Page; 18] = [
+    pub const ALL: [Page; 19] = [
         Page::Account,
         Page::Notifications,
         Page::Privacy,
@@ -58,6 +59,7 @@ impl Page {
         Page::Shortcuts,
         Page::System,
         Page::Telegram,
+        Page::AppUpdates,
         Page::About,
         Page::Advanced,
     ];
@@ -81,6 +83,7 @@ impl Page {
             Page::Shortcuts => "shortcuts",
             Page::System => "system",
             Page::Telegram => "telegram",
+            Page::AppUpdates => "updates",
             Page::About => "about",
             Page::Advanced => "advanced",
         }
@@ -110,6 +113,7 @@ impl Page {
             Page::System => keys::Q_SETTINGS_PAGE_SYSTEM,
             Page::Telegram => keys::Q_SETTINGS_PAGE_TELEGRAM,
             Page::About => keys::Q_SETTINGS_PAGE_ABOUT,
+            Page::AppUpdates => keys::Q_SETTINGS_PAGE_APP_UPDATES,
             Page::Advanced => keys::Q_SETTINGS_PAGE_ADVANCED,
         }
     }

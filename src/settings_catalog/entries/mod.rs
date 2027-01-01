@@ -18,6 +18,7 @@ mod privacy;
 mod shortcuts;
 mod system;
 mod telegram;
+mod updates;
 
 use super::{Entry, Page};
 
@@ -40,6 +41,7 @@ pub(super) fn of(page: Page) -> &'static [Entry] {
         Page::System => system::ENTRIES,
         Page::Telegram => telegram::ENTRIES,
         Page::About => about::ENTRIES,
+        Page::AppUpdates => updates::ENTRIES,
         Page::Advanced => advanced::ENTRIES,
     }
 }

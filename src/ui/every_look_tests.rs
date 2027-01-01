@@ -93,3 +93,22 @@ pub(in crate::ui) fn in_looks(
         check(vcx, look);
     }
 }
+
+/// A language's own strings, on this test's thread only (`isolate_thread`
+/// first).
+pub(in crate::ui) fn speak(code: &str) {
+    if code == "en" {
+        quill::lang::install(None);
+        return;
+    }
+    let plural = code.split('-').next().unwrap_or(code);
+    let mut pack = quill::lang::Snapshot::new(code, plural, false);
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("lang")
+        .join(code);
+    for entry in std::fs::read_dir(dir).expect("the language folder") {
+        let text = std::fs::read_to_string(entry.expect("a file").path()).expect("readable");
+        pack.layer_entries(&quill::lang::parse::parse_strings(&text).expect("parses"));
+    }
+    quill::lang::install(Some(pack));
+}
