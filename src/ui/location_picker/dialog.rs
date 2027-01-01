@@ -103,7 +103,7 @@ impl QuillApp {
                 .into_any_element();
         }
         let can_search = self
-            .session()
+            .window_session()
             .and_then(|session| session.location.picker())
             .is_some_and(|picker| picker.can_search());
         h_flex()
@@ -153,7 +153,7 @@ impl QuillApp {
     fn location_send_row(&self, cx: &mut Context<Self>) -> AnyElement {
         // In the story editor the place becomes a pill: "Add This Location".
         let send_label = match self
-            .session()
+            .window_session()
             .and_then(|session| session.location.picker())
             .map(|picker| picker.purpose())
         {
@@ -161,7 +161,7 @@ impl QuillApp {
             _ => tr(keys::MAPS_POINT_SEND),
         };
         let address = self
-            .session()
+            .window_session()
             .and_then(|session| session.location.picker())
             .map(|picker| match picker.address_line() {
                 AddressLine::Text(text) => Some(SharedString::from(text.to_string())),
@@ -214,7 +214,7 @@ impl QuillApp {
     }
 
     fn location_venue_row(&self, venue: &Venue, cx: &mut Context<Self>) -> AnyElement {
-        let icon = self.session().and_then(|session| {
+        let icon = self.window_session().and_then(|session| {
             let file_id = session.location.icon_file(&venue.venue_type)?;
             let path = session.media.files.get(&file_id.0)?.usable_path()?;
             quill::local_path::sandboxed_display_path(path, &self.media_display_roots())
@@ -272,7 +272,10 @@ impl QuillApp {
     }
 
     fn location_venues(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let Some(picker) = self.session().and_then(|session| session.location.picker()) else {
+        let Some(picker) = self
+            .window_session()
+            .and_then(|session| session.location.picker())
+        else {
             return Vec::new();
         };
         match picker.venues() {
@@ -353,7 +356,7 @@ impl QuillApp {
 
     fn location_body(&self, cx: &mut Context<Self>) -> AnyElement {
         let searching = self
-            .session()
+            .window_session()
             .and_then(|session| session.location.picker())
             .is_some_and(|picker| picker.search_shown());
         let scrolled = -f32::from(self.location_ui.list_scroll.offset().y);

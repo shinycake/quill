@@ -29,13 +29,13 @@ impl QuillApp {
     /// The icon file for a chat's verifying bot, once the emoji has
     /// downloaded; nothing before that (the title just starts earlier).
     pub(super) fn bot_verify_icon_path(&self, chat: &ChatSummary) -> Option<PathBuf> {
-        let id = self.session()?.chat_bot_verification_icon(chat)?;
+        let id = self.window_session()?.chat_bot_verification_icon(chat)?;
         self.custom_emoji_still(id)
     }
 
     /// The same for a user shown in a profile.
     pub(super) fn user_bot_verify_icon_path(&self, user_id: i64) -> Option<PathBuf> {
-        let id = self.session()?.user_bot_verification_icon(user_id)?;
+        let id = self.window_session()?.user_bot_verification_icon(user_id)?;
         self.custom_emoji_still(id)
     }
 

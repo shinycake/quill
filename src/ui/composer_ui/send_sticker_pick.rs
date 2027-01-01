@@ -27,7 +27,9 @@ impl QuillApp {
         if self.premium_sticker_blocked(file_id, cx) {
             return false;
         }
-        let chat_id = self.session().and_then(|session| session.open_chat_id());
+        let chat_id = self
+            .window_session()
+            .and_then(|session| session.open_chat_id());
         let Some(chat_id) = chat_id else {
             return false;
         };
@@ -39,7 +41,7 @@ impl QuillApp {
             return false;
         }
         let reply = self.send_reply_for(chat_id, cx);
-        let sent = if let Some(live) = self.clients.live.as_mut() {
+        let sent = if let Some(live) = self.window_client_mut() {
             let result = live.driver.send_sticker(
                 chat_id,
                 quill::telegram::requests::StickerSend {
@@ -61,7 +63,7 @@ impl QuillApp {
                 StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_SEND_STICKER))
             });
             ok
-        } else if self.clients.demo.as_deref().is_some() {
+        } else if self.main_demo().is_some() {
             self.apply_demo_sticker(chat_id, &emoji, file_id, reply);
             self.set_note(StatusNote::silent(tr(keys::Q_CHAT_STICKER_SENT)));
             true
@@ -86,7 +88,7 @@ impl QuillApp {
     ) -> impl IntoElement {
         // The line follows the live message: an edit elsewhere shows here.
         let preview = self
-            .session()
+            .window_session()
             .and_then(|session| session.edit_target_text(edit))
             .map(|formatted| formatted.text)
             .unwrap_or_default();
@@ -154,7 +156,7 @@ impl QuillApp {
     pub(in crate::ui) fn maybe_prefetch_link_preview(&mut self, cx: &mut Context<Self>) {
         // Live sessions only — the screenshot demo injects its preview,
         // and without a driver every frame would spawn a no-op timer.
-        if self.clients.live.as_ref().is_none() {
+        if self.window_client().is_none() {
             return;
         }
         let text = self.composer_link_text(cx);
@@ -171,7 +173,7 @@ impl QuillApp {
         // session's, whichever window asked. A failed one is forgotten
         // when the URL is typed into a field again
         // (`retry_failed_link_preview`), so it is asked once more then.
-        let already = self.clients.live.as_ref().is_some_and(|live| {
+        let already = self.window_client().is_some_and(|live| {
             live.driver
                 .session
                 .messages
@@ -205,7 +207,7 @@ impl QuillApp {
                 if this.preview_choice().disabled {
                     return;
                 }
-                if let Some(live) = this.clients.live.as_mut()
+                if let Some(live) = this.window_client_mut()
                     && live.driver.request_composer_link_preview(&url).is_err()
                 {
                     this.set_note(StatusNote::error(tr(
@@ -230,7 +232,7 @@ impl QuillApp {
         if self.chosen_preview_url(prev).as_deref() == Some(url.as_str()) {
             return;
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver
                 .session
                 .messages
@@ -417,7 +419,7 @@ impl QuillApp {
         // Live prefetch state; the screenshot demo injects its own into
         // the demo session.
         let stored = self
-            .session()
+            .window_session()
             .and_then(|s| s.messages.composer_previews.get(&first).cloned());
         let fetched: Option<quill::telegram::envelope::LinkPreview> =
             stored.as_ref().and_then(|p| p.preview().cloned());
@@ -675,9 +677,7 @@ impl QuillApp {
             self.composer.read(cx).value().chars().count()
         };
         let limit = self
-            .clients
-            .live
-            .as_ref()
+            .window_client()
             .map(|live| live.driver.session.messages.message_caption_length_max)
             .unwrap_or(1024);
         let limit = usize::try_from(limit.max(0)).unwrap_or(0);
@@ -728,13 +728,13 @@ impl QuillApp {
         // Telegram Desktop: "Reply to {sender}" over the message preview,
         // custom emoji included.
         let message = self
-            .session()
+            .window_session()
             .and_then(|s| s.reply_target(reply.chat_id, reply.message_id))
             .cloned();
         let sender = message
             .as_ref()
             .and_then(|m| m.sender)
-            .and_then(|sender| self.session().map(|s| (s, sender)))
+            .and_then(|sender| self.window_session().map(|s| (s, sender)))
             .and_then(|(session, sender)| match sender {
                 quill::telegram::envelope::MessageSender::User { user_id } => {
                     session.user(user_id).map(|u| u.display_name())
@@ -746,7 +746,7 @@ impl QuillApp {
         // A message from another chat names that chat.
         let from_chat = (self.open_chat_id() != Some(reply.chat_id))
             .then(|| {
-                self.session()
+                self.window_session()
                     .and_then(|s| s.chats.get(&reply.chat_id.0))
                     .map(|chat| chat.title.clone())
             })
@@ -757,7 +757,7 @@ impl QuillApp {
             quill::composer::reply_item::item_text(
                 quill::telegram::envelope::effective_content(&m.content, m.ephemeral.as_ref()),
                 &self
-                    .session()
+                    .window_session()
                     .map_or_else(|| reply.item.clone(), |s| reply.effective_item(s)),
             )
         });

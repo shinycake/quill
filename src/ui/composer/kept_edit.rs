@@ -74,9 +74,7 @@ impl QuillApp {
                     // A background account's refusal waits in its own
                     // notes until that account is shown, as a parked Save's.
                     let on_screen = self
-                        .clients
-                        .live
-                        .as_ref()
+                        .window_client()
                         .is_none_or(|live| live.driver.session.account == slot.account);
                     if on_screen {
                         self.set_note(StatusNote::error(line));
@@ -134,11 +132,11 @@ impl QuillApp {
             return false;
         };
         let gone = self
-            .session()
+            .window_session()
             .is_some_and(|session| session.edit_target_gone(&mode.edit));
         if gone {
             if let EditStage::Sending { request, .. } | EditStage::Deleting { request } = mode.stage
-                && let Some(session) = self.session_mut()
+                && let Some(session) = self.window_session_mut()
             {
                 session.acks.forget(request);
             }
@@ -149,8 +147,8 @@ impl QuillApp {
         // the session holds now is the draft under the edit.
         let chat_id = mode.edit.chat_id;
         let topic = slot.draft.topic;
-        let moved_on = self.session().filter(|session| {
-            self.clients.live.as_ref().is_some()
+        let moved_on = self.window_session().filter(|session| {
+            self.window_client().is_some()
                 && session.accepts_composer_draft(chat_id, topic)
                 && !session.draft_is_dirty(chat_id, topic)
         });

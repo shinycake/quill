@@ -43,7 +43,7 @@ impl QuillApp {
             .as_ref()
             .is_some_and(|editor| editor.mode == super::photo_editor::EditorMode::Stickers)
             || self.windows.slot_edits_stickers();
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         if !wanted && live.driver.session.stickers.masks.strip_wanted() {
@@ -142,7 +142,7 @@ impl QuillApp {
                 let landed = this.land_attachment_edit(&item.slot, &landing, saved, cx);
                 let here = this.send_slot().as_ref() == Some(&item.slot);
                 let view = this
-                    .session()
+                    .window_session()
                     .map(|s| s.view_generation)
                     .unwrap_or_default();
                 let opens = this

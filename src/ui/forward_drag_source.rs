@@ -141,7 +141,7 @@ impl QuillApp {
             .forward
             .draft()
             .filter(|d| d.from_chat_id == chat && d.contains(pressed))?;
-        drag_for(self.session()?, chat, pressed, &draft.message_ids)
+        drag_for(self.window_session()?, chat, pressed, &draft.message_ids)
     }
 }
 

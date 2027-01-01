@@ -23,7 +23,7 @@ const MODES: [(StickerSuggestMode, Key); 3] = [
 impl QuillApp {
     pub(in crate::ui) fn sticker_suggest_section(&self, cx: &mut Context<Self>) -> AnyElement {
         let mode = self
-            .session()
+            .window_session()
             .map(|session| session.settings.media_prefs.sticker_suggest_mode)
             .unwrap_or_default();
         v_flex()

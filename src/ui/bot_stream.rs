@@ -224,7 +224,7 @@ impl QuillApp {
     /// the draft and its text. The reveal itself runs at draw time.
     pub(super) fn stream_rows_hash(&self) -> Option<(i64, u64)> {
         use std::hash::{Hash, Hasher};
-        let (_, draft) = open_chat_draft(self.session()?)?;
+        let (_, draft) = open_chat_draft(self.window_session()?)?;
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         if let MessageContent::Text(text) = &draft.content {
             text.text.hash(&mut hasher);
@@ -234,7 +234,7 @@ impl QuillApp {
 
     /// The open chat's streaming bot reply as a history message, or `None`.
     pub(super) fn streaming_bot_message(&self) -> Option<HistoryMessage> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat_id = session.open_chat_id()?;
         let (_, draft) = open_chat_draft(session)?;
         if draft.expires_at_ms <= unix_ms_now() {
@@ -300,7 +300,7 @@ impl QuillApp {
         let MessageContent::Text(text) = &message.content else {
             return None;
         };
-        let session = self.session()?;
+        let session = self.window_session()?;
         let live = open_chat_draft(session)
             .filter(|(_, draft)| matches!(draft.content, MessageContent::Text(_)))
             .map(|(_, draft)| draft.draft_id);

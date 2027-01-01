@@ -50,7 +50,7 @@ impl QuillApp {
     /// field reports no wrapped line count, so lines are the draft's
     /// newline-separated lines.
     fn ai_compose_button_wanted(&self, cx: &App) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         if session.open_chat_id().is_none()

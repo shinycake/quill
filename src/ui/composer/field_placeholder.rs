@@ -15,7 +15,7 @@ use quill::state::InlineBotResolve;
 impl QuillApp {
     /// What the open chat says about the field.
     fn placeholder_facts(&self) -> PlaceholderFacts {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return PlaceholderFacts::default();
         };
         let Some(chat) = session.open_chat_id() else {
@@ -103,7 +103,7 @@ impl QuillApp {
     /// The hint of the inline bot named at the start of the field, once the
     /// bot is resolved and has one (tdesktop `_inlineBot`).
     pub(in crate::ui) fn inline_bot_hint_text(&self, cx: &App) -> Option<String> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let Some(InlineBotResolve::Resolved {
             username, user_id, ..
         }) = self.inline_bot_of_trigger(cx)

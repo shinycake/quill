@@ -168,7 +168,9 @@ impl QuillApp {
     /// The selection in `chat_id` may leave it: nothing leaves a secret chat
     /// (TDLib `can_forward_message`).
     pub(super) fn selection_forwardable(&self, chat_id: ChatId) -> bool {
-        !self.session().is_some_and(|s| s.is_secret_chat(chat_id))
+        !self
+            .window_session()
+            .is_some_and(|s| s.is_secret_chat(chat_id))
     }
 
     pub(super) fn open_forward_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -182,7 +184,7 @@ impl QuillApp {
         // box starts with nothing typed (the chooser types in the same
         // search field); its ticks start empty with its stage.
         self.chat_ui.close_reply_chooser();
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.maybe_load_archive_chats();
         }
         self.share
@@ -278,7 +280,7 @@ impl QuillApp {
         );
         // The banner is the source chat's, where the window shows it: a
         // window on another chat gets the note only.
-        if self.session().and_then(|s| s.open_chat_id()) == Some(result.from_chat_id) {
+        if self.window_session().and_then(|s| s.open_chat_id()) == Some(result.from_chat_id) {
             self.chat_ui.forward_result = Some(result);
         }
         cx.notify();

@@ -172,7 +172,7 @@ impl QuillApp {
         }
         // Opening the panel again retries a failed category strip.
         if old == PanelMode::Closed
-            && let Some(session) = self.session_mut()
+            && let Some(session) = self.window_session_mut()
         {
             session.stickers.emoji.sticker_categories.clear_error();
         }
@@ -189,7 +189,7 @@ impl QuillApp {
         }
         if matches!(old, PanelMode::Status(_))
             && !matches!(mode, PanelMode::Status(_))
-            && let Some(live) = self.clients.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             live.driver.close_emoji_status_choices();
         }

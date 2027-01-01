@@ -56,7 +56,7 @@ impl QuillApp {
         let mut found: HashSet<String> = quill::emoji_catalog::search(None, query)
             .map(|entry| emoji_key(entry.emoji))
             .collect();
-        if let Some(session) = self.session() {
+        if let Some(session) = self.window_session() {
             found.extend(
                 session
                     .stickers
@@ -139,7 +139,7 @@ impl QuillApp {
         open: &SendMenu,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let Some(column) = open.areas.column.get() else {
             // Placed over the menu once it has been painted.
             self.request_animation_tick(60, cx);

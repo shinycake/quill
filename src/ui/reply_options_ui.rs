@@ -82,7 +82,7 @@ impl QuillApp {
         chat_id: ChatId,
         message_id: MessageId,
     ) -> Option<QuotableText> {
-        let message = self.session()?.loaded_message(chat_id, message_id)?;
+        let message = self.window_session()?.loaded_message(chat_id, message_id)?;
         let content = effective_content(&message.content, message.ephemeral.as_ref());
         QuotableText::for_reply(content, Self::message_copyable_text(content))
     }
@@ -100,7 +100,7 @@ impl QuillApp {
     /// protected chat) and never from or into secret chats. The message
     /// menu asks TDLib's `can_be_replied_in_another_chat` instead.
     pub(super) fn reply_elsewhere_allowed(&self, chat_id: ChatId, message_id: MessageId) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         message_id.0 > 0
@@ -219,7 +219,7 @@ impl QuillApp {
             return;
         };
         let secret = self
-            .session()
+            .window_session()
             .and_then(|s| s.chats.get(&dest.0))
             .is_some_and(|chat| matches!(chat.kind, ChatKind::Secret { .. }));
         if secret {
@@ -263,7 +263,7 @@ impl QuillApp {
     pub(super) fn choose_first_reply_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let query = self.share.search_input.read(cx).value().to_string();
         let first = self
-            .session()
+            .window_session()
             .and_then(|session| session.share_destinations(&query).into_iter().next())
             .map(|chat| chat.id);
         if let Some(first) = first {

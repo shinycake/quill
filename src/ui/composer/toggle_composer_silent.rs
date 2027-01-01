@@ -29,9 +29,7 @@ impl QuillApp {
         online_note: &str,
     ) -> StatusNote {
         let offline = self
-            .clients
-            .live
-            .as_ref()
+            .window_client()
             .is_some_and(|live| live.driver.session.is_offline());
         let note = quill::composer::send_started_note(offline, scheduling, online_note);
         if offline {
@@ -136,7 +134,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         let Some(chat_id) = live.driver.session.open_chat_id() else {
@@ -150,7 +148,7 @@ impl QuillApp {
                 self.chat_ui
                     .scheduled_deletes
                     .push(ScheduledDelete { request, chat_id });
-                let Some(live) = self.clients.live.as_mut() else {
+                let Some(live) = self.window_client_mut() else {
                     return;
                 };
                 live.driver
@@ -281,7 +279,7 @@ impl QuillApp {
         let secret = self.open_chat_is_secret();
         let has_ai_chat_style = !secret
             && chat_id.is_some_and(|id| {
-                self.session().is_some_and(|s| {
+                self.window_session().is_some_and(|s| {
                     s.messages
                         .ai_compose
                         .chat_text_composition_parameters(id)
@@ -292,7 +290,7 @@ impl QuillApp {
             && !self.chat_ui.rich.editor_open()
             && chat_id.is_some()
             && self
-                .session()
+                .window_session()
                 .is_some_and(|s| !s.messages.ai_compose.styles.is_empty());
         SendOptionsState {
             silent: self.composer_effective_silent(),
@@ -550,9 +548,7 @@ impl QuillApp {
                 .ghost()
                 .on_click(cx.listener(|this, _, window, cx| {
                     let premium = this
-                        .clients
-                        .live
-                        .as_ref()
+                        .window_client()
                         .is_some_and(|live| live.driver.session.my_is_premium());
                     if premium {
                         // The editor works on block markup: show it raw.
@@ -592,7 +588,7 @@ impl QuillApp {
             self.set_note(StatusNote::silent(tr(
                 keys::Q_CHAT_TYPE_SOMETHING_FIRST_THE_AI,
             )));
-        } else if let Some(live) = self.clients.live.as_mut()
+        } else if let Some(live) = self.window_client_mut()
             && let Some(chat_id) = live.driver.session.open_chat_id()
         {
             let sent = send(live, chat_id, &text);
@@ -810,7 +806,7 @@ impl QuillApp {
     /// TDLib 1.8.67, `schema/td_api.tl:13565`) — the pinned-bar "Unpin
     /// all" action.
     pub(in crate::ui) fn unpin_all_messages(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.unpin_all_shown_messages(chat_id) {
@@ -835,7 +831,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let note = match live.driver.resend_failed_message(chat_id, message_id) {
                 Ok(_) => {
                     self.send_started_note(ComposerScheduling::None, tr(keys::Q_CHAT_RETRYING_SEND))
@@ -859,7 +855,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.get_message_link(chat_id, message_id) {

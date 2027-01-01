@@ -50,7 +50,7 @@ impl QuillApp {
             .filter(|reply| reply.chat_id == chat_id)
             .map(|reply| reply.message_id);
         if !self
-            .session()
+            .window_session()
             .is_some_and(|session| session.send_starts_bot_thread(chat_id, reply))
         {
             return false;
@@ -60,7 +60,7 @@ impl QuillApp {
             return true;
         }
         let name = tr(keys::BOT_NEW_CHAT);
-        let asked = match self.clients.live.as_mut() {
+        let asked = match self.window_client_mut() {
             Some(live) => live.driver.start_bot_thread(chat_id, name).ok().flatten(),
             None => self.demo_start_bot_thread(chat_id, name),
         };
@@ -95,7 +95,7 @@ impl QuillApp {
         // first. "Keep" drops the start; the text stays in the field.
         if self.leaves_recording(MoveTo::Elsewhere) {
             if self
-                .session()
+                .window_session()
                 .is_some_and(|session| session.requests.get(request).is_none())
             {
                 self.hold_queued_move(MoveTo::Elsewhere, cx, |this, _| {
@@ -104,7 +104,7 @@ impl QuillApp {
             }
             return;
         }
-        let Some(session) = self.session_mut() else {
+        let Some(session) = self.window_session_mut() else {
             return;
         };
         let answer = session.take_bot_thread_start(request);
@@ -159,7 +159,7 @@ impl QuillApp {
     /// The demo has no TDLib: the thread is made from the answer TDLib
     /// would give.
     fn demo_start_bot_thread(&mut self, chat_id: ChatId, name: &str) -> Option<RequestId> {
-        let session = self.clients.demo.as_deref_mut()?;
+        let session = self.clients.window_demo_mut(self.screen.windows.in_place)?;
         let request = session.request(quill::state::RequestPurpose::StartBotThread, Some(chat_id));
         let topic = session
             .threads

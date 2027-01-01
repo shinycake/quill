@@ -191,7 +191,7 @@ impl QuillApp {
     /// to it).
     pub(in crate::ui) fn translate_ui_language(&self) -> String {
         let saved = self
-            .session()
+            .window_session()
             .map(|s| s.settings.language_prefs.system_language_code.clone())
             .unwrap_or_else(|| quill::settings::DEFAULT_LANGUAGE_CODE.to_string());
         let pack = quill::lang::current();
@@ -212,7 +212,7 @@ impl QuillApp {
     /// are in, unless it is one the user does not translate. Cached per
     /// loaded-messages revision.
     fn translate_offer(&self, chat_id: ChatId, skip: &[&'static str]) -> Option<&'static str> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let history = session.histories.get(&chat_id.0)?;
         let key = OfferKey {
             chat: chat_id.0,
@@ -250,7 +250,7 @@ impl QuillApp {
     /// translating the chat, the user hid the bar, or the recent messages
     /// are not in a language to translate.
     pub(super) fn translate_bar_model(&self, chat_id: ChatId) -> Option<TranslateBarModel> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let prefs = &self.preferences.translate.prefs;
         let automatic = session.chat_auto_translate(chat_id);
         if !tracking_enabled(prefs.translate_chats, session.is_premium(), automatic)
@@ -281,7 +281,7 @@ impl QuillApp {
     /// tdesktop `Filler::addTranslate`: the header menu's Translate, offered
     /// when the user hid the bar of a chat that would otherwise show it.
     pub(in crate::ui) fn chat_translate_menu_offered(&self, chat_id: ChatId) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         let prefs = &self.preferences.translate.prefs;
@@ -419,7 +419,7 @@ impl QuillApp {
     /// counting toward the pump's in-flight cap.
     fn release_dialog_job(&mut self) {
         if let Some(job) = self.translate.dialog.as_ref().and_then(|d| d.job())
-            && let Some(live) = self.clients.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             live.driver.session.drop_text_translation(job);
         }
@@ -653,7 +653,7 @@ impl QuillApp {
 
     /// Whether the message menu offers Translate for `text` here.
     pub(super) fn translate_menu_offered(&self, chat_id: ChatId, text: &str) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         let secret = session

@@ -89,7 +89,7 @@ impl QuillApp {
         };
         let picked = open.ai.translate_style().clone();
         let styles = self
-            .session()
+            .window_session()
             .map(|s| s.messages.ai_compose.styles.styles().to_vec())
             .unwrap_or_default();
         let pill = |id: SharedString, selected: bool, glyph: AnyElement, title: String| {

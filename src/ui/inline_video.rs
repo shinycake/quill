@@ -213,7 +213,7 @@ impl QuillApp {
         ) {
             return 0;
         }
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return 0;
         };
         let look = self.bubble_look(cx);
@@ -252,7 +252,7 @@ impl QuillApp {
     ) {
         let window = self.windows.here().os();
         let videos = &self.players.inline_videos;
-        if let Some(session) = self.session() {
+        if let Some(session) = self.window_session() {
             videos.own(&session.account);
         }
         videos.frame_start(window, history_drawn, host, cx);
@@ -288,7 +288,7 @@ impl QuillApp {
         {
             return None;
         }
-        let session = self.session()?;
+        let session = self.window_session()?;
         // While it goes up the row shows its picture and the upload ring,
         // which a playing clip (drawn over the row) would hide.
         if crate::ui::message_media::upload_ui(message, Some(session)).is_some() {
@@ -376,7 +376,7 @@ impl QuillApp {
                 && session.should_prefetch_clip(message.chat_id, kind, file_id)
             {
                 self.defer_screen(cx, move |this, _| {
-                    if let Some(live) = this.clients.live.as_mut() {
+                    if let Some(live) = this.window_client_mut() {
                         let _ = live.driver.download_file(file_id, 1);
                     }
                 });

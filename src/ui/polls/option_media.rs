@@ -21,7 +21,7 @@ impl QuillApp {
         message_id: MessageId,
         index: usize,
     ) -> Option<PollOptionMedia> {
-        let message = self.session()?.loaded_message(chat_id, message_id)?;
+        let message = self.window_session()?.loaded_message(chat_id, message_id)?;
         match &message.content {
             MessageContent::Poll(poll) => poll.poll.options.get(index)?.media.clone(),
             _ => None,

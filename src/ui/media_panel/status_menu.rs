@@ -15,7 +15,7 @@ use quill::lang::tr_with;
 impl QuillApp {
     /// The status item a custom emoji's menu shows: none without Premium.
     pub(in crate::ui) fn menu_status_action(&self, emoji: Option<i64>) -> Option<MenuStatusAction> {
-        let premium = self.session().is_some_and(|s| s.my_is_premium());
+        let premium = self.window_session().is_some_and(|s| s.my_is_premium());
         menu_status_action(premium, self.current_status_id(), emoji?)
     }
 
@@ -47,7 +47,7 @@ impl QuillApp {
     /// What Undo would put back now: the account's status and its end.
     fn status_undo_now(&self) -> Option<StatusUndo> {
         let user = self
-            .session()
+            .window_session()
             .and_then(|s| s.my_user_id.and_then(|id| s.user(id)));
         match user {
             Some(user) => status_undo(user.emoji_status_id, user.emoji_status_until),

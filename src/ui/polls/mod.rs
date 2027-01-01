@@ -53,17 +53,15 @@ impl QuillApp {
         let Some((chat_id, message_id, _)) = self.chat_ui.pending_stop_poll.take() else {
             return;
         };
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = live.driver.stop_poll(chat_id, message_id);
             self.set_note(match result {
                 Ok(_) => StatusNote::silent(tr(keys::Q_MEDIA_STOPPING_POLL)),
                 Err(_) => StatusNote::error(tr(keys::Q_MEDIA_COULD_NOT_STOP_POLL)),
             });
-        } else if self.clients.demo.as_deref().is_some() {
+        } else if self.main_demo().is_some() {
             if let Some(history) = self
-                .clients
-                .demo
-                .as_deref_mut()
+                .window_demo_mut()
                 .and_then(|session| session.histories.get_mut(&chat_id.0))
                 && let Some(message) = history.messages.get_mut(&message_id.0)
                 && let MessageContent::Poll(poll_content) = &mut message.content
@@ -84,7 +82,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        if self.clients.demo.as_deref().is_some() {
+        if self.main_demo().is_some() {
             self.set_note(StatusNote::info(tr(
                 keys::Q_MEDIA_VOTER_LISTS_ARE_UNAVAILABLE_IN,
             )));
@@ -108,7 +106,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        if self.clients.demo.as_deref().is_some() {
+        if self.main_demo().is_some() {
             self.set_note(StatusNote::info(tr(
                 keys::Q_MEDIA_POLL_STATS_ARE_UNAVAILABLE_IN,
             )));
@@ -116,7 +114,7 @@ impl QuillApp {
             return;
         }
         let is_dark = super::chat_theme::is_dark_palette();
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live
                 .driver
                 .fetch_poll_vote_statistics(chat_id, message_id, is_dark)
@@ -134,7 +132,7 @@ impl QuillApp {
             view: PollView::Stats { option: None },
         });
         let can_get_voters = self
-            .session()
+            .window_session()
             .and_then(|session| session.loaded_message(chat_id, message_id))
             .is_some_and(|message| match &message.content {
                 MessageContent::Poll(content) => content.poll.can_get_voters,
@@ -155,7 +153,7 @@ impl QuillApp {
         };
         let (chat_id, message_id) = (dialog.chat_id, dialog.message_id);
         let option = dialog.view.option().unwrap_or(0);
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver
                 .refresh_stale_poll_voters(chat_id, message_id, option);
         }
@@ -165,7 +163,7 @@ impl QuillApp {
     /// stays as it is, with the option the user chose.
     fn retry_poll_stats(&mut self, chat_id: ChatId, message_id: MessageId, cx: &mut Context<Self>) {
         let is_dark = super::chat_theme::is_dark_palette();
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live
                 .driver
                 .fetch_poll_vote_statistics(chat_id, message_id, is_dark)
@@ -194,7 +192,7 @@ impl QuillApp {
         };
         dialog.select(option_index);
         let (chat_id, message_id) = (dialog.chat_id, dialog.message_id);
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live
                 .driver
                 .fetch_poll_voters(chat_id, message_id, option_index)
@@ -212,7 +210,7 @@ impl QuillApp {
         };
         let (chat_id, message_id) = (dialog.chat_id, dialog.message_id);
         let option_index = dialog.view.option().unwrap_or(0);
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live
                 .driver
                 .load_more_poll_voters(chat_id, message_id, option_index)
@@ -230,14 +228,14 @@ impl QuillApp {
     pub(super) fn poll_voter_name(&self, sender: &MessageSender) -> String {
         match sender {
             MessageSender::User { user_id } => self
-                .session()
+                .window_session()
                 .and_then(|session| session.user(*user_id))
                 .map(|user| user.display_name())
                 .unwrap_or_else(|| {
                     tr_with(keys::Q_MEDIA_USER, &[("user_id", &user_id.to_string())])
                 }),
             MessageSender::Chat { chat_id } => self
-                .session()
+                .window_session()
                 .and_then(|session| session.chats.get(chat_id))
                 .map(|chat| chat.title.clone())
                 .unwrap_or_else(|| {
@@ -256,7 +254,7 @@ impl QuillApp {
         let (chat_id, message_id) = (dialog.chat_id, dialog.message_id);
         let selected = dialog.view.option();
         let poll = self
-            .session()
+            .window_session()
             .and_then(|session| session.loaded_message(chat_id, message_id))
             .and_then(|message| match &message.content {
                 MessageContent::Poll(poll) => Some(poll.poll.clone()),
@@ -286,7 +284,7 @@ impl QuillApp {
             }
         }
         let fetch = selected.and_then(|index| {
-            self.session()
+            self.window_session()
                 .and_then(|session| {
                     session
                         .messages
@@ -383,7 +381,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let fetch = self
-            .session()
+            .window_session()
             .and_then(|session| session.messages.poll_stats.get(&(chat_id.0, message_id.0)))
             .cloned();
         let mut section = div().flex().flex_col().gap_1().pb_2();
@@ -438,7 +436,7 @@ impl QuillApp {
         option_id: &str,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = live
                 .driver
                 .send_poll_answer_for_option(chat_id, message_id, option_id);
@@ -449,7 +447,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.clients.demo.as_deref().is_some() {
+        if self.main_demo().is_some() {
             self.apply_demo_poll_vote(chat_id, message_id, option_id);
             self.set_note(StatusNote::silent(tr(keys::Q_MEDIA_VOTE_UPDATED_DEMO)));
             cx.notify();
@@ -463,7 +461,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.retract_poll_vote(chat_id, message_id) {
@@ -471,7 +469,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_MEDIA_COULD_NOT_RETRACT_THE_VOTE)),
                 },
             );
-        } else if let Some(session) = self.clients.demo.as_deref_mut()
+        } else if let Some(session) = self.window_demo_mut()
             && let Some(message) = session
                 .histories
                 .get_mut(&chat_id.0)
@@ -509,7 +507,7 @@ impl QuillApp {
     ) {
         // The entries hide where a poll cannot go; this covers a bot's
         // button and a rights change since the menu drew.
-        let takes_polls = self.session().is_none_or(|session| {
+        let takes_polls = self.window_session().is_none_or(|session| {
             session
                 .open_chat_id()
                 .and_then(|id| session.chats.get(&id.0))
@@ -526,7 +524,7 @@ impl QuillApp {
             return;
         }
         let in_channel = self
-            .session()
+            .window_session()
             .and_then(|s| s.open_chat_id().and_then(|id| s.chats.get(&id.0)))
             .is_some_and(|chat| chat.is_channel());
         // A schedule step left by the box before must not open with this one.
@@ -552,7 +550,7 @@ impl QuillApp {
         if let Some(request) = request {
             // A poll already out still goes as the reply it was sent as.
             self.chat_ui.set_reply(None);
-            if let Some(live) = self.clients.live.as_mut() {
+            if let Some(live) = self.window_client_mut() {
                 live.driver.session.acks.forget(request);
             }
         }
@@ -568,9 +566,7 @@ impl QuillApp {
         };
         let request = dialog.send.request();
         let answer = self
-            .clients
-            .live
-            .as_mut()
+            .window_client_mut()
             .and_then(|live| dialog.send.settle(&mut live.driver.session.acks));
         // The Stars confirmation was cancelled: the box is back to editing,
         // and nothing failed.

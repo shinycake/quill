@@ -31,7 +31,7 @@ impl QuillApp {
         let edit_gone = self
             .chat_ui
             .pending_edit()
-            .zip(self.session())
+            .zip(self.window_session())
             .is_some_and(|(edit, session)| session.edit_target_gone(edit));
         if edit_gone {
             // The delete asked from this edit took the message: that is
@@ -54,7 +54,7 @@ impl QuillApp {
     pub(super) fn reply_for_send(&mut self, cx: &mut Context<Self>) -> Option<ComposerReplyTo> {
         self.cancel_gone_reply(cx);
         let reply = self.chat_ui.reply()?;
-        Some(match self.session() {
+        Some(match self.window_session() {
             Some(session) => reply.effective(session),
             None => reply.clone(),
         })
@@ -79,7 +79,7 @@ impl QuillApp {
         chat_id: ChatId,
     ) -> Option<SendReply> {
         let reply = reply?;
-        match self.session() {
+        match self.window_session() {
             Some(session) => reply.effective(session).send_reply(chat_id),
             None => reply.send_reply(chat_id),
         }
@@ -99,7 +99,7 @@ impl QuillApp {
         };
         #[cfg(test)]
         REPLY_FETCHES.with(|asked| asked.borrow_mut().push((chat_id, message_id)));
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.fetch_composer_reply_target(chat_id, message_id);
         }
     }
@@ -108,7 +108,7 @@ impl QuillApp {
         let reply_gone =
             self.chat_ui
                 .reply()
-                .zip(self.session())
+                .zip(self.window_session())
                 .is_some_and(|(reply, session)| {
                     session.message_deleted(reply.chat_id, reply.message_id)
                 });

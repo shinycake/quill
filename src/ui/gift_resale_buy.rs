@@ -87,7 +87,7 @@ impl QuillApp {
             .value()
             .to_string();
         let hide = self.payments.gift_inputs.hide_name;
-        match self.clients.live.as_mut() {
+        match self.window_client_mut() {
             Some(live) => {
                 if live.driver.buy_gift_resale(price, &text, hide).is_err() {
                     self.set_note(StatusNote::error(tr(keys::Q_MONEY_COULDNT_BUY_THE_GIFT)));
@@ -104,7 +104,7 @@ impl QuillApp {
 
     pub(super) fn resale_buy_box(&mut self, cx: &mut Context<Self>) -> BoxView {
         let roots = self.media_display_roots();
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return BoxView::new(tr(keys::Q_REST_BUY), div());
         };
         let Some(buy) = session.payments.gift_market.buy.as_ref() else {

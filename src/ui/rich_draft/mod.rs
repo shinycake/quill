@@ -155,7 +155,7 @@ impl QuillApp {
             return None;
         }
         let chat_id = self.open_chat_id()?;
-        let session = self.session()?;
+        let session = self.window_session()?;
         let topic = session.open_draft_topic(chat_id);
         if !session.accepts_composer_draft(chat_id, topic) {
             return None;
@@ -349,7 +349,7 @@ impl QuillApp {
             cx.notify();
             return true;
         }
-        let premium = self.session().is_some_and(Session::my_is_premium);
+        let premium = self.window_session().is_some_and(Session::my_is_premium);
         if premium {
             self.submit_rich_composer(rich.blocks(), once, window, cx);
         } else if rich.uses_premium_formatting() {
@@ -371,7 +371,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let limit = self
-            .session()
+            .window_session()
             .map_or(0, |session| session.messages.message_text_length_max);
         let limit = usize::try_from(limit).unwrap_or(0);
         let plain = rich.plain_markup().filter(|plain| {

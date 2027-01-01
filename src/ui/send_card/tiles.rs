@@ -392,7 +392,7 @@ impl QuillApp {
                 self.pending_attachments().len(),
                 self.composer_group_media_effective(),
             )
-            && self.session().is_some_and(|session| {
+            && self.window_session().is_some_and(|session| {
                 session
                     .open_chat_id()
                     .is_some_and(|chat| session_allows_cover(session, chat))

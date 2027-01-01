@@ -59,7 +59,7 @@ impl QuillApp {
         let Some(super::history_row::HistoryRow::Single(row)) = self.history.rows.get(ix) else {
             return;
         };
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         if !session.settings.media_prefs.autoplay_gifs
@@ -156,7 +156,9 @@ impl QuillApp {
         mime: String,
         cx: &mut Context<Self>,
     ) {
-        let open_chat = self.session().and_then(|session| session.open_chat_id());
+        let open_chat = self
+            .window_session()
+            .and_then(|session| session.open_chat_id());
         if let Some(chat) = open_chat {
             self.playback
                 .autoplayed_gifs
@@ -183,7 +185,10 @@ impl QuillApp {
         demand: Demand,
         cx: &mut Context<Self>,
     ) {
-        let Some(chat_id) = self.session().and_then(|session| session.open_chat_id()) else {
+        let Some(chat_id) = self
+            .window_session()
+            .and_then(|session| session.open_chat_id())
+        else {
             return;
         };
         let window = self.windows.here();
@@ -191,10 +196,13 @@ impl QuillApp {
     }
 
     fn play_gif_file(&mut self, message_id: MessageId, file_id: FileId, cx: &mut Context<Self>) {
-        let Some(chat_id) = self.session().and_then(|session| session.open_chat_id()) else {
+        let Some(chat_id) = self
+            .window_session()
+            .and_then(|session| session.open_chat_id())
+        else {
             return;
         };
-        let path = self.session().and_then(|session| {
+        let path = self.window_session().and_then(|session| {
             session
                 .media
                 .files
@@ -263,7 +271,11 @@ impl QuillApp {
             // The first picture plays while the rest decode.
             if let Ok(clip) = first_in.await {
                 let _ = this.update(cx, |this, cx| {
-                    if this.session().and_then(|session| session.open_chat_id()) == Some(chat_id) {
+                    if this
+                        .window_session()
+                        .and_then(|session| session.open_chat_id())
+                        == Some(chat_id)
+                    {
                         this.gif_started(chat_id, message_id, clip, cx);
                     }
                 });
@@ -290,7 +302,7 @@ impl QuillApp {
     }
 
     fn open_chat_animation(&self, message_id: MessageId) -> bool {
-        self.session().is_some_and(|session| {
+        self.window_session().is_some_and(|session| {
             session
                 .open_chat_id()
                 .and_then(|chat| session.loaded_message(chat, message_id))
@@ -302,7 +314,7 @@ impl QuillApp {
     /// (`InlineTile::decode_edge`, capped at `INLINE_MAX_EDGE`).
     fn gif_decode_edge(&self, message_id: MessageId, cx: &mut Context<Self>) -> u32 {
         let scale = self.players.inline_videos.scale();
-        let message = self.session().and_then(|session| {
+        let message = self.window_session().and_then(|session| {
             let chat = session.open_chat_id()?;
             session.loaded_message(chat, message_id)
         });
@@ -360,8 +372,10 @@ impl QuillApp {
         let message_id = key.message;
         // Playing is the open chat's: the same id in another chat is not
         // this decode's row.
-        let in_open_chat =
-            self.session().and_then(|session| session.open_chat_id()) == Some(key.chat);
+        let in_open_chat = self
+            .window_session()
+            .and_then(|session| session.open_chat_id())
+            == Some(key.chat);
         if !in_open_chat || !self.gif_playing(key.chat, message_id) {
             // Another chat is open: this decode's row is not on screen.
             return;

@@ -182,7 +182,7 @@ impl QuillApp {
 
     /// Whether looping is on (Settings → Chat → "Loop animated stickers").
     fn loop_stickers(&self) -> bool {
-        self.session()
+        self.window_session()
             .is_none_or(|s| s.settings.media_prefs.loop_animated_stickers)
     }
 
@@ -203,7 +203,7 @@ impl QuillApp {
         file: FileId,
         cx: &mut Context<QuillApp>,
     ) -> Option<std::path::PathBuf> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let path = session
             .media
             .files
@@ -216,7 +216,7 @@ impl QuillApp {
         {
             // Asked for after this frame: rendering borrows the app.
             self.defer_screen(cx, move |this, _| {
-                if let Some(live) = this.clients.live.as_mut() {
+                if let Some(live) = this.window_client_mut() {
                     let _ = live.driver.download_file(file, 1);
                 }
             });
@@ -548,7 +548,7 @@ impl QuillApp {
         if power_saving::on(power_saving::Flag::EmojiChat) {
             return out;
         }
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return out;
         };
         let wanted: Vec<_> = text
@@ -671,7 +671,7 @@ impl QuillApp {
         }
         use quill::text::TextEntityKind;
         let mut out = PreviewEmoji::default();
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return out;
         };
         let roots = self.media_display_roots();
@@ -720,7 +720,7 @@ impl QuillApp {
     ) -> HashMap<i64, ImageSource> {
         use quill::text::TextEntityKind;
         let mut out = HashMap::new();
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return out;
         };
         let roots = self.media_display_roots();

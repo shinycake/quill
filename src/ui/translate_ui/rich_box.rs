@@ -44,7 +44,7 @@ impl QuillApp {
         if message.id.0 <= 0 {
             return false;
         }
-        let already_translated = self.session().is_some_and(|s| {
+        let already_translated = self.window_session().is_some_and(|s| {
             s.chat_translated_to(chat_id).is_some_and(|to| {
                 matches!(
                     s.message_translation(chat_id, message.id, to),
@@ -71,7 +71,7 @@ impl QuillApp {
         let Some(chat_id) = self.open_chat_id() else {
             return;
         };
-        let secret = self.session().is_some_and(|s| {
+        let secret = self.window_session().is_some_and(|s| {
             s.chats
                 .get(&chat_id.0)
                 .is_some_and(|chat| matches!(chat.kind, ChatKind::Secret { .. }))
@@ -127,7 +127,7 @@ impl QuillApp {
                 ..
             } => {
                 shown.ask = TranslateAsk::Idle;
-                if let Some(live) = self.clients.live.as_mut()
+                if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place)
                     && let Err(err) = live.driver.translate_message(chat_id, message_id, to)
                 {
                     shown.ask = TranslateAsk::Refused;
@@ -138,7 +138,7 @@ impl QuillApp {
                 }
             }
             TranslateSource::Selection { text, .. } => {
-                if let Some(live) = self.clients.live.as_mut() {
+                if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
                     if let TranslateAsk::Job(old) = shown.ask {
                         live.driver.session.drop_text_translation(old);
                     }
@@ -159,7 +159,7 @@ impl QuillApp {
                 message_id,
                 ..
             } => {
-                if let Some(live) = self.clients.live.as_mut() {
+                if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
                     if let TranslateAsk::Job(old) = shown.ask {
                         live.driver.session.drop_text_translation(old);
                     }
@@ -183,7 +183,7 @@ impl QuillApp {
                 }
             }
             TranslateSource::RichDraft { chat_id, rich } => {
-                if let Some(live) = self.clients.live.as_mut() {
+                if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
                     if let TranslateAsk::Job(old) = shown.ask {
                         live.driver.session.drop_text_translation(old);
                     }
@@ -223,7 +223,7 @@ impl QuillApp {
     /// The translation the box shows right now.
     pub(super) fn dialog_translation(&self) -> Option<Translation> {
         let dialog = self.translate.dialog.as_ref()?;
-        let session = self.session()?;
+        let session = self.window_session()?;
         let shown = dialog.current_box()?;
         if shown.ask == TranslateAsk::Refused {
             return Some(Translation::failed(String::new()));
@@ -288,7 +288,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let source = self
-            .session()
+            .window_session()
             .and_then(|s| s.loaded_message(chat_id, message_id))
             .and_then(|m| {
                 let effective = effective_content(&m.content, m.ephemeral.as_ref());
@@ -389,7 +389,7 @@ impl QuillApp {
         let theme = cx.theme();
         let (muted, border, primary) = (theme.muted_foreground, theme.border, theme.primary);
         let copy_blocked = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.chat_has_protected_content(chat_id));
         let long = original.chars().count() > LONG_ORIGINAL || original.contains('\n');
         let collapsed = long && !expanded;
@@ -473,7 +473,7 @@ impl QuillApp {
         let theme = cx.theme();
         let (muted, border, primary) = (theme.muted_foreground, theme.border, theme.primary);
         let copy_blocked = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.chat_has_protected_content(chat_id));
         let plain = original.copy_text();
         let long = plain.chars().count() > LONG_ORIGINAL

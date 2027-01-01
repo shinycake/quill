@@ -58,7 +58,7 @@ fn text_block(text: impl Into<SharedString>) -> Div {
 
 /// The step of the open picker, `None` when no picker is open.
 pub(super) fn stage_view(app: &QuillApp, cx: &mut Context<QuillApp>) -> Option<StageView> {
-    let session = app.session()?;
+    let session = app.window_session()?;
     let picker = session.payments.gifts_manage.transfer()?;
     let gift = session
         .payments

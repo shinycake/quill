@@ -140,10 +140,10 @@ impl QuillApp {
         self.open_box(crate::ui::shell::DialogKind::QuickReplies);
         // A new look: the last refusal's line goes, and a shortcut whose
         // load failed is asked for once more.
-        if let Some(session) = self.session_mut() {
+        if let Some(session) = self.window_session_mut() {
             session.settings.quick_replies.reopen();
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.ensure_quick_reply_shortcuts();
         }
         cx.notify();
@@ -160,7 +160,7 @@ impl QuillApp {
     /// answer.
     fn forget_quick_reply_stage(&mut self, stage: PaneStage) {
         if let PaneStage::Saving { request, .. } | PaneStage::Deleting { request, .. } = stage
-            && let Some(session) = self.session_mut()
+            && let Some(session) = self.window_session_mut()
         {
             session.acks.forget(request);
         }
@@ -181,7 +181,7 @@ impl QuillApp {
             View::Name {
                 rename_of: Some(id),
             } => self
-                .session()
+                .window_session()
                 .and_then(|s| s.settings.quick_replies.shortcuts.get(id))
                 .map(|s| s.name.clone())
                 .unwrap_or_default(),
@@ -212,7 +212,7 @@ impl QuillApp {
 
     /// Anything that needs a live session says so in demo mode.
     fn quick_replies_live(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.clients.live.as_ref().is_some() {
+        if self.window_client().is_some() {
             return true;
         }
         self.quick_replies_error(tr(keys::Q_OPS_QUICK_REPLIES_NEED_A_LIVE), cx);
@@ -234,7 +234,7 @@ impl QuillApp {
             return !saving;
         };
         let resolved = id.or_else(|| {
-            self.session()
+            self.window_session()
                 .and_then(|s| s.settings.quick_replies.by_name(&name))
                 .map(|s| s.id)
         });
@@ -268,16 +268,16 @@ impl QuillApp {
                 dialog.pane.stage = PaneStage::default();
             }
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.ensure_quick_reply_messages(shortcut_id);
         }
         // A failed load is settled too: the poll stops, and the next open
         // of the box asks again.
         let settled = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.settings.quick_replies.messages_settled(shortcut_id));
         cx.notify();
-        (settled || self.clients.live.as_ref().is_none()) && !saving
+        (settled || self.window_client().is_none()) && !saving
     }
 
     /// The answer of the request the screen waits for: an accepted text is
@@ -295,16 +295,14 @@ impl QuillApp {
             return false;
         };
         let answered = self
-            .clients
-            .live
-            .as_ref()
+            .window_client()
             .is_none_or(|live| live.driver.session.requests.get(request).is_none());
         if !answered {
             return true;
         }
         // The answer of this request, not the dialog's last error: a request
         // that left flight with no answer was not accepted either.
-        let accepted = self.clients.live.as_mut().is_none_or(|live| {
+        let accepted = self.window_client_mut().is_none_or(|live| {
             live.driver.session.acks.take(request) == Some(quill::state::Answer::Done)
         });
         match stage {
@@ -400,7 +398,7 @@ impl QuillApp {
             }
         };
         let existing = self
-            .session()
+            .window_session()
             .and_then(|s| s.settings.quick_replies.by_name(&name))
             .map(|s| (s.id, s.name.clone()));
         match (rename_of, existing) {
@@ -418,7 +416,7 @@ impl QuillApp {
                 if !self.quick_replies_live(cx) {
                     return;
                 }
-                if let Some(live) = self.clients.live.as_mut()
+                if let Some(live) = self.window_client_mut()
                     && live.driver.rename_quick_reply(id, &name).is_err()
                 {
                     self.quick_replies_error(tr(keys::Q_OPS_COULD_NOT_SEND_THE_NEW), cx);
@@ -452,14 +450,10 @@ impl QuillApp {
         }
         let sent = match (editing, id) {
             (Some(message_id), Some(id)) => self
-                .clients
-                .live
-                .as_mut()
+                .window_client_mut()
                 .map(|live| live.driver.edit_quick_reply_text(id, message_id, &text)),
             (None, _) => self
-                .clients
-                .live
-                .as_mut()
+                .window_client_mut()
                 .map(|live| live.driver.add_quick_reply_text(&name, &text)),
             _ => None,
         };
@@ -472,7 +466,7 @@ impl QuillApp {
         let Some(request) = request else {
             return;
         };
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.acks.expect(request);
         }
         let poll = self.quick_replies_poll(window, cx);
@@ -537,7 +531,7 @@ impl QuillApp {
             // Another action: the question is not asked any more.
             dialog.pane.stage = PaneStage::Editing { editing };
         }
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live
                 .driver
                 .delete_quick_reply_message(shortcut_id, message_id)
@@ -569,7 +563,7 @@ impl QuillApp {
             return;
         }
         let has_messages = self
-            .session()
+            .window_session()
             .is_some_and(|s| !s.settings.quick_replies.messages_of(id).is_empty());
         let confirmed = matches!(dialog.pane.stage, PaneStage::ConfirmDelete { .. });
         if has_messages && !confirmed {
@@ -585,13 +579,11 @@ impl QuillApp {
             return;
         }
         let sent = self
-            .clients
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.delete_quick_reply_shortcut(id));
         match sent {
             Some(Ok(Some(request))) => {
-                if let Some(live) = self.clients.live.as_mut() {
+                if let Some(live) = self.window_client_mut() {
                     live.driver.session.acks.expect(request);
                 }
                 let poll = self.quick_replies_poll(window, cx);
@@ -614,7 +606,7 @@ impl QuillApp {
 
     /// The first `/` in a chat asks for the shortcuts (once per session).
     pub(in crate::ui) fn load_quick_replies_for_menu(&mut self) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.ensure_quick_reply_shortcuts();
         }
     }
@@ -648,7 +640,7 @@ impl QuillApp {
     fn send_quick_reply_to(&mut self, chat_id: ChatId, shortcut_id: i32, cx: &mut Context<Self>) {
         self.screen.connection.set_note_for(
             &self.screen.windows,
-            match self.clients.live.as_mut() {
+            match self.clients.of_window_mut(self.screen.windows.in_place) {
                 Some(live) => match live.driver.send_quick_reply(chat_id, shortcut_id) {
                     Ok(()) => StatusNote::silent(tr(keys::Q_OPS_SENDING_QUICK_REPLY)),
                     Err(_) => StatusNote::error(tr(keys::Q_OPS_COULD_NOT_SEND_THE_QUICK)),

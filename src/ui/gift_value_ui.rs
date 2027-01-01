@@ -137,7 +137,7 @@ fn with_bold(text: String, bold: &str) -> StyledText {
 
 impl QuillApp {
     fn gift_value_mut(&mut self) -> Option<&mut Option<GiftValueLookup>> {
-        self.session_mut()
+        self.window_session_mut()
             .map(|session| &mut session.payments.hub.gift_value)
     }
 
@@ -146,7 +146,7 @@ impl QuillApp {
     /// and anything else cannot be asked: the box says so, with a way out
     /// (it is not left on the loading pill for good).
     pub(super) fn open_gift_value(&mut self, lookup: GiftValueLookup, cx: &mut Context<Self>) {
-        match self.clients.live.as_mut() {
+        match self.window_client_mut() {
             Some(live) => {
                 let _ = live.driver.request_gift_value(lookup);
             }
@@ -180,7 +180,7 @@ impl QuillApp {
     /// very gift: another gift's box does not keep it. A value that is already
     /// known stays for the next "learn more".
     pub(super) fn drop_orphaned_gift_value(&mut self) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let hub = &session.payments.hub;
@@ -224,7 +224,7 @@ impl QuillApp {
     /// place of this box (tdesktop `ShowStarGiftResale`).
     fn gift_value_open_resale(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let target = self
-            .session()
+            .window_session()
             .and_then(|s| s.payments.hub.gift_value.as_ref())
             .map(|lookup| (lookup.regular_gift_id, lookup.title.clone()));
         self.close_gift_value(cx);
@@ -238,7 +238,7 @@ impl QuillApp {
     /// https only and through the link policy.
     fn gift_value_open_fragment(&mut self, cx: &mut Context<Self>) {
         let Some(url) = self
-            .session()
+            .window_session()
             .and_then(|s| s.payments.hub.gift_value.as_ref())
             .and_then(|lookup| lookup.info())
             .and_then(|info| fragment_link(info).map(str::to_string))
@@ -281,7 +281,7 @@ impl QuillApp {
             });
         app.update(cx, |this, cx| {
             let roots = this.media_display_roots();
-            let Some(session) = this.session() else {
+            let Some(session) = this.window_session() else {
                 return dialog.on_close(on_close);
             };
             let Some(lookup) = session.payments.hub.gift_value.clone() else {
@@ -508,7 +508,7 @@ crate::ui::shell::register_dialogs! {
     GiftValue => DialogSpec::new(
         3858,
         |app| {
-            app.session().is_some_and(|s| {
+            app.window_session().is_some_and(|s| {
                 s.payments
                     .hub
                     .gift_value

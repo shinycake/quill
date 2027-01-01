@@ -30,7 +30,7 @@ impl QuillApp {
     ) {
         let asks = !self.share.is_ticked(id)
             && self
-                .session()
+                .window_session()
                 .is_some_and(|session| needs_topic(session, id));
         if asks {
             self.share.forward.set_step(BoxStep::Topics(id));
@@ -46,7 +46,7 @@ impl QuillApp {
     pub(super) fn forward_topic_step(&self) -> Option<ChatId> {
         match self.share.forward.step() {
             BoxStep::Topics(chat_id) => self
-                .session()
+                .window_session()
                 .is_some_and(|session| needs_topic(session, chat_id))
                 .then_some(chat_id),
             BoxStep::Chats => None,
@@ -69,7 +69,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let closed = topic.forum_topic_id().is_some_and(|id| {
-            self.session().is_some_and(|session| {
+            self.window_session().is_some_and(|session| {
                 session
                     .ordered_forum_topic_refs(chat_id)
                     .iter()
@@ -122,7 +122,7 @@ impl QuillApp {
     pub(super) fn forward_topic_body(&self, chat_id: ChatId, cx: &mut Context<Self>) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         let title = self
-            .session()
+            .window_session()
             .and_then(|s| s.chats.get(&chat_id.0))
             .map(|chat| chat.title.clone())
             .unwrap_or_default();
@@ -235,7 +235,7 @@ impl QuillApp {
             list = list.child(row);
         }
         let direct = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.is_direct_messages_admin(chat_id));
         list = list.children(if !direct {
             self.forum_topics_tail(chat_id, gpui_kit::Axis::Vertical, cx)

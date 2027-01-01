@@ -62,7 +62,7 @@ impl QuillApp {
         picked: &StyleChoice,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return div().into_any_element();
         };
         let owner = cx.entity().downgrade();
@@ -167,7 +167,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let creator = self
-            .session()
+            .window_session()
             .and_then(|s| s.messages.ai_compose.styles.find(name))
             .is_some_and(|style| style.is_creator);
         let app = cx.entity().downgrade();
@@ -205,7 +205,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let sent = self.clients.live.as_mut().map(|live| {
+        let sent = self.window_client_mut().map(|live| {
             if creator {
                 live.driver.delete_text_composition_style(name)
             } else {

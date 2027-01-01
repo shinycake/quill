@@ -42,7 +42,7 @@ impl QuillApp {
             };
             self.set_media_panel_mode(PanelMode::Reaction(target, Default::default()));
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // Loads the installed custom emoji packs.
             let _ = live.driver.open_media_panel();
         }
@@ -67,7 +67,7 @@ impl QuillApp {
     fn painted_message(&self, chat_id: ChatId, message_id: MessageId) -> Option<Bounds<Pixels>> {
         let album = self.album_of(chat_id, message_id);
         let grouped = self
-            .session()
+            .window_session()
             .and_then(|s| s.loaded_message(chat_id, message_id))
             .map(|m| m.media_album_id)
             .filter(|id| *id != 0 && album.len() > 1);
@@ -90,7 +90,7 @@ impl QuillApp {
         });
         self.retry_reaction_art();
         self.enter_selector_mode(PanelMode::QuickReaction(position));
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // Loads the installed custom emoji packs.
             let _ = live.driver.open_media_panel();
         }
@@ -106,7 +106,7 @@ impl QuillApp {
     ) -> bool {
         // A cell draws an emoji with U+FE0F; the reaction goes by the name
         // TDLib offered it under, or a pick is refused.
-        let choice = match (choice, self.session()) {
+        let choice = match (choice, self.window_session()) {
             (quill::state::ReactionChoice::Emoji(shown), Some(session)) => {
                 let target = self.pickers.media_panel.reaction();
                 let name = session.reaction_name(target.map(|t| (t.chat_id, t.message_id)), &shown);

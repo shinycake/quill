@@ -24,7 +24,7 @@ impl QuillApp {
     pub(super) fn chosen_category_name(&self) -> Option<SharedString> {
         let source = self.pickers.media_panel.category.as_ref()?;
         let category = self
-            .session()?
+            .window_session()?
             .stickers
             .emoji
             .sticker_categories
@@ -42,7 +42,7 @@ impl QuillApp {
     /// Whether the sticker at `ix` of `source` is listed: Premium stickers
     /// are hidden where Premium is out of reach for the account.
     pub(super) fn sticker_listed(&self, source: StickerSource, ix: usize) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return true;
         };
         session.premium_badges_shown()
@@ -80,16 +80,16 @@ impl QuillApp {
     /// icons.
     pub(super) fn sticker_category_strip(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let idle = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.stickers.emoji.sticker_categories.is_idle());
-        if idle && self.clients.live.as_ref().is_some() {
+        if idle && self.window_client().is_some() {
             self.defer_screen(cx, move |this, _| {
-                if let Some(live) = this.clients.live.as_mut() {
+                if let Some(live) = this.window_client_mut() {
                     let _ = live.driver.fetch_sticker_categories();
                 }
             });
         }
-        let session = self.session()?;
+        let session = self.window_session()?;
         let categories = session.stickers.emoji.sticker_categories.data()?;
         if categories.is_empty() {
             return None;
@@ -156,7 +156,7 @@ impl QuillApp {
             .collect();
         if !icon_files.is_empty() {
             self.defer_screen(cx, move |this, _| {
-                if let Some(live) = this.clients.live.as_mut() {
+                if let Some(live) = this.window_client_mut() {
                     let _ = live.driver.ensure_media_files(&icon_files);
                 }
             });

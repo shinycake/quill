@@ -39,7 +39,7 @@ impl QuillApp {
     /// chats where TDLib reports a selectable sender. A click opens the
     /// menu above it.
     pub(super) fn send_as_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat_id = session.open_chat_id()?;
         let sender = session.selected_message_sender(chat_id)?;
         let name = session.message_sender_title(sender);
@@ -83,8 +83,8 @@ impl QuillApp {
 
     /// The menu's Retry after the list failed to load.
     fn retry_send_as(&mut self, cx: &mut Context<Self>) {
-        let chat = self.session().and_then(|s| s.open_chat_id());
-        if let (Some(chat), Some(live)) = (chat, self.clients.live.as_mut()) {
+        let chat = self.window_session().and_then(|s| s.open_chat_id());
+        if let (Some(chat), Some(live)) = (chat, self.window_client_mut()) {
             let _ = live.driver.get_chat_available_message_senders(chat);
         }
         cx.notify();
@@ -94,7 +94,7 @@ impl QuillApp {
     /// pick, so the menu stays shut (tdesktop shows the button only for a
     /// non-empty list).
     pub(super) fn send_as_list_empty(&self) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         session.open_chat_id().is_some_and(|chat| {
@@ -105,8 +105,8 @@ impl QuillApp {
     pub(super) fn toggle_send_as(&mut self, cx: &mut Context<Self>) {
         self.chat_ui.send_as_open = !self.chat_ui.send_as_open && !self.send_as_list_empty();
         if self.chat_ui.send_as_open {
-            let chat = self.session().and_then(|s| s.open_chat_id());
-            if let (Some(chat), Some(live)) = (chat, self.clients.live.as_mut()) {
+            let chat = self.window_session().and_then(|s| s.open_chat_id());
+            if let (Some(chat), Some(live)) = (chat, self.window_client_mut()) {
                 let _ = live.driver.get_chat_available_message_senders(chat);
             }
         }
@@ -127,7 +127,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.set_chat_message_sender(chat_id, sender) {
@@ -145,7 +145,7 @@ impl QuillApp {
     /// The menu: a header and one row per identity (`chatMessageSender`),
     /// the current one ticked, premium-only ones dimmed with a lock.
     fn send_as_menu(&self, cx: &mut Context<Self>) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let chat_id = session.and_then(|s| s.open_chat_id());
         let current = chat_id.and_then(|id| session.and_then(|s| s.selected_message_sender(id)));
         let senders = match (session, chat_id) {
@@ -293,7 +293,7 @@ impl QuillApp {
     fn demo_send_as(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         use quill::telegram::envelope::AvailableMessageSender;
         let chat = ChatId(12);
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.window_demo_mut() {
             session.open_chat(chat);
             let me = MessageSender::User { user_id: 11 };
             session.chats_state.chat_message_sender.insert(chat.0, me);

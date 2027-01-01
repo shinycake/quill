@@ -22,18 +22,18 @@ impl QuillApp {
         let wanted = !self.refused_while_locked()
             && (self.pickers.media_panel.shows_gifs() || self.windows.slot_shows_gifs());
         let open = self
-            .session()
+            .main_session()
             .is_some_and(|session| session.stickers.gifs.open);
         if wanted == open {
             return;
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             if wanted {
                 let _ = live.driver.open_gif_panel();
             } else {
                 live.driver.close_gif_panel();
             }
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             if wanted {
                 session.stickers.gifs.open = true;
             } else {

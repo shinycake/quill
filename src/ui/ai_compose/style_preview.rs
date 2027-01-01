@@ -58,14 +58,12 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let sent = match self.clients.live.as_mut() {
+        let sent = match self.window_client_mut() {
             Some(live) => live.driver.search_text_composition_style(&name).ok(),
             // A screenshot demo answers through its session, to a request of
             // its own.
             None => self
-                .clients
-                .demo
-                .as_deref_mut()
+                .window_demo_mut()
                 .map(|session| session.request(quill::state::RequestPurpose::Other, None)),
         };
         let Some(request) = sent else {
@@ -98,9 +96,7 @@ impl QuillApp {
             return;
         }
         let sent = self
-            .clients
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.add_text_composition_style(name));
         match sent {
             Some(Ok(request)) => {
@@ -240,7 +236,7 @@ impl QuillApp {
         let name = preview.name.clone();
         cx.notify();
         let number = i32::try_from(number).unwrap_or(i32::MAX);
-        let sent = self.clients.live.as_mut().and_then(|live| {
+        let sent = self.window_client_mut().and_then(|live| {
             live.driver
                 .get_text_composition_style_example(&name, number)
                 .ok()
@@ -382,7 +378,7 @@ impl QuillApp {
         );
         let loading = preview.examples.loading() || preview.style().is_none();
         let max = self
-            .session()
+            .window_session()
             .and_then(|s| s.messages.ai_compose.limits.example_count);
         let another = preview.style().is_some() && preview.examples.can_show_another(max);
         let angle = preview
@@ -471,7 +467,7 @@ impl QuillApp {
         style: &TextCompositionStyle,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let used = (style.install_count > 0).then(|| {
             trn_with(
                 keys::AI_COMPOSE_TONE_PREVIEW_USED_BY,
@@ -547,7 +543,7 @@ impl QuillApp {
             .as_ref()
             .is_some_and(AiStylePreview::adding);
         let installed = self
-            .session()
+            .window_session()
             .and_then(|s| s.messages.ai_compose.styles.find(&style.name))
             .filter(|saved| saved.is_custom);
         let name = style.name.clone();

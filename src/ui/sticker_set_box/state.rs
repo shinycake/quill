@@ -540,7 +540,7 @@ impl crate::ui::on_screen::Farewell for StickerSetBoxUi {
         _: &mut gpui_kit::Context<crate::ui::app::QuillApp>,
     ) {
         app.sticker_box.reset();
-        if let Some(session) = app.session_mut() {
+        if let Some(session) = app.main_session_mut() {
             session.stickers.sticker_set_view = None;
         }
     }

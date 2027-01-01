@@ -232,7 +232,7 @@ impl QuillApp {
         let composer = self.composer.read(cx);
         let selection = composer.selected_range();
         let generation = self
-            .session()
+            .window_session()
             .map_or(0, |s| s.stickers.emoji.keyword_lookups.generation);
         let on = self.emoji_words_on() && !self.chat_ui.is_editing();
         let skip = composer.spans().iter().filter(|span| {
@@ -272,12 +272,12 @@ impl QuillApp {
         };
         let blocked = &self.chat_prefs.emoji_word_blocklist;
         found.retain(|c| !ui.ignored.contains(&c.normalized) && !blocked.contains(&c.normalized));
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live
                 .driver
                 .lookup_emoji_keywords(found.iter().map(|c| c.normalized.as_str()));
         }
-        let highlights = match self.session() {
+        let highlights = match self.window_session() {
             Some(session) => {
                 let lookups = &session.stickers.emoji.keyword_lookups;
                 pick(&found, |q| lookups.answer(q))
@@ -455,7 +455,7 @@ impl QuillApp {
             range: h.range.clone(),
             query: h.normalized.clone(),
         };
-        let session = self.session();
+        let session = self.window_session();
         let keywords = session.and_then(|s| s.stickers.emoji.keyword_lookups.answer(&h.normalized));
         let recent = session
             .map(|s| s.settings.media_prefs.recent_emoji.as_slice())

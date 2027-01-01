@@ -77,7 +77,7 @@ fn is_photo_file(path: &Path) -> bool {
 impl QuillApp {
     /// The profile row for a bot the viewer owns (`userTypeBot.can_be_edited`).
     pub(super) fn bot_edit_row(&self, bot_id: i64, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let user = self.session()?.user(bot_id)?;
+        let user = self.window_session()?.user(bot_id)?;
         if !user.is_bot || !user.can_be_edited {
             return None;
         }
@@ -102,7 +102,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_MEDIA_DEMO_MODE_EDITING_A_BOT)));
             cx.notify();
             return;
@@ -149,7 +149,10 @@ impl QuillApp {
         let EditStage::Loading { asked } = dialog.stage else {
             return;
         };
-        let Some(edit) = self.session().and_then(|s| s.bots.owned.edit.clone()) else {
+        let Some(edit) = self
+            .window_session()
+            .and_then(|s| s.bots.owned.edit.clone())
+        else {
             return;
         };
         if edit.asked() != Some(asked) || edit.load_failed() {
@@ -170,7 +173,7 @@ impl QuillApp {
 
     pub(super) fn close_bot_edit(&mut self, cx: &mut Context<Self>) {
         if self.dialogs.bot_edit_dialog.take().is_some()
-            && let Some(live) = self.clients.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             live.driver.end_bot_edit();
         }
@@ -189,7 +192,10 @@ impl QuillApp {
         let bot_id = dialog.bot_id;
         let name = dialog.name.read(cx).value().to_string();
         let about = dialog.about.read(cx).value().to_string();
-        let Some(edit) = self.session().and_then(|s| s.bots.owned.edit.clone()) else {
+        let Some(edit) = self
+            .window_session()
+            .and_then(|s| s.bots.owned.edit.clone())
+        else {
             return;
         };
         let (Some(current_name), Some(current_about)) = (edit.name.text(), edit.about.text())
@@ -213,7 +219,7 @@ impl QuillApp {
         if let Some(dialog) = self.dialogs.bot_edit_dialog.as_mut() {
             dialog.stage = EditStage::Editing(SaveCheck::Accepted);
         }
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && !changes.is_empty()
             && live.driver.save_bot_edit(bot_id, &changes).is_err()
         {
@@ -249,7 +255,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live
                 .driver
                 .set_bot_photo(bot_id, &path.to_string_lossy())
@@ -265,7 +271,7 @@ impl QuillApp {
     /// Open @BotFather at the screen for this bot (tdesktop `toggleBotManager`).
     fn open_bot_manager(&mut self, bot_id: i64, screen: ManagerScreen, cx: &mut Context<Self>) {
         let Some(username) = self
-            .session()
+            .window_session()
             .and_then(|s| s.user(bot_id))
             .map(|u| u.username.clone())
             .filter(|u| !u.is_empty())
@@ -297,7 +303,9 @@ impl QuillApp {
             let (bot_id, name, about) = (state.bot_id, state.name.clone(), state.about.clone());
             let muted = cx.theme().muted_foreground;
             let danger = cx.theme().danger;
-            let edit = this.session().and_then(|s| s.bots.owned.edit.clone());
+            let edit = this
+                .window_session()
+                .and_then(|s| s.bots.owned.edit.clone());
             // Save diffs the fields against the bot's texts: until the
             // fields hold them (the one stage change `fill_bot_edit` makes
             // when both texts are Ready), an empty field would clear them.
@@ -306,7 +314,7 @@ impl QuillApp {
             let saving = edit.as_ref().is_some_and(|e| e.saving() > 0);
             let server_error = edit.as_ref().and_then(|e| e.error().map(str::to_string));
             let username = this
-                .session()
+                .window_session()
                 .and_then(|s| s.user(bot_id))
                 .map(|u| u.username.clone())
                 .unwrap_or_default();

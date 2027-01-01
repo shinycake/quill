@@ -285,7 +285,7 @@ impl QuillApp {
         query: &str,
         folder: Option<i32>,
     ) -> Vec<ChatId> {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return Vec::new();
         };
         session
@@ -297,7 +297,7 @@ impl QuillApp {
 
     /// O(1) membership check equivalent to `self.chooser_rows("").any(|r| r.id == id)`.
     pub(super) fn is_shareable_chat(&self, id: ChatId) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         let Some(chat) = session.chats.get(&id.0) else {
@@ -309,7 +309,7 @@ impl QuillApp {
 
     /// Resolve one chat into a drawable [`DestRow`] using precomputed media roots.
     pub(super) fn dest_row_for_chat(&self, id: ChatId, roots: &[PathBuf]) -> Option<DestRow> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat = session.chats.get(&id.0)?;
         Some(DestRow {
             id: chat.id,
@@ -350,7 +350,7 @@ impl QuillApp {
     /// account has at least one chat folder.
     fn forward_folder_tabs(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let folders: Vec<(i32, String)> = self
-            .session()
+            .window_session()
             .map(|s| {
                 s.chat_list
                     .chat_folders
@@ -509,7 +509,7 @@ impl QuillApp {
         let folder = self.active_forward_folder();
         let ids = self.chooser_chat_ids_in_folder(&query, folder);
         let searching = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.messages.share_search.is_searching());
         let search = self.chooser_search(tr(keys::Q_OPS_SEARCH_FORWARDING_DESTINATIONS), cx);
         let list = self.forward_dest_list(ids, viewport, searching, cx);
@@ -589,14 +589,14 @@ impl QuillApp {
         let single_saved = self
             .share
             .single_tick()
-            .and_then(|id| self.session().map(|s| s.is_saved_messages(id)))
+            .and_then(|id| self.window_session().map(|s| s.is_saved_messages(id)))
             .unwrap_or(false);
         let schedule_label = match ScheduleKind::for_saved_messages(single_saved) {
             ScheduleKind::Reminder => tr(keys::Q_OPS_REMIND_ME),
             ScheduleKind::Schedule => tr(keys::Q_OPS_SCHEDULE),
         };
         let can_link =
-            draft.as_ref().is_some_and(|d| d.count() == 1) && self.clients.live.as_ref().is_some();
+            draft.as_ref().is_some_and(|d| d.count() == 1) && self.window_client().is_some();
         let hide_names = if multiple {
             tr(keys::Q_OPS_HIDE_SENDER_NAMES)
         } else {

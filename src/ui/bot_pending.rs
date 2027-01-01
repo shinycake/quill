@@ -12,7 +12,7 @@ use quill::state::unix_ms_now;
 
 impl QuillApp {
     pub(super) fn pending_bot_reply(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        super::bot_stream::open_chat_draft(self.session()?)?;
+        super::bot_stream::open_chat_draft(self.window_session()?)?;
         self.pending_bot_reply_body(cx)
     }
 
@@ -22,7 +22,7 @@ impl QuillApp {
     /// The outer function repeats this body's first check; keep the two in step.
     #[inline(never)]
     fn pending_bot_reply_body(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat_id = session.open_chat_id()?;
         let (topic_id, draft) = super::bot_stream::open_chat_draft(session)?;
         if draft.expires_at_ms <= unix_ms_now() {
@@ -82,7 +82,7 @@ impl QuillApp {
         draft_id: i64,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live

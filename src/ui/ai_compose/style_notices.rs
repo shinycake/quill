@@ -239,7 +239,7 @@ impl QuillApp {
                     .and_then(|preview| preview.into_style())
                     .filter(|style| style.name == name)
                     .or_else(|| {
-                        self.session()
+                        self.window_session()
                             .and_then(|s| s.messages.ai_compose.styles.find(&name).cloned())
                     });
                 style.map(|style| {

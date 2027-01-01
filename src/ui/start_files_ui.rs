@@ -39,9 +39,7 @@ impl QuillApp {
     /// waits for the passcode and the main window the same way).
     pub(super) fn pump_start_files(&mut self, cx: &mut Context<Self>) {
         let ready = self
-            .clients
-            .live
-            .as_ref()
+            .main_client()
             .is_some_and(|live| matches!(live.driver.session.auth, AuthorizationState::Ready));
         if !ready || self.account.passcode.is_locked() {
             return;
@@ -89,7 +87,7 @@ impl QuillApp {
         if !self.start_files.choosing.is_choosing() {
             return;
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let _ = live.driver.search_share_chats(text);
         }
         cx.notify();
@@ -97,7 +95,7 @@ impl QuillApp {
 
     /// The chats the chooser lists for `query`.
     fn start_files_choices(&self, query: &str) -> Vec<(ChatId, String)> {
-        self.session()
+        self.main_session()
             .map(|session| {
                 session
                     .share_destinations(query)
@@ -123,7 +121,7 @@ impl QuillApp {
 
     /// Why `chat` takes none of the files, if it does not.
     pub(in crate::ui) fn start_files_refusal(&self, chat: ChatId) -> Option<&'static str> {
-        let session = self.session()?;
+        let session = self.main_session()?;
         let summary = session.chats.get(&chat.0)?;
         (!SendRights::for_chat(session, summary, now_unix()).allows_any_file())
             .then_some(no_files_here())

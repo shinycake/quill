@@ -66,7 +66,7 @@ impl QuillApp {
 
     /// The chat the tray sends to is a channel that takes paid media.
     fn open_chat_takes_paid_media(&self) -> bool {
-        self.session().is_some_and(|session| {
+        self.window_session().is_some_and(|session| {
             session
                 .open_chat_id()
                 .is_some_and(|chat| session_allows_paid_media(session, chat))
@@ -84,7 +84,7 @@ impl QuillApp {
 
     /// The dearest price the account may set (the TDLib option).
     fn paid_media_star_max(&self) -> i64 {
-        self.session()
+        self.window_session()
             .map_or(quill::composer::PAID_MEDIA_MAX_STARS, |session| {
                 session.messages.paid_media_star_max
             })

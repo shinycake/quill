@@ -44,14 +44,14 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
         let now = unix_ms_now();
-        let result = if let Some(live) = self.clients.live.as_mut() {
+        let result = if let Some(live) = self.window_client_mut() {
             live.driver
                 .add_paid_reaction(chat_id, message_id, stars, sender, now)
                 .map_err(|err| match err {
                     PaidAddError::Refused(refusal) => refusal.message().to_string(),
                     PaidAddError::Send(_) => tr(keys::Q_MONEY_COULDNT_SEND_THE_STARS).to_string(),
                 })
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             let balance = session.payments.hub.balance.map(|b| b.stars);
             let paid = &mut session.payments.paid;
             match paid.refusal(chat_id.0, message_id.0, stars, balance) {
@@ -66,7 +66,7 @@ impl QuillApp {
         };
         // Its chip bursts (tdesktop `animateReaction` on a paid add).
         if result.is_ok() {
-            let session = self.session_mut();
+            let session = self.window_session_mut();
             if let Some(session) = session {
                 session
                     .stickers
@@ -99,7 +99,10 @@ impl QuillApp {
         strip: &std::rc::Rc<super::reaction_strip::StripState>,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        if !self.session()?.paid_reaction_offered(chat_id, message_id) {
+        if !self
+            .window_session()?
+            .paid_reaction_offered(chat_id, message_id)
+        {
             return None;
         }
         let ring = super::pressable::focus_ring(cx.theme());
@@ -138,7 +141,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // A refused send leaves the Stars waiting: they are committed
             // when their time comes, so the person is told now.
             if live.driver.undo_paid_reaction(chat_id, message_id).is_err() {
@@ -146,7 +149,7 @@ impl QuillApp {
                     keys::Q_MONEY_COULD_NOT_UNDO_THE_REACTION,
                 )));
             }
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.payments.paid.undo(chat_id.0, message_id.0);
         }
         cx.notify();
@@ -160,7 +163,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let max = session.payments.paid.max();
@@ -203,7 +206,7 @@ impl QuillApp {
             error: None,
         });
         self.open_box(crate::ui::shell::DialogKind::PaidReaction);
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // The balance for the "Send" check.
             let _ = live.driver.maybe_fetch_star_transactions();
             // Channels the Stars may be sent as.
@@ -243,7 +246,7 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        if self.session()?.payments.paid.toast()?.chat_id != chat_id.0 {
+        if self.window_session()?.payments.paid.toast()?.chat_id != chat_id.0 {
             return None;
         }
         self.paid_toast_view_body(chat_id, cx)
@@ -255,7 +258,7 @@ impl QuillApp {
     /// The outer function repeats this body's first check; keep the two in step.
     #[inline(never)]
     fn paid_toast_view_body(&self, chat_id: ChatId, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let pending = self.session()?.payments.paid.toast()?.clone();
+        let pending = self.window_session()?.payments.paid.toast()?.clone();
         if pending.chat_id != chat_id.0 {
             return None;
         }
@@ -335,7 +338,8 @@ impl QuillApp {
             let dialog = dialog
                 .overlay(true)
                 .title(crate::ui::shell::dialog_title(tr(keys::PAID_REACT_TITLE)));
-            let (Some(session), Some(boxed)) = (this.session(), this.paid_reaction.boxed.as_ref())
+            let (Some(session), Some(boxed)) =
+                (this.window_session(), this.paid_reaction.boxed.as_ref())
             else {
                 return dialog.on_close(on_close);
             };

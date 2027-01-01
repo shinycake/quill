@@ -121,7 +121,7 @@ impl QuillApp {
         let Some(chat_id) = self.viewed_chat() else {
             return false;
         };
-        self.session()
+        self.window_session()
             .is_some_and(|session| !session.command_menu_items(chat_id).is_empty())
     }
 
@@ -226,7 +226,7 @@ impl QuillApp {
             CommandMenu::Button { .. } => String::new(),
         };
         let chat_id = self.viewed_chat()?;
-        let items = self.session()?.command_menu_items(chat_id);
+        let items = self.window_session()?.command_menu_items(chat_id);
         if items.is_empty() {
             return None;
         }

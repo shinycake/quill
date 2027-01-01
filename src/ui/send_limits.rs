@@ -33,7 +33,7 @@ fn until_text(unix: i32) -> String {
 impl QuillApp {
     /// The open chat's rights, `None` without a chat.
     pub(in crate::ui) fn open_send_rights(&self) -> Option<SendRights> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat = session.chats.get(&session.open_chat_id()?.0)?;
         Some(SendRights::for_chat(session, chat, now_unix()))
     }
@@ -41,7 +41,7 @@ impl QuillApp {
     /// The open chat takes a message from the viewer. The group's default
     /// rights bind members, not its owner and admins (`SendRights::exempt`).
     pub(in crate::ui) fn open_chat_takes_messages(&self) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         let Some(chat) = session
@@ -60,7 +60,7 @@ impl QuillApp {
     /// The sentence that takes the composer's place when the viewer may
     /// send nothing here (tdesktop's `TextErrorSendRestriction`).
     pub(super) fn composer_restriction(&self) -> Option<String> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat_id = session.open_chat_id()?;
         let replying = self
             .chat_ui
@@ -106,7 +106,7 @@ impl QuillApp {
     }
 
     fn demo_voice_restricted(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.window_demo_mut() {
             let infos = &mut session.users_state.user_full_infos;
             let mut info = infos
                 .get(&DEMO_RESTRICTED_USER)

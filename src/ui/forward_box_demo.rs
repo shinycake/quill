@@ -53,7 +53,7 @@ impl QuillApp {
     /// search to list the chats as search results.
     fn demo_ready_rtl_names(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
         self.demo_seed_share_chats();
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.main_demo_mut() {
             session.open_chat(ChatId(63));
         }
     }
@@ -71,7 +71,7 @@ impl QuillApp {
     /// Saved Messages, people (online, last seen, a bot), groups and
     /// right-to-left names for the demos above.
     pub(super) fn demo_seed_share_chats(&mut self) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         self.demo_ui

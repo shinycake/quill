@@ -24,7 +24,7 @@ pub(super) struct GroupShape {
 impl QuillApp {
     /// The group behind an info panel target; `None` for other panels.
     pub(super) fn inline_members_shape(&self, target: InfoPanelTarget) -> Option<GroupShape> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         session
             .chats
             .values()
@@ -65,7 +65,7 @@ impl QuillApp {
 
     /// The open info panel's group, if it is one.
     fn inline_members_current(&self) -> Option<GroupShape> {
-        let target = self.session()?.users_state.open_info_panel?;
+        let target = self.window_session()?.users_state.open_info_panel?;
         self.inline_members_shape(target)
     }
 
@@ -83,7 +83,7 @@ impl QuillApp {
         // Every open starts from the first page: a failed page or the
         // administrators fallback of an earlier visit does not stay latched.
         self.inline_members.reset();
-        if let Some(session) = self.session_mut() {
+        if let Some(session) = self.window_session_mut() {
             session.groups.forget_member_more(shape.chat.0);
             session.groups.forget_failed_member_lists(shape.chat.0);
         }
@@ -98,7 +98,7 @@ impl QuillApp {
         filter: MemberListFilter,
         cx: &mut Context<Self>,
     ) {
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         let result = if shape.is_basic {
@@ -121,7 +121,7 @@ impl QuillApp {
         let Some(shape) = self.inline_members_current() else {
             return;
         };
-        if let Some(session) = self.session_mut() {
+        if let Some(session) = self.window_session_mut() {
             session.groups.forget_member_more(shape.chat.0);
             session.groups.forget_failed_member_lists(shape.chat.0);
         }
@@ -136,7 +136,7 @@ impl QuillApp {
             return;
         };
         let filter = self.inline_members_filter(shape);
-        let stale = self.session().is_some_and(|session| {
+        let stale = self.window_session().is_some_and(|session| {
             if shape.is_basic {
                 session.groups.basic_members_are_stale(shape.chat.0)
             } else {
@@ -193,7 +193,7 @@ impl QuillApp {
         let Some(shape) = self.inline_members_current() else {
             return;
         };
-        if scrolled && let Some(session) = self.session_mut() {
+        if scrolled && let Some(session) = self.window_session_mut() {
             session.groups.rearm_failed_member_more(shape.chat.0);
         }
         // Members hidden from the viewer: show the administrators. The list
@@ -201,14 +201,14 @@ impl QuillApp {
         // stays an entry (Retry and a reopen drop it), so a failing list is
         // not asked every frame.
         if self.inline_members_filter(shape) == MemberListFilter::Administrators
-            && self.session().is_some_and(|session| {
+            && self.window_session().is_some_and(|session| {
                 !session
                     .groups
                     .supergroup_members
                     .contains_key(&(shape.chat.0, MemberListFilter::Administrators))
             })
         {
-            let sent = self.clients.live.as_mut().map(|live| {
+            let sent = self.window_client_mut().map(|live| {
                 live.driver.fetch_supergroup_members(
                     shape.chat,
                     MemberListFilter::Administrators,
@@ -216,7 +216,7 @@ impl QuillApp {
                 )
             });
             if let Some(Err(_)) = sent
-                && let Some(session) = self.session_mut()
+                && let Some(session) = self.window_session_mut()
             {
                 session.groups.set_member_fetch(
                     (shape.chat.0, MemberListFilter::Administrators),
@@ -237,12 +237,12 @@ impl QuillApp {
         if !scrolled_near_end(&self.inline_members.scroll) {
             return;
         }
-        let in_flight = self.clients.live.as_ref().is_some_and(|live| {
+        let in_flight = self.window_client().is_some_and(|live| {
             live.driver
                 .supergroup_members_more_in_flight(shape.chat, filter)
         });
         let blocked = self
-            .session()
+            .window_session()
             .and_then(|session| session.groups.member_more_blocked((shape.chat.0, filter)));
         let action = next_more(shown, loaded, total, in_flight, blocked);
         match action {
@@ -255,12 +255,12 @@ impl QuillApp {
                 if shape.is_basic {
                     return;
                 }
-                let sent = self.clients.live.as_mut().map(|live| {
+                let sent = self.window_client_mut().map(|live| {
                     live.driver
                         .fetch_supergroup_members_more(shape.chat, filter, "", offset)
                 });
                 if let Some(Err(_)) = sent
-                    && let Some(session) = self.session_mut()
+                    && let Some(session) = self.window_session_mut()
                 {
                     // The send failed: the next scroll asks again.
                     session
@@ -274,7 +274,7 @@ impl QuillApp {
 
     /// (members loaded, total on the server, filter) of the list shown.
     fn inline_members_counts(&self, shape: GroupShape) -> Option<(usize, i32, MemberListFilter)> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let filter = self.inline_members_filter(shape);
         let fetch = if shape.is_basic {
             session.groups.basic_group_members.get(&shape.chat.0)
@@ -294,7 +294,7 @@ impl QuillApp {
     /// administrators when the viewer may not see the members (tdesktop
     /// shows "Administrators" then).
     pub(super) fn inline_members_filter(&self, shape: GroupShape) -> MemberListFilter {
-        let recent_failed = self.session().is_some_and(|session| {
+        let recent_failed = self.window_session().is_some_and(|session| {
             matches!(
                 session
                     .groups

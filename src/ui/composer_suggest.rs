@@ -361,7 +361,7 @@ impl QuillApp {
         if exact && skip_exact_keyword(&normalized) {
             return;
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.lookup_emoji_keywords([normalized.as_str()]);
         }
     }
@@ -391,7 +391,7 @@ impl QuillApp {
     }
 
     fn keyword_generation(&self) -> u64 {
-        self.session()
+        self.window_session()
             .map_or(0, |s| s.stickers.emoji.keyword_lookups.generation)
     }
 
@@ -402,7 +402,7 @@ impl QuillApp {
         // The account's one list, shared by every window's composer.
         self.recent_hashtags();
         let empty = RecentHashtags::default();
-        let account = self.session().map(|session| session.account.clone());
+        let account = self.window_session().map(|session| session.account.clone());
         let hashtags = account
             .as_ref()
             .and_then(|account| self.screen.recent_hashtags.of(account))
@@ -410,7 +410,7 @@ impl QuillApp {
         let Some(query) = self.composer_ui.suggest.stage.live() else {
             return;
         };
-        let session = self.session();
+        let session = self.window_session();
         let keywords = keyword_query(query).and_then(|(normalized, _)| {
             session.and_then(|s| s.stickers.emoji.keyword_lookups.answer(&normalized))
         });

@@ -130,7 +130,7 @@ impl QuillApp {
     fn demo_channel_tray(&mut self, cx: &mut Context<Self>) {
         use AttachmentKind::{Photo, Video};
         const CHANNEL: quill::ids::ChatId = quill::ids::ChatId(13);
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.main_demo_mut() else {
             return;
         };
         session.open_chat(CHANNEL);

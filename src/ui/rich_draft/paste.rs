@@ -85,7 +85,7 @@ impl QuillApp {
         if !quill::rich::text_has_markdown_structure(&text) {
             return;
         }
-        let locked = !self.session().is_some_and(Session::my_is_premium);
+        let locked = !self.window_session().is_some_and(Session::my_is_premium);
         if locked && self.chat_prefs.rich_paste_toast_hidden {
             return;
         }

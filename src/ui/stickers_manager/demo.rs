@@ -69,7 +69,7 @@ fn demo_set(
 impl QuillApp {
     fn demo_masks_manager(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.demo_stickers_manager(window, cx);
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.main_demo_mut() else {
             return;
         };
         let stickers = &mut session.stickers;
@@ -94,7 +94,7 @@ impl QuillApp {
     }
 
     fn demo_stickers_manager(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);

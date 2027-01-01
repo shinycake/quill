@@ -49,7 +49,7 @@ impl Render for ManagerDrag {
 impl QuillApp {
     /// A request that changes this set is in flight.
     pub(super) fn manager_set_pending(&self, kind: Kind, set_id: i64) -> bool {
-        self.session().is_some_and(|session| match kind {
+        self.window_session().is_some_and(|session| match kind {
             Kind::Masks => session.stickers.masks.set_change_pending(set_id),
             Kind::Stickers => session.sticker_set_change_pending(set_id),
         })
@@ -62,7 +62,7 @@ impl QuillApp {
         let path = cover
             .and_then(StickerItem::display_file_id)
             .and_then(|id| {
-                self.session()
+                self.window_session()
                     .and_then(|session| session.media.files.get(&id.0))
                     .and_then(|file| file.usable_path())
             })

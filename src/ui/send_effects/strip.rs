@@ -77,7 +77,7 @@ impl QuillApp {
         open: &SendMenu,
         cx: &mut Context<Self>,
     ) -> Option<(AnyElement, f32)> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let lists = picker_lists(&session.stickers.effects, session.premium_possible(), None);
         if lists.reactions.is_empty() {
             return None;

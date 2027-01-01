@@ -174,14 +174,14 @@ impl QuillApp {
             *select_on_arrival = None;
         }
         let styles = self
-            .session()
+            .window_session()
             .map(|s| s.messages.ai_compose.styles.clone())
             .unwrap_or_default();
         self.ai_compose_update(window, cx, |ai| ai.refresh_styles(&styles));
     }
 
     fn fetch_ai_compose_emoji(&mut self) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let open = self.ai_compose.open.as_ref();
@@ -225,7 +225,7 @@ impl QuillApp {
                 None => {}
             }
         }
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         let _ = live.driver.ensure_media_files(&files);

@@ -57,7 +57,7 @@ impl QuillApp {
         ) {
             return true;
         }
-        let Some(request_spec) = self.session().and_then(|session| {
+        let Some(request_spec) = self.window_session().and_then(|session| {
             let is_secret = session
                 .chats
                 .get(&chat_id.0)
@@ -73,12 +73,12 @@ impl QuillApp {
         }) else {
             return false;
         };
-        let sent = match self.clients.live.as_mut() {
+        let sent = match self.window_client_mut() {
             Some(live) => live
                 .driver
                 .ai_auto_rewrite_request(chat_id, &request_spec)
                 .ok(),
-            None => self.clients.demo.as_deref_mut().map(|session| {
+            None => self.window_demo_mut().map(|session| {
                 session.request(
                     quill::state::RequestPurpose::Messages(
                         quill::state::MessagesPurpose::AiCompose(
@@ -127,7 +127,7 @@ impl QuillApp {
         });
         let Some(outcome) = answer else {
             let lost = self
-                .session()
+                .window_session()
                 .is_some_and(|session| session.requests.get(request).is_none());
             if lost {
                 self.chat_ui.ai_auto_rewrite = AutoRewriteStage::Idle;

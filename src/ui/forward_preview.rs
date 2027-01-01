@@ -25,7 +25,7 @@ impl QuillApp {
         let Some(draft) = self.forward_draft() else {
             return (String::new(), String::new());
         };
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return (String::new(), String::new());
         };
         let senders = session.forward_bar_senders(draft.from_chat_id, &draft.message_ids);

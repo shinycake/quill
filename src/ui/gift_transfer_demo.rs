@@ -106,7 +106,7 @@ impl QuillApp {
         let mode = demo_mode();
         self.open_gift_transfer(DEMO_GIFT, window, cx);
         let export = self
-            .session()
+            .main_session()
             .and_then(|s| s.payments.hub.received.rows.first())
             .map_or(ExportState::Unavailable, |g| g.export_state(now_unix()));
         let edit = |picker: &mut TransferPicker| match mode.as_str() {

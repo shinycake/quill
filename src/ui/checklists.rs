@@ -48,7 +48,7 @@ impl QuillApp {
     /// Whether the attach menu offers "Checklist" in the open chat
     /// (`PeerData::canCreateTodoLists`).
     pub(super) fn checklist_creation_allowed(&self) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         session
@@ -74,7 +74,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.session().is_some_and(|s| s.my_is_premium()) {
+        if !self.window_session().is_some_and(|s| s.my_is_premium()) {
             self.checklist_premium_toast(keys::TODO_ADD_PREMIUM, window, cx);
             return;
         }
@@ -144,7 +144,7 @@ impl QuillApp {
     /// answer any more.
     fn forget_dialog_request(&mut self, request: Option<RequestId>) {
         if let Some(request) = request
-            && let Some(live) = self.clients.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             live.driver.session.acks.forget(request);
         }
@@ -153,7 +153,7 @@ impl QuillApp {
     /// The checklist dialog's request left with `request`: it waits for
     /// the answer, with what was typed kept.
     fn checklist_dialog_sending(&mut self, request: RequestId) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.acks.expect(request);
         }
         if let Some(dialog) = self.chat_ui.checklist_dialog.as_mut() {
@@ -171,9 +171,7 @@ impl QuillApp {
         let mode = dialog.mode;
         let request = dialog.send.request();
         let answer = self
-            .clients
-            .live
-            .as_mut()
+            .window_client_mut()
             .and_then(|live| dialog.send.settle(&mut live.driver.session.acks));
         let Some(answer) = answer else {
             self.chat_ui.checklist_dialog = Some(dialog);
@@ -209,7 +207,7 @@ impl QuillApp {
         chat_id: ChatId,
         message_id: MessageId,
     ) -> Option<quill::telegram::envelope::Checklist> {
-        self.session()
+        self.window_session()
             .and_then(|session| session.loaded_message(chat_id, message_id))
             .and_then(|message| match &message.content {
                 MessageContent::Checklist(content) => Some(content.list.clone()),
@@ -240,7 +238,7 @@ impl QuillApp {
                 cx.notify();
                 return;
             }
-            if let Some(live) = self.clients.live.as_mut() {
+            if let Some(live) = self.window_client_mut() {
                 match live
                     .driver
                     .edit_message_checklist(chat_id, message_id, &edit_draft)
@@ -284,7 +282,7 @@ impl QuillApp {
             return;
         }
         if let Some((chat_id, message_id)) = add_to {
-            if let Some(live) = self.clients.live.as_mut() {
+            if let Some(live) = self.window_client_mut() {
                 let result = live
                     .driver
                     .add_checklist_tasks(chat_id, message_id, &draft.tasks);
@@ -305,7 +303,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        let Some(chat_id) = self.session().and_then(|s| s.open_chat_id()) else {
+        let Some(chat_id) = self.window_session().and_then(|s| s.open_chat_id()) else {
             self.set_note(StatusNote::silent(tr(keys::Q_MEDIA_SELECT_A_CHAT_TO_SEND)));
             cx.notify();
             return;
@@ -314,7 +312,7 @@ impl QuillApp {
             return;
         }
         let reply_to = self.send_reply_for(chat_id, cx);
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match live.driver.send_checklist_draft(chat_id, &draft, reply_to) {
                 Ok(request) => {
                     self.checklist_dialog_sending(request);
@@ -342,7 +340,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             if !live.driver.session.my_is_premium() {
                 self.checklist_premium_toast(keys::TODO_MARK_PREMIUM, window, cx);
                 return;
@@ -360,7 +358,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.clients.demo.as_deref().is_some() {
+        if self.main_demo().is_some() {
             self.apply_demo_checklist_toggle(chat_id, message_id, task_id);
             self.set_note(StatusNote::silent(tr(keys::Q_MEDIA_CHECKLIST_UPDATED_DEMO)));
             cx.notify();
@@ -375,7 +373,7 @@ impl QuillApp {
         message_id: MessageId,
         task_id: i32,
     ) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.window_demo_mut() else {
             return;
         };
         let me = session.my_user_id;
@@ -410,7 +408,7 @@ impl QuillApp {
         message_id: MessageId,
         texts: &[String],
     ) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.window_demo_mut() else {
             return;
         };
         let Some(message) = session
@@ -445,7 +443,7 @@ impl QuillApp {
         message_id: MessageId,
         draft: &quill::checklist::ChecklistEditDraft,
     ) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.window_demo_mut() else {
             return;
         };
         let Some(message) = session
@@ -705,9 +703,7 @@ impl QuillApp {
             return;
         };
         let answer = self
-            .clients
-            .live
-            .as_mut()
+            .window_client_mut()
             .and_then(|live| panel.send.settle(&mut live.driver.session.acks));
         let Some(answer) = answer else {
             self.message_ui.poll_add_option = Some(panel);
@@ -738,7 +734,7 @@ impl QuillApp {
             panel.clear_refusal();
         }
         let poll = self
-            .session()
+            .window_session()
             .and_then(|session| session.loaded_message(chat_id, message_id))
             .and_then(|message| match &message.content {
                 MessageContent::Poll(content) => Some(content.poll.clone()),
@@ -775,7 +771,7 @@ impl QuillApp {
             .poll_add_option
             .as_ref()
             .and_then(|panel| panel.attach.media.ready().cloned());
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match live
                 .driver
                 .add_poll_option(chat_id, message_id, &text, media.as_ref())
@@ -791,7 +787,7 @@ impl QuillApp {
                     self.set_note(StatusNote::error(tr(keys::POLLS_ADD_OPTION_ERROR)));
                 }
             }
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             if let Some(message) = session
                 .histories
                 .get_mut(&chat_id.0)

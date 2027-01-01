@@ -601,7 +601,7 @@ impl QuillApp {
         // A chat an answer opens from here on waits (`recording_leave`).
         if purpose == CaptureFor::Message
             && !self.windows.in_window()
-            && let Some(session) = self.session_mut()
+            && let Some(session) = self.window_session_mut()
         {
             session.chats_state.opens.set_waiting(true);
         }

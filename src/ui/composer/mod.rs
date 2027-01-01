@@ -77,7 +77,7 @@ impl QuillApp {
                     self.agent_route_send(text, cx);
                     return;
                 }
-                if self.session().is_some_and(|s| s.is_frozen()) {
+                if self.window_session().is_some_and(|s| s.is_frozen()) {
                     self.set_note(StatusNote::error(tr(
                         keys::Q_CHAT_YOUR_ACCOUNT_IS_FROZEN_AND,
                     )));
@@ -145,7 +145,7 @@ impl QuillApp {
                 {
                     return;
                 }
-                let plan = self.clients.live.as_ref().map(|live| {
+                let plan = self.window_client().map(|live| {
                     let session = &live.driver.session;
                     (
                         session.open_chat_id(),
@@ -383,11 +383,11 @@ impl QuillApp {
                     }
                     return;
                 }
-                if self.clients.demo.as_deref().is_some() {
+                if self.main_demo().is_some() {
                     // Phase A1: the slow-mode gate applies to the demo
                     // session too (fixture-driven countdown, no live
                     // Telegram).
-                    let demo_chat = self.clients.demo.as_deref().and_then(|s| s.open_chat_id());
+                    let demo_chat = self.main_demo().and_then(|s| s.open_chat_id());
                     if demo_chat.is_some_and(|chat_id| self.slow_mode_blocked(chat_id, cx)) {
                         return;
                     }
@@ -446,9 +446,7 @@ impl QuillApp {
                     }
                     self.finish_pending_send();
                     self.chat_ui.set_reply(None);
-                    if let Some(chat_id) =
-                        self.clients.demo.as_deref().and_then(|s| s.open_chat_id())
-                    {
+                    if let Some(chat_id) = self.main_demo().and_then(|s| s.open_chat_id()) {
                         self.forget_local_draft(chat_id);
                     }
                     self.composer
@@ -483,7 +481,7 @@ impl QuillApp {
             return;
         }
         // Callers only open the rich editor with a live session.
-        let Some(live) = self.clients.live.as_ref() else {
+        let Some(live) = self.window_client() else {
             return;
         };
         let session = &live.driver.session;
@@ -581,7 +579,7 @@ impl QuillApp {
             .and_then(|reply| reply.send_reply(chat_id));
         let options = self.composer_post_options(once);
         let typed = self.composer_markup(cx);
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         match live
@@ -799,7 +797,7 @@ impl QuillApp {
     /// lines 6117/6128 "private chats only"; the driver also strips the
     /// choice for any other chat kind as defense in depth).
     pub(super) fn self_destruct_picker_visible(&self) -> bool {
-        let session = match self.session() {
+        let session = match self.window_session() {
             Some(session) => session,
             None => return false,
         };

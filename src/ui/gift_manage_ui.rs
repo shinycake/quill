@@ -43,7 +43,7 @@ pub(super) fn hint(text: impl Into<SharedString>, cx: &App) -> Div {
 
 impl QuillApp {
     pub(super) fn gift_manage_mut(&mut self) -> Option<&mut GiftManageState> {
-        self.session_mut()
+        self.window_session_mut()
             .map(|session| &mut session.payments.gifts_manage)
     }
 
@@ -54,7 +54,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let name = match (&flow, self.session()) {
+        let name = match (&flow, self.window_session()) {
             (Some(GiftFlow::RenameCollection(id, _)), Some(s)) => s
                 .payments
                 .gifts_manage
@@ -79,7 +79,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let price = match (&form, self.session()) {
+        let price = match (&form, self.window_session()) {
             (Some(GiftForm::Resale { .. }), Some(s)) => {
                 let hub = &s.payments.hub;
                 hub.received
@@ -106,9 +106,7 @@ impl QuillApp {
 
     fn retry_gift_collections(&mut self, cx: &mut Context<Self>) {
         let sent = self
-            .clients
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.retry_gift_collections());
         if let Some(Err(_)) = sent {
             self.note_gift_refused(tr(keys::Q_MONEY_COULD_NOT_LOAD_THE_COLLECTIONS));
@@ -118,9 +116,7 @@ impl QuillApp {
 
     fn pick_gift_collection(&mut self, id: i32, cx: &mut Context<Self>) {
         let sent = self
-            .clients
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.select_gift_collection(id));
         if let Some(Err(_)) = sent {
             self.note_gift_refused(tr(keys::Q_MONEY_COULD_NOT_OPEN_THE_COLLECTION));
@@ -130,9 +126,7 @@ impl QuillApp {
 
     pub(super) fn pin_received_gift(&mut self, id: &str, pinned: bool, cx: &mut Context<Self>) {
         let sent = self
-            .clients
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.set_gift_pinned(id, pinned));
         if let Some(Err(_)) = sent {
             self.note_gift_refused(tr(keys::Q_MONEY_COULD_NOT_CHANGE_THE_PINNED));
@@ -151,9 +145,7 @@ impl QuillApp {
 
     pub(super) fn confirm_upgrade(&mut self, id: &str, keep_details: bool, cx: &mut Context<Self>) {
         let sent = self
-            .clients
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.upgrade_received_gift(id, keep_details));
         if let Some(Err(_)) = sent {
             self.note_gift_refused(tr(keys::Q_MONEY_COULD_NOT_UPGRADE_THE_GIFT));
@@ -163,9 +155,7 @@ impl QuillApp {
 
     pub(super) fn confirm_resale(&mut self, id: &str, price: Option<i64>, cx: &mut Context<Self>) {
         let sent = self
-            .clients
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.set_received_gift_resale_price(id, price));
         if let Some(Err(_)) = sent {
             self.note_gift_refused(tr(keys::Q_MONEY_COULD_NOT_CHANGE_THE_RESALE));
@@ -180,7 +170,7 @@ impl QuillApp {
         add: bool,
         cx: &mut Context<Self>,
     ) {
-        let sent = self.clients.live.as_mut().map(|live| {
+        let sent = self.window_client_mut().map(|live| {
             live.driver
                 .change_gift_collection(collection_id, gift_id, add)
         });
@@ -197,7 +187,7 @@ impl QuillApp {
             .read(cx)
             .value()
             .to_string();
-        let sent = self.clients.live.as_mut().map(|live| match rename {
+        let sent = self.window_client_mut().map(|live| match rename {
             Some(id) => live.driver.rename_gift_collection(id, &name),
             None => live.driver.create_gift_collection(&name),
         });
@@ -238,16 +228,16 @@ impl QuillApp {
         // The list moved on (a refresh dropped the gift): there is nothing
         // to delete, and a stale id is never sent.
         let listed = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.payments.hub.received.rows.iter().any(|g| g.id == id));
         if !listed {
             return;
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if live.driver.delete_received_gift(id).is_err() {
                 self.note_gift_refused(tr(keys::Q_MONEY_DELETE_GIFT_NOT_SENT));
             }
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             // The demo has no connection: answer as the server would.
             session.finish_gift_delete(Some(id.to_string()), None);
         }
@@ -256,9 +246,7 @@ impl QuillApp {
 
     fn confirm_delete_collection(&mut self, id: i32, cx: &mut Context<Self>) {
         let sent = self
-            .clients
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.delete_gift_collection(id));
         if let Some(Err(_)) = sent {
             self.note_gift_refused(tr(keys::Q_MONEY_COULD_NOT_DELETE_THE_COLLECTION));

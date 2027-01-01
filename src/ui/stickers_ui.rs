@@ -25,7 +25,7 @@ mod send_tests;
 
 impl QuillApp {
     pub(super) fn sync_sticker_suggestions(&mut self, text: &str, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live.driver.update_sticker_suggestions(text).is_err()
         {
             self.set_note(StatusNote::error(tr(
@@ -44,7 +44,7 @@ impl QuillApp {
         if !self.stickers_dismissed_for(text) {
             self.composer_ui.suggest.stickers_dismissed = None;
         }
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && !live.driver.composer_suggestions_idle(text)
         {
             if live.driver.update_sticker_suggestions(text).is_err() {
@@ -53,7 +53,7 @@ impl QuillApp {
                 )));
                 cx.notify();
             }
-            if let Some(live) = self.clients.live.as_mut()
+            if let Some(live) = self.window_client_mut()
                 && live.driver.update_animated_emoji_suggestion(text).is_err()
             {
                 self.set_note(StatusNote::error(tr(
@@ -113,7 +113,7 @@ impl QuillApp {
     }
 
     pub(super) fn animated_emoji_suggestion(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let emoji = &session.stickers.emoji;
         if !self.composer_suggests(emoji.animated.emoji_for(), cx) {
             return None;
@@ -138,9 +138,9 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         self.set_media_pref(|prefs| prefs.sticker_suggest_mode = mode, cx);
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.cancel_sticker_suggestions();
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.clear_sticker_suggestions();
         }
         let text = self.composer.read(cx).value().to_string();
@@ -150,7 +150,7 @@ impl QuillApp {
     /// Whether the sticker or animated-emoji suggestion row shows.
     fn suggestion_rows_shown(&self, cx: &Context<Self>) -> bool {
         self.sticker_suggestions_shown(cx)
-            || self.session().is_some_and(|session| {
+            || self.window_session().is_some_and(|session| {
                 let emoji = &session.stickers.emoji;
                 emoji.animated.sticker().is_some()
                     && self.composer_suggests(emoji.animated.emoji_for(), cx)
@@ -159,7 +159,7 @@ impl QuillApp {
 
     /// Whether the sticker suggestions row shows above the composer.
     fn sticker_suggestions_shown(&self, cx: &Context<Self>) -> bool {
-        self.session().is_some_and(|session| {
+        self.window_session().is_some_and(|session| {
             let stickers = &session.stickers.stickers;
             !stickers.suggestions.is_empty()
                 && self.composer_suggests(stickers.suggest_for.emoji(), cx)
@@ -187,7 +187,7 @@ impl QuillApp {
         if !self.sticker_suggestions_shown(cx) {
             return None;
         }
-        let session = self.session()?;
+        let session = self.window_session()?;
         let row = div()
             .id("sticker-suggestions")
             .flex()
@@ -233,7 +233,7 @@ impl QuillApp {
         let path = [display_id, sticker.thumb_file_id]
             .into_iter()
             .flatten()
-            .filter_map(|id| self.session()?.media.files.get(&id.0)?.usable_path())
+            .filter_map(|id| self.window_session()?.media.files.get(&id.0)?.usable_path())
             .find_map(|path| sandboxed_display_path(path, &roots));
         let label = if emoji.is_empty() {
             tr(keys::Q_MEDIA_STICKER).to_string()
@@ -285,7 +285,7 @@ impl QuillApp {
                 .into_any_element()
         };
         let premium_mark = self
-            .session()
+            .window_session()
             .filter(|s| sticker.requires_premium() && s.premium_badges_shown())
             .map(|s| crate::ui::premium_mark::premium_mark(s.my_is_premium()));
         let cell = div()
@@ -359,17 +359,17 @@ impl QuillApp {
         let quill::telegram::envelope::ChatKind::Private { user_id } = chat.kind else {
             return None;
         };
-        let session = self.session()?;
+        let session = self.window_session()?;
         if session.my_user_id == Some(user_id.0) || session.is_bot_user(user_id.0) {
             return None;
         }
         if let Some(intro) = self.business_start_page_intro(user_id.0, cx) {
             return Some(intro);
         }
-        let session = self.session()?;
+        let session = self.window_session()?;
         if session.stickers.stickers.greeting.is_idle() {
             self.defer_screen(cx, move |this, cx| {
-                if let Some(live) = this.clients.live.as_mut() {
+                if let Some(live) = this.window_client_mut() {
                     let _ = live.driver.fetch_greeting_stickers();
                     cx.notify();
                 }
@@ -377,7 +377,7 @@ impl QuillApp {
         }
         let sticker = greeting_pick(session.stickers.stickers.greeting.data()?, chat.id.0)?.clone();
         if let Some(file) = sticker.display_file_id()
-            && let Some(live) = self.clients.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             let _ = live.driver.ensure_media_files(&[file]);
         }
@@ -419,7 +419,7 @@ impl QuillApp {
     }
 
     fn select_sticker_tab(&mut self, tab: StickerTab, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.select_sticker_tab(tab) {
@@ -427,14 +427,14 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_MEDIA_COULD_NOT_LOAD_STICKER_TAB)),
                 },
             );
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.stickers.stickers.tab = tab;
         }
         cx.notify();
     }
 
     fn more_trending_stickers(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.fetch_trending_stickers(true) {
@@ -447,7 +447,7 @@ impl QuillApp {
     }
 
     fn favorite_sticker(&mut self, id: FileId, favorite: bool, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let sent = live.driver.set_favorite_sticker(id, favorite);
             self.set_note(match sent {
                 Ok(_) => StatusNote::silent(tr(keys::Q_MEDIA_UPDATING_FAVORITE_STICKERS)),
@@ -461,7 +461,7 @@ impl QuillApp {
     }
 
     fn clear_recent_stickers(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.clear_recent_stickers() {
@@ -480,7 +480,7 @@ impl QuillApp {
             .read(cx)
             .value()
             .to_string();
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.search_sticker_picker(&query) {
@@ -493,7 +493,7 @@ impl QuillApp {
     }
 
     fn more_sticker_search_results(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.more_sticker_search_results() {
@@ -506,7 +506,7 @@ impl QuillApp {
     }
 
     pub(super) fn install_sticker_set(&mut self, set_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.manage_sticker_set(set_id, true, false) {
@@ -527,7 +527,7 @@ impl QuillApp {
     ) -> Button {
         let set_id = set.id;
         let pending = self
-            .session()
+            .window_session()
             .is_some_and(|session| session.sticker_set_change_pending(set_id));
         let button = Button::new(format!("sticker-{prefix}-action-{set_id}"))
             .disabled(pending)
@@ -543,7 +543,7 @@ impl QuillApp {
 
     pub(super) fn sticker_picker_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let panel = self
-            .session()
+            .window_session()
             .map(|session| session.stickers.stickers.clone())
             .unwrap_or_default();
         let mut sets = div()
@@ -654,7 +654,7 @@ impl QuillApp {
                             menu.item(PopupMenuItem::new(tr(keys::EMOJI_REMOVE_RECENT)).on_click(
                                 move |_, _, cx| {
                                     let _ = recent_owner.update(cx, |this, cx| {
-                                        if let Some(live) = this.clients.live.as_mut() {
+                                        if let Some(live) = this.window_client_mut() {
                                             let _ = live.driver.remove_recent_sticker(file_id);
                                         }
                                         cx.notify();

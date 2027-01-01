@@ -117,7 +117,7 @@ impl QuillApp {
     /// the bid box for `gift_id`.
     fn ensure_bid_slider(&mut self, gift_id: i64, cx: &mut Context<Self>) {
         let Some(state) = self
-            .session()
+            .window_session()
             .and_then(|s| s.payments.gift_market.auctions.get(&gift_id))
         else {
             return;
@@ -244,7 +244,7 @@ impl QuillApp {
     }
 
     fn auction_state_cloned(&self, gift_id: i64) -> Option<AuctionState> {
-        self.session()?
+        self.window_session()?
             .payments
             .gift_market
             .auctions
@@ -286,7 +286,7 @@ impl QuillApp {
         }
         let add = stars.saturating_sub(state.my_stars());
         let poor = self
-            .session()
+            .window_session()
             .and_then(|s| s.payments.hub.balance)
             .is_some_and(|balance| balance.stars < add);
         if poor {
@@ -304,7 +304,7 @@ impl QuillApp {
             .value()
             .to_string();
         let hide = self.gift_market.flow.hide_name();
-        let sent = match self.clients.live.as_mut() {
+        let sent = match self.window_client_mut() {
             Some(live) => live
                 .driver
                 .bid_gift_auction(gift_id, stars, recipient, &text, hide)
@@ -323,7 +323,7 @@ impl QuillApp {
                     MarketBox::AuctionSend { .. } | MarketBox::ChangeRecipient { .. }
                 )
             });
-        } else if self.clients.live.as_ref().is_some() {
+        } else if self.window_client().is_some() {
             self.set_note(StatusNote::error(tr(keys::Q_MONEY_COULDNT_PLACE_THE_BID)));
         }
         cx.notify();
@@ -332,7 +332,7 @@ impl QuillApp {
     pub(super) fn auction_bid_box(&mut self, gift_id: i64, cx: &mut Context<Self>) -> BoxView {
         self.ensure_bid_slider(gift_id, cx);
         let roots = self.media_display_roots();
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return BoxView::new(tr(keys::AUCTION_JOIN_BID), div());
         };
         let Some(state) = session.payments.gift_market.auctions.get(&gift_id) else {

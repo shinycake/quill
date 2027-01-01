@@ -438,7 +438,7 @@ impl QuillApp {
             .and_then(|attachment| attachment.extras.photo_render().cloned());
         if let Some(render) = render {
             let view = self
-                .session()
+                .window_session()
                 .map(|s| s.view_generation)
                 .unwrap_or_default();
             self.viewer
@@ -765,7 +765,7 @@ impl QuillApp {
                 .selected(mode == target)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if target == EditorMode::Stickers
-                        && let Some(live) = this.clients.live.as_mut()
+                        && let Some(live) = this.window_client_mut()
                     {
                         let _ = live.driver.fetch_editor_stickers();
                         let _ = live.driver.load_editor_masks();

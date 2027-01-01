@@ -205,10 +205,10 @@ impl QuillApp {
     /// background keeps.
     fn live_of(&mut self, account: &AccountKey) -> Option<&mut quill::connect::LiveConnect> {
         let on_screen = self
-            .session()
+            .main_session()
             .is_some_and(|session| &session.account == account);
         if on_screen {
-            self.clients.live.as_mut()
+            self.main_client_mut()
         } else {
             self.background
                 .client_mut(account)
@@ -313,7 +313,7 @@ impl QuillApp {
     /// to tell, and its error must not read as the account on screen's.
     fn note_for_send_origin(&mut self, origin: &SendOrigin, note: StatusNote) {
         let on_screen = self
-            .session()
+            .main_session()
             .is_some_and(|session| session.account == origin.slot.account);
         if on_screen {
             self.set_note(note);
@@ -333,7 +333,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let on_screen = self
-            .session()
+            .main_session()
             .is_some_and(|session| session.account == origin.slot.account);
         let (Some(live), Some(first)) = (self.live_of(&origin.slot.account), snaps.first()) else {
             self.note_for_send_origin(
@@ -479,7 +479,7 @@ impl QuillApp {
         // TDLib's draft itself; one with files does not.
         let left_on_server = !origin.files.is_empty()
             && self
-                .session()
+                .window_session()
                 .is_some_and(|session| session.draft_for(chat_id, topic).is_some());
         self.composer_sends.set_draft_clear(
             &origin.slot,

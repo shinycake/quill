@@ -70,7 +70,7 @@ impl QuillApp {
             return;
         };
         let secs = time_picker_values().get(until.index).copied().unwrap_or(0);
-        let premium = self.session().is_some_and(|s| s.my_is_premium());
+        let premium = self.window_session().is_some_and(|s| s.my_is_premium());
         match quill::emoji_status_selector::pick(Some(until.id), secs, premium) {
             quill::emoji_status_selector::StatusPick::Set { id, secs } => {
                 self.change_emoji_status_for(Some(id), secs, cx);

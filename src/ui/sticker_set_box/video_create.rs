@@ -101,7 +101,7 @@ impl QuillApp {
         // nothing (the file cannot be downloaded, a cancel is settling, or
         // TDLib's own transfer of it is not ours to track) and none of ours
         // is out: nothing will arrive.
-        let failed = self.session().is_some_and(|session| {
+        let failed = self.window_session().is_some_and(|session| {
             let id = file_id.0;
             let active = session
                 .media

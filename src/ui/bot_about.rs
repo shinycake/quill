@@ -24,7 +24,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let chat = chat?;
-        let session = self.session()?;
+        let session = self.window_session()?;
         let info = session.bot_info_for_chat(chat.id)?;
         let text = bot_about_text(info)?;
         let animation = info.description_animation.as_deref().cloned();
@@ -55,7 +55,7 @@ impl QuillApp {
             super::chat_theme::bg_bubble_incoming()
         });
         if let Some((file_id, _)) = picture.filter(|_| picture_path.is_none())
-            && let Some(live) = self.clients.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             let _ = live.driver.ensure_media_files(&[file_id]);
         }
@@ -120,13 +120,13 @@ impl QuillApp {
         let dims = (animation.width, animation.height);
         let thumb = animation.thumb_file_id().and_then(|file_id| {
             let roots = self.media_display_roots();
-            let session = self.session()?;
+            let session = self.window_session()?;
             let file = session.media.files.get(&file_id.0)?.usable_path()?;
             quill::local_path::sandboxed_display_path(file, &roots).map(|path| path.to_path_buf())
         });
         if thumb.is_none()
             && let Some(file_id) = animation.thumb_file_id()
-            && let Some(live) = self.clients.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             let _ = live.driver.ensure_media_files(&[file_id]);
         }

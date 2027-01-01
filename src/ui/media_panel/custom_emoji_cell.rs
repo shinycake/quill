@@ -59,7 +59,7 @@ impl QuillApp {
             )
         };
         let still = self.panel_still(&item);
-        let premium = self.session().is_some_and(|s| s.my_is_premium());
+        let premium = self.window_session().is_some_and(|s| s.my_is_premium());
         let fallback: SharedString = item.emoji.clone().into();
         let custom_emoji_id = item.custom_emoji_id;
         let status_id = self.pickers.media_panel.status().and(custom_emoji_id);
@@ -155,10 +155,10 @@ impl QuillApp {
         let file_id = item.file_id;
         // A Premium sticker carries the lock (or, with Premium, the star).
         let premium_mark = self
-            .session()
+            .window_session()
             .filter(|s| item.requires_premium() && s.premium_badges_shown())
             .map(|s| crate::ui::premium_mark::premium_mark(s.my_is_premium()));
-        let favorite = self.session().is_some_and(|s| {
+        let favorite = self.window_session().is_some_and(|s| {
             s.stickers
                 .stickers
                 .favorites
@@ -166,7 +166,7 @@ impl QuillApp {
                 .any(|f| f.file_id == file_id)
         });
         let in_recent = recent_section
-            && self.session().is_some_and(|s| {
+            && self.window_session().is_some_and(|s| {
                 s.stickers
                     .stickers
                     .recent
@@ -227,7 +227,7 @@ impl QuillApp {
                     })
                     .on_click(move |_, _, cx| {
                         let _ = favorite_owner.update(cx, |this, cx| {
-                            let sent = this.clients.live.as_mut().is_some_and(|live| {
+                            let sent = this.window_client_mut().is_some_and(|live| {
                                 live.driver.set_favorite_sticker(file_id, !favorite).is_ok()
                             });
                             if sent && !favorite {
@@ -241,9 +241,9 @@ impl QuillApp {
                     menu.item(PopupMenuItem::new(tr(keys::EMOJI_REMOVE_RECENT)).on_click(
                         move |_, _, cx| {
                             let _ = recent_owner.update(cx, |this, cx| {
-                                if let Some(live) = this.clients.live.as_mut() {
+                                if let Some(live) = this.window_client_mut() {
                                     let _ = live.driver.remove_recent_sticker(file_id);
-                                } else if let Some(session) = this.clients.demo.as_deref_mut() {
+                                } else if let Some(session) = this.window_demo_mut() {
                                     session
                                         .stickers
                                         .stickers
@@ -361,7 +361,7 @@ impl QuillApp {
         if self.group_title_emoji_active() {
             return;
         }
-        if !self.session().is_some_and(|s| s.my_is_premium()) {
+        if !self.window_session().is_some_and(|s| s.my_is_premium()) {
             self.set_note(StatusNote::info(tr(
                 keys::Q_MEDIA_CUSTOM_EMOJI_NEED_TELEGRAM_PREMIUM,
             )));
@@ -527,7 +527,7 @@ impl QuillApp {
             if !icon_sets.is_empty() || !icon_files.is_empty() {
                 self.defer_screen(cx, move |this, cx| {
                     this.defer_screen(cx, move |this, _| {
-                        if let Some(live) = this.clients.live.as_mut() {
+                        if let Some(live) = this.window_client_mut() {
                             let _ = live.driver.ensure_library_sets(&icon_sets);
                             let _ = live.driver.ensure_media_files(&icon_files);
                         }

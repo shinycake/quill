@@ -49,7 +49,7 @@ impl QuillApp {
     /// The tools for the edit in progress, honouring the chat's peer rule.
     fn edit_media_tools_for(&self, edit: &ComposerEdit) -> Vec<EditMediaTool> {
         let cover_ok = self
-            .session()
+            .window_session()
             .is_some_and(|session| session_allows_cover(session, edit.chat_id));
         edit.edit_media_tools(cover_ok)
     }
@@ -177,7 +177,7 @@ impl QuillApp {
     fn request_edit_image_download(&mut self, cx: &mut Context<Self>) {
         let target = self.chat_ui.pending_edit().and_then(|edit| {
             let message = self
-                .session()?
+                .window_session()?
                 .loaded_message(edit.chat_id, edit.message_id)?;
             match &message.content {
                 quill::telegram::envelope::MessageContent::Photo(photo) => photo
@@ -190,7 +190,7 @@ impl QuillApp {
         // running (an auto download from the history row or viewer), so the
         // edit waits for that one; an ended auto download is asked again
         // rather than left stalled. Only a refused send is a failure.
-        let waiting = match (target, self.clients.live.as_mut()) {
+        let waiting = match (target, self.window_client_mut()) {
             (Some((file_id, chat_id, message_id)), Some(live)) => EditImageFetch::asked(
                 file_id,
                 &live
@@ -227,7 +227,7 @@ impl QuillApp {
             .menu_media_local(edit.chat_id, edit.message_id)
             .is_some();
         let failed = !landed
-            && self.session().is_some_and(|session| {
+            && self.window_session().is_some_and(|session| {
                 session
                     .media
                     .downloads

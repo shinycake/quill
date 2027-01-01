@@ -408,7 +408,7 @@ impl QuillApp {
                 .update(cx, |input, cx| input.set_value("", window, cx));
         }
         let chat = self.giveaway.form.as_ref().map(|f| f.draft.boosted_chat_id);
-        if let (Some(live), Some(chat)) = (self.clients.live.as_mut(), chat) {
+        if let (Some(live), Some(chat)) = (self.window_client_mut(), chat) {
             match page {
                 GiveawayPage::Users => {
                     let _ = live.driver.search_award_members(ChatId(chat), "");
@@ -435,7 +435,7 @@ impl QuillApp {
 
     /// The giveaway limits of this account.
     pub(super) fn giveaway_limits(&self) -> GiveawayLimits {
-        self.session()
+        self.window_session()
             .map(|s| s.payments.giveaway.limits)
             .unwrap_or_default()
     }
@@ -445,7 +445,7 @@ impl QuillApp {
     /// scrolling again, not on its own.
     fn giveaway_more_members(&mut self, cx: &mut Context<Self>, scrolled: bool) {
         // Paging needs a live connection; a demo session has nothing to ask.
-        if self.clients.live.as_ref().is_none() {
+        if self.window_client().is_none() {
             return;
         }
         let on_users = self
@@ -453,7 +453,10 @@ impl QuillApp {
             .form
             .as_ref()
             .is_some_and(|f| f.page == GiveawayPage::Users);
-        let Some(list) = self.session().map(|s| &s.payments.giveaway.award_members) else {
+        let Some(list) = self
+            .window_session()
+            .map(|s| &s.payments.giveaway.award_members)
+        else {
             return;
         };
         let near_end = scrolled_near_end(&self.payments.pick_scroll);
@@ -465,7 +468,7 @@ impl QuillApp {
 
     /// Ask for the next page, or the failed one again (the Retry button).
     fn load_more_award_members(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.load_more_award_members();
         }
         cx.notify();
@@ -488,7 +491,7 @@ impl QuillApp {
             .as_ref()
             .filter(|f| f.page == GiveawayPage::Users)
             .map(|f| f.draft.boosted_chat_id);
-        if let (Some(chat), Some(live)) = (on_users, self.clients.live.as_mut()) {
+        if let (Some(chat), Some(live)) = (on_users, self.window_client_mut()) {
             let _ = live.driver.search_award_members(ChatId(chat), &query);
         }
         cx.notify();
@@ -523,7 +526,7 @@ impl QuillApp {
         draft: &GiveawayDraft,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return div().into_any_element();
         };
         let muted = cx.theme().muted_foreground;

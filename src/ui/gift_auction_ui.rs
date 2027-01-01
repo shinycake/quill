@@ -116,11 +116,15 @@ fn auction_cover(
 
 impl QuillApp {
     fn auction_state(&self, gift_id: i64) -> Option<&AuctionState> {
-        self.session()?.payments.gift_market.auctions.get(&gift_id)
+        self.window_session()?
+            .payments
+            .gift_market
+            .auctions
+            .get(&gift_id)
     }
 
     fn open_auction_bought(&mut self, gift_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.fetch_gift_auction_acquired(gift_id);
         }
         self.market_push(MarketBox::AuctionBought { gift_id }, cx);
@@ -241,7 +245,7 @@ impl QuillApp {
 
     pub(super) fn auction_info_box(&mut self, gift_id: i64, cx: &mut Context<Self>) -> BoxView {
         let roots = self.media_display_roots();
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return BoxView::new(tr(keys::AUCTION_ABOUT_TITLE), div());
         };
         let Some(state) = session.payments.gift_market.auctions.get(&gift_id) else {
@@ -337,7 +341,7 @@ impl QuillApp {
     /// auction): the message, "Hide My Name", then the bid box.
     pub(super) fn auction_send_box(&mut self, gift_id: i64, cx: &mut Context<Self>) -> BoxView {
         let roots = self.media_display_roots();
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return BoxView::new(tr(keys::GIFT_SEND_TITLE), div());
         };
         let Some(state) = session.payments.gift_market.auctions.get(&gift_id) else {
@@ -429,7 +433,7 @@ impl QuillApp {
     }
 
     pub(super) fn change_recipient_box(&mut self, gift_id: i64, cx: &mut Context<Self>) -> BoxView {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return BoxView::new(tr(keys::AUCTION_CHANGE_TITLE), div());
         };
         let me = session.my_user_id;
@@ -467,7 +471,7 @@ impl QuillApp {
     }
 
     pub(super) fn auction_bought_box(&mut self, gift_id: i64, cx: &mut Context<Self>) -> BoxView {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return BoxView::new(tr(keys::Q_REST_ITEMS_BOUGHT), div());
         };
         let market = &session.payments.gift_market;
@@ -484,7 +488,7 @@ impl QuillApp {
                 body = body.child(self.retry_line(
                     "auction-bought-retry",
                     move |this, cx| {
-                        if let Some(live) = this.clients.live.as_mut() {
+                        if let Some(live) = this.window_client_mut() {
                             let _ = live.driver.fetch_gift_auction_acquired(gift_id);
                         }
                         cx.notify();
@@ -562,7 +566,7 @@ impl QuillApp {
 
     pub(super) fn variants_box(&mut self, gift_id: i64, cx: &mut Context<Self>) -> BoxView {
         let roots = self.media_display_roots();
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return BoxView::new(tr(keys::AUCTION_PREVIEW_MODELS_BUTTON), div());
         };
         let muted = cx.theme().muted_foreground;
@@ -572,7 +576,7 @@ impl QuillApp {
             body = body.child(self.retry_line(
                 "variants-retry",
                 move |this, cx| {
-                    if let Some(live) = this.clients.live.as_mut() {
+                    if let Some(live) = this.window_client_mut() {
                         let _ = live.driver.fetch_gift_upgrade_preview(gift_id);
                     }
                     cx.notify();
@@ -640,7 +644,7 @@ impl QuillApp {
             .and_then(|my| my.owner);
         let recipient = owner.and_then(|sender| match sender {
             MessageSender::User { user_id } => {
-                let session = self.session()?;
+                let session = self.window_session()?;
                 let chat = quill::ids::ChatId(user_id);
                 session.gift_recipient(chat).or_else(|| {
                     Some(quill::gift_manage::GiftRecipient {
@@ -654,7 +658,7 @@ impl QuillApp {
             // A bid placed for a channel is raised for that channel, never
             // for the user.
             MessageSender::Chat { chat_id } => {
-                let session = self.session()?;
+                let session = self.window_session()?;
                 session
                     .gift_recipient(quill::ids::ChatId(chat_id))
                     .or_else(|| {
@@ -673,7 +677,7 @@ impl QuillApp {
 
     pub(super) fn active_auctions_box(&mut self, cx: &mut Context<Self>) -> BoxView {
         let roots = self.media_display_roots();
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return BoxView::new(tr(keys::Q_REST_ACTIVE_AUCTIONS), div());
         };
         self.request_animation_tick(1, cx);
@@ -769,7 +773,11 @@ impl QuillApp {
     pub(super) fn gift_auction_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let now = now_unix();
         auction_bar(
-            &self.session()?.payments.gift_market.active_auctions(now),
+            &self
+                .window_session()?
+                .payments
+                .gift_market
+                .active_auctions(now),
             now,
         )?;
         self.gift_auction_bar_body(cx)
@@ -781,7 +789,7 @@ impl QuillApp {
     /// The outer function repeats this body's first check; keep the two in step.
     #[inline(never)]
     fn gift_auction_bar_body(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let now = now_unix();
         let list = session.payments.gift_market.active_auctions(now);
         let bar = auction_bar(&list, now)?;

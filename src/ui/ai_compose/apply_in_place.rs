@@ -20,7 +20,7 @@ impl QuillApp {
         self.ai_compose
             .apply_in_place
             .as_ref()
-            .zip(self.session())
+            .zip(self.window_session())
             .is_some_and(|(asked, session)| {
                 session.requests.get(asked.request).is_some()
                     || session.messages.ai_compose.apply_answers.has(asked.request)
@@ -68,7 +68,7 @@ impl QuillApp {
             self.push_ai_toast(text_toast(tr(keys::AI_COMPOSE_APPLY_EMPTY)), window, cx);
             return true;
         }
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return true;
         };
         let Ok(request) = live

@@ -183,7 +183,7 @@ impl QuillApp {
         url: &str,
         cx: &mut Context<Self>,
     ) {
-        let sent = self.clients.live.as_mut().map(|live| {
+        let sent = self.window_client_mut().map(|live| {
             live.driver
                 .send_login_url_info(chat_id, message_id, button_id, url)
         });
@@ -237,7 +237,7 @@ impl QuillApp {
             return;
         };
         let password = dialog.password_input.read(cx).value().to_string();
-        let sent = self.clients.live.as_mut().map(|live| {
+        let sent = self.window_client_mut().map(|live| {
             live.driver.send_callback_query_with_password(
                 dialog.chat_id,
                 dialog.message_id,
@@ -276,7 +276,7 @@ impl QuillApp {
             );
             return;
         };
-        let sent = self.clients.live.as_mut().map(|live| {
+        let sent = self.window_client_mut().map(|live| {
             live.driver
                 .send_game_callback_query(chat_id, message_id, &game_short_name)
         });
@@ -306,9 +306,7 @@ impl QuillApp {
             return;
         }
         let sent = self
-            .clients
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.create_private_chat_for(user_id));
         match sent {
             // `Ok(None)`: this user's chat is already being created.
@@ -488,7 +486,7 @@ impl QuillApp {
     /// 2414), and the similar-bots section (`getBotSimilarBots`, schema
     /// line 11640). Returns `None` for non-bot chats.
     pub(super) fn bot_info_panel(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         session.bot_user_id_for_chat(session.open_chat_id()?)?;
         self.bot_info_panel_body(cx)
     }
@@ -499,7 +497,7 @@ impl QuillApp {
     /// The outer function repeats this body's first check; keep the two in step.
     #[inline(never)]
     fn bot_info_panel_body(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let open = session.open_chat_id()?;
         let bot_id = session.bot_user_id_for_chat(open)?;
         let info: BotInfo = session.bot_info_for_chat(open)?.clone();
@@ -754,7 +752,7 @@ impl QuillApp {
         parameter: String,
         cx: &mut Context<Self>,
     ) -> bool {
-        let sent = self.clients.live.as_mut().map(|live| {
+        let sent = self.window_client_mut().map(|live| {
             live.driver
                 .send_bot_start_message(chat_id, bot_id, &parameter)
         });
@@ -778,9 +776,7 @@ impl QuillApp {
     /// reducer keys the `users` answer by bot id.
     pub(super) fn fetch_similar_bots(&mut self, bot_id: i64, cx: &mut Context<Self>) {
         let note =
-            self.clients
-                .live
-                .as_mut()
+            self.window_client_mut()
                 .map(|live| match live.driver.fetch_similar_bots(bot_id) {
                     Ok(Some(_)) => StatusNote::silent(tr(keys::Q_MEDIA_LOADING_SIMILAR_BOTS)),
                     Ok(None) => StatusNote::silent(tr(keys::Q_MEDIA_ALREADY_LOADING)),
@@ -799,7 +795,7 @@ impl QuillApp {
     /// composer. The list opens without writing to the field
     /// (`HistoryWidget::updateCmdStartShown`); a second press hides it.
     pub(super) fn bot_menu_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let open = session.open_chat_id()?;
         let info = session.bot_info_for_chat(open)?;
         let url = info

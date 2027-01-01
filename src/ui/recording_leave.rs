@@ -70,15 +70,13 @@ pub(super) struct Question {
 impl QuillApp {
     /// The place a recording started now would belong to.
     pub(super) fn recording_home(&self) -> Option<Home> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat_id = session.open_chat_id()?;
         Some(Home {
             conversation: session.open_conversation(chat_id),
             slot: self.send_slot()?,
             place: self
-                .clients
-                .live
-                .as_ref()
+                .window_client()
                 .map(|live| live.driver.send_place(chat_id))
                 .unwrap_or_default(),
         })
@@ -132,7 +130,7 @@ impl QuillApp {
     /// Where `open` leads.
     pub(super) fn open_leads_to(&self, open: &ChatOpen) -> MoveTo {
         let thread = open.thread.as_ref().or_else(|| {
-            self.session()
+            self.window_session()
                 .filter(|_| open.thread_switch)
                 .and_then(|session| session.threads.thread.as_ref())
         });
@@ -204,7 +202,7 @@ impl QuillApp {
         let wait = self.recording.purpose() == Some(CaptureFor::Message)
             && self.recording.origin() == Some(self.windows.main());
         let waited = self
-            .session_mut()
+            .window_session_mut()
             .map(|session| session.chats_state.opens.set_waiting(wait))
             .unwrap_or_default();
         for chat_id in waited {

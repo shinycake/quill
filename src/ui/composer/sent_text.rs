@@ -117,7 +117,7 @@ impl QuillApp {
             } => (request, markup, slot, false),
         };
         let Some(slot) = slot else {
-            if let Some(live) = self.clients.live.as_mut() {
+            if let Some(live) = self.window_client_mut() {
                 live.driver.session.acks.forget(request);
             }
             return;
@@ -128,7 +128,7 @@ impl QuillApp {
             markup,
             rich,
         });
-        if let (Some(old), Some(live)) = (overflow, self.clients.live.as_mut()) {
+        if let (Some(old), Some(live)) = (overflow, self.window_client_mut()) {
             live.driver.session.acks.forget(old.request);
         }
     }
@@ -138,11 +138,11 @@ impl QuillApp {
             return;
         };
         if let Some(old) = std::mem::replace(&mut self.chat_ui.sent_text, sent).request()
-            && let Some(live) = self.clients.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             live.driver.session.acks.forget(old);
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.acks.expect(request);
         }
     }
@@ -151,7 +151,7 @@ impl QuillApp {
     /// a refusal puts its text in the draft of the slot it was typed in, an
     /// accepted one lets it go.
     pub(in crate::ui) fn settle_left_sends(&mut self, cx: &mut Context<Self>) {
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) else {
             return;
         };
         let account = live.driver.session.account.clone();
@@ -199,7 +199,7 @@ impl QuillApp {
         let Some(request) = self.chat_ui.sent_text.request() else {
             return;
         };
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         let Some(answer) = live.driver.session.acks.take(request) else {

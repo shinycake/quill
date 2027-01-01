@@ -21,7 +21,7 @@ impl QuillApp {
     fn quick_replies_list_body(&mut self, premium: bool, cx: &mut Context<Self>) -> Div {
         let muted = cx.theme().muted_foreground;
         let rows: Vec<(String, String, i32)> = self
-            .session()
+            .window_session()
             .map(|s| {
                 s.settings
                     .quick_replies
@@ -32,7 +32,7 @@ impl QuillApp {
                     .collect()
             })
             .unwrap_or_default();
-        let limit = self.session().map_or(qr::SHORTCUTS_MAX, |s| {
+        let limit = self.window_session().map_or(qr::SHORTCUTS_MAX, |s| {
             s.settings.quick_replies.shortcut_limit()
         });
         let full = rows.len() >= limit;
@@ -190,7 +190,7 @@ impl QuillApp {
             return View::List;
         };
         match self
-            .session()
+            .window_session()
             .and_then(|s| s.settings.quick_replies.shortcuts.get(&id))
         {
             Some(shortcut) => View::Shortcut {
@@ -212,12 +212,12 @@ impl QuillApp {
         let muted = cx.theme().muted_foreground;
         let messages = id
             .and_then(|id| {
-                self.session()
+                self.window_session()
                     .map(|s| s.settings.quick_replies.messages_of(id).to_vec())
             })
             .unwrap_or_default();
         let editing = state.pane.stage.editing();
-        let message_limit = self.session().map_or(qr::MESSAGES_MAX, |s| {
+        let message_limit = self.window_session().map_or(qr::MESSAGES_MAX, |s| {
             s.settings.quick_replies.message_limit()
         });
         let full = messages.len() >= message_limit && editing.is_none();
@@ -376,7 +376,7 @@ impl QuillApp {
             let Some(state) = this.dialogs.quick_replies_dialog.clone() else {
                 return dialog.on_close(on_close);
             };
-            let premium = this.session().is_some_and(|s| s.my_is_premium());
+            let premium = this.window_session().is_some_and(|s| s.my_is_premium());
             let (title, mut body) = match state.view.clone() {
                 View::List => (
                     tr(keys::BUSINESS_SUBTITLE_QUICK_REPLIES).to_string(),
@@ -394,7 +394,7 @@ impl QuillApp {
                     // The server's name wins once it is known.
                     let shown = id
                         .and_then(|id| {
-                            this.session()
+                            this.window_session()
                                 .and_then(|s| s.settings.quick_replies.shortcuts.get(&id))
                                 .map(|s| s.name.clone())
                         })
@@ -406,7 +406,7 @@ impl QuillApp {
                 }
             };
             let server_error = this
-                .session()
+                .window_session()
                 .and_then(|s| s.settings.quick_replies.error.clone());
             let danger = cx.theme().danger;
             let error = state.pane.error.clone().or(server_error);

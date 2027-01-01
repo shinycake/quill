@@ -60,7 +60,7 @@ impl QuillApp {
     /// The chat and topic the composer in place belongs to.
     #[cfg(target_os = "macos")]
     fn system_replace_owner(&self) -> Option<(i64, Option<i32>)> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         session
             .open_chat_id()
             .map(|chat| (chat.0, session.open_forum_topic()))
