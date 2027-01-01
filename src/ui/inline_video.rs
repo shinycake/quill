@@ -73,6 +73,9 @@ impl LiveSource {
 /// ([`InlineTile::decode_edge`]); the AVPlayer backend draws its own
 /// buffers and ignores it.
 pub(super) const INLINE_MAX_EDGE: u32 = 800;
+/// The same for a clip across an article, which is wider than any bubble's:
+/// the widest page (`article_media::PAGE_MAX_WIDTH`) at 2x.
+pub(super) const ARTICLE_MAX_EDGE: u32 = 2 * super::article_media::PAGE_MAX_WIDTH as u32;
 const INLINE_MIN_EDGE: u32 = 16;
 
 /// Telegram Desktop's `kMaxInlineArea` (`history_view_gif.cpp`): a clip
@@ -87,6 +90,8 @@ const MAX_INLINE_AREA: i64 = 1920 * 1080;
 pub(super) struct InlineTile {
     media: (i32, i32),
     tile: (f32, f32),
+    /// The longest side its pictures are decoded at.
+    max_edge: u32,
 }
 
 impl InlineTile {
@@ -110,6 +115,7 @@ impl InlineTile {
         Self {
             media: (width, height),
             tile: (f32::from(w), f32::from(h)),
+            max_edge: INLINE_MAX_EDGE,
         }
     }
 
@@ -119,6 +125,17 @@ impl InlineTile {
         Self {
             media: (width, height),
             tile: cell,
+            max_edge: INLINE_MAX_EDGE,
+        }
+    }
+
+    /// A clip of `width` x `height` pixels in an article, `drawn` points
+    /// large there.
+    pub(super) fn article(width: i32, height: i32, drawn: (Pixels, Pixels)) -> Self {
+        Self {
+            media: (width, height),
+            tile: (f32::from(drawn.0), f32::from(drawn.1)),
+            max_edge: ARTICLE_MAX_EDGE,
         }
     }
 
@@ -128,6 +145,7 @@ impl InlineTile {
         Self {
             media: (length, length),
             tile: (diameter, diameter),
+            max_edge: INLINE_MAX_EDGE,
         }
     }
 
@@ -139,7 +157,7 @@ impl InlineTile {
 
     /// The longer side, in device pixels, to decode pictures at so that,
     /// drawn with `ObjectFit::Cover`, they fill the tile without upscaling
-    /// on a `scale` display; bounded by [`INLINE_MAX_EDGE`].
+    /// on a `scale` display; bounded by the tile's `max_edge`.
     pub(super) fn decode_edge(self, scale: f32) -> u32 {
         let scale = if scale.is_finite() && scale > 0. {
             scale
@@ -157,7 +175,7 @@ impl InlineTile {
         };
         longer
             .ceil()
-            .clamp(INLINE_MIN_EDGE as f32, INLINE_MAX_EDGE as f32) as u32
+            .clamp(INLINE_MIN_EDGE as f32, self.max_edge as f32) as u32
     }
 
     /// The decoded picture size: the media scaled down (never up) to fit
@@ -285,6 +303,9 @@ impl QuillApp {
         &self,
         message: &HistoryMessage,
         chrome: Option<&super::history_row::RowChrome>,
+        // The size it is drawn at in an article; a message's own follows
+        // from its bubble.
+        drawn: Option<(Pixels, Pixels)>,
         cx: &mut Context<Self>,
     ) -> Option<InlineFrame> {
         if !super::video_player::supported()
@@ -307,7 +328,14 @@ impl QuillApp {
         let autoplay_videos = prefs.autoplay_videos;
         let autoplay_gifs = prefs.autoplay_gifs;
         let autoplay_notes = prefs.autoplay_video_messages();
-        let caption_width = self.inline_caption_width(message, chrome, cx);
+        let caption_width = match drawn {
+            Some(_) => 0,
+            None => self.inline_caption_width(message, chrome, cx),
+        };
+        let tile = |kind, width, height| match drawn {
+            Some(drawn) => InlineTile::article(width, height, drawn),
+            None => InlineTile::media(kind, width, height, caption_width),
+        };
         let spoiler_covered = self.media_spoiler_covered(message);
         // `viewed`: a round video, whether it was watched.
         let (file_id, tile, duration, autoplay, viewed, kind) = match &message.content {
@@ -316,11 +344,10 @@ impl QuillApp {
             {
                 (
                     video.play_file_id()?,
-                    InlineTile::media(
+                    tile(
                         crate::ui::message_media::MediaFrameKind::Video,
                         video.width,
                         video.height,
-                        caption_width,
                     ),
                     video.duration,
                     true,
@@ -351,11 +378,10 @@ impl QuillApp {
             {
                 (
                     animation.play_file_id()?,
-                    InlineTile::media(
+                    tile(
                         crate::ui::message_media::MediaFrameKind::Gif,
                         animation.width,
                         animation.height,
-                        caption_width,
                     ),
                     animation.duration,
                     autoplay_gifs && animation.mime_type != "image/gif",
@@ -594,6 +620,18 @@ mod tests {
             InlineTile::media(Video, 320, 180, 380).decode_edge(2.),
             INLINE_MAX_EDGE
         );
+    }
+
+    #[test]
+    fn a_page_wide_clip_decodes_for_the_width_it_is_shown_at() {
+        use gpui_kit::px;
+        let wide = InlineTile::article(1920, 1080, (px(720.), px(405.)));
+        assert_eq!(wide.decode_edge(1.), 720);
+        assert_eq!(wide.decode_edge(2.), 1440);
+        assert_eq!(wide.decode_edge(3.), super::ARTICLE_MAX_EDGE);
+        // One beside others in a collage is as small as it is drawn.
+        let small = InlineTile::article(1920, 1080, (px(200.), px(112.5)));
+        assert_eq!(small.decode_edge(2.), 400);
     }
 
     #[test]

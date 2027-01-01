@@ -4,6 +4,8 @@
 //! `QUILL_DEMO_ARTICLE` picks the files' state: `local` (default), `remote`
 //! (nothing downloaded: placeholders and download discs) or `loading`.
 //! `QUILL_DEMO_ARTICLE_OWN=1` makes the message the account's own.
+//! `QUILL_DEMO_ARTICLE_AT` scrolls the message, which rests at its end, to
+//! its `start` or to its collage and slideshow (`groups`).
 
 use super::*;
 use crate::ui::demo::{demo_file_json, demo_media_allowlist};
@@ -40,6 +42,23 @@ pub(in crate::ui) enum Files {
     Part {
         done: i64,
     },
+}
+
+/// Where the message demo is scrolled to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::ui) enum Scrolled {
+    Start,
+    Groups,
+}
+
+impl Scrolled {
+    fn chosen() -> Option<Self> {
+        match std::env::var("QUILL_DEMO_ARTICLE_AT").as_deref() {
+            Ok("start") => Some(Self::Start),
+            Ok("groups") => Some(Self::Groups),
+            _ => None,
+        }
+    }
 }
 
 impl Files {
@@ -299,9 +318,43 @@ impl QuillApp {
         self.demo_article_apply(&json!({"@type": "updateFile", "file": file}));
     }
 
-    fn demo_article_media(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+    fn demo_article_media(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let own = std::env::var_os("QUILL_DEMO_ARTICLE_OWN").is_some();
         self.demo_article_open(&Files::chosen().blocks(), own, true);
+        cx.notify();
+        let Some(place) = Scrolled::chosen() else {
+            return;
+        };
+        // The chat opens at its end in the first frame.
+        let app = cx.entity().downgrade();
+        // screen-scope: a one-account demo, scrolled once it is drawn.
+        // window-scope: the demo's only window, the one it was set up in.
+        window.on_next_frame(move |window, _| {
+            window.on_next_frame(move |_, cx| {
+                let _ = app.update(cx, |this, cx| this.demo_article_scroll(place, cx));
+            });
+        });
+    }
+
+    /// Bring the demo's article to `place`.
+    pub(in crate::ui) fn demo_article_scroll(&mut self, place: Scrolled, cx: &mut Context<Self>) {
+        let look = self.bubble_look(cx);
+        let room = BubbleRoom::of(&look, false);
+        // The pictures above the collage at the article's width, and about
+        // what their captions, the heading and the gaps take.
+        let above = room.padded() as f32 * (739. / 1100. + 2. * 9. / 16.) + 240.;
+        let from_top = match place {
+            Scrolled::Start => 0.,
+            Scrolled::Groups => -above,
+        };
+        self.start_landing(
+            crate::ui::conversation::landing::LandingGoal::At {
+                message: ARTICLE,
+                from_top,
+            },
+            cx,
+        );
+        self.notify_conversation(cx);
         cx.notify();
     }
 

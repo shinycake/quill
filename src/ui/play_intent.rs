@@ -73,6 +73,18 @@ impl PlayTarget {
         }
     }
 
+    /// The item of an article it is for is `id` now. The viewer's goes by
+    /// its file already, and its article's message.
+    pub(super) fn move_to(&mut self, id: MessageId) {
+        match self {
+            Self::Voice { message, .. }
+            | Self::Audio { message, .. }
+            | Self::Gif { message, .. }
+            | Self::Inline { message, .. } => *message = id,
+            Self::Viewer { .. } => {}
+        }
+    }
+
     /// The chat window the target was asked for in (`None`: the main
     /// window), for the targets that play in a window's own state.
     /// The chat of a parked voice note or song: the player bar's chat

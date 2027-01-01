@@ -187,7 +187,7 @@ pub(in crate::ui) fn spoiler_cover(
     uploading: bool,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
-    let key = crate::ui::spoiler_fx::media_key(chat_id, message_id);
+    let key = crate::ui::spoiler_fx::media_key(chat_id, message_id, content);
     // A photo fetches on reveal, so the picture shows at once.
     let (minithumbnail, download) = match content {
         MessageContent::Photo(photo) => (photo.minithumbnail.as_ref(), photo.open_file_id()),

@@ -147,8 +147,7 @@ pub(in crate::ui) fn rich_block_element(
                 index,
                 font,
                 header_line,
-                body_line,
-                cx,
+                details_words(body_line),
             ))
         }
         RichBlock::Document {
@@ -332,6 +331,13 @@ pub(in crate::ui) fn list_rows(
     col.into_any_element()
 }
 
+/// Words of a collapsible block's body: a step quieter than the text around
+/// them, in the bubble's own color, which the theme's grey is not on a
+/// colored bubble.
+pub(in crate::ui) fn details_words(line: AnyElement) -> AnyElement {
+    div().opacity(0.8).child(line).into_any_element()
+}
+
 /// A collapsible block: its header over its body.
 pub(in crate::ui) fn details_rows(
     row_id: u64,
@@ -339,7 +345,6 @@ pub(in crate::ui) fn details_rows(
     font: Pixels,
     header: AnyElement,
     body: AnyElement,
-    cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     div()
         .id(format!("rich-details-{row_id}-{index}"))
@@ -354,12 +359,7 @@ pub(in crate::ui) fn details_rows(
                 .child(div().text_size(font).child("▾"))
                 .child(div().flex_1().min_w_0().child(header)),
         )
-        .child(
-            div()
-                .ml_4()
-                .text_color(cx.theme().muted_foreground)
-                .child(body),
-        )
+        .child(div().ml_4().child(body))
         .into_any_element()
 }
 

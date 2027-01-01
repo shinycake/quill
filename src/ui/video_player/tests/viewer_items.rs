@@ -134,6 +134,23 @@ fn a_clip_that_lands_while_another_is_shown_does_not_start(cx: &mut TestAppConte
     assert_eq!(waiting, None, "the first clip's press asked for nothing");
 }
 
+#[gpui_kit::test]
+fn a_spoiler_revealed_in_a_caption_is_revealed_in_that_one_alone(cx: &mut TestAppContext) {
+    let blocks = [photo(Files::Local, 1), photo(Files::Local, 2)];
+    let (app, mut vcx) = open_article(cx, &blocks, 0);
+    let vcx = &mut vcx;
+    let key = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
+        app.read_with(vcx, |app, _| {
+            app.viewer_caption_key(app.viewer.state.current().expect("a picture"))
+        })
+    };
+    let first = key(&app, vcx);
+    step(&app, vcx, 1);
+    assert_ne!(key(&app, vcx), first);
+    step(&app, vcx, -1);
+    assert_eq!(key(&app, vcx), first);
+}
+
 const ALBUM: MessageId = MessageId(205);
 
 /// A bought paid album: a clip, a picture on disk and one that is not.

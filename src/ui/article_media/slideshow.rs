@@ -7,7 +7,10 @@ use super::*;
 use crate::ui::pressable::PressableDiv;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::*;
+use quill::ids::FileId;
+use quill::lang::tr_with;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 /// `slideshowMinHeight`, `navButtonSize`, `navButtonSkip`, `dotSize`,
 /// `dotSkip` and `dotsBottomSkip` of `defaultMarkdownGroupedMedia`.
@@ -21,31 +24,43 @@ const DOTS_BOTTOM: f32 = 12.;
 const DOT_RESTING: f32 = 0.5;
 const DOTS_SHADE: f32 = 0.34;
 
-/// Which picture each slideshow of a chat is on, by its first item's id;
-/// one that was never stepped is on its first.
+/// A picture of a slideshow: its file, and how many of the same file come
+/// before it there.
+type Slide = (Option<FileId>, usize);
+
+/// The pictures the slideshows of a chat were stepped to, by the article's
+/// first item id; one that was never stepped is on its first. They go by
+/// their file, so a slideshow an edit moved or changed stays on its picture.
 #[derive(Debug, Default)]
-pub(in crate::ui) struct ArticleSlides(HashMap<MessageId, usize>);
+pub(in crate::ui) struct ArticleSlides(HashMap<MessageId, Vec<Slide>>);
+
+fn slide(files: &[Option<FileId>], at: usize) -> Slide {
+    let file = files.get(at).copied().flatten();
+    let before = files.iter().take(at).filter(|other| **other == file);
+    (file, before.count())
+}
 
 impl ArticleSlides {
-    /// The picture shown of `count`: an edit may have left fewer.
-    pub(super) fn shown(&self, show: MessageId, count: usize) -> usize {
-        self.0
-            .get(&show)
-            .copied()
+    /// Which of the pictures `files` is shown.
+    pub(super) fn shown(&self, article: MessageId, files: &[Option<FileId>]) -> usize {
+        let stepped = self.0.get(&article).map_or(&[][..], Vec::as_slice);
+        (0..files.len())
+            .find(|at| stepped.contains(&slide(files, *at)))
             .unwrap_or(0)
-            .min(count.saturating_sub(1))
     }
 
     /// The next picture, or the one before; either end leads to the other.
-    pub(super) fn step(&mut self, show: MessageId, count: usize, back: bool) {
-        let last = count.saturating_sub(1);
-        let at = self.shown(show, count);
+    pub(super) fn step(&mut self, article: MessageId, files: &[Option<FileId>], back: bool) {
+        let last = files.len().saturating_sub(1);
+        let at = self.shown(article, files);
         let to = match back {
             true => at.checked_sub(1).unwrap_or(last),
             false if at >= last => 0,
             false => at + 1,
         };
-        self.0.insert(show, to);
+        let stepped = self.0.entry(article).or_default();
+        stepped.retain(|(file, _)| !files.contains(file));
+        stepped.push(slide(files, to));
     }
 }
 
@@ -80,9 +95,11 @@ impl QuillApp {
         width: i32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let show = MessageId(self.article_row(host, items));
+        let show = self.article_row(host, items);
+        let article = host.owner.item_id(0);
         let count = items.len();
-        let at = self.chat_ui.article_slides.shown(show, count);
+        let files: Rc<[_]> = items.iter().map(|item| item_file(&item.content)).collect();
+        let at = self.chat_ui.article_slides.shown(article, &files);
         let Some(item) = items.get(at) else {
             return div().into_any_element();
         };
@@ -94,8 +111,15 @@ impl QuillApp {
         let frame = fitted(picture_size(&item.content), (width, height));
         let corners = MediaCorners::small();
         let picture = self.article_picture(host, item, frame, corners, cx);
+        let (n, amount) = ((at + 1).to_string(), count.to_string());
+        let place = [("n", n.as_str()), ("amount", amount.as_str())];
+        let step = |back, cx: &mut Context<Self>| {
+            self.slide_button((show, article), &files, back, (width, height), cx)
+        };
         div()
-            .id(format!("article-slides-{}", show.0))
+            .id(format!("article-slides-{show}"))
+            .role(Role::Group)
+            .aria_label(tr_with(keys::MEDIAVIEW_N_OF_AMOUNT, &place))
             .test_support()
             .relative()
             .w(px(width as f32))
@@ -107,16 +131,16 @@ impl QuillApp {
             .items_center()
             .justify_center()
             .child(picture)
-            .child(self.slide_button(show, count, true, (width, height), cx))
-            .child(self.slide_button(show, count, false, (width, height), cx))
+            .child(step(true, cx))
+            .child(step(false, cx))
             .child(dots(count, at, width))
             .into_any_element()
     }
 
     fn slide_button(
         &self,
-        show: MessageId,
-        count: usize,
+        (show, article): (i64, MessageId),
+        files: &Rc<[Option<FileId>]>,
         back: bool,
         (width, height): (i32, i32),
         cx: &mut Context<Self>,
@@ -126,8 +150,9 @@ impl QuillApp {
             true => (IconName::ChevronLeft, tr(keys::Q_AV_PREVIOUS), "previous"),
             false => (IconName::ChevronRight, tr(keys::Q_AV_NEXT), "next"),
         };
+        let files = files.clone();
         div()
-            .id(format!("article-slide-{side}-{}", show.0))
+            .id(format!("article-slide-{side}-{show}"))
             .absolute()
             .top(px(((height - size) / 2) as f32))
             .map(|this| match back {
@@ -150,7 +175,7 @@ impl QuillApp {
             .child(Icon::new(icon).size(px(20.)))
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
-                this.chat_ui.article_slides.step(show, count, back);
+                this.chat_ui.article_slides.step(article, &files, back);
                 this.notify_conversation(cx);
                 cx.notify();
             }))
@@ -206,19 +231,28 @@ mod tests {
     #[test]
     fn stepping_wraps_at_both_ends() {
         let mut slides = ArticleSlides::default();
-        let show = MessageId(5);
-        assert_eq!(slides.shown(show, 3), 0);
-        slides.step(show, 3, true);
-        assert_eq!(slides.shown(show, 3), 2);
-        slides.step(show, 3, false);
-        assert_eq!(slides.shown(show, 3), 0);
-        slides.step(show, 3, false);
-        slides.step(show, 3, false);
-        // Another slideshow is its own, and one that lost pictures shows
-        // its last.
-        assert_eq!(slides.shown(MessageId(6), 3), 0);
-        assert_eq!(slides.shown(show, 2), 1);
-        assert_eq!(slides.shown(show, 0), 0);
+        let article = MessageId(5);
+        let files = |ids: &[i32]| -> Vec<_> { ids.iter().map(|id| Some(FileId(*id))).collect() };
+        let three = files(&[1, 2, 3]);
+        assert_eq!(slides.shown(article, &three), 0);
+        slides.step(article, &three, true);
+        assert_eq!(slides.shown(article, &three), 2);
+        slides.step(article, &three, false);
+        assert_eq!(slides.shown(article, &three), 0);
+        slides.step(article, &three, false);
+        // Another slideshow is its own, and so is another article's.
+        assert_eq!(slides.shown(article, &files(&[7, 8])), 0);
+        assert_eq!(slides.shown(MessageId(6), &three), 0);
+        // An edit: the picture moved, then went.
+        assert_eq!(slides.shown(article, &files(&[9, 1, 2])), 2);
+        assert_eq!(slides.shown(article, &files(&[1, 3])), 0);
+        assert_eq!(slides.shown(article, &[]), 0);
+        // The same picture twice is two slides.
+        let twice = files(&[4, 4, 5]);
+        for shown in [1, 2, 0] {
+            slides.step(article, &twice, false);
+            assert_eq!(slides.shown(article, &twice), shown);
+        }
     }
 
     #[test]

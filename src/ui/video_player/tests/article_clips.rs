@@ -147,3 +147,64 @@ fn a_looped_video_repeats_in_the_viewer(cx: &mut TestAppContext) {
         });
     }
 }
+
+/// The file the player at item `index` of the message plays.
+fn clip_path(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, index: usize) -> Option<String> {
+    app.read_with(vcx, |app, _| {
+        let id = ArticleOwner::Message(ARTICLE).item_id(index);
+        let path = app.players.inline_videos.source(clip_key(CHAT, id))?;
+        Some(path.file_name()?.to_string_lossy().into_owned())
+    })
+}
+
+#[gpui_kit::test]
+fn a_clip_never_plays_in_the_place_of_another(cx: &mut TestAppContext) {
+    script_every_backend();
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    let one = Files::Local.animation(5, "");
+    // Another GIF, of another file.
+    let mut two = Files::Local.animation(7, "");
+    two["animation"]["animation"] = Files::Local.json(7, "demo-clip-12s.mp4");
+    let edit = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, blocks: &[Value]| {
+        app.update(vcx, |app, cx| {
+            app.demo_article_apply(&json!({"@type": "updateMessageContent", "chat_id": CHAT.0,
+                "message_id": ARTICLE.0, "new_content": {"@type": "messageRichMessage",
+                    "message": crate::ui::article_media::demo::rich_message(blocks, true)}}));
+            cx.notify();
+        });
+        settle(app, vcx);
+    };
+    app.update(vcx, |app, cx| {
+        app.demo_article_open(std::slice::from_ref(&one), false, true);
+        cx.notify();
+    });
+    settle(&app, vcx);
+    assert_eq!(
+        clip_path(&app, vcx, 0).as_deref(),
+        Some("demo-gif-loop-wide.mp4")
+    );
+    edit(&app, vcx, &[two.clone(), one.clone()]);
+    assert_eq!(
+        clip_path(&app, vcx, 0).as_deref(),
+        Some("demo-clip-12s.mp4")
+    );
+    assert_eq!(
+        clip_path(&app, vcx, 1).as_deref(),
+        Some("demo-gif-loop-wide.mp4")
+    );
+    // A press on a GIF that waits is not a press on the one that takes its
+    // place.
+    two["need_autoplay"] = json!(false);
+    let mut waits = one;
+    waits["need_autoplay"] = json!(false);
+    edit(&app, vcx, std::slice::from_ref(&waits));
+    app.update_in(vcx, |app, _, cx| {
+        let id = ArticleOwner::Message(ARTICLE).item_id(0);
+        app.toggle_animation_playback(id, FileId(demo_file(5)), "video/mp4".into(), cx);
+    });
+    settle(&app, vcx);
+    assert!(clip_path(&app, vcx, 0).is_some(), "pressed");
+    edit(&app, vcx, &[two, waits]);
+    assert_eq!(clip_path(&app, vcx, 0), None);
+}

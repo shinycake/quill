@@ -13,7 +13,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::app::QuillApp;
-use super::playback_state::ChatMessage;
+use super::playback_state::{ChatMessage, Heard};
 use super::shell::{DialogKind, QuillShell};
 use super::*;
 use crate::ui::dismiss_layer::DismissLayer;
@@ -346,7 +346,7 @@ impl QuillApp {
                 let secs = clamp_seek(seconds, duration);
                 self.playback
                     .positions
-                    .insert(ChatMessage::new(chat_id, target_id), secs);
+                    .insert(Heard::Message(ChatMessage::new(chat_id, target_id)), secs);
                 if self.playback.active.voice() == Some(target_id)
                     && self.playback.active.chat().is_none_or(|c| c == chat_id)
                 {
@@ -367,7 +367,7 @@ impl QuillApp {
                 let secs = clamp_seek(seconds, duration);
                 self.playback
                     .positions
-                    .insert(ChatMessage::new(chat_id, target_id), secs);
+                    .insert(Heard::Message(ChatMessage::new(chat_id, target_id)), secs);
                 if self.playback.active.audio() == Some(target_id)
                     && self.playback.active.chat().is_none_or(|c| c == chat_id)
                 {

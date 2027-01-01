@@ -209,7 +209,8 @@ pub(in crate::ui) fn session_history_row(
     let caption_w = parts.caption_width(cx, message, &look, time, now_ms);
     // A spoiler stays covered until clicked; once revealed, it renders as
     // the plain media it is.
-    let reveal_key = super::super::spoiler_fx::media_key(message.chat_id, message.id);
+    let reveal_key =
+        super::super::spoiler_fx::media_key(message.chat_id, message.id, &message.content);
     let media_revealed = revealed.spoiler_shown(&reveal_key);
     // Media corners follow the bubble (Telegram Desktop `BubbleRounding`): a
     // picture that leads the bubble takes its radius on the edges that are
@@ -474,6 +475,7 @@ pub(in crate::ui) fn session_history_row(
                 })
                 .then_some((message.chat_id, message.id)),
             map_tile_path(session, &location.location, files, media_roots),
+            None,
             cx,
         )),
         MessageContent::Venue(venue) => Some(venue_row(

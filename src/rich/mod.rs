@@ -21,7 +21,7 @@ mod preview;
 mod quote;
 pub use article::{
     ARTICLE_ITEMS_MAX, ArticleItem, ArticleMedia, ArticleOwner, ArticleShow, MediaBlock,
-    PlacedMedia, Segment, article_items, item_of_id, message_of_id, rich_message_files,
+    PlacedMedia, Segment, article_items, item_file, item_of_id, message_of_id, rich_message_files,
     with_article_items,
 };
 pub use draft::{RichDraft, text_has_markdown_structure};

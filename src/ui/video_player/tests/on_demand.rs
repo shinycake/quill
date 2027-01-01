@@ -429,6 +429,7 @@ fn stopping_a_gif_stops_its_decode(cx: &mut TestAppContext) {
             playing: PlayingGif {
                 window: None,
                 message: ChatMessage::new(chat, message),
+                file: quill::ids::FileId(0),
             },
             run,
         };
@@ -460,6 +461,7 @@ fn a_gif_stage_cancels_its_decode_when_it_goes(cx: &mut TestAppContext) {
             playing: PlayingGif {
                 window: None,
                 message: ChatMessage::new(ChatId(LABELLED_GIF.0), MessageId(LABELLED_GIF.1)),
+                file: quill::ids::FileId(0),
             },
             run: GifRun::new(cancel, task),
         };

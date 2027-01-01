@@ -100,11 +100,10 @@ impl QuillApp {
     /// The GIF file of `chat`'s row `message_id` loops in the window whose
     /// state is in place.
     pub(super) fn gif_playing(&self, chat: ChatId, message_id: MessageId) -> bool {
-        self.playback.animation.playing()
-            == Some(PlayingGif {
-                window: self.windows.scope,
-                message: ChatMessage::new(chat, message_id),
-            })
+        self.playback.animation.playing().is_some_and(|playing| {
+            playing.window == self.windows.scope
+                && playing.message == ChatMessage::new(chat, message_id)
+        })
     }
 
     /// The window in place leaves `chat`: the GIF file its row loops stops,
@@ -141,6 +140,46 @@ impl QuillApp {
             self.stop_animation_playback();
         }
         self.playback.autoplayed_gifs.retain(|gif| gif.chat != chat);
+    }
+
+    /// An edit of an article moved its items: what plays or waits there goes
+    /// to its file's new place, and ends when the file is gone.
+    pub(super) fn follow_article_edits(&mut self, cx: &mut Context<Self>) {
+        let Some(session) = self.session() else {
+            return;
+        };
+        let moved_gif = self.playback.animation.playing().is_some_and(|gif| {
+            let (chat, id) = (gif.message.chat, gif.message.message);
+            session.follow_article_item(chat, id, gif.file) != Some(id)
+        });
+        // The viewer shows the items it was opened with, edit or not.
+        let waiting = self
+            .playback
+            .intent
+            .as_ref()
+            .filter(|intent| intent.target.kind() != PlayKind::Viewer);
+        let waiting = waiting.and_then(|intent| {
+            let id = intent.target.message();
+            let chat = match intent.target.window() {
+                Some(chat) => chat,
+                None => intent.target.player_chat().or(session.open_chat_id())?,
+            };
+            Some((id, session.follow_article_item(chat, id, intent.file)))
+        });
+        match waiting {
+            Some((_, None)) => self.playback.intent = None,
+            Some((id, Some(now))) if now != id => {
+                if let Some(intent) = self.playback.intent.as_mut() {
+                    intent.target.move_to(now);
+                }
+            }
+            Some(_) | None => {}
+        }
+        // Its decode lands on the id it was started for.
+        if moved_gif {
+            self.stop_animation_playback();
+            cx.notify();
+        }
     }
 
     pub(super) fn stop_animation_playback(&mut self) {
@@ -232,6 +271,7 @@ impl QuillApp {
             playing: PlayingGif {
                 window: self.windows.scope,
                 message: ChatMessage::new(chat_id, message_id),
+                file: file_id,
             },
             run,
         };

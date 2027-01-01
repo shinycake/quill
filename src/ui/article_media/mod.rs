@@ -23,7 +23,7 @@ use quill::ids::{ChatId, MessageId};
 use quill::lang::{keys, tr};
 use quill::rich::{
     ARTICLE_ITEMS_MAX, ArticleItem, ArticleMedia, ArticleOwner, ArticleShow, MediaBlock, RichBlock,
-    article_items,
+    article_items, item_file,
 };
 use quill::state::{HistoryMessage, SendState};
 use quill::telegram::envelope::{MessageContent, effective_content};
@@ -31,6 +31,9 @@ use std::collections::VecDeque;
 
 mod blocks;
 pub(in crate::ui) mod demo;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod edit_tests;
 mod slideshow;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
@@ -155,7 +158,7 @@ fn width_inside(block: &MediaBlock, part: usize, width: i32, font: Pixels, cx: &
 
 /// The widest media of an Instant View page (tdesktop keeps the page in a
 /// column of its own).
-const PAGE_MAX_WIDTH: i32 = 720;
+pub(in crate::ui) const PAGE_MAX_WIDTH: i32 = 720;
 
 /// Both sides of the Instant View reader's padding (`p_4`).
 const PAGE_PADDING: f32 = 32.;
@@ -353,6 +356,7 @@ impl QuillApp {
                 None,
                 None,
                 super::history::map_tile_path(Some(session), &location.location, files, roots),
+                Some(px(width as f32)),
                 cx,
             ),
             // `quill::rich` makes no item of any other content.
@@ -381,11 +385,18 @@ impl QuillApp {
         let row = id.0 as u64;
         let (files, downloading) = (&session.media.files, &session.media.downloads);
         let roots = &self.history.shared.media_roots;
-        let message = item_message(host, id, item.content.clone());
-        self.tick_media_spoiler(&message, cx);
+        let clip = matches!(
+            item.content,
+            MessageContent::Video(_) | MessageContent::Animation(_)
+        );
+        let clip_key = super::inline_players::clip_key(host.chat, id);
+        if let Some(file) = item_file(&item.content).filter(|_| clip) {
+            self.players.inline_videos.stand_for(clip_key, file);
+        }
+        self.tick_media_spoiler(host.chat, id, &item.content, cx);
         let cover = super::spoiler_fx::media_cover(
             &item.content,
-            super::spoiler_fx::media_key(host.chat, id),
+            super::spoiler_fx::media_key(host.chat, id, &item.content),
             &self.message_ui.revealed,
         );
         let covering = |cx: &mut Context<Self>| {
@@ -422,13 +433,12 @@ impl QuillApp {
         let fit = MediaFit::Exact(frame.0, frame.1);
         // The author decides whether a clip starts by itself, and the
         // settings whether any does; a press plays it either way.
-        let asked = self
-            .players
-            .inline_videos
-            .demand(super::inline_players::clip_key(host.chat, id))
-            .is_some();
-        let inline = (item.autoplay || asked)
-            .then(|| self.inline_frame(&message, None, cx))
+        let asked = self.players.inline_videos.demand(clip_key).is_some();
+        let inline = (clip && (item.autoplay || asked))
+            .then(|| {
+                let message = item_message(host, id, item.content.clone());
+                self.inline_frame(&message, None, Some(frame), cx)
+            })
             .flatten();
         let picture = match plain.as_ref().unwrap_or(&item.content) {
             MessageContent::Photo(photo) => photo_attachment(
@@ -580,7 +590,7 @@ impl QuillApp {
                 let id = owner.item_id(item.index);
                 let covered = super::spoiler_fx::media_cover(
                     &item.content,
-                    super::spoiler_fx::media_key(message.chat_id, id),
+                    super::spoiler_fx::media_key(message.chat_id, id, &item.content),
                     &self.message_ui.revealed,
                 )
                 .is_some();

@@ -5,7 +5,7 @@ use super::app::QuillApp;
 use super::demo::{demo_file_json, demo_media_allowlist, demo_thumb_png_path};
 use super::play_intent::PlayTarget;
 use super::playback_state::{
-    ActiveTrack, ChatMessage, PlaybackTick, Scrub, SeekHover, SeekSite, Track,
+    ActiveTrack, ChatMessage, Heard, PlaybackTick, Scrub, SeekHover, SeekSite, Track,
 };
 use super::players_state::BuildsWatch;
 use super::playlist_source::PlaylistSource;
@@ -126,9 +126,7 @@ impl QuillApp {
     /// own and go when it is dropped; with its chat goes the claim that
     /// keeps that chat's history whole (`sync_history_holds`).
     fn remember_active_position(&mut self) {
-        if let (Some(key), Some(position)) =
-            (self.active_playback_key(), self.active_position_secs())
-        {
+        if let (Some(key), Some(position)) = (self.active_heard(), self.active_position_secs()) {
             self.playback.positions.insert(key, position);
         }
         quill::wake::CHROME.poke();
@@ -140,7 +138,29 @@ impl QuillApp {
         self.playback.active.id()
     }
 
-    /// The active track with its chat, the key of its remembered position.
+    /// What the position of the track `id` of `chat` is remembered for.
+    pub(super) fn heard(&self, chat: ChatId, id: MessageId) -> Heard {
+        match self.article_item_file(chat, id) {
+            Some(file) => Heard::Item(chat, file),
+            None => Heard::Message(ChatMessage::new(chat, id)),
+        }
+    }
+
+    fn article_item_file(&self, chat: ChatId, id: MessageId) -> Option<FileId> {
+        let item = self.session()?.article_item(chat, id)?;
+        quill::rich::item_file(&item.content)
+    }
+
+    fn active_heard(&self) -> Option<Heard> {
+        let track = self.playback.active.track()?;
+        let chat = track.chat?;
+        Some(match track.item {
+            Some(file) => Heard::Item(chat, file),
+            None => Heard::Message(ChatMessage::new(chat, track.id)),
+        })
+    }
+
+    /// The active track with its chat.
     pub(super) fn active_playback_key(&self) -> Option<ChatMessage> {
         Some(ChatMessage::new(
             self.playback.active.chat()?,
@@ -203,6 +223,7 @@ impl QuillApp {
         let meta = self.track_meta_for(chat_id, message_id, kind);
         let track = Track {
             id: message_id,
+            item: self.article_item_file(chat_id, message_id),
             chat: Some(chat_id),
             source,
             meta: Some(meta),
@@ -301,9 +322,7 @@ impl QuillApp {
     /// seek bar stays interactive and Play resumes from here.
     pub(super) fn pause_active_playback(&mut self) {
         self.players.audio.pause();
-        if let (Some(key), Some(position)) =
-            (self.active_playback_key(), self.active_position_secs())
-        {
+        if let (Some(key), Some(position)) = (self.active_heard(), self.active_position_secs()) {
             self.playback.positions.insert(key, position);
         }
         quill::wake::CHROME.poke();
@@ -357,7 +376,7 @@ impl QuillApp {
         };
         let offset = secs.clamp(0.0, duration.max(0.0));
         let was_playing = self.is_playing();
-        if let Some(key) = self.active_playback_key() {
+        if let Some(key) = self.active_heard() {
             self.playback.positions.insert(key, offset);
         }
         // A failure is kept by the engine (`audio.error()`).
@@ -437,7 +456,7 @@ impl QuillApp {
                             // Capture the id first: the stops below save the
                             // (now end-of-track) position via remember_active_position,
                             // then reset to 0.0 so replay-after-finish starts at the top.
-                            let finished_id = this.active_playback_key();
+                            let finished_id = this.active_heard();
                             // What the playlist continues with (voice note
                             // chain, next song, repeat) is decided while
                             // the finished track is still the active one.
@@ -604,7 +623,7 @@ impl QuillApp {
                 display_secs: self
                     .playback
                     .positions
-                    .get(&ChatMessage::new(chat_id, message_id))
+                    .get(&self.heard(chat_id, message_id))
                     .copied()
                     .unwrap_or(0.0),
                 duration_secs,
@@ -704,7 +723,7 @@ impl QuillApp {
         let offset = self
             .playback
             .positions
-            .get(&ChatMessage::new(chat_id, message_id))
+            .get(&self.heard(chat_id, message_id))
             .copied()
             .unwrap_or(0.0);
         let playing = self.begin_track_playback(
@@ -806,7 +825,7 @@ impl QuillApp {
         let offset = self
             .playback
             .positions
-            .get(&ChatMessage::new(chat_id, message_id))
+            .get(&self.heard(chat_id, message_id))
             .copied()
             .unwrap_or(0.0);
         let playing = self.begin_track_playback(

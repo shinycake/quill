@@ -28,6 +28,7 @@ use crate::ui::motion::Glide;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use quill::clock::Instant;
 use quill::lang::{keys, tr};
+use quill::telegram::envelope::MessageContent;
 
 /// `st::fadeWrapDuration`.
 const EXPAND_DURATION: Duration = Duration::from_millis(200);
@@ -318,7 +319,7 @@ impl QuillApp {
         let source = RichTextSource {
             text: &item.caption,
             entities: &item.caption_entities,
-            msg_key: (item.chat_id.0, item.message_id.0 as u64),
+            msg_key: self.viewer_caption_key(item),
             is_caption: true,
             revealed: &self.message_ui.revealed,
             emoji_paths: &emoji_paths,
@@ -333,6 +334,22 @@ impl QuillApp {
             viewport_h,
             rem,
         ))
+    }
+
+    /// What the caption's spoilers are revealed under: the message, whose
+    /// bubble then shows them too. Each picture of an article has a caption
+    /// of its own, so there its file tells them apart.
+    pub(in crate::ui) fn viewer_caption_key(&self, item: &MediaViewerItem) -> (i64, u64) {
+        let in_article = self
+            .session()
+            .and_then(|session| session.loaded_message(item.chat_id, item.message_id))
+            .is_some_and(|message| matches!(message.content, MessageContent::RichMessage(_)));
+        let row = match in_article {
+            // Above every message's id.
+            true => !u64::from(item.download_file_id.0.unsigned_abs()),
+            false => item.message_id.0 as u64,
+        };
+        (item.chat_id.0, row)
     }
 
     /// The caption's custom emoji pictures, resolved like message text's.

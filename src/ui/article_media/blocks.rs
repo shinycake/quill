@@ -3,7 +3,9 @@
 //! under it.
 
 use super::super::message_text::revealed::Revealed;
-use super::super::message_text::{RichPart, details_rows, list_rows, rich_part_line};
+use super::super::message_text::{
+    RichPart, details_rows, details_words, list_rows, rich_part_line,
+};
 use super::*;
 use gpui_kit::component::*;
 use quill::rich::Segment;
@@ -99,7 +101,13 @@ impl Words<'_> {
         let mut column = div().flex().flex_col().gap_1().min_w_0();
         for segment in block.segments(part, text, entities) {
             column = column.child(match segment {
-                Segment::Text { text, entities } => self.line(texts.next(), &text, &entities, cx),
+                Segment::Text { text, entities } => {
+                    let line = self.line(texts.next(), &text, &entities, cx);
+                    match block.text {
+                        RichBlock::Collapsible { .. } => details_words(line),
+                        _ => line,
+                    }
+                }
                 Segment::Media(media) => self.captioned(texts, media, art.pop_front(), cx),
             });
         }
@@ -162,7 +170,7 @@ pub(in crate::ui) fn media_block_element(
         } => {
             let header = words.line(texts.next(), header, header_entities, cx);
             let body = words.column(&mut texts, block, 1, (body, body_entities), art, cx);
-            details_rows(row_id, index, font, header, body, cx)
+            details_rows(row_id, index, font, header, body)
         }
         RichBlock::Heading { .. }
         | RichBlock::Document { .. }

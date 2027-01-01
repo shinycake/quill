@@ -15,15 +15,22 @@ fn map_tile(
     id: (&'static str, u64),
     path: PathBuf,
     url: String,
+    // It lies in a card whose width is set, which it may fill.
+    fills: bool,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     let (width, height) = (px(MAP_TILE_WIDTH), px(MAP_TILE_HEIGHT));
     div()
         .id(id)
+        .debug_selector(move || format!("{}-{}", id.0, id.1))
         .relative()
-        .w(width)
-        // A narrow bubble shrinks the tile, keeping its shape.
-        .max_w_full()
+        // A narrow bubble shrinks the tile, keeping its shape. A card of a
+        // set width gives the shape its real width to start from: one
+        // measured from the full width would keep the full height.
+        .map(|this| match fills {
+            true => this.w_full().max_w(width).max_h(height),
+            false => this.w(width).max_w_full(),
+        })
         .aspect_ratio(MAP_TILE_WIDTH / MAP_TILE_HEIGHT)
         .overflow_hidden()
         .rounded_md()
@@ -80,10 +87,20 @@ pub(in crate::ui) fn location_row(
     // the "Stop sharing" button ends.
     stop: Option<(ChatId, MessageId)>,
     tile: Option<PathBuf>,
+    // The card's own width, where what holds it has one (an article).
+    width: Option<Pixels>,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     let url = location.open_street_map_url();
-    let tile = tile.map(|path| map_tile(("location-map", row_id), path, url.clone(), cx));
+    let tile = tile.map(|path| {
+        map_tile(
+            ("location-map", row_id),
+            path,
+            url.clone(),
+            width.is_some(),
+            cx,
+        )
+    });
     let header = if live.is_some() {
         tr(keys::Q_MISC_LIVE_LOCATION)
     } else {
@@ -91,6 +108,7 @@ pub(in crate::ui) fn location_row(
     };
     let mut body = div()
         .id(("location-row", row_id))
+        .when_some(width, |this, width| this.w(width))
         .flex()
         .flex_col()
         .gap_1()
@@ -144,6 +162,7 @@ pub(in crate::ui) fn location_row(
     body.child(
         div()
             .id(("location-open-map", row_id))
+            .debug_selector(move || format!("location-open-map-{row_id}"))
             .text_sm()
             .text_color(accent())
             .role(gpui_kit::Role::Button)
@@ -170,7 +189,7 @@ pub(in crate::ui) fn venue_row(
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     let url = venue.location.open_street_map_url();
-    let tile = tile.map(|path| map_tile(("venue-map", row_id), path, url.clone(), cx));
+    let tile = tile.map(|path| map_tile(("venue-map", row_id), path, url.clone(), false, cx));
     let title = if venue.title.is_empty() {
         tr(keys::Q_MISC_VENUE).to_string()
     } else {

@@ -87,6 +87,7 @@ fn a_main_window_chat_change_leaves_a_chat_windows_gif(cx: &mut TestAppContext) 
     let gif = PlayingGif {
         window: Some(OTHER),
         message: ChatMessage::new(OTHER, MessageId(7)),
+        file: quill::ids::FileId(0),
     };
     in_window(&h, chat_window, Some(OTHER), cx, |app, _, _| {
         app.playback.animation = crate::ui::playback_state::GifPlayback::waiting_in_tests(gif);
@@ -115,6 +116,7 @@ fn a_main_window_chat_change_leaves_a_chat_windows_gif(cx: &mut TestAppContext) 
             crate::ui::playback_state::GifPlayback::waiting_in_tests(PlayingGif {
                 window: None,
                 message: ChatMessage::new(ChatId(13), MessageId(5)),
+                file: quill::ids::FileId(0),
             });
         app.select_listed_chat(OPEN, window, cx);
         assert_eq!(app.playback.animation.playing(), None);

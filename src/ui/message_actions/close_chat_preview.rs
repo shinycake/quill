@@ -700,9 +700,9 @@ impl QuillApp {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let page = self.session()?.messages.instant_view.clone()?;
+        let page = self.session()?.messages.instant_view.as_ref()?;
         let url = page.url.clone();
-        let art = self.page_article_art(&page, window, cx);
+        let art = self.page_article_art(page, window, cx);
         Some(
             div()
                 .id("instant-view-overlay")

@@ -229,6 +229,15 @@ pub fn item_of_id(id: MessageId) -> Option<(ArticleOwner, usize)> {
     Some((owner, (id.0 & INDEX_MASK) as usize))
 }
 
+/// The file that tells an item from the others: an edit may move it, and
+/// then another item has its index. `None` for a place.
+pub fn item_file(content: &MessageContent) -> Option<crate::ids::FileId> {
+    match content {
+        MessageContent::Photo(photo) => photo.open_file_id(),
+        content => crate::upload_view::upload_file_id(content),
+    }
+}
+
 /// The message `id` is in: its own, or the article's. `None` for an item
 /// of an Instant View page.
 pub fn message_of_id(id: MessageId) -> Option<MessageId> {

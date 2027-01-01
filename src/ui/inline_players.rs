@@ -51,7 +51,7 @@ use budget::{Decoding, admits};
 pub(super) use demand::Demand;
 use gpui_kit::*;
 use quill::clock::Instant;
-use quill::ids::{ChatId, MessageId};
+use quill::ids::{ChatId, FileId, MessageId};
 use stage::{Audio, Presence};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -364,6 +364,9 @@ struct State {
     /// Clips asked for by a click (autoplay off, data saver, or not
     /// downloaded yet).
     on_demand: HashMap<Key, demand::OnDemand>,
+    /// The file each clip of an article had when it was last drawn
+    /// ([`InlineVideos::stand_for`]).
+    stands_for: HashMap<Key, FileId>,
     /// The windows whose presentation is watched (from their first frame
     /// until they close).
     watched: HashMap<Option<ChatId>, Subscription>,
@@ -644,6 +647,7 @@ impl InlineVideos {
         let dropped = self.with(|state| {
             state.on_demand.clear();
             state.unopenable.clear();
+            state.stands_for.clear();
             std::mem::take(&mut state.players)
         });
         drop(dropped);
@@ -757,14 +761,19 @@ impl InlineVideos {
                 state.pass(window, List::of(key)),
             )
         })?;
-        let max_edge = tile.decode_edge(scale);
-        let queued = quill::video_decode::OpenOptions::inline(max_edge).video_frames;
-        let decoded_bytes = tile.decode_bytes(max_edge, queued);
         let decoding = Decoding::of_new_clips();
+        let cost = |max_edge: u32| {
+            let queued = quill::video_decode::OpenOptions::inline(max_edge).video_frames;
+            tile.decode_bytes(max_edge, queued)
+        };
+        // A page-wide clip the budget has no room for at its full size
+        // plays softer rather than not at all.
+        let full = tile.decode_edge(scale);
+        let max_edge = [full, full.min(super::inline_video::INLINE_MAX_EDGE)]
+            .into_iter()
+            .find(|edge| admits(held, decoding.bytes(cost(*edge))))?;
+        let decoded_bytes = cost(max_edge);
         let bytes = decoding.bytes(decoded_bytes);
-        if !admits(held, bytes) {
-            return None;
-        }
         let path = path()?;
         if self.with(|state| state.note_unopenable(key, &path, window, pass)) == Some(true) {
             return None;
@@ -836,6 +845,14 @@ impl InlineVideos {
     #[cfg(feature = "demo-capture")]
     pub(super) fn player(&self, key: Key) -> Option<VideoPlayer> {
         self.with(|state| state.players.get(&key).map(|slot| slot.player.clone()))
+            .flatten()
+    }
+
+    /// The file the slot plays, for tests.
+    #[cfg(test)]
+    #[cfg(feature = "demo-capture")]
+    pub(super) fn source(&self, key: Key) -> Option<PathBuf> {
+        self.with(|state| state.players.get(&key).map(|slot| slot.source.path.clone()))
             .flatten()
     }
 

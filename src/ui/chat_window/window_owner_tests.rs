@@ -177,6 +177,7 @@ fn a_gif_plays_in_its_window_and_stops_when_the_window_closes(cx: &mut TestAppCo
             crate::ui::playback_state::GifPlayback::waiting_in_tests(PlayingGif {
                 window: Some(OTHER),
                 message: ChatMessage::new(OTHER, message),
+                file: quill::ids::FileId(0),
             });
         let here = app.in_window_scope(Some(OTHER), cx, |app, _| app.gif_playing(OTHER, message));
         (here, app.gif_playing(OTHER, message))

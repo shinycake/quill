@@ -458,7 +458,10 @@ impl QuillApp {
     /// the track stops and the bar goes, as tdesktop stops on
     /// `itemRemoved`. A message only paged out of the loaded history plays
     /// on, and so does a profile's saved track, which is no message.
+    /// An article's song follows its file to where an edit put it, and stops
+    /// when the edit took it out.
     pub(in crate::ui) fn check_playing_track(&mut self, cx: &mut Context<Self>) {
+        self.follow_article_edits(cx);
         let Some(key) = self.active_playback_key() else {
             return;
         };
@@ -473,8 +476,18 @@ impl QuillApp {
                     .zip(quill::rich::message_of_id(key.message))
                     .is_some_and(|(history, message)| history.is_tombstone(message))
         });
-        if deleted {
-            self.close_player(cx);
+        let item = self.playback.active.track().and_then(|track| track.item);
+        let now = match (self.session(), item) {
+            (Some(session), Some(file)) => session.follow_article_item(key.chat, key.message, file),
+            _ => Some(key.message),
+        };
+        match now {
+            Some(now) if !deleted => {
+                if let Some(track) = self.playback.active.track_mut() {
+                    track.id = now;
+                }
+            }
+            _ => self.close_player(cx),
         }
     }
 

@@ -49,7 +49,7 @@ impl Place {
     }
 }
 
-fn frames(vcx: &mut VisualTestContext) {
+pub(super) fn frames(vcx: &mut VisualTestContext) {
     for _ in 0..3 {
         vcx.run_until_parked();
         vcx.update(|window, cx| window.render_frame(cx));
@@ -57,7 +57,7 @@ fn frames(vcx: &mut VisualTestContext) {
 }
 
 /// A window tall enough to show the whole article.
-fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
+pub(super) fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     cx.update(gpui_kit::init);
     cx.update(crate::ui::keybindings::bind_keys);
     let slot = std::rc::Rc::new(std::cell::RefCell::new(None));
@@ -74,16 +74,16 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 /// The box of what has the debug selector `name`.
-fn find(vcx: &mut VisualTestContext, name: String) -> Option<Bounds<Pixels>> {
+pub(super) fn find(vcx: &mut VisualTestContext, name: String) -> Option<Bounds<Pixels>> {
     vcx.debug_bounds(Box::leak(name.into_boxed_str()))
 }
 
-fn item(vcx: &mut VisualTestContext, index: usize) -> Bounds<Pixels> {
+pub(super) fn item(vcx: &mut VisualTestContext, index: usize) -> Bounds<Pixels> {
     find(vcx, format!("article-item-{index}"))
         .unwrap_or_else(|| panic!("item {index} is not drawn"))
 }
 
-fn press(vcx: &mut VisualTestContext, at: Point<Pixels>) {
+pub(super) fn press(vcx: &mut VisualTestContext, at: Point<Pixels>) {
     vcx.simulate_click(at, Modifiers::default());
     frames(vcx);
 }
@@ -572,5 +572,102 @@ fn a_picture_keeps_its_proportions_within_reason() {
     for size in [None, Some((0, 0)), Some((-5, 7)), Some((i32::MAX, 1))] {
         let (w, h) = frame(size, 0);
         assert!(w == 1. && h.is_finite() && h > 0., "{size:?}");
+    }
+}
+
+/// Saving from a page is not saving from the chat it was opened over: in
+/// Telegram Desktop a page's file has a web page for its origin and no
+/// message, so no chat's protection reaches it.
+#[gpui_kit::test]
+fn a_page_file_saves_over_a_protected_chat_and_a_messages_does_not(cx: &mut TestAppContext) {
+    for place in PLACES {
+        let (app, mut vcx) = new_app(cx);
+        let vcx = &mut vcx;
+        place.show(&app, vcx, &Files::Local.blocks());
+        app.update(vcx, |app, _| {
+            app.demo_article_apply(&json!({"@type": "updateChatHasProtectedContent",
+                "chat_id": CHAT.0, "has_protected_content": true}));
+            let origin = DocOrigin::Message(CHAT, place.owner().item_id(12));
+            let page = (place == Place::Page).then(|| "demo-notes.txt".to_string());
+            assert_eq!(app.savable_document_name(origin), page, "{place:?}");
+        });
+    }
+}
+
+#[gpui_kit::test]
+fn a_slideshow_says_which_picture_it_is_on(cx: &mut TestAppContext) {
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    for place in PLACES {
+        place.show(&app, vcx, &Files::Local.blocks());
+        let show = place.owner().item_id(6).0;
+        let said = |vcx: &mut VisualTestContext, text: &str| {
+            vcx.update(|window, cx| {
+                window.draw(cx).clear(cx);
+                gpui_base::test_support::snapshots(window)
+                    .into_iter()
+                    .any(|node| node.role() == Some(Role::Group) && node.label() == Some(text))
+            })
+        };
+        assert!(said(vcx, "Photo 1 of 3"), "{place:?}");
+        let next: &'static str = format!("article-slide-next-{show}").leak();
+        vcx.update(|window, cx| window.click(next, cx));
+        frames(vcx);
+        assert!(said(vcx, "Photo 2 of 3"), "{place:?}");
+    }
+}
+
+/// A map's card ends under its link, however narrow the article is.
+#[gpui_kit::test]
+fn a_map_card_has_no_empty_strip(cx: &mut TestAppContext) {
+    for width in [1100., 420., 360.] {
+        for place in PLACES {
+            let (app, mut vcx) = new_app(cx);
+            let vcx = &mut vcx;
+            vcx.simulate_resize(size(px(width), px(900.)));
+            place.show(&app, vcx, &[map("")]);
+            let card = item(vcx, 0);
+            let row = place.owner().item_id(0).0;
+            let tile = find(vcx, format!("location-map-{row}")).expect("the map");
+            let link = find(vcx, format!("location-open-map-{row}")).expect("the link");
+            assert!(tile.right() <= card.right(), "{place:?} {width}");
+            let ratio = f32::from(tile.size.width) / f32::from(tile.size.height);
+            assert!(
+                (ratio - 4. / 3.).abs() < 0.02,
+                "{place:?} {width}: {tile:?}"
+            );
+            // The card's own padding and border are all that follows.
+            let rest = f32::from(card.bottom() - link.bottom());
+            assert!(
+                (5. ..=12.).contains(&rest),
+                "{place:?} {width}: {rest} under the link"
+            );
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn the_message_demo_scrolls_to_its_start_and_its_groups(cx: &mut TestAppContext) {
+    use super::demo::Scrolled;
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    let view = size(px(1100.), px(900.));
+    vcx.simulate_resize(view);
+    Place::Bubble.show(&app, vcx, &Files::Local.blocks());
+    for (place, seen) in [
+        (Scrolled::Start, &[0][..]),
+        (Scrolled::Groups, &[3, 4, 5, 6]),
+    ] {
+        app.update(vcx, |app, cx| app.demo_article_scroll(place, cx));
+        for _ in 0..3 {
+            frames(vcx);
+        }
+        for index in seen {
+            let at = item(vcx, *index);
+            assert!(
+                at.top() > px(40.) && at.bottom() < view.height - px(40.),
+                "{place:?}: item {index} at {at:?}"
+            );
+        }
     }
 }

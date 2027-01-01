@@ -24,6 +24,14 @@ Schema: `pageBlockPhoto`, `pageBlockVideo`, `pageBlockAnimation`,
 - `with_article_items` is what anything that lists a message's files goes
   through: automatic downloads, thumbnails, map tiles, the message a user's
   download belongs to, file names, and the row a finished file redraws.
+- An id names a place, and an edit of the article may put another file
+  there. State that outlives a draw goes by the file, or ends with it: a
+  revealed spoiler (`spoiler_fx::media_key`), a slideshow's picture
+  (`ArticleSlides`), a track's position (`Heard`). A track, a GIF file and a
+  press waiting for its download follow the file to its new place, or stop
+  (`follow_article_item`). A clip's player stops (`InlineVideos::stand_for`).
+- The viewer names an item by its message and its file (`ViewerItemKey`):
+  the items of an article, and of a bought paid album, share their message.
 - The clips of a page are keyed to `Panel::Page`. The history's sweep pauses
   clips that its own passes do not draw, and the reader is not in them.
 
@@ -36,6 +44,20 @@ Schema: `pageBlockPhoto`, `pageBlockVideo`, `pageBlockAnimation`,
 - A slideshow is as tall as its tallest picture, at most square and at least
   200 px. Previous and Next wrap around.
 - A block TDLib sends without its media shows its caption.
+- A clip is decoded for the width it is drawn at, up to a page's 720 points
+  at 2x. Where the decoded-picture budget has no room for that, it is decoded
+  at the 800 px of a bubble's clip.
+- The words of a collapsible block are the bubble's own text color, a step
+  quieter. The theme's grey could not be read on a colored bubble.
+
+## Saving
+
+A file of a message's article follows its message and chat (protected
+content, self-destruction). A file of an Instant View page may be saved
+whatever chat it was opened over: in Telegram Desktop its origin is the web
+page (`Data::FileOriginWebPage`) and it has no message. The viewer is
+stricter than that: over a protected chat it does not save or copy a page's
+picture.
 
 ## Compared with Telegram Desktop
 
@@ -78,4 +100,5 @@ The translation box shows the words of an article without its media.
 
 `ready-article-media` and `ready-iv-article-media`. `QUILL_DEMO_ARTICLE` is
 `local`, `remote` or `loading`; `QUILL_DEMO_ARTICLE_OWN=1` sends the message
-from the account.
+from the account. `QUILL_DEMO_ARTICLE_AT=start` scrolls the message, which
+rests at its end, to its start, and `groups` to its collage and slideshow.

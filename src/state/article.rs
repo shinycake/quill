@@ -62,6 +62,34 @@ impl Session {
         }
     }
 
+    /// Where `file` is now, which item `id` of an article had when it was
+    /// pressed: at `id` still, at another after an edit moved it, or
+    /// nowhere (`None`). A message of its own stays where it is, and so
+    /// does an item whose article is not loaded or open any more.
+    pub fn follow_article_item(
+        &self,
+        chat: ChatId,
+        id: MessageId,
+        file: FileId,
+    ) -> Option<MessageId> {
+        let Some((owner, index)) = item_of_id(id) else {
+            return Some(id);
+        };
+        let Some(blocks) = self.article_blocks(chat, owner) else {
+            return Some(id);
+        };
+        let holds = |item: &&ArticleItem| carries_file(&item.content, file);
+        let stays = article_items(blocks)
+            .filter(holds)
+            .any(|item| item.index == index);
+        match stays {
+            true => Some(id),
+            false => article_items(blocks)
+                .find(holds)
+                .map(|item| owner.item_id(item.index)),
+        }
+    }
+
     /// The loaded message `id` is in, its own or the article's. `None` for
     /// an item of an Instant View page.
     pub fn message_around(&self, chat: ChatId, id: MessageId) -> Option<&HistoryMessage> {
