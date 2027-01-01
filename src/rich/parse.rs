@@ -343,15 +343,17 @@ fn quoted(lines: JoinedLines) -> RichBlock {
         out.push(&format!("{MARK}{line}"), entities);
         start = end + 1;
     }
-    // Every line up to the media's moved it by one mark.
+    // Every line up to the media's moved it by one mark. Media that opens a
+    // line (a list's item, a nested quote) goes before that line's mark.
     let placed = lines
         .media
         .into_iter()
         .map(|placed| PlacedMedia {
-            at: match lines.text.get(..placed.at) {
-                None | Some("") => 0,
-                Some(before) => placed.at + MARK.len() * before.split('\n').count(),
-            },
+            at: lines.text.get(..placed.at).map_or(0, |before| {
+                let opens = before.is_empty() || before.ends_with('\n');
+                let marks = before.split('\n').count() - usize::from(opens);
+                placed.at + MARK.len() * marks
+            }),
             ..placed
         })
         .collect();

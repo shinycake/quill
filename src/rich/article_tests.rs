@@ -326,6 +326,30 @@ fn media_in_a_quote_stands_between_its_lines() {
 
     let blocks = inside(vec![photo(10, "p"), paragraph("one")]);
     assert_eq!(cut(&blocks[0], 0, "❝ one", &[]), ["[p]", "❝ one"]);
+    // At the start of a later line: that line keeps its mark, after it.
+    let list = |blocks: Vec<Value>| {
+        json!({"@type": "pageBlockList", "items": [{"@type": "pageBlockListItem",
+            "label": "•", "type": "", "blocks": blocks}]})
+    };
+    let later = vec![photo(10, "p"), paragraph("two")];
+    let blocks = inside(vec![paragraph("one"), list(later)]);
+    let RichBlock::Paragraph { text, entities, .. } = blocks[0].text_block() else {
+        panic!("a quote is a paragraph");
+    };
+    assert_eq!(
+        cut(&blocks[0], 0, text, entities),
+        ["❝ one", "[p]", "❝ two"]
+    );
+    let details = json!({"@type": "pageBlockBlockQuote", "credit": null,
+        "blocks": [photo(10, "p"), paragraph("two")]});
+    let blocks = inside(vec![paragraph("one"), details, video(20, "v")]);
+    let RichBlock::Paragraph { text, entities, .. } = blocks[0].text_block() else {
+        panic!("a quote is a paragraph");
+    };
+    assert_eq!(
+        cut(&blocks[0], 0, text, entities),
+        ["❝ one", "[p]", "❝ ❝ two", "[v]"]
+    );
     // No words at all: no lone quote mark either.
     let blocks = inside(vec![photo(10, "p"), map("m")]);
     assert_eq!(cut(&blocks[0], 0, "❝ ", &[]), ["[p]", "[m]"]);
