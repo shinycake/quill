@@ -45,7 +45,7 @@ impl QuillApp {
                 _ => None,
             })
             .collect();
-        let open = self.session().and_then(|s| s.open_chat_id());
+        let open = self.main_session().and_then(|s| s.open_chat_id());
         let current = open.and_then(|open| chats.iter().position(|id| *id == open));
         let Some(&id) = step_target(chats.len(), current, step).and_then(|next| chats.get(next))
         else {

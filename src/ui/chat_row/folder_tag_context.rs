@@ -26,7 +26,7 @@ impl QuillApp {
             false => ListForm::Full,
         };
         let context = self
-            .session()
+            .main_session()
             .map_or_else(Default::default, |s| FolderTagContext {
                 names: quill::folder_limits::tag_names(&s.chat_list.chat_folders),
                 show: s.chat_list.are_folder_tags_enabled,
@@ -64,10 +64,10 @@ impl QuillApp {
                 archived,
                 height,
             }) => {
-                let Some(chat) = self.session().and_then(|s| s.chats.get(&id.0)) else {
+                let Some(chat) = self.main_session().and_then(|s| s.chats.get(&id.0)) else {
                     return div().into_any_element();
                 };
-                let open = self.session().and_then(|s| s.open_chat_id());
+                let open = self.main_session().and_then(|s| s.open_chat_id());
                 let selected = open == Some(chat.id);
                 // Parity slice: folder names + tags flag for chat-row chips,
                 // built with the item list this row belongs to.
@@ -76,7 +76,7 @@ impl QuillApp {
                 // sandboxed before display.
                 let media_roots = self.media_display_roots();
                 let photo = self
-                    .session()
+                    .main_session()
                     .and_then(|s| s.chat_photo_path(chat.id))
                     .and_then(|path| sandboxed_display_path(path, &media_roots));
                 // Slice CL3: multi-select mode — rows toggle the check
@@ -90,19 +90,26 @@ impl QuillApp {
                 let list = row_input::row_pin_list(archived, self.chat_list.view.folder());
                 let draggable = chat.is_pinned_in(list)
                     && self.pinned_list_shown(list)
-                    && self.session().is_some_and(|s| s.has_two_pinned_chats(list));
+                    && self
+                        .main_session()
+                        .is_some_and(|s| s.has_two_pinned_chats(list));
                 // The activity indicator is clock-driven: keep ticking while
                 // a visible row shows one (the chat list's animation layer
                 // ticks its own).
                 if chat.peer_activity().is_some() && super::super::anim_layer::current().is_none() {
                     self.request_animation_tick(super::super::activity_indicator::FPS, cx);
                 }
-                let saved = self.session().is_some_and(|s| s.is_saved_messages(chat.id));
-                let online = !saved && self.session().is_some_and(|s| s.chat_peer_online(chat));
+                let saved = self
+                    .main_session()
+                    .is_some_and(|s| s.is_saved_messages(chat.id));
+                let online = !saved
+                    && self
+                        .main_session()
+                        .is_some_and(|s| s.chat_peer_online(chat));
                 // Online dot and new-badge animations: 150 ms, only while
                 // the window is active (inactive windows snap).
                 let active = self.frame.window_active.get();
-                let forum = self.session().and_then(|s| s.chat_row_forum(chat.id));
+                let forum = self.main_session().and_then(|s| s.chat_row_forum(chat.id));
                 let has_badge = match &forum {
                     Some(forum) => forum.unread_topics > 0,
                     None => chat.unread_indicator().is_some(),
@@ -136,14 +143,14 @@ impl QuillApp {
                         chat.kind,
                         ChatKind::Private { user_id }
                         if self
-                            .session()
+                            .main_session()
                             .and_then(|s| s.user(user_id.0))
                             .is_some_and(|u| u.is_bot)
                     );
                 let title_badge = if saved {
                     None
                 } else {
-                    self.session().and_then(|s| s.chat_title_badge(chat))
+                    self.main_session().and_then(|s| s.chat_title_badge(chat))
                 };
                 // Status emoji: two loops in the animation layer, then
                 // the first frame (`status_emoji`).
@@ -163,7 +170,10 @@ impl QuillApp {
                     chat.kind,
                     ChatKind::Private { .. } | ChatKind::Supergroup { .. }
                 )
-                .then(|| self.session().and_then(|s| s.chat_story_ring(chat.id.0)))
+                .then(|| {
+                    self.main_session()
+                        .and_then(|s| s.chat_story_ring(chat.id.0))
+                })
                 .flatten();
                 let muted_fg = cx.theme().muted_foreground;
                 let video =
@@ -181,7 +191,7 @@ impl QuillApp {
                 let shape = self.shape();
                 let several = shape.chat_row_album == AlbumLine::Three;
                 let album = (several || shape.chat_row_album_label == AlbumLabel::Count)
-                    .then(|| self.session().and_then(|s| s.last_album(chat)))
+                    .then(|| self.main_session().and_then(|s| s.last_album(chat)))
                     .flatten();
                 let label = quill::chat_row_words::label(chat, album.as_ref(), &shape);
                 let album = album.filter(|_| several);
@@ -205,9 +215,10 @@ impl QuillApp {
                         verify_icon: self.bot_verify_icon_path(chat),
                         // Slice chatlist-list-style: Settings → Appearance.
                         row_style: ChatListRowStyle::new(
-                            self.session().map_or(self.appearance.preview_lines, |s| {
-                                s.chat_row_lines(chat.id, self.appearance.preview_lines)
-                            }),
+                            self.main_session()
+                                .map_or(self.appearance.preview_lines, |s| {
+                                    s.chat_row_lines(chat.id, self.appearance.preview_lines)
+                                }),
                             self.appearance.chat_list_media_icons,
                             self.appearance.chat_list_rich_preview,
                             shape,
@@ -216,8 +227,11 @@ impl QuillApp {
                         saved,
                         online,
                         is_bot,
-                        muted: !saved && self.session().is_some_and(|s| s.effective_muted(chat)),
-                        preview_sender: self.session().and_then(|s| s.chat_preview_sender(chat)),
+                        muted: !saved
+                            && self.main_session().is_some_and(|s| s.effective_muted(chat)),
+                        preview_sender: self
+                            .main_session()
+                            .and_then(|s| s.chat_preview_sender(chat)),
                         preview_emoji: match album.as_ref().and_then(|a| a.caption.as_ref()) {
                             Some((_, style)) => self.sidebar_emoji_images(&style.entities, cx),
                             None => self.preview_emoji_images(chat, cx),
@@ -238,7 +252,7 @@ impl QuillApp {
                         forum,
                         story_ring,
                         video,
-                        promotion: self.session().and_then(|s| {
+                        promotion: self.main_session().and_then(|s| {
                             let promotion = quill::promotion::top_promotion(s, chat)?;
                             Some(s.chat_list.psa_labels.row(promotion))
                         }),

@@ -15,7 +15,7 @@ impl QuillApp {
     ) -> impl IntoElement {
         // The keys walk the results in the order this frame draws them.
         self.chat_list.keys.begin_search_rows();
-        let session = self.session();
+        let session = self.window_session();
         let status = session
             .map(|s| s.search.search.status())
             .unwrap_or(SearchStateView::Closed);
@@ -225,7 +225,7 @@ impl QuillApp {
             .scrollbar_for(&self.search_ui.results_scroll)
             .on_scroll(cx.listener(|this, _, _, cx| {
                 if this
-                    .session()
+                    .window_session()
                     .is_some_and(|s| s.search.search.tabs.has_more())
                 {
                     this.notify_sidebar(cx);
@@ -571,7 +571,7 @@ impl QuillApp {
         let Some(requests) = self.chat_list.keys.search_initial_requests() else {
             return false;
         };
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             self.chat_list.keys.clear_search_initial_focus();
             return false;
         };

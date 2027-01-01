@@ -82,14 +82,14 @@ impl QuillApp {
     }
 
     fn suggest_limits(&self) -> quill::suggested_posts::SuggestedPostLimits {
-        self.session()
+        self.window_session()
             .map(|session| session.payments.suggested_posts.limits)
             .unwrap_or_default()
     }
 
     /// What a member's balance lacks for `price`, when the balance is known.
     pub(super) fn suggest_shortfall(&self, price: SuggestedPrice) -> Option<SuggestedPrice> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let stars = session.payments.hub.balance.map(|balance| balance.stars);
         let grams = session
             .payments
@@ -191,7 +191,7 @@ impl QuillApp {
         match target {
             SuggestTarget::Bar(chat_id) => {
                 let old = self
-                    .session()
+                    .window_session()
                     .and_then(|session| session.suggest_bar(chat_id));
                 // A box that changed an edit's terms keeps the edit: with
                 // its bar gone (sent, cleared) there is nothing to change,
@@ -209,7 +209,7 @@ impl QuillApp {
             } => {
                 self.screen.connection.set_note_for(
                     &self.screen.windows,
-                    match self.clients.live.as_mut() {
+                    match self.clients.of_window_mut(self.screen.windows.in_place) {
                         // A second submit before the first answer: the first
                         // is still on its way.
                         Some(live)
@@ -403,7 +403,7 @@ impl QuillApp {
 
     /// The member's Stars balance, when known.
     fn suggest_balance(&self, cx: &App) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let price = SuggestedPrice::Stars(session.payments.hub.balance?.stars);
         Some(
             div()

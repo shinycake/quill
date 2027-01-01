@@ -148,7 +148,7 @@ impl QuillApp {
             })
             .when_some(
                 (self.chat_list.tab == SidebarTab::Chats && !self.list_is_pictures())
-                    .then(|| chat_list_caption(mode, self.session()))
+                    .then(|| chat_list_caption(mode, self.main_session()))
                     .flatten(),
                 |this, caption| {
                     this.child(
@@ -321,7 +321,7 @@ impl QuillApp {
         let mut empty_state: Option<EmptyState> = None;
         if show_main_list && chats.is_empty() {
             let loading = self
-                .session()
+                .main_session()
                 .is_some_and(|s| !s.chat_list.main_paging.is_exhausted());
             if loading && folder.is_none() {
                 // kit Phase 9: skeleton rows while the first chat batch is
@@ -350,7 +350,7 @@ impl QuillApp {
         // slim bar, and absent when `archiveInMainMenu` moved it to the
         // menu. Opening it shows the archive (here: the Archived category).
         // The archived chats themselves never sit inside the main list.
-        let has_archived = self.session().is_some_and(|s| s.has_archived_chats());
+        let has_archived = self.main_session().is_some_and(|s| s.has_archived_chats());
         // tdesktop's stories strip: collapsed at rest, pulled open at the
         // top of the list, then the first row (it scrolls away with the
         // list and collapses).
@@ -386,7 +386,7 @@ impl QuillApp {
                 chats.sort_by_key(|chat| reorder.position(chat.id.0).unwrap_or(usize::MAX));
             }
             let communities = if filter == ChatListFilter::All && folder.is_none() {
-                self.session()
+                self.main_session()
                     .map(|s| s.collapsed_community_rows())
                     .unwrap_or_default()
             } else {
@@ -547,7 +547,7 @@ impl QuillApp {
             // fires `getCommunityFullInfo` when live), so it spins like the
             // community info panel. An empty pack / no matching loaded
             // chats is the genuine empty state, never a crash.
-            let pack = self.session().map(|s| {
+            let pack = self.main_session().map(|s| {
                 let infos = &s.groups.community_full_infos;
                 (
                     infos.contains_key(&community_id),
@@ -801,12 +801,12 @@ impl QuillApp {
             );
         let list = list.when(
             matches!(auth.action, quill::auth::AuthAction::Register)
-                && self.clients.live.as_ref().is_some(),
+                && self.main_client().is_some(),
             |this| this.child(self.registration_form(cx)),
         );
         list.when(
             matches!(auth.action, quill::auth::AuthAction::EnterEmail)
-                && self.clients.live.as_ref().is_some(),
+                && self.main_client().is_some(),
             |this| {
                 this.child(
                     Textarea::new(&self.auth_ui.email_input)
@@ -844,7 +844,7 @@ impl QuillApp {
         })
         .when(
             quill::auth::can_request_qr_login(&self.current_auth())
-                && (self.clients.live.as_ref().is_some() || self.auth_demo.demo_inputs),
+                && (self.main_client().is_some() || self.auth_demo.demo_inputs),
             |this| {
                 this.child(
                     Button::new("qr-login")

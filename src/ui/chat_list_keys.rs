@@ -763,7 +763,9 @@ impl QuillApp {
     /// history for a read-only Newsfeed channel so Escape returns cleanly.
     /// Other chats without a composer leave focus where it is.
     pub(super) fn focus_opened_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let open = self.session().is_some_and(|s| s.open_chat_id().is_some());
+        let open = self
+            .main_session()
+            .is_some_and(|s| s.open_chat_id().is_some());
         if open && self.composer_available(self.pane_mode()) {
             self.composer
                 .update(cx, |input, cx| input.focus(window, cx));
@@ -792,7 +794,7 @@ impl QuillApp {
         if self.hold_move(MoveTo::Elsewhere, cx, Self::back_to_chat_list) {
             return;
         }
-        if let Some(chat) = self.session().and_then(|s| s.open_chat_id()) {
+        if let Some(chat) = self.main_session().and_then(|s| s.open_chat_id()) {
             // The closed chat's row becomes the selection (tdesktop
             // keeps `_selected` on it), the one state the list paints
             // and the next key steps from.
@@ -807,7 +809,7 @@ impl QuillApp {
         if self.shortcut_blocked(window, cx) || self.windows.in_window() {
             return;
         }
-        let open = self.session().and_then(|s| s.open_chat_id());
+        let open = self.main_session().and_then(|s| s.open_chat_id());
         // Without the tabs, Escape is the way out of Contacts and Calls; an
         // open chat closes first when it has the keyboard.
         if self.sidebar_tabs_hidden()

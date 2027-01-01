@@ -119,7 +119,7 @@ impl QuillApp {
         let message_id = MessageId(msg_key.1 as i64);
         match link {
             LinkTarget::Url { url, .. }
-                if self.clients.live.as_ref().is_some()
+                if self.window_client().is_some()
                     && quill::deep_link_types::is_telegram_link(&url) =>
             {
                 self.open_link(&url, cx);
@@ -145,7 +145,7 @@ impl QuillApp {
             },
             LinkTarget::Mention(name) => {
                 let username = name.trim_start_matches('@');
-                if self.clients.live.as_ref().is_some() {
+                if self.window_client().is_some() {
                     self.queue_deep_link(format!("https://t.me/{username}"));
                     self.set_note(StatusNote::silent(tr_with(
                         keys::Q_OPS_OPENING,
@@ -174,7 +174,7 @@ impl QuillApp {
                     // Telegram Desktop asks `getBankCardInfo`; the menu
                     // adds the issuer and its links once the answer lands.
                     let number = number.clone();
-                    if let Some(live) = self.clients.live.as_mut() {
+                    if let Some(live) = self.window_client_mut() {
                         let _ = live.driver.request_bank_card_info(&number);
                     }
                 }
@@ -208,7 +208,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let in_chat = self
-            .session()
+            .window_session()
             .and_then(|session| session.chats.get(&chat_id.0))
             .is_some_and(|chat| {
                 matches!(
@@ -217,7 +217,7 @@ impl QuillApp {
                 )
             })
             && self
-                .session()
+                .window_session()
                 .is_some_and(|s| s.open_chat_id() == Some(chat_id));
         if in_chat {
             self.open_chat_search_ui(window, cx);
@@ -240,8 +240,8 @@ impl QuillApp {
         command: &str,
         cx: &mut Context<Self>,
     ) {
-        let session = self.clients.live.as_ref().map(|live| &live.driver.session);
-        let session = session.or(self.clients.demo.as_deref());
+        let session = self.window_client().map(|live| &live.driver.session);
+        let session = session.or(self.main_demo());
         let Some(session) = session else {
             return;
         };
@@ -280,15 +280,15 @@ impl QuillApp {
         reply: Option<ComposerReplyTo>,
         cx: &mut Context<Self>,
     ) -> bool {
-        let session = self.clients.live.as_ref().map(|live| &live.driver.session);
-        let session = session.or(self.clients.demo.as_deref());
+        let session = self.window_client().map(|live| &live.driver.session);
+        let session = session.or(self.main_demo());
         let Some(view_generation) = session.map(|session| session.view_generation) else {
             return false;
         };
         if self.slow_mode_blocked(chat_id, cx) {
             return false;
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let snapshot =
                 ComposerSnapshot::capture(chat_id, view_generation, text).with_reply(reply);
             let sent = live.driver.send_snapshot(&snapshot).is_ok();
@@ -321,7 +321,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         use quill::media_timestamp::{SeekTarget, clamp_seek, seek_target};
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let message = |id: i64| session.loaded_message(chat_id, MessageId(id));
@@ -560,7 +560,7 @@ impl QuillApp {
         };
         let row_hover = cx.theme().accent;
         // Issuer title and the open-URL actions of a looked-up card.
-        let (card_title, card_actions) = match (&popup.link, self.session()) {
+        let (card_title, card_actions) = match (&popup.link, self.window_session()) {
             (LinkTarget::BankCard(number), Some(session)) => session
                 .payments
                 .bank_card
@@ -588,7 +588,7 @@ impl QuillApp {
                 cx,
             )
         });
-        let wallet_on = self.session().is_some_and(|s| s.ton_wallet.can_use);
+        let wallet_on = self.window_session().is_some_and(|s| s.ton_wallet.can_use);
         let send_row = (ton_address.is_some() && wallet_on).then(|| {
             super::ton_wallet_ui::send_money_menu_row(
                 self.menu_look(),

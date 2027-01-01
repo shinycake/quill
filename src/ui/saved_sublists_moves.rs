@@ -14,21 +14,21 @@ use super::status_note::StatusNote;
 impl QuillApp {
     pub(super) fn saved_back(&mut self, cx: &mut Context<Self>) {
         let tag_filter = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.threads.saved.tag_view.search().is_some());
         if !tag_filter && self.hold_move(MoveTo::Elsewhere, cx, |this, _, cx| this.saved_back(cx)) {
             return;
         }
         let tag = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.threads.saved.tag_view.search().is_some());
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if tag {
                 live.driver.clear_saved_tag_filter();
             } else {
                 live.driver.close_saved_sublist();
             }
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             if tag {
                 session.clear_saved_tag_search();
             } else {
@@ -56,7 +56,7 @@ impl QuillApp {
         {
             return;
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             if live
                 .driver
                 .toggle_view_as_topics(chat_id, view_as_topics)
@@ -68,7 +68,7 @@ impl QuillApp {
             } else if view_as_topics && live.driver.session.is_saved_messages(chat_id) {
                 restart_saved_topics(&mut live.driver, &self.screen.dialogs.saved_asked);
             }
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.set_chat_view_as_topics(chat_id.0, view_as_topics);
         }
         cx.notify();
@@ -80,13 +80,13 @@ impl QuillApp {
         }) {
             return;
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if live.driver.open_saved_sublist(topic_id).is_err() {
                 self.set_note(StatusNote::error(tr(
                     keys::Q_PEOPLE_COULD_NOT_OPEN_THE_SAVED,
                 )));
             }
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.open_saved_sublist(topic_id);
         }
         cx.notify();

@@ -105,7 +105,7 @@ impl super::on_screen::Farewell for SearchUi {
         // The in-chat bar closes with the screen, and its typed query
         // waiting out the quiet window goes with it: back on this account
         // the bar must not read "Searching…" for a commit that never comes.
-        if let Some(session) = app.session_mut() {
+        if let Some(session) = app.main_session_mut() {
             session.clear_date_jump_ui(None);
             session.close_chat_search();
         }
@@ -123,14 +123,14 @@ impl super::app::QuillApp {
         cx: &mut Context<Self>,
     ) {
         if !self
-            .session()
+            .window_session()
             .is_some_and(|session| session.chat_search_left_its_topic())
         {
             return;
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.close_chat_search();
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.close_chat_search();
         }
         self.search_ui

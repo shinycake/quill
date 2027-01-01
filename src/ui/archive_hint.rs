@@ -27,7 +27,7 @@ impl QuillApp {
         self.chat_list.archive_hint_open = true;
         self.open_box(DialogKind::ArchiveHint);
         // The wording depends on the account's archive settings.
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.main_client_mut()
             && live
                 .driver
                 .session
@@ -54,7 +54,7 @@ impl QuillApp {
         app.update(cx, |this, cx| {
             let muted = cx.theme().muted_foreground;
             let keep = this
-                .session()
+                .main_session()
                 .and_then(|s| s.chat_list.archive_chat_list_settings())
                 .map(|settings| settings.keep_unmuted_chats_archived);
             let about = archive_hint_about(unarchive_on_new_message(keep));

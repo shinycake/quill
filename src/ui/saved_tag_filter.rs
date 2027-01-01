@@ -56,7 +56,7 @@ pub(in crate::ui) type FilterPage = (ChatId, i64, u32);
 impl QuillApp {
     /// The tag the view in place filters by.
     pub(super) fn filtered_tag(&self) -> Option<&ReactionType> {
-        let search = self.session()?.threads.saved.tag_view.search()?;
+        let search = self.window_session()?.threads.saved.tag_view.search()?;
         Some(&search.tag)
     }
 
@@ -93,7 +93,7 @@ impl QuillApp {
     }
 
     fn held_message(&self, message: Option<MessageId>) -> Option<Held> {
-        let chat = self.session()?.open_chat_id()?;
+        let chat = self.window_session()?.open_chat_id()?;
         let view = self.history.viewport.get()?.readable;
         let row_top = |id: MessageId| {
             let row = super::vanish::painted_now(ChatMessage::new(chat, id))?.0;
@@ -121,7 +121,7 @@ impl QuillApp {
         let filtered = self.saved_view_scope().is_some();
         // A send closed the filter: the new message is at the bottom. The
         // note is this window's view's, and Saved Messages' alone.
-        let sent = self.session_mut().and_then(|session| {
+        let sent = self.window_session_mut().and_then(|session| {
             let chat = session.open_chat_id()?;
             if !session.is_saved_messages(chat) {
                 return None;
@@ -184,7 +184,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let page: Option<FilterPage> = self.session().and_then(|session| {
+        let page: Option<FilterPage> = self.window_session().and_then(|session| {
             let chat = session.open_chat_id()?;
             if !session.is_saved_messages(chat) {
                 return None;
@@ -212,7 +212,7 @@ impl QuillApp {
     /// The header's second line under a tag filter: how many messages, then
     /// the tag's picture and its name if it has one.
     pub(super) fn saved_tag_status(&self) -> Option<(String, AnyElement)> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let search = session.threads.saved.tag_view.search()?;
         let waiting = search.history.messages.is_empty() && !search.history.loaded_complete();
         let line = if waiting {

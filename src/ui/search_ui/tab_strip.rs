@@ -314,7 +314,7 @@ impl QuillApp {
     /// window and the archive toggle, and bring its chip into view.
     pub(in crate::ui) fn pick_search_tab(&mut self, tab: SearchTab, cx: &mut Context<Self>) {
         let current = self
-            .session()
+            .window_session()
             .map(|s| s.search.search.filters)
             .unwrap_or_default();
         if SearchTab::of(&current) == tab {

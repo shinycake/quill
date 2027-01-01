@@ -40,7 +40,7 @@ impl QuillApp {
     /// Every chat the picker can offer, A to Z.
     fn folder_picker_chats(&self) -> Vec<(i64, String)> {
         let mut chats: Vec<(i64, String)> = self
-            .session()
+            .window_session()
             .map(|s| {
                 s.chats
                     .values()
@@ -57,26 +57,26 @@ impl QuillApp {
             PickerMode::Include => FolderLimitKind::ChatsIncluded,
             PickerMode::Exclude => FolderLimitKind::ChatsExcluded,
         };
-        self.session().map_or(0, |s| {
+        self.window_session().map_or(0, |s| {
             s.chat_list.folder_limits.current(kind, s.my_is_premium())
         })
     }
 
     fn folder_chat_title(&self, chat_id: i64) -> String {
-        self.session()
+        self.window_session()
             .and_then(|s| s.chats.get(&chat_id).map(|c| s.chat_display_title(c)))
             .unwrap_or_else(|| tr_with(keys::Q_CHATLIST_CHAT, &[("id", &chat_id.to_string())]))
     }
 
     fn folder_avatar_with_roots(&self, chat_id: i64, title: &str, roots: &[PathBuf]) -> AnyElement {
         if self
-            .session()
+            .window_session()
             .is_some_and(|s| s.is_saved_messages(quill::ids::ChatId(chat_id)))
         {
             return saved_messages_avatar(AVATAR);
         }
         let photo = self
-            .session()
+            .window_session()
             .and_then(|s| s.chat_photo_path(quill::ids::ChatId(chat_id)))
             .and_then(|path| sandboxed_display_path(path, roots));
         chat_avatar(title, photo.as_deref(), AVATAR).into_any_element()

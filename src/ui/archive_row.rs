@@ -142,7 +142,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let summary = self
-            .session()
+            .main_session()
             .and_then(|s| s.archive_row_summary())
             .unwrap_or_default();
         let badge = summary.badge();
@@ -226,7 +226,7 @@ impl QuillApp {
         pos_in_set: usize,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let unread_chats = self.session().map_or(0, |s| s.archive_unread_count());
+        let unread_chats = self.main_session().map_or(0, |s| s.archive_unread_count());
         let m = self.shape();
         let badge = ArchiveRowSummary::format_badge(unread_chats);
         let pictures = self.chat_list.folder_tags.form == ListForm::Pictures;
@@ -281,7 +281,9 @@ impl QuillApp {
     ) -> AnyElement {
         let collapsed = self.appearance.archive_collapsed;
         let in_menu = self.appearance.archive_in_main_menu;
-        let any_unread = self.session().is_some_and(|s| s.archive_unread_count() > 0);
+        let any_unread = self
+            .main_session()
+            .is_some_and(|s| s.archive_unread_count() > 0);
         let item = |id: &'static str,
                     icon: IconName,
                     label: &'static str,

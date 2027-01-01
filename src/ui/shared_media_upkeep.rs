@@ -52,7 +52,7 @@ impl QuillApp {
     /// The panel is being drawn: look at it once it is laid out. A closed
     /// gallery is looked at until its pictures are cancelled.
     pub(super) fn schedule_shared_media_upkeep(&self, cx: &mut Context<Self>) {
-        let busy = self.session().is_some_and(|session| {
+        let busy = self.window_session().is_some_and(|session| {
             let gallery = &session.media.shared_media;
             gallery.open() || !gallery.asked_thumbs.is_empty()
         });
@@ -68,15 +68,13 @@ impl QuillApp {
         // nothing to ask, and neither has one logging out or closing (an ask
         // would fail and redraw, frame after frame).
         if !self
-            .clients
-            .live
-            .as_ref()
+            .window_client()
             .is_some_and(|live| live.driver.chats_path_active())
         {
             return;
         }
         let wanted = self.shared_media_wanted_pictures();
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // Not connected: the next look asks again.
             let _ = live.driver.sync_shared_media_thumbs(&wanted);
         }
@@ -87,7 +85,7 @@ impl QuillApp {
 
     /// The open tab of the open gallery, when its list is showing.
     fn shared_media_listed(&self) -> Option<(SharedMediaTab, &SharedMediaTabState, ScrollHandle)> {
-        let media = &self.session()?.media.shared_media;
+        let media = &self.window_session()?.media.shared_media;
         if !media.open() || media.playlist_user().is_some() {
             return None;
         }
@@ -157,7 +155,7 @@ impl QuillApp {
                 .map(|(item, _)| item)
                 .collect()
         };
-        let Some(files) = self.session().map(|session| &session.media.files) else {
+        let Some(files) = self.window_session().map(|session| &session.media.files) else {
             return Vec::new();
         };
         let mut wanted = Vec::new();
@@ -201,7 +199,7 @@ impl QuillApp {
 
     /// The downloaded file a picture draws.
     pub(super) fn shared_media_picture_path(&self, picture: &SharedMediaTile) -> Option<PathBuf> {
-        let files = &self.session()?.media.files;
+        let files = &self.window_session()?.media.files;
         let roots = self.media_display_roots();
         picture
             .thumbs
@@ -216,7 +214,7 @@ impl QuillApp {
         tab: SharedMediaTab,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let state = self.session()?.media.shared_media.tab_at(tab)?;
+        let state = self.window_session()?.media.shared_media.tab_at(tab)?;
         if state.loading_more() {
             return Some(
                 loading_row(("shared-media-loading", tab.index() as u64), cx).into_any_element(),

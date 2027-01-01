@@ -461,7 +461,7 @@ impl QuillApp {
         if self.rows_selecting() {
             return;
         }
-        let Some(session) = self.session() else {
+        let Some(session) = self.main_session() else {
             return;
         };
         let Some(chat) = session.chats.get(&chat_id.0) else {
@@ -596,7 +596,7 @@ impl QuillApp {
         }
         // A forum and an administrator's direct messages ask for a topic
         // first (`ShowDropMediaBox`).
-        if let Some(session) = self.session()
+        if let Some(session) = self.main_session()
             && needs_topic(session, chat_id)
         {
             let payload = DropPayload::Files {
@@ -729,13 +729,13 @@ impl QuillApp {
     fn demo_drop_media_forward(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
         let chat = ChatId(11);
         let id = quill::ids::MessageId(812);
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui
                 .seq
                 .store(session.last_seq, std::sync::atomic::Ordering::SeqCst);
             crate::ui::history::apply_ready_albums(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }
-        let drag = self.session().and_then(|session| {
+        let drag = self.main_session().and_then(|session| {
             super::super::forward_drag_source::drag_for(session, chat, id, &[])
         });
         if let Some(drag) = drag {

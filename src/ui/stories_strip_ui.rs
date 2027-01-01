@@ -153,16 +153,16 @@ impl QuillApp {
     /// Rebuild the tile list when the session changed (every render would
     /// clone every title).
     pub(super) fn refresh_story_tiles(&mut self) {
-        let key = self.session().map(|s| StoryTilesKey {
+        let key = self.main_session().map(|s| StoryTilesKey {
             revision: s.revision,
-            demo: self.clients.demo.as_deref().is_some(),
+            demo: self.main_demo().is_some(),
         });
         if key.is_some() && key == self.stories.strip.tiles_key {
             return;
         }
         self.stories.strip.tiles_key = key;
         let roots = self.media_display_roots();
-        let Some(session) = self.session() else {
+        let Some(session) = self.main_session() else {
             self.stories.strip.tiles = Vec::new();
             return;
         };
@@ -480,7 +480,7 @@ impl QuillApp {
 
     fn story_tile_upload_status(&self, chat_id: i64) -> StoryTileUploadView {
         let Some(upload) = self
-            .session()
+            .main_session()
             .and_then(|s| s.stories.uploads.latest_for(ChatId(chat_id)))
         else {
             return StoryTileUploadView::None;

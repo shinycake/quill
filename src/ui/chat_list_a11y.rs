@@ -205,7 +205,7 @@ impl QuillApp {
     /// else the first selectable row, skipping `StoryStrip`) and scroll it
     /// into view using `self.chat_list.items` indexing.
     fn select_default_list_row(&mut self, rows: &[(usize, ListRow)]) {
-        if let Some(open_id) = self.session().and_then(|s| s.open_chat_id())
+        if let Some(open_id) = self.main_session().and_then(|s| s.open_chat_id())
             && let Some((sel_ix, &(item_ix, row))) = rows
                 .iter()
                 .enumerate()

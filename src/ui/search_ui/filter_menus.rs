@@ -37,7 +37,7 @@ impl QuillApp {
                     return;
                 }
                 let mut next = this
-                    .session()
+                    .window_session()
                     .map(|s| s.search.search.filters)
                     .unwrap_or_default();
                 edit(&mut next);

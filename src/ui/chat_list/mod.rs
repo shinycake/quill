@@ -188,7 +188,7 @@ impl QuillApp {
             .filter(|reply| reply.target_chat == Some(chat_id));
         // A thread resolved in a chat window moves here with its chat.
         if let Some(thread) = thread
-            && let Some(live) = self.clients.live.as_mut()
+            && let Some(live) = self.main_client_mut()
         {
             live.driver.session.threads.thread = Some(thread);
             live.driver.session.view_generation.bump();
@@ -219,9 +219,9 @@ impl QuillApp {
             self.close_gif_panel(cx);
         }
         if self.sticker_panel_open() {
-            if let Some(live) = self.clients.live.as_mut() {
+            if let Some(live) = self.main_client_mut() {
                 live.driver.close_sticker_panel();
-            } else if let Some(session) = self.clients.demo.as_deref_mut() {
+            } else if let Some(session) = self.main_demo_mut() {
                 session.stickers.stickers.close();
             }
         }
@@ -230,11 +230,11 @@ impl QuillApp {
         let reselect = !thread_switch
             && open_at.is_none()
             && !self.thread_active()
-            && self.session().is_some_and(|s| {
+            && self.main_session().is_some_and(|s| {
                 s.open_chat_id() == Some(chat_id) && s.open_forum_topic().is_none()
             });
         let open = self.chat_open_at(chat_id, open_at);
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let driver = &mut live.driver;
             let result = if thread_switch {
                 driver.switch_to_thread_chat()
@@ -245,7 +245,7 @@ impl QuillApp {
                 Ok(_) => StatusNote::default(),
                 Err(_) => StatusNote::error(tr(keys::Q_CHATLIST_COULD_NOT_OPEN_CHAT)),
             });
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             // The demo history is all in memory and never trimmed
             // (`Session::keep_all_histories`): a saved position is in the
             // window already.
@@ -266,10 +266,13 @@ impl QuillApp {
         self.sync_composer_typing(&text);
         // Telegram Desktop's info column follows the open chat.
         if self
-            .session()
+            .main_session()
             .is_some_and(|s| s.users_state.open_info_panel.is_some())
         {
-            match self.session().and_then(|s| s.chat_info_target(chat_id)) {
+            match self
+                .main_session()
+                .and_then(|s| s.chat_info_target(chat_id))
+            {
                 Some(target) => self.open_info_panel_target(target, window, cx),
                 None => self.close_info_panel(cx),
             }
@@ -304,7 +307,7 @@ impl QuillApp {
     ) {
         self.chat_list.tab = SidebarTab::Chats;
         self.set_chat_list_view(ChatListFilter::Community(community_id), None);
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.main_client_mut()
             && let Err(err) = live.driver.get_community_full_info(community_id)
         {
             self.set_note(StatusNote::error(user_error_for(
@@ -334,7 +337,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let name = self
-            .session()
+            .main_session()
             .and_then(|s| s.groups.communities.get(&community_id))
             .map(|c| c.name.clone())
             .unwrap_or_else(|| tr(keys::Q_CHATLIST_COMMUNITY).to_string());
@@ -463,7 +466,7 @@ impl QuillApp {
             // on a fully-read chat would mark it *unread* — never do that
             // under a "Read" button.
             let unread = self
-                .session()
+                .main_session()
                 .and_then(|s| s.chats.get(&id.0))
                 .is_some_and(|chat| chat.is_unread());
             if unread {
@@ -483,7 +486,7 @@ impl QuillApp {
             .selected_chat_ids()
             .into_iter()
             .map(|id| {
-                let muted = self.session().is_some_and(|s| {
+                let muted = self.main_session().is_some_and(|s| {
                     s.chats
                         .get(&id.0)
                         .is_some_and(|chat| s.effective_muted(chat))
@@ -511,7 +514,7 @@ impl QuillApp {
             .into_iter()
             .map(|id| {
                 let archived = self
-                    .session()
+                    .main_session()
                     .and_then(|s| s.chats.get(&id.0))
                     .is_some_and(|chat| chat.in_archive());
                 (id, archived)
@@ -534,7 +537,7 @@ impl QuillApp {
             .into_iter()
             .map(|id| {
                 let pinned = self
-                    .session()
+                    .main_session()
                     .and_then(|s| s.chats.get(&id.0))
                     .is_some_and(|chat| chat.is_pinned_in(self.chat_pin_list(chat)));
                 (id, pinned)
@@ -566,11 +569,11 @@ impl QuillApp {
         // Slice A6: the sync toggle gates the `getContacts` refresh —
         // with sync off the tab shows the last loaded snapshot.
         let sync_on = self
-            .session()
+            .main_session()
             .map(|s| s.settings.contact_prefs.sync_enabled)
             .unwrap_or(true);
         if sync_on
-            && let Some(live) = self.clients.live.as_mut()
+            && let Some(live) = self.main_client_mut()
             && let Err(err) = live.driver.fetch_contacts()
         {
             self.set_note(StatusNote::error(user_error_for(
@@ -589,7 +592,7 @@ impl QuillApp {
     /// mode injects synthetic data instead (screenshot proof).
     pub(super) fn open_calls_tab(&mut self, cx: &mut Context<Self>) {
         self.chat_list.show_tab(SidebarTab::Calls);
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.clients.main_mut() {
             if let Err(err) = live.driver.fetch_call_history() {
                 self.screen.connection.set_note_for(
                     &self.screen.windows,
@@ -617,7 +620,7 @@ impl QuillApp {
         self.set_chat_list_view(ChatListFilter::All, folder);
         self.chat_list.tab = SidebarTab::Chats;
         let mut had_error = false;
-        if let (Some(live), Some(folder_id)) = (self.clients.live.as_mut(), folder)
+        if let (Some(live), Some(folder_id)) = (self.main_client_mut(), folder)
             && let Err(err) = live.driver.load_folder_chats(folder_id)
         {
             self.set_note(StatusNote::error(user_error_for(
@@ -651,7 +654,7 @@ impl QuillApp {
         let folder = self.chat_list.view.folder();
         chat_row_height(
             chat_row_has_tags(chat, &shown.names, shown.show, folder),
-            self.session()
+            self.main_session()
                 .map_or(setting, |s| s.chat_row_lines(chat.id, setting)),
             &m,
         )
@@ -672,7 +675,7 @@ impl QuillApp {
         {
             pin.reorder.drag_to(y, now);
         } else {
-            let Some(session) = self.session() else {
+            let Some(session) = self.main_session() else {
                 return;
             };
             let ids = session.pinned_chat_ids(drag.list);
@@ -723,19 +726,19 @@ impl QuillApp {
         // Another device may have pinned or unpinned chats while the row was
         // held: what is pinned now keeps its place, the dragged order only
         // decides the order of the chats both lists have.
-        let now_pinned = match self.session() {
+        let now_pinned = match self.main_session() {
             Some(session) => session.pinned_chat_ids(list),
             None => dragged.clone(),
         };
         let ids = quill::pin_reorder::merge_order(&dragged, &now_pinned);
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             if let Err(err) = live.driver.set_pinned_chat_order(list, ids) {
                 self.set_note(StatusNote::error(user_error_for(
                     keys::Q_NOTES_FAILED_PIN_REORDER,
                     &err,
                 )));
             }
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             session.reorder_pinned_chats(list, &ids);
         }
         cx.notify();
@@ -745,14 +748,14 @@ impl QuillApp {
     /// (schema 1.8.67, line 13684). The badges clear via the server
     /// updates; nothing is faked locally.
     pub(super) fn mark_all_chats_as_read(&mut self, archived: bool, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             if let Err(err) = live.driver.mark_all_chats_as_read(archived) {
                 self.set_note(StatusNote::error(user_error_for(
                     keys::Q_NOTES_FAILED_MARK_ALL_READ,
                     &err,
                 )));
             }
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             // Demo: clear the badges directly so the fixture shows the
             // result (no server sends updates in a screenshot demo).
             session.mark_chats_read_locally(|chat| {
@@ -773,7 +776,7 @@ impl QuillApp {
     /// self chat opens directly; otherwise `createPrivateChat` is sent
     /// and its answer opens the chat.
     pub(super) fn open_saved_messages(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let self_chat = self.session().and_then(|s| {
+        let self_chat = self.main_session().and_then(|s| {
             let my_id = s.my_user_id?;
             s.chats
                 .values()
@@ -784,12 +787,12 @@ impl QuillApp {
             self.select_listed_chat(chat_id, window, cx);
             return;
         }
-        if self.clients.live.as_ref().is_some() {
+        if self.main_client().is_some() {
             // Flush the open chat's composer before switching away — the
             // answer arrives asynchronously, so the driver can't do it.
             self.flush_leaving_draft(cx);
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             match live.driver.create_private_chat_with_self() {
                 Ok(Some(_)) => {}
                 Ok(None) if live.driver.session.my_user_id.is_none() => {
@@ -813,10 +816,10 @@ impl QuillApp {
 
     pub(super) fn toggle_archive(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
         let archived = self
-            .session()
+            .window_session()
             .and_then(|session| session.chats.get(&chat_id.0))
             .is_some_and(|chat| chat.in_archive());
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = if archived {
                 live.driver.unarchive_chat(chat_id)
             } else {
@@ -830,7 +833,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.clients.demo.as_deref().is_some() {
+        if self.main_demo().is_some() {
             self.apply_demo_archive(chat_id, !archived);
             self.set_note(if archived {
                 StatusNote::info(tr(keys::ARCHIVED_REMOVED))

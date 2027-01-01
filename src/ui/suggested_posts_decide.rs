@@ -33,7 +33,7 @@ struct Suggestion {
 
 impl QuillApp {
     fn suggestion(&self, chat_id: ChatId, message_id: MessageId) -> Option<Suggestion> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let message = session.loaded_message(chat_id, message_id)?;
         Some(Suggestion {
             info: message.extras.suggested_post?,
@@ -88,7 +88,7 @@ impl QuillApp {
             return;
         }
         let limits = self
-            .session()
+            .window_session()
             .map(|session| session.payments.suggested_posts.limits)
             .unwrap_or_default();
         let date = (send_date > 0).then(|| super::suggested_posts_ui::time_label(send_date, cx));
@@ -119,7 +119,7 @@ impl QuillApp {
     /// The approve or decline of this post was sent and its answer has not
     /// come.
     fn publish_busy(&self, chat_id: ChatId, message_id: MessageId) -> bool {
-        self.session()
+        self.window_session()
             .is_some_and(|session| session.suggested_post_busy(chat_id.0, message_id.0))
     }
 
@@ -185,7 +185,7 @@ impl QuillApp {
             return;
         }
         self.suggested_posts.close_accept();
-        match self.clients.live.as_mut() {
+        match self.window_client_mut() {
             Some(live) => {
                 if live
                     .driver
@@ -213,7 +213,7 @@ impl QuillApp {
         message_id: MessageId,
         state: SuggestedPostState,
     ) {
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.window_demo_mut() {
             session.edit_suggested_post(chat_id, message_id, |info| {
                 if let Some(info) = info.as_mut() {
                     info.state = state;
@@ -296,7 +296,7 @@ impl QuillApp {
             .chars()
             .take(DECLINE_REASON_MAX)
             .collect();
-        match self.clients.live.as_mut() {
+        match self.window_client_mut() {
             Some(live) => {
                 if live
                     .driver
@@ -371,7 +371,7 @@ impl QuillApp {
     /// check is TDLib's on `addOffer`). The menu uses this only until
     /// `messageProperties.can_add_offer` arrives.
     pub(super) fn can_add_offer(&self, chat_id: ChatId, message_id: MessageId) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         if session.direct_messages_role(chat_id) != Some(DirectMessagesRole::Member) {
@@ -403,7 +403,7 @@ impl QuillApp {
         &self,
         pending: &quill::composer::DeleteConfirm,
     ) -> Option<(&'static str, &'static str)> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let message = session.loaded_message(pending.chat_id, pending.message_id)?;
         let paid = message.extras.paid_suggested_post?;
         let limits = session.payments.suggested_posts.limits;

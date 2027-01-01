@@ -29,7 +29,7 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         session
             .chat_list
             .psa_about
@@ -44,7 +44,7 @@ impl QuillApp {
     /// The outer function repeats this body's first check; keep the two in step.
     #[inline(never)]
     fn psa_about_view_body(&self, chat_id: ChatId, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let about = &session.chat_list.psa_about;
         about
             .visible(session.open_chat_id(), quill::clock::Instant::now())

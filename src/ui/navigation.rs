@@ -129,9 +129,9 @@ impl QuillApp {
         }
         match action {
             NavigationAction::ChatMute => {
-                if let Some(chat) = self.session().and_then(|s| s.open_chat_id())
+                if let Some(chat) = self.window_session().and_then(|s| s.open_chat_id())
                     && self
-                        .session()
+                        .window_session()
                         .is_some_and(|s| s.chats.get(&chat.0).is_some_and(|c| s.effective_muted(c)))
                 {
                     self.apply_chat_mute(chat, 0, cx);
@@ -140,23 +140,23 @@ impl QuillApp {
                 }
             }
             NavigationAction::ChatArchive => {
-                if let Some(chat) = self.session().and_then(|s| s.open_chat_id()) {
+                if let Some(chat) = self.window_session().and_then(|s| s.open_chat_id()) {
                     self.toggle_archive(chat, cx);
                 }
             }
             NavigationAction::NewWindow => {
-                if let Some(chat) = self.session().and_then(|s| s.open_chat_id()) {
+                if let Some(chat) = self.window_session().and_then(|s| s.open_chat_id()) {
                     self.open_chat_in_new_window(chat, window, cx);
                 }
             }
             NavigationAction::ChatFolders => {
-                if let Some(chat) = self.session().and_then(|s| s.open_chat_id()) {
+                if let Some(chat) = self.window_session().and_then(|s| s.open_chat_id()) {
                     self.open_folder_menu(chat, cx);
                 }
             }
             NavigationAction::SharedMedia => self.open_shared_media_ui(cx),
             NavigationAction::ViewAsTopics => {
-                if let Some((chat_id, topics)) = self.session().and_then(|s| {
+                if let Some((chat_id, topics)) = self.window_session().and_then(|s| {
                     let id = s.open_chat_id()?;
                     Some((id, s.chat_views_as_topics(id)))
                 }) {
@@ -164,12 +164,12 @@ impl QuillApp {
                 }
             }
             NavigationAction::NewTopic => {
-                if let Some(chat) = self.session().and_then(|s| s.open_chat_id()) {
+                if let Some(chat) = self.window_session().and_then(|s| s.open_chat_id()) {
                     self.open_forum_topic_editor(chat, None, window, cx);
                 }
             }
             NavigationAction::ExportChat => {
-                if let Some(chat) = self.session().and_then(|s| s.open_chat_id()) {
+                if let Some(chat) = self.window_session().and_then(|s| s.open_chat_id()) {
                     self.start_chat_export(chat, cx);
                 }
             }
@@ -177,7 +177,7 @@ impl QuillApp {
                 self.open_saved_messages(window, cx);
             }
             NavigationAction::MyProfile => {
-                if let Some(me) = self.session().and_then(|s| s.my_user_id) {
+                if let Some(me) = self.window_session().and_then(|s| s.my_user_id) {
                     self.open_user_panel(me, window, cx);
                 }
             }
@@ -228,7 +228,7 @@ impl QuillApp {
             NavigationAction::Premium => self.open_premium(cx),
             NavigationAction::MyGifts => self.open_my_gifts(cx),
             NavigationAction::ChatGifts => {
-                let owner = self.session().and_then(|s| {
+                let owner = self.window_session().and_then(|s| {
                     let chat = s.chats.get(&s.open_chat_id()?.0)?;
                     match chat.kind {
                         ChatKind::Private { user_id } if user_id.0 > 0 => {

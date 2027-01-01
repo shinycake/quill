@@ -76,7 +76,7 @@ pub(super) enum Tab {
 impl QuillApp {
     /// The open chat's tabs, when `SubsectionTabs::UsedFor` holds.
     pub(super) fn subsection_tabs_snapshot(&self) -> Option<TabsSnapshot> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat_id = session.open_chat_id()?;
         if let Some(direct) = super::direct_messages_tabs::DirectTabs::of(session, chat_id) {
             return Some(TabsSnapshot {
@@ -130,7 +130,7 @@ impl QuillApp {
             return;
         };
         let page = self
-            .session()
+            .window_session()
             .filter(|_| tabs.direct.is_none())
             .and_then(|s| s.threads.forum_topics.more(tabs.chat_id.0).cursor());
         let follow = &self.history.subsection_tabs.follow;
@@ -328,7 +328,7 @@ impl QuillApp {
 
     /// One horizontal tab: label, unread pill, accent underline when active.
     fn horizontal_tab(&self, tabs: &TabsSnapshot, tab: Tab, cx: &mut Context<Self>) -> AnyElement {
-        let (label, unread, muted) = tab_label(self.session(), tabs, tab);
+        let (label, unread, muted) = tab_label(self.window_session(), tabs, tab);
         let active = is_active(tabs, tab);
         let text = if active {
             Hsla::from(accent())
@@ -393,7 +393,7 @@ impl QuillApp {
     /// One Left-layout item: round icon with the unread badge on its
     /// corner, the name wrapped below (≤ 3 lines), a bar when active.
     fn vertical_tab(&self, tabs: &TabsSnapshot, tab: Tab, cx: &mut Context<Self>) -> AnyElement {
-        let (label, unread, muted) = tab_label(self.session(), tabs, tab);
+        let (label, unread, muted) = tab_label(self.window_session(), tabs, tab);
         let active = is_active(tabs, tab);
         let text = if active {
             Hsla::from(accent())
@@ -508,7 +508,7 @@ impl QuillApp {
                 != TopicBadge::None;
         let pinned = topic.is_pinned;
         let muted = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.effective_forum_topic_muted(chat_id, topic));
         let closed = topic.is_closed;
         let general = topic.is_general;
@@ -516,14 +516,14 @@ impl QuillApp {
             Some(bot) => (false, bot.allows_users_to_create_topics),
             None => {
                 let manage = self
-                    .session()
+                    .window_session()
                     .is_some_and(|s| s.chat_can_manage_topics(chat_id));
                 (manage && !general, manage && !general)
             }
         };
         let can_pin = tabs.bot.is_some()
             || self
-                .session()
+                .window_session()
                 .is_some_and(|s| s.chat_can_manage_topics(chat_id));
         let owner = cx.entity().downgrade();
         let extras = self.topic_extras(chat_id, topic);
@@ -631,7 +631,7 @@ impl QuillApp {
     }
 
     pub(super) fn select_subsection_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
-        let direct_chat = self.session().and_then(|s| {
+        let direct_chat = self.window_session().and_then(|s| {
             s.open_chat_id()
                 .filter(|chat| s.is_direct_messages_admin(*chat))
         });
@@ -647,14 +647,14 @@ impl QuillApp {
             Tab::Direct(_) => {}
             Tab::All => {
                 if self
-                    .session()
+                    .window_session()
                     .is_some_and(|s| s.open_forum_topic().is_some())
                 {
                     self.deselect_topic_ui(cx);
                 }
             }
             Tab::Topic(id) => {
-                if self.session().and_then(|s| s.open_forum_topic()) != Some(id) {
+                if self.window_session().and_then(|s| s.open_forum_topic()) != Some(id) {
                     self.select_topic_ui(id, cx);
                 }
             }
@@ -662,9 +662,9 @@ impl QuillApp {
     }
 
     fn cycle_subsection_tabs_ui(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.cycle_subsection_tabs_mode(chat_id);
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.cycle_subsection_tabs_mode(chat_id);
         }
         cx.notify();
@@ -697,7 +697,7 @@ impl QuillApp {
             ) {
                 return;
             }
-            if self.session().and_then(|s| s.open_forum_topic()) != Some(topic_id) {
+            if self.window_session().and_then(|s| s.open_forum_topic()) != Some(topic_id) {
                 self.select_topic_ui(topic_id, cx);
             }
             // The card is the topic's: take the new topic's `ChatUi` first,
@@ -737,7 +737,7 @@ impl QuillApp {
             }
             _ => {}
         }
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_MISC_TOPICS_NEED_A_LIVE_CONNECTION,
             )));

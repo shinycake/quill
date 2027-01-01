@@ -34,7 +34,7 @@ impl QuillApp {
         tab: SharedMediaTab,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        if !self.session()?.shared_media_search_shown(tab) {
+        if !self.window_session()?.shared_media_search_shown(tab) {
             return None;
         }
         let input = self.media_search.input()?;
@@ -94,7 +94,7 @@ impl QuillApp {
             return;
         }
         let text = text.trim().to_string();
-        if text.is_empty() || self.clients.live.as_ref().is_none() {
+        if text.is_empty() || self.window_client().is_none() {
             if let Some(field) = self.media_search.field_mut() {
                 field.debounce = None;
             }
@@ -117,11 +117,11 @@ impl QuillApp {
 
     fn search_shared_media_now(&mut self, key: SearchKey, text: &str, cx: &mut Context<Self>) {
         let (_, tab) = key;
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if live.driver.search_shared_media(tab, text).is_err() {
                 self.set_note(StatusNote::error(tr(keys::Q_OPS_COULD_NOT_LOAD_THAT_TAB)));
             }
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.media.shared_media.begin_search(tab, text);
         }
         cx.notify();
@@ -130,7 +130,7 @@ impl QuillApp {
     /// The `(chat, tab)` the field belongs to: the open gallery's tab,
     /// when it searches.
     fn shared_media_search_key(&self) -> Option<SearchKey> {
-        let gallery = &self.session()?.media.shared_media;
+        let gallery = &self.window_session()?.media.shared_media;
         let chat_id = gallery.chat_id()?;
         (gallery.open() && gallery.active_tab.searchable()).then_some((chat_id, gallery.active_tab))
     }
@@ -159,7 +159,7 @@ impl QuillApp {
         // Only a field that is drawn takes the cursor, and focus moves after
         // the frame (render itself only swaps the field).
         let drawn = key.is_some_and(|(_, tab)| {
-            self.session()
+            self.window_session()
                 .is_some_and(|session| session.shared_media_search_shown(tab))
         });
         if was_typing

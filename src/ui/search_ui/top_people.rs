@@ -45,7 +45,7 @@ impl QuillApp {
         {
             return None;
         }
-        let session = self.session()?;
+        let session = self.window_session()?;
         let people = model::top_people(session);
         if people.is_empty() {
             return None;
@@ -193,7 +193,7 @@ impl QuillApp {
                 // (`chosenRow`'s `newWindow`).
                 let new_window = event.modifiers().secondary(cx)
                     && this
-                        .session()
+                        .window_session()
                         .and_then(|s| s.chats.get(&id.0))
                         .is_some_and(|chat| this.can_open_chat_window(chat));
                 if new_window {
@@ -252,7 +252,7 @@ impl QuillApp {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let people: Vec<TopPerson> = model::top_people(session)
             .into_iter()
             .filter(|person| seen.insert(SearchRow::Top(person.chat_id)))

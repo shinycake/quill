@@ -35,7 +35,7 @@ impl QuillApp {
     /// Bring the open gallery (or the next one) in line with the option.
     pub(super) fn apply_profile_media_tabs_option(&mut self, cx: &mut Context<Self>) {
         let split = self.chat_prefs.profile_media_tabs_expanded;
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let gallery = &mut live.driver.session.media.shared_media;
             if gallery.open() {
                 if live.driver.set_shared_media_split(split).is_err() {
@@ -44,7 +44,7 @@ impl QuillApp {
             } else {
                 gallery.media_split = split;
             }
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             let counts = session
                 .media
                 .shared_media
@@ -68,7 +68,7 @@ impl QuillApp {
         tab: SharedMediaTab,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live.driver.fetch_more_shared_media(tab).is_err()
         {
             self.set_note(StatusNote::error(tr(keys::Q_OPS_COULD_NOT_LOAD_MORE)));
@@ -99,7 +99,7 @@ impl QuillApp {
     }
 
     fn open_shared_media_story(&mut self, story_id: i32, cx: &mut Context<Self>) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let Some(chat_id) = session.media.shared_media.chat_id() else {
@@ -132,7 +132,7 @@ impl QuillApp {
     }
 
     fn open_shared_media_gifts(&mut self, cx: &mut Context<Self>) {
-        let owner = self.session().and_then(|session| {
+        let owner = self.window_session().and_then(|session| {
             let chat = session
                 .chats
                 .get(&session.media.shared_media.chat_id()?.0)?;
@@ -158,7 +158,7 @@ impl QuillApp {
         tab: SharedMediaTab,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return div().into_any_element();
         };
         let Some(state) = session.media.shared_media.tab_at(tab) else {
@@ -224,7 +224,7 @@ impl QuillApp {
         roots: &[std::path::PathBuf],
         cx: &mut Context<Self>,
     ) -> Div {
-        let files = &self.session().map(|s| &s.media.files);
+        let files = &self.window_session().map(|s| &s.media.files);
         let base = div()
             .relative()
             .size(px(TILE))
@@ -312,7 +312,7 @@ impl QuillApp {
         user_id: i64,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let playlist = self.session()?.media.playlists.get(&user_id)?;
+        let playlist = self.window_session()?.media.playlists.get(&user_id)?;
         let first = playlist.tracks().first()?;
         Some(
             action_row(
@@ -335,7 +335,7 @@ impl QuillApp {
         // A page for a playlist that is not held asks for it as it opens
         // (deduped while one is loading or loaded); a failure shows with
         // a Retry.
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.open_playlist(user_id);
         }
         cx.notify();
@@ -343,7 +343,7 @@ impl QuillApp {
 
     /// Retry on the Playlist page after its first page failed.
     fn retry_playlist(&mut self, user_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.retry_playlist(user_id);
         }
         cx.notify();
@@ -359,12 +359,12 @@ impl QuillApp {
     }
 
     fn session_mut_for_playlist(&mut self) -> Option<&mut quill::state::Session> {
-        self.session_mut()
+        self.window_session_mut()
     }
 
     /// The Playlist page: a user's saved music, playable.
     pub(super) fn playlist_panel(&self, user_id: i64, cx: &mut Context<Self>) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let me = session.and_then(|s| s.my_user_id) == Some(user_id);
         let title = if me {
             tr(keys::MEDIA_SAVED_MUSIC_YOUR)
@@ -395,7 +395,7 @@ impl QuillApp {
                 let active = playing == Some(message_id);
                 let (file_id, duration) = (track.file_id, f64::from(track.duration));
                 // A press while the track downloads cancels it.
-                let fetching = self.session().is_some_and(|session| {
+                let fetching = self.window_session().is_some_and(|session| {
                     super::message_media::file_is_downloading(
                         file_id,
                         &session.media.files,
@@ -482,7 +482,7 @@ impl QuillApp {
                             .label(tr(keys::Q_OPS_LOAD_MORE))
                             .accessibility_label(tr(keys::Q_OPS_LOAD_MORE_TRACKS))
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                if let Some(live) = this.clients.live.as_mut() {
+                                if let Some(live) = this.window_client_mut() {
                                     let _ = live.driver.fetch_playlist(user_id, true);
                                 }
                                 cx.notify();

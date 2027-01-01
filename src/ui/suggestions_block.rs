@@ -16,7 +16,7 @@ use quill::lang::{keys, tr, tr_with};
 
 impl QuillApp {
     fn current_suggestion(&self) -> Option<Suggestion> {
-        let session = self.session()?;
+        let session = self.main_session()?;
         let today = quill::local_time::civil_local(quill::local_time::now_unix());
         pick(
             &session.chat_list.suggestions,
@@ -30,7 +30,7 @@ impl QuillApp {
     /// Dismiss: `hideSuggestedAction` / `hideContactCloseBirthdays`. The
     /// birthday card says where gifts can still be sent.
     pub(super) fn dismiss_suggestion(&mut self, suggestion: &Suggestion, cx: &mut Context<Self>) {
-        match self.clients.live.as_mut() {
+        match self.main_client_mut() {
             Some(live) => {
                 if live.driver.hide_suggestion(suggestion).is_err() {
                     self.set_note(StatusNote::error(tr(
@@ -41,7 +41,7 @@ impl QuillApp {
                 }
             }
             None => {
-                if let Some(demo) = self.clients.demo.as_deref_mut() {
+                if let Some(demo) = self.main_demo_mut() {
                     match quill::chatlist_suggestions::dismiss_action(suggestion) {
                         Some(action) => {
                             demo.chat_list.suggestions.remove_action(action);
@@ -94,7 +94,7 @@ impl QuillApp {
     /// Settings > Contacts: contacts whose birthday is yesterday, today or
     /// tomorrow, from `updateContactCloseBirthdays`. A tap opens the chat.
     pub(super) fn birthday_contacts_block(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.main_session()?;
         let list = &session.chat_list.suggestions.close_birthdays;
         if list.is_empty() {
             return None;
@@ -162,7 +162,7 @@ impl QuillApp {
             return Some(bar);
         }
         let suggestion = self.current_suggestion()?;
-        let session = self.session()?;
+        let session = self.main_session()?;
         let names: Vec<String> = match &suggestion {
             Suggestion::Birthdays(ids) => ids
                 .iter()
@@ -347,7 +347,7 @@ mod tests {
         let (app, mut vcx) = new_app(cx);
         app.act(&mut vcx, |app, cx| {
             app.chat_prefs.birthday_suggestion_hidden = false;
-            if let Some(session) = app.clients.demo.as_deref_mut() {
+            if let Some(session) = app.main_demo_mut() {
                 session.chat_list.suggestions.add_action(ACTION_BIRTHDATE);
             }
             assert_eq!(app.current_suggestion(), Some(Suggestion::SetBirthdate));
@@ -357,7 +357,7 @@ mod tests {
             assert_eq!(app.current_suggestion(), None);
 
             // Telegram re-offering the suggested action keeps it suppressed locally.
-            if let Some(session) = app.clients.demo.as_deref_mut() {
+            if let Some(session) = app.main_demo_mut() {
                 session.chat_list.suggestions.add_action(ACTION_BIRTHDATE);
             }
             assert_eq!(app.current_suggestion(), None);
@@ -374,7 +374,7 @@ mod tests {
         let (app, mut vcx) = new_app(cx);
         let vcx = &mut vcx;
         app.act(vcx, |app, cx| {
-            if let Some(session) = app.clients.demo.as_deref_mut() {
+            if let Some(session) = app.main_demo_mut() {
                 session.chat_list.suggestions.login_email_can_be_hidden = false;
                 session
                     .chat_list

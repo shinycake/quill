@@ -18,7 +18,7 @@ use quill::lang::{keys, tr};
 
 impl QuillApp {
     pub(super) fn archive_mute_suggested(&self) -> bool {
-        self.session().is_some_and(|s| {
+        self.main_session().is_some_and(|s| {
             s.chat_list.archive_mute.suggestion_due(
                 &s.chat_list.suggestions.actions,
                 &s.chat_list.archive_settings,
@@ -28,7 +28,7 @@ impl QuillApp {
 
     /// `hideSuggestedAction`, as tdesktop's `boxClosing` does.
     pub(super) fn dismiss_archive_mute_suggestion(&mut self, cx: &mut Context<Self>) {
-        match self.clients.live.as_mut() {
+        match self.main_client_mut() {
             Some(live) => {
                 if live.driver.hide_suggested_action(ACTION).is_err() {
                     self.set_note(StatusNote::error(tr(
@@ -37,7 +37,7 @@ impl QuillApp {
                 }
             }
             None => {
-                if let Some(demo) = self.clients.demo.as_deref_mut() {
+                if let Some(demo) = self.main_demo_mut() {
                     demo.chat_list.suggestions.actions.remove(ACTION);
                 }
             }
@@ -120,7 +120,7 @@ crate::ui::shell::register_dialogs! {
 crate::ui::screenshot_demo::register_demos![
     crate::ui::screenshot_demo::DemoSpec::chat_list("ready-archive-mute-suggestion").setup(
         |app, _, _| {
-            if let Some(demo) = app.clients.demo.as_deref_mut() {
+            if let Some(demo) = app.main_demo_mut() {
                 // box-host: demo
                 demo.chat_list
                     .suggestions

@@ -120,7 +120,7 @@ impl QuillApp {
     fn demo_suggested_posts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let chat_id = ChatId(CHAT);
         let terms = self
-            .session()
+            .main_session()
             .and_then(|session| session.suggest_bar(chat_id))
             .map(|bar| bar.terms)
             .unwrap_or_default();
@@ -137,7 +137,7 @@ impl QuillApp {
                 cx,
             ),
             "admin" => {
-                if let Some(session) = self.clients.demo.as_deref_mut() {
+                if let Some(session) = self.main_demo_mut() {
                     session.groups.supergroup_direct_messages.insert(
                         SUPERGROUP,
                         quill::suggested_posts::DirectMessagesRole::Admin,

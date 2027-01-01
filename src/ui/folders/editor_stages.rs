@@ -17,14 +17,14 @@ impl QuillApp {
             return;
         }
         let Some(spec) = self
-            .session()
+            .window_session()
             .and_then(|s| s.chat_list.recommended_folders.data())
             .and_then(|list| list.iter().find(|r| r.spec.name == name))
             .map(|r| r.spec.clone())
         else {
             return;
         };
-        match self.clients.live.as_mut() {
+        match self.window_client_mut() {
             Some(live) => match live.driver.create_chat_folder(&spec) {
                 Ok(request) => {
                     self.folders.recommended_adds.insert(spec.name, request);
@@ -60,7 +60,7 @@ impl QuillApp {
         let mut changed = false;
         for (name, request) in waiting {
             let Some(answer) = self
-                .session_mut()
+                .window_session_mut()
                 .and_then(|s| s.chat_list.dialog_answers.take(request))
             else {
                 continue;
@@ -96,7 +96,7 @@ impl QuillApp {
         // was fetched; otherwise fetch the full folder for the prefill (a
         // Save writes the prefilled chat lists back).
         let cached = self
-            .session()
+            .window_session()
             .and_then(|s| s.chat_list.fresh_spec(folder_id).cloned());
         let load = if cached.is_some() {
             FolderLoad::ready()
@@ -142,7 +142,7 @@ impl QuillApp {
             }) => (*folder_id, *request),
             _ => return,
         };
-        let session = self.session();
+        let session = self.window_session();
         let waiting = session.is_some_and(|s| s.requests.get(request).is_some());
         let spec = session.and_then(|s| s.chat_list.fresh_spec(folder_id).cloned());
         let error = session.and_then(|s| {
@@ -178,13 +178,11 @@ impl QuillApp {
     ) -> Result<quill::ids::RequestId, String> {
         let line = |err| user_error_for(keys::Q_NOTES_FAILED_FOLDER, &err);
         let live = self
-            .clients
-            .live
-            .as_mut()
+            .window_client_mut()
             .ok_or_else(|| line(quill::connect::ConnectSendError::Native))?;
         let sent = live.driver.fetch_chat_folder(folder_id).map_err(line)?;
         sent.or_else(|| {
-            self.session()
+            self.window_session()
                 .and_then(|s| s.chat_list.folder_specs.request(folder_id))
         })
         .ok_or_else(|| line(quill::connect::ConnectSendError::InvalidRequest))
@@ -203,7 +201,7 @@ impl QuillApp {
         let Some(folder_id) = self.folders.editor.as_ref().and_then(|d| d.folder_id) else {
             return;
         };
-        let session = self.session();
+        let session = self.window_session();
         let fresh = session.and_then(|s| s.chat_list.fresh_spec(folder_id).cloned());
         let waiting = session.is_some_and(|s| s.requests.get(request).is_some());
         let error = session.and_then(|s| {
@@ -246,7 +244,7 @@ impl QuillApp {
     ) {
         use quill::state::DialogAnswer;
         let answer = self
-            .session_mut()
+            .window_session_mut()
             .and_then(|s| s.chat_list.dialog_answers.take(request));
         match answer {
             None => return,

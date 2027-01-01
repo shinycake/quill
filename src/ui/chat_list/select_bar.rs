@@ -127,7 +127,7 @@ impl QuillApp {
     /// Facts for the checked chats, read from the live session on each call.
     pub(in crate::ui) fn selection_facts(&self) -> SelectionFacts {
         let pins = self.selected_chat_pin_states();
-        let session = self.session();
+        let session = self.main_session();
         SelectionFacts::from_states(pins.into_iter().map(|(id, pinned)| {
             let chat = session.and_then(|s| s.chats.get(&id.0));
             (

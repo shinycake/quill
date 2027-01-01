@@ -65,7 +65,7 @@ impl QuillApp {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let joined = joined_channel_ids(session);
         let total = joined.len();
         let expanded = self.search_ui.channels_expanded;
@@ -241,7 +241,7 @@ impl QuillApp {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let rows: Vec<SearchMediaRow> = session
             .search
             .search
@@ -434,7 +434,7 @@ impl QuillApp {
 
     /// The Posts tab's "N free searches left today".
     pub(super) fn posts_quota_line(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let limits = self.session()?.search.search.tabs.limits()?;
+        let limits = self.window_session()?.search.search.tabs.limits()?;
         Some(
             div()
                 .id("search-posts-quota")
@@ -453,7 +453,7 @@ impl QuillApp {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let tabs = &self.session()?.search.search.tabs;
+        let tabs = &self.window_session()?.search.search.tabs;
         if !tabs.has_more() {
             return None;
         }
@@ -498,7 +498,7 @@ impl QuillApp {
     }
 
     pub(super) fn load_more_search_ui(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live.driver.load_more_search_results().is_err()
         {
             self.set_note(StatusNote::error(tr(
@@ -513,7 +513,7 @@ impl QuillApp {
     /// within a screenful, or when a page left the list short of the
     /// viewport.
     pub(super) fn maybe_load_more_search(&mut self, cx: &mut Context<Self>) {
-        let Some(tabs) = self.session().map(|s| &s.search.search.tabs) else {
+        let Some(tabs) = self.window_session().map(|s| &s.search.search.tabs) else {
             return;
         };
         if !tabs.has_more() || tabs.loading_more() || tabs.more_failed() {
@@ -557,7 +557,7 @@ impl QuillApp {
     /// button. It only opens the confirmation; Stars are spent when the
     /// user accepts it.
     pub(super) fn posts_paid_block(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let search = &session.search.search;
         if !search.public_limits_exceeded() || search.query.trim().is_empty() {
             return None;
@@ -598,7 +598,7 @@ impl QuillApp {
                                 return;
                             }
                             let query = this
-                                .session()
+                                .window_session()
                                 .map(|s| s.search.search.query.trim().to_string())
                                 .unwrap_or_default();
                             this.set_search_prompt(
@@ -624,7 +624,7 @@ impl QuillApp {
         if quill::agent::ui_driver::guard::refuse_if_injecting("pay for a public post search") {
             return;
         }
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live.driver.search_public_posts_paid(query, price).is_err()
         {
             self.set_note(StatusNote::error(tr(

@@ -118,7 +118,7 @@ impl QuillApp {
     /// or on its way. A request that cannot be sent marks the list failed
     /// in the session, which [`Self::listed_topics`] reads.
     pub(in crate::ui) fn load_drop_topics(&mut self, chat_id: ChatId) {
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.main_client_mut() else {
             return;
         };
         if live.driver.session.is_direct_messages_admin(chat_id) {
@@ -165,7 +165,7 @@ impl QuillApp {
     /// The topics of `chat_id` (or the conversations of its direct messages)
     /// that match `query`: what a drop or the forward box offers.
     pub(in crate::ui) fn topic_choices(&self, chat_id: ChatId, query: &str) -> Vec<TopicChoice> {
-        let Some(session) = self.session() else {
+        let Some(session) = self.main_session() else {
             return Vec::new();
         };
         if session.is_direct_messages_admin(chat_id) {
@@ -213,7 +213,7 @@ impl QuillApp {
     /// How much of the list has arrived (an empty list before it shows as
     /// loading, not as "No topics found").
     pub(in crate::ui) fn listed_topics(&self, chat_id: ChatId) -> ListedTopics {
-        let Some(session) = self.session() else {
+        let Some(session) = self.main_session() else {
             return ListedTopics::All;
         };
         if session.is_direct_messages_admin(chat_id) {
@@ -245,7 +245,7 @@ impl QuillApp {
     /// topic (tdesktop closes the box when the forum or the monoforum is
     /// destroyed).
     pub(in crate::ui) fn drop_topic_alive(&self) -> bool {
-        match (self.chat_list.drop_topic.as_ref(), self.session()) {
+        match (self.chat_list.drop_topic.as_ref(), self.main_session()) {
             (Some(waiting), Some(session)) => needs_topic(session, waiting.chat_id),
             _ => false,
         }
@@ -264,7 +264,7 @@ impl QuillApp {
         let Some(waiting) = self.chat_list.drop_topic.as_ref() else {
             return false;
         };
-        self.session()
+        self.main_session()
             .is_some_and(|session| session.threads.forum_topics_failed(waiting.chat_id.0))
     }
 
@@ -366,7 +366,7 @@ impl QuillApp {
     /// Whether `topic` is still one of the topics of `chat_id`; the chat
     /// itself always is.
     pub(in crate::ui) fn drop_topic_exists(&self, chat_id: ChatId, topic: TopicId) -> bool {
-        self.session().is_some_and(|session| match topic {
+        self.main_session().is_some_and(|session| match topic {
             TopicId::DirectMessages {
                 direct_messages_chat_topic_id,
             } => session
@@ -392,18 +392,22 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> bool {
         self.select_listed_chat(chat_id, window, cx);
-        if self.session().and_then(|s| s.open_chat_id()) != Some(chat_id) {
+        if self.main_session().and_then(|s| s.open_chat_id()) != Some(chat_id) {
             self.set_note(StatusNote::error(tr(keys::Q_PEOPLE_COULD_NOT_OPEN_TOPIC)));
             return false;
         }
         if topic == TopicId::None {
-            if self.session().and_then(|s| s.open_forum_topic()).is_some() {
+            if self
+                .main_session()
+                .and_then(|s| s.open_forum_topic())
+                .is_some()
+            {
                 self.deselect_topic_ui(cx);
             }
             return true;
         }
         self.select_conversation_ui(chat_id, topic, cx);
-        if self.session().and_then(|s| s.send_topic(chat_id)) != Some(topic) {
+        if self.main_session().and_then(|s| s.send_topic(chat_id)) != Some(topic) {
             self.set_note(StatusNote::error(tr(keys::Q_PEOPLE_COULD_NOT_OPEN_TOPIC)));
             return false;
         }
@@ -467,7 +471,7 @@ impl QuillApp {
             }
             if let Some(chat_id) = chat_id {
                 let direct = this
-                    .session()
+                    .main_session()
                     .is_some_and(|s| s.is_direct_messages_admin(chat_id));
                 list = list.children(if !direct {
                     this.forum_topics_tail(chat_id, gpui_kit::Axis::Vertical, cx)
