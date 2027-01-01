@@ -278,7 +278,9 @@ fn escape_after_the_menu_returns_to_chats_and_keeps_the_chat(cx: &mut TestAppCon
     assert_eq!(tab(&app, vcx), SidebarTab::Calls);
 }
 
-/// At the narrowest column, everything the one row can hold stays inside it.
+/// At the narrowest column with every extra control shown, the buttons lift
+/// into the header row (still with tabs hidden) so the search field is not
+/// squeezed, and rejoin the search row once the column widens.
 #[gpui_kit::test]
 fn the_fullest_row_fits_the_narrowest_column(cx: &mut TestAppContext) {
     let _prefs = own_appearance_prefs("quill-sidebar-tabs-full-row");
@@ -315,9 +317,51 @@ fn the_fullest_row_fits_the_narrowest_column(cx: &mut TestAppContext) {
         app.read_with(vcx, |app, _| app.list_width()),
         px(MIN_SIDEBAR_WIDTH)
     );
+    // Tabs stay hidden, buttons lift above the search field, and the search
+    // field keeps comfortable room instead of being squeezed to a sliver.
+    assert!(!drawn(vcx, "sidebar-tabs"));
+    assert!(!drawn(vcx, "sidebar-menu-search-row"));
+    let stack = vcx.debug_bounds("story-compact").expect("the story stack");
+    let [menu, lock, search, proxy] = vcx.update(|window, _| {
+        [
+            "main-menu",
+            "lock-app",
+            "sidebar-search-field",
+            "proxy-shield",
+        ]
+        .map(|id| window.find(id).bounds())
+    });
+    assert!(
+        menu.bottom() <= search.top() + px(0.5),
+        "{menu:?} {search:?}"
+    );
+    assert!(
+        lock.bottom() <= search.top() + px(0.5),
+        "{lock:?} {search:?}"
+    );
+    assert!(
+        proxy.bottom() <= search.top() + px(0.5),
+        "{proxy:?} {search:?}"
+    );
+    assert!(
+        search.size.width >= px(120.),
+        "search field squeezed at narrowest width: {search:?}"
+    );
+    assert!(
+        search.right() <= stack.left() + px(0.5),
+        "{search:?} {stack:?}"
+    );
+
+    // Widening the sidebar brings the buttons back onto the search row.
+    app.update_in(vcx, |app, window, cx| {
+        app.set_sidebar_width(px(380.), window, cx);
+        app.notify_sidebar(cx);
+        cx.notify();
+    });
+    frames(vcx);
     let row = vcx
         .debug_bounds("sidebar-menu-search-row")
-        .expect("one row");
+        .expect("one row when wide enough");
     let stack = vcx.debug_bounds("story-compact").expect("the story stack");
     let [menu, lock, search, proxy] = vcx.update(|window, _| {
         [
@@ -336,6 +380,9 @@ fn the_fullest_row_fits_the_narrowest_column(cx: &mut TestAppContext) {
         assert!(part.size.width > px(0.), "{id} has no room: {bounds:?}");
         right = part.right();
     }
+    assert!(
+        search.size.width >= px(120.),
+        "search field squeezed on one row: {search:?}"
+    );
     assert!(right <= row.right() + px(0.5), "{row:?} {bounds:?}");
-    assert!(row.size.width <= px(MIN_SIDEBAR_WIDTH), "{row:?}");
 }

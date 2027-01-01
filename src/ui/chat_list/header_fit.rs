@@ -21,6 +21,20 @@ const HEADER_GAP: f32 = 4.;
 /// Estimated width of one label character in the tab strip (`text_sm`, at
 /// either density: Small tabs keep it).
 const TAB_CHAR_WIDTH: f32 = 7.;
+/// Minimum comfortable width for the search field when sharing a row with
+/// the main menu and side buttons (`sidebar_tabs.mode: hidden`). Below this,
+/// the buttons lift to the header row above the search field (still with no
+/// tabs) so the search field is never squeezed at narrow widths.
+const MIN_SEARCH_WITH_MENU_WIDTH: f32 = 120.;
+/// Trailing spacing (`ml_2`) before the compact story stack or add-story
+/// button inside `sidebar_search_field`.
+const SEARCH_TRAILING_GAP: f32 = 8.;
+/// Horizontal padding (`2 * COMPACT_PAD`) around the compact story stack.
+const STORY_COMPACT_PAD_TOTAL: f32 = 6.;
+/// Width of the small add-story icon button beside the search field.
+const ADD_STORY_BUTTON_WIDTH: f32 = 24.;
+/// Width reserved for the search close button (`8 + 24`, matching `CLOSE_SLOT`).
+const SEARCH_CLOSE_SLOT: f32 = 32.;
 
 /// Width the labelled tab strip needs for these (translated) labels. Tabs grow
 /// from their natural width, so the estimate is the sum over all of them; language
@@ -40,6 +54,20 @@ fn tabs_icon_only(sidebar_width: f32, side_buttons: usize, labelled_width: f32, 
         || sidebar_width - 2. * m.sidebar_side_padding - side < labelled_width
 }
 
+/// Whether the search field still has comfortable room beside the header
+/// buttons (`main-menu`, optional lock and proxy) and any trailing slot
+/// (story stack, add-story button, or search close button).
+fn menu_fits_in_search_row(
+    sidebar_width: f32,
+    side_buttons: usize,
+    trailing_width: f32,
+    m: &Shape,
+) -> bool {
+    let side = side_buttons as f32 * (m.controls.icon_button() + HEADER_GAP);
+    sidebar_width - 2. * m.sidebar_side_padding - side - trailing_width
+        >= MIN_SEARCH_WITH_MENU_WIDTH
+}
+
 impl QuillApp {
     /// The style hides the Chats / Contacts / Calls tabs, once signed in.
     pub(in crate::ui) fn sidebar_tabs_hidden(&self) -> bool {
@@ -47,13 +75,53 @@ impl QuillApp {
             && self.shape().sidebar_tabs_mode == SidebarTabsMode::Hidden
     }
 
+    /// Estimated horizontal space consumed by the trailing slot inside
+    /// `sidebar_search_field` (search close button, compact story stack, or
+    /// add-story button).
+    fn search_row_trailing_width(&self) -> f32 {
+        if self.search_is_open() {
+            return SEARCH_CLOSE_SLOT;
+        }
+        if self.story_strip_available() {
+            let opacity = self.story_stack_opacity();
+            if opacity > 0.0 {
+                let shown = quill::stories_strip::compact_count(self.stories.strip.tiles.len());
+                let width = quill::stories_strip::compact_width(shown);
+                return SEARCH_TRAILING_GAP + (width + STORY_COMPACT_PAD_TOTAL) * opacity;
+            }
+            return 0.;
+        }
+        let shows_add_story = self.session().and_then(|s| s.my_user_id).is_some()
+            && self.chat_list.view.filter() != super::app::ChatListFilter::Archived
+            && !self.chat_prefs.add_story_button_hidden;
+        if shows_add_story {
+            SEARCH_TRAILING_GAP + ADD_STORY_BUTTON_WIDTH
+        } else {
+            0.
+        }
+    }
+
     /// Whether the header's buttons stand in the search field's row, which
-    /// takes the header's place. Only the plain chat list has that field.
+    /// takes the header's place. Only the plain chat list has that field,
+    /// and only when the search field still has room beside the buttons.
     pub(super) fn menu_in_search_row(&self) -> bool {
-        self.sidebar_tabs_hidden()
+        if !(self.sidebar_tabs_hidden()
             && self.chat_list.tab == SidebarTab::Chats
             && !self.newsfeed.is_open()
-            && !self.list_is_pictures()
+            && !self.list_is_pictures())
+        {
+            return false;
+        }
+        let lock = self.account.passcode.enabled;
+        let proxy = self.session().is_some_and(|s| s.settings.proxy.shield());
+        let side_buttons = 1 + usize::from(lock) + usize::from(proxy);
+        let trailing = self.search_row_trailing_width();
+        menu_fits_in_search_row(
+            f32::from(self.list_width()),
+            side_buttons,
+            trailing,
+            &self.shape(),
+        )
     }
 
     /// What stands beside the search field for stories.
@@ -259,7 +327,7 @@ impl QuillApp {
 
 #[cfg(test)]
 mod tests {
-    use super::{labelled_tabs_width, tabs_icon_only};
+    use super::{labelled_tabs_width, menu_fits_in_search_row, tabs_icon_only};
     use quill::density::Density;
     use quill::settings::{MAX_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH};
     use quill::style::{Shape, classic};
@@ -359,6 +427,40 @@ mod tests {
                 let labelled = !tabs_icon_only(width, 3, english(m), m);
                 assert!(labelled || !was_labelled, "{width}");
                 was_labelled = labelled;
+                width += 1.;
+            }
+        }
+    }
+
+    #[test]
+    fn narrow_hidden_tabs_row_lifts_buttons_when_search_would_squeeze() {
+        for m in [standard(), compact()] {
+            // Single menu button with no trailing slot still fits on one row at minimum width.
+            assert!(menu_fits_in_search_row(MIN_SIDEBAR_WIDTH, 1, 0., m));
+            // Menu + lock + proxy + compact story stack (~74 px) would squeeze search below 120 px.
+            assert!(!menu_fits_in_search_row(MIN_SIDEBAR_WIDTH, 3, 74., m));
+            // Widening to max sidebar width fits everything cleanly on one row again.
+            assert!(menu_fits_in_search_row(MAX_SIDEBAR_WIDTH, 3, 74., m));
+        }
+    }
+
+    #[test]
+    fn menu_in_search_row_fit_is_monotonic_with_width_and_buttons() {
+        for m in [standard(), compact()] {
+            let mut fit_seen = false;
+            let mut width = MIN_SIDEBAR_WIDTH;
+            while width <= MAX_SIDEBAR_WIDTH {
+                let fits = menu_fits_in_search_row(width, 3, 74., m);
+                assert!(fits || !fit_seen, "{width}");
+                fit_seen = fits;
+                for buttons in 1..3 {
+                    if !menu_fits_in_search_row(width, buttons, 74., m) {
+                        assert!(
+                            !menu_fits_in_search_row(width, buttons + 1, 74., m),
+                            "{width} {buttons}"
+                        );
+                    }
+                }
                 width += 1.;
             }
         }
