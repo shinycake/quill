@@ -173,18 +173,25 @@ impl QuillApp {
         if session.chat_has_protected_content(chat_id) {
             return None;
         }
-        let message = session.loaded_message(chat_id, message_id)?;
+        let Some(around) = quill::rich::message_of_id(message_id) else {
+            // A file of an Instant View page, which anyone may save.
+            return match session.content_of_id(chat_id, message_id)? {
+                MessageContent::Document(doc) => Some(doc.file_name.clone()),
+                _ => Some(String::new()),
+            };
+        };
+        let message = session.loaded_message(chat_id, around)?;
         // Per-message protection (a bot's `protect_content`), when the
         // message's properties are known, as Save As reads them.
         let unsavable = session
             .messages
             .menu_actions
-            .get(chat_id, message_id)
+            .get(chat_id, around)
             .is_some_and(|actions| !actions.can_be_saved);
         if unsavable || message.self_destruct.is_some() || message.ephemeral.is_some() {
             return None;
         }
-        match &message.content {
+        match session.content_of_id(chat_id, message_id)? {
             MessageContent::Document(doc) => Some(doc.file_name.clone()),
             _ => Some(String::new()),
         }

@@ -123,7 +123,12 @@ impl QuillApp {
             .iter()
             .chain(std::iter::once(&item.download_file_id))
             .any(|id| file_is_downloading(*id, &files, &downloading));
-        let profile_view = self.viewer.state.source().is_profile();
+        // Of no message, like a profile photo: no sender, no chat to show it
+        // in and nothing to forward.
+        let profile_view = matches!(
+            self.viewer.state.source(),
+            ViewerSource::Profile(_) | ViewerSource::Page
+        );
         let kind_label = if ttl.is_some() {
             quill::media_viewer::disappearing_label(item.kind)
         } else {

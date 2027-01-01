@@ -206,6 +206,17 @@ fn rich_block_references_file(
         RichBlock::List { items, .. } => items
             .iter()
             .any(|item| entities_reference_file(&item.entities, session, matches)),
+        RichBlock::WithMedia(block) => {
+            rich_block_references_file(block.text.text_block(), session, matches)
+                || block.placed.iter().any(|placed| {
+                    entities_reference_file(&placed.media.caption_entities, session, matches)
+                        || placed
+                            .media
+                            .items()
+                            .iter()
+                            .any(|item| content_references_file(&item.content, session, matches))
+                })
+        }
         RichBlock::Document { .. }
         | RichBlock::Photo { .. }
         | RichBlock::Video { .. }

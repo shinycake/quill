@@ -228,6 +228,7 @@ impl QuillApp {
                     && chrome.via_bot.is_none();
                 let widget = self.widget_bubble(message, room.widget(led) as f32, cx);
                 let reveal = self.stream_text_reveal(message, room, &look, cx);
+                let article = self.message_article_art(message, room, &look, can_preview, cx);
                 let row = session_history_row(
                     message,
                     files,
@@ -279,6 +280,7 @@ impl QuillApp {
                     self.message_custom_emoji_frames(message, cx),
                     inline,
                     widget,
+                    article,
                     &self.message_ui.revealed,
                     inputs.is_secret,
                     inputs.fact_check_expanded,
@@ -603,7 +605,11 @@ impl QuillApp {
     /// A covered media spoiler's dust shimmers (lib_ui draws its frames
     /// every 33 ms): outside an animation layer (`anim_layer`), and while
     /// a reveal fades the cover, the specks are redrawn with the history.
-    fn tick_media_spoiler(&self, message: &HistoryMessage, cx: &mut Context<Self>) {
+    pub(in crate::ui) fn tick_media_spoiler(
+        &self,
+        message: &HistoryMessage,
+        cx: &mut Context<Self>,
+    ) {
         let key = super::spoiler_fx::media_key(message.chat_id, message.id);
         let redraw = match super::spoiler_fx::media_cover(
             &message.content,

@@ -148,6 +148,9 @@ pub enum ViewerSource {
     /// chat and message, but it is not a message of its own: forward, delete
     /// and the other message actions do not apply.
     Poll,
+    /// The pictures of an Instant View page, which are no messages: their
+    /// ids name none, and none of the message actions apply.
+    Page,
 }
 
 impl ViewerSource {
@@ -260,6 +263,7 @@ enum Origin {
         total: usize,
     },
     Poll,
+    Page,
 }
 
 impl Origin {
@@ -269,6 +273,7 @@ impl Origin {
             Self::Shared { .. } => ViewerSource::SharedMedia,
             Self::Profile { owner, .. } => ViewerSource::Profile(owner),
             Self::Poll => ViewerSource::Poll,
+            Self::Page => ViewerSource::Page,
         }
     }
 
@@ -276,7 +281,7 @@ impl Origin {
     fn total(self) -> usize {
         match self {
             Self::Shared { total } | Self::Profile { total, .. } => total,
-            Self::Closed | Self::Chat | Self::Poll => 0,
+            Self::Closed | Self::Chat | Self::Poll | Self::Page => 0,
         }
     }
 }
@@ -411,6 +416,15 @@ impl MediaViewer {
     pub fn open_poll(item: MediaViewerItem) -> Self {
         let mut viewer = Self::open(vec![item], 0);
         viewer.origin = Origin::Poll;
+        viewer
+    }
+
+    /// Open over the pictures of an Instant View page.
+    pub fn open_page(items: Vec<MediaViewerItem>, index: usize) -> Self {
+        let mut viewer = Self::open(items, index);
+        if viewer.is_open() {
+            viewer.origin = Origin::Page;
+        }
         viewer
     }
 

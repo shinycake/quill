@@ -670,6 +670,7 @@ impl QuillApp {
     /// step (`guard::with_injecting`): the browser stays closed.
     pub(in crate::ui) fn instant_view_overlay(
         &mut self,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         // Only the window that asked opens the link: each window draws
@@ -686,7 +687,7 @@ impl QuillApp {
             }
         }
         self.session()?.messages.instant_view.as_ref()?;
-        self.instant_view_overlay_body(cx)
+        self.instant_view_overlay_body(window, cx)
     }
 
     /// `instant_view_overlay` past its cheap check. A debug build reserves
@@ -694,9 +695,14 @@ impl QuillApp {
     /// skip it (docs/decisions/main-thread-stack.md).
     /// The outer function repeats this body's first check; keep the two in step.
     #[inline(never)]
-    fn instant_view_overlay_body(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn instant_view_overlay_body(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let page = self.session()?.messages.instant_view.clone()?;
         let url = page.url.clone();
+        let art = self.page_article_art(&page, window, cx);
         Some(
             div()
                 .id("instant-view-overlay")
@@ -738,7 +744,12 @@ impl QuillApp {
                 )
                 .child(
                     div()
+                        .id("instant-view-body")
+                        .test_support()
                         .flex_1()
+                        // Pictures make a page taller than the window.
+                        .min_h_0()
+                        .overflow_y_scroll()
                         .p_4()
                         .flex()
                         .flex_col()
@@ -753,6 +764,7 @@ impl QuillApp {
                             false,
                             // Settings → Appearance: message font size.
                             self.msg_font(),
+                            Some(art),
                             cx,
                         )),
                 )

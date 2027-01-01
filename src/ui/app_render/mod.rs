@@ -516,7 +516,7 @@ impl Render for QuillApp {
             // Revenue and affiliate pages (tdesktop `Info::LayerWidget`).
             .when_some(self.earn_layer(window, cx), |this, layer| this.child(layer))
             // The Instant View reader.
-            .when_some(self.instant_view_overlay(cx), |this, overlay| {
+            .when_some(self.instant_view_overlay(window, cx), |this, overlay| {
                 this.child(overlay)
             });
         self.frame

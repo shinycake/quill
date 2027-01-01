@@ -317,7 +317,10 @@ impl QuillApp {
         // does not mean deleted.
         if matches!(
             self.viewer.state.source(),
-            ViewerSource::SharedMedia | ViewerSource::Profile(_) | ViewerSource::Poll
+            ViewerSource::SharedMedia
+                | ViewerSource::Profile(_)
+                | ViewerSource::Poll
+                | ViewerSource::Page
         ) {
             return;
         }

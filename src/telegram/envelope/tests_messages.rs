@@ -242,7 +242,8 @@ fn message_text_parses_custom_emoji_entities() {
 fn web_page_instant_view_parses_blocks() {
     let json = r#"{"@type":"webPageInstantView","blocks":[{"@type":"pageBlockTitle","title":{"@type":"richTextPlain","text":"Headline"}},{"@type":"pageBlockParagraph","text":{"@type":"richTextPlain","text":"Body"}}],"view_count":3,"version":2,"is_rtl":false,"is_full":true,"feedback_link":null}"#;
     let payload = parse_payload("webPageInstantView", json).unwrap();
-    let EnvelopePayload::Messages(MessagesPayload::WebPageInstantView { rich }) = payload else {
+    let EnvelopePayload::Messages(MessagesPayload::WebPageInstantView { rich, .. }) = payload
+    else {
         panic!("expected WebPageInstantView, got {payload:?}");
     };
     assert!(rich.is_full);

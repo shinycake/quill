@@ -84,6 +84,12 @@ impl QuillApp {
             shown.push(item.download_file_id);
             shown.extend(item.play_file_id);
         }
+        // An open Instant View page reads its pictures as it scrolls.
+        shown.extend(
+            self.session()
+                .into_iter()
+                .flat_map(|session| session.open_page_files()),
+        );
         if let Some(story) = self.current_story() {
             match &story.content {
                 StoryContentView::Photo { sizes } => {

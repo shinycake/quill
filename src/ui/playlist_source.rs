@@ -24,6 +24,10 @@ impl QuillApp {
         let Some(session) = self.session() else {
             return PlaylistSource::Chat;
         };
+        // An article's track is where its message is; a page's in no list.
+        let Some(id) = quill::rich::message_of_id(id) else {
+            return PlaylistSource::Chat;
+        };
         let holds = |messages: &HistoryMessages| messages.get(&id.0).is_some();
         if session.is_saved_messages(chat)
             && let Some(view) = session.threads.saved.sublist.as_ref()
@@ -83,9 +87,12 @@ impl QuillApp {
                 .find(|view| view.topic_id == topic && session.is_saved_messages(chat))
                 .map(|view| &view.history.messages),
         };
+        let Some(playing) = quill::rich::message_of_id(track.id) else {
+            return main();
+        };
         started_from
-            .filter(|messages| messages.get(&track.id.0).is_some())
-            .or_else(|| session.loaded_history_holding(chat, track.id))
+            .filter(|messages| messages.get(&playing.0).is_some())
+            .or_else(|| session.loaded_history_holding(chat, playing))
             .or_else(main)
     }
 }

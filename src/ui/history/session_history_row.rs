@@ -36,6 +36,8 @@ pub(in crate::ui) fn session_history_row(
     inline: Option<super::super::inline_video::InlineFrame>,
     // A widget message's card (`QuillApp::widget_bubble`).
     widget: Option<crate::ui::widget_bubble::WidgetCard>,
+    // A rich message's drawn media (`QuillApp::message_article_art`).
+    article: Option<crate::ui::article_media::ArticleArt>,
     revealed: &crate::ui::message_text::revealed::Revealed,
     // Phase B4: whether the row's chat is a secret chat — selects the
     // "Self-destruct" vs "Auto-delete" service-row wording.
@@ -243,6 +245,10 @@ pub(in crate::ui) fn session_history_row(
         .then(|| quill::media_spoiler::unveiled(covered_content))
         .flatten();
     let content = unveiled.as_ref().unwrap_or(covered_content);
+    let fit = super::super::message_media::MediaFit::Bubble {
+        caption_width: caption_w,
+        width_max: media_max,
+    };
     let (frame_w, frame_h) = single_media_frame(content, caption_w, media_max).unwrap_or_default();
     let is_secret = session.is_some_and(|s| {
         s.chats.get(&message.chat_id.0).is_some_and(|chat| {
@@ -290,8 +296,7 @@ pub(in crate::ui) fn session_history_row(
                 None,
                 Some((message.chat_id, message.id)),
                 corners,
-                caption_w,
-                media_max,
+                fit,
                 upload,
                 cx,
             ))
@@ -401,8 +406,7 @@ pub(in crate::ui) fn session_history_row(
             None,
             Some((message.chat_id, message.id)),
             corners,
-            caption_w,
-            media_max,
+            fit,
             upload,
             cx,
         )),
@@ -416,8 +420,7 @@ pub(in crate::ui) fn session_history_row(
             None,
             Some((message.chat_id, message.id)),
             corners,
-            caption_w,
-            media_max,
+            fit,
             upload,
             cx,
         )),
@@ -903,6 +906,7 @@ pub(in crate::ui) fn session_history_row(
             session.is_some_and(|s| s.full_rich_loading(message.chat_id, message.id)),
             // Settings → Appearance: message font size.
             look.font,
+            article,
             cx,
         )),
         _ => None,

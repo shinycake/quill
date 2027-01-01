@@ -183,7 +183,7 @@ fn item_lines(text: &str) -> String {
 }
 
 fn block_to_markup(block: &RichBlock) -> Option<String> {
-    match block {
+    match block.text_block() {
         RichBlock::Paragraph { text, .. } => {
             let text = text.trim();
             if text.is_empty() {
@@ -263,7 +263,10 @@ fn block_to_markup(block: &RichBlock) -> Option<String> {
         RichBlock::Photo { caption, .. } | RichBlock::Video { caption, .. } => {
             nonempty_lines(&[caption])
         }
-        RichBlock::ButtonRow { .. } | RichBlock::Empty | RichBlock::Unsupported { .. } => None,
+        RichBlock::ButtonRow { .. }
+        | RichBlock::WithMedia(_)
+        | RichBlock::Empty
+        | RichBlock::Unsupported { .. } => None,
     }
 }
 

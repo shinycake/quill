@@ -260,6 +260,7 @@ mod app_shortcuts_tests;
 mod archive_hint;
 mod archive_mute_suggestion;
 mod archive_row;
+mod article_media;
 mod attach_bots;
 mod attach_menu_tests;
 #[cfg(not(target_arch = "wasm32"))]

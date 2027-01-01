@@ -70,6 +70,12 @@ impl QuillApp {
         {
             return;
         }
+        if let Some((item, file_id)) = self.article_gif_to_autoplay(&row.message) {
+            let message = ChatMessage::new(row.message.chat_id, row.message.id);
+            self.playback.autoplayed_gifs.insert(message);
+            self.toggle_animation_playback(item, file_id, "image/gif".into(), cx);
+            return;
+        }
         // MP4 GIFs autoplay on the shared player (`inline_video`); only
         // true `.gif` files are decoded here.
         if self.media_spoiler_covered(&row.message) {
@@ -290,8 +296,8 @@ impl QuillApp {
         self.session().is_some_and(|session| {
             session
                 .open_chat_id()
-                .and_then(|chat| session.loaded_message(chat, message_id))
-                .is_some_and(|message| matches!(message.content, MessageContent::Animation(_)))
+                .and_then(|chat| session.content_of_id(chat, message_id))
+                .is_some_and(|content| matches!(content, MessageContent::Animation(_)))
         })
     }
 

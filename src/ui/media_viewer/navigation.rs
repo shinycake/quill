@@ -29,6 +29,10 @@ impl QuillApp {
         offset: usize,
         cx: &mut Context<Self>,
     ) {
+        // An article's item opens over that article.
+        if self.open_article_viewer(chat_id, message_id, cx) {
+            return;
+        }
         // A photo or video with a self-destruct timer opens alone and
         // starts its timer (tdesktop `markTimedMediaRead`).
         let timed = self
@@ -255,7 +259,7 @@ impl QuillApp {
         self.ask_profile_photo_message_actions();
         if !matches!(
             self.viewer.state.source(),
-            ViewerSource::Profile(_) | ViewerSource::Poll
+            ViewerSource::Profile(_) | ViewerSource::Poll | ViewerSource::Page
         ) && let (Some(item), Some(live)) =
             (self.screen.viewer.state.current(), self.live.as_mut())
         {

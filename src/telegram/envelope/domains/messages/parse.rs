@@ -196,6 +196,7 @@ pub(crate) fn parse_messages_payload(
                     is_full,
                     quote_texts: crate::rich::rich_message_quote_texts(value).into(),
                 },
+                files: crate::rich::rich_message_files(value),
             }))
         }
         // MED4: `webPageInstantView` (schema:4377) — same `blocks` /
@@ -210,6 +211,7 @@ pub(crate) fn parse_messages_payload(
                         is_full,
                         quote_texts: Default::default(),
                     },
+                    files: crate::rich::rich_message_files(value),
                 },
             ))
         }

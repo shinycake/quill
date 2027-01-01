@@ -45,6 +45,33 @@ pub(in crate::ui) fn media_frame_for(
     (px(size.w as f32), px(size.h as f32))
 }
 
+/// How big a photo, video or GIF is drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::ui) enum MediaFit {
+    /// As a message's picture in its bubble ([`media_frame_for`]).
+    Bubble {
+        /// The caption's longest line (0 without one): a wide caption
+        /// widens the picture, as in Telegram Desktop.
+        caption_width: i32,
+        /// The widest the bubble lets the picture be (`BubbleRoom::media`).
+        width_max: i32,
+    },
+    /// In a box whose size was decided elsewhere (an article's layout).
+    Exact(Pixels, Pixels),
+}
+
+impl MediaFit {
+    pub(super) fn frame(self, kind: MediaFrameKind, width: i32, height: i32) -> (Pixels, Pixels) {
+        match self {
+            Self::Bubble {
+                caption_width,
+                width_max,
+            } => media_frame_for(kind, width, height, caption_width, width_max),
+            Self::Exact(width, height) => (width, height),
+        }
+    }
+}
+
 /// Content width of a bubble led by media of `media` width: the media
 /// decides it (Telegram Desktop `Photo::countCurrentSize`), never less
 /// than `historyPhotoBubbleMinWidth` or the width the time pill needs

@@ -54,7 +54,7 @@ pub(super) use document::{
     inline_link,
 };
 pub(super) use layout::{
-    MediaCorners, MediaDisc, MediaFrameKind, bubble_outer_width, download_fraction,
+    MediaCorners, MediaDisc, MediaFit, MediaFrameKind, bubble_outer_width, download_fraction,
     leads_with_media, media_content_width, media_disc, media_frame_for, single_media_frame,
     single_media_width,
 };

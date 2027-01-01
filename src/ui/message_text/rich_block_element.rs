@@ -95,62 +95,30 @@ pub(in crate::ui) fn rich_block_element(
                     .into_any_element(),
             )
         }
-        RichBlock::List { ordered, items } => {
-            // A list reads in the direction of its first item with text, so
-            // a Hebrew list carries its bullets and numbers on the right
-            // (".1" as a right-to-left reader writes "1.").
-            let rtl = items
-                .iter()
-                .map(|item| item.text.as_str())
-                .find(|text| !text.trim().is_empty())
-                .is_some_and(quill::text::is_rtl_text);
-            let mut col = div()
-                .id(format!("rich-list-{row_id}-{index}"))
-                .flex()
-                .flex_col()
-                .gap_1();
-            for (item_index, item) in items.iter().enumerate() {
-                let marker = match item.checked {
-                    Some(true) => "☑",
-                    Some(false) => "☐",
-                    None if !item.label.is_empty() => &item.label,
-                    None if *ordered => &format!("{}.", item_index + 1),
-                    None => "•",
+        RichBlock::List { ordered, items } => Some(list_rows(
+            row_id,
+            index,
+            *ordered,
+            items,
+            font,
+            cx,
+            |item_index, item, cx| {
+                let part = RichPart {
+                    pieces,
+                    block: index,
+                    part: item_index,
                 };
-                col = col.child(
-                    div()
-                        .id(format!("rich-list-item-{row_id}-{index}-{item_index}"))
-                        .flex()
-                        .gap_2()
-                        .when(rtl, |this| this.flex_row_reverse())
-                        .child(div().text_size(font).child(if rtl {
-                            format!("\u{200F}{marker}")
-                        } else {
-                            marker.to_string()
-                        }))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .when(rtl, |this| this.flex().justify_end())
-                                .child(rich_part_line(
-                                    RichPart {
-                                        pieces,
-                                        block: index,
-                                        part: item_index,
-                                    },
-                                    &item.text,
-                                    &item.entities,
-                                    msg_key,
-                                    revealed,
-                                    font,
-                                    cx,
-                                )),
-                        ),
-                );
-            }
-            Some(col.into_any_element())
-        }
+                rich_part_line(
+                    part,
+                    &item.text,
+                    &item.entities,
+                    msg_key,
+                    revealed,
+                    font,
+                    cx,
+                )
+            },
+        )),
         RichBlock::Collapsible {
             header,
             header_entities,
@@ -174,28 +142,14 @@ pub(in crate::ui) fn rich_block_element(
             );
             let body_line =
                 rich_part_line(part(1), body, body_entities, msg_key, revealed, font, cx);
-            Some(
-                div()
-                    .id(format!("rich-details-{row_id}-{index}"))
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(
-                        div()
-                            .flex()
-                            .gap_1()
-                            .font_semibold()
-                            .child(div().text_size(font).child("▾"))
-                            .child(div().flex_1().min_w_0().child(header_line)),
-                    )
-                    .child(
-                        div()
-                            .ml_4()
-                            .text_color(cx.theme().muted_foreground)
-                            .child(body_line),
-                    )
-                    .into_any_element(),
-            )
+            Some(details_rows(
+                row_id,
+                index,
+                font,
+                header_line,
+                body_line,
+                cx,
+            ))
         }
         RichBlock::Document {
             file_name, caption, ..
@@ -218,9 +172,8 @@ pub(in crate::ui) fn rich_block_element(
             }
             Some(col.into_any_element())
         }
-        // Inline photos/videos mirror the document tile: emoji + caption.
-        // (Thumbnails need `media_roots` plumbing through both render call
-        // sites — future work, not needed for parity here.)
+        // The editor's own photos and videos, and received ones TDLib sent
+        // without their file, mirror the document tile: emoji + caption.
         RichBlock::Photo { caption, .. } => {
             Some(rich_media_tile(row_id, index, "photo", "📷", caption))
         }
@@ -299,8 +252,115 @@ pub(in crate::ui) fn rich_block_element(
                 .bg(cx.theme().border)
                 .into_any_element(),
         ),
+        // Where nothing draws the media (a translation's box), its words.
+        RichBlock::WithMedia(block) => rich_block_element(
+            pieces,
+            index,
+            block.text.text_block(),
+            msg_key,
+            chat_id,
+            message_id,
+            revealed,
+            font,
+            cx,
+        ),
         RichBlock::Empty | RichBlock::Unsupported { .. } => None,
     }
+}
+
+/// What stands beside list item `index`: its checkbox, TDLib's label, or
+/// the marker of its place.
+pub(in crate::ui) fn list_marker(
+    ordered: bool,
+    index: usize,
+    item: &quill::rich::RichListItem,
+) -> String {
+    match item.checked {
+        Some(true) => "☑".to_string(),
+        Some(false) => "☐".to_string(),
+        None if !item.label.is_empty() => item.label.clone(),
+        None if ordered => format!("{}.", index + 1),
+        None => "•".to_string(),
+    }
+}
+
+/// A list: each item's marker beside what `content` draws for it.
+pub(in crate::ui) fn list_rows(
+    row_id: u64,
+    index: usize,
+    ordered: bool,
+    items: &[quill::rich::RichListItem],
+    font: Pixels,
+    cx: &mut Context<QuillApp>,
+    mut content: impl FnMut(usize, &quill::rich::RichListItem, &mut Context<QuillApp>) -> AnyElement,
+) -> AnyElement {
+    // A list reads in the direction of its first item with text, so
+    // a Hebrew list carries its bullets and numbers on the right
+    // (".1" as a right-to-left reader writes "1.").
+    let rtl = items
+        .iter()
+        .map(|item| item.text.as_str())
+        .find(|text| !text.trim().is_empty())
+        .is_some_and(quill::text::is_rtl_text);
+    let mut col = div()
+        .id(format!("rich-list-{row_id}-{index}"))
+        .flex()
+        .flex_col()
+        .gap_1();
+    for (item_index, item) in items.iter().enumerate() {
+        let marker = list_marker(ordered, item_index, item);
+        col = col.child(
+            div()
+                .id(format!("rich-list-item-{row_id}-{index}-{item_index}"))
+                .flex()
+                .gap_2()
+                .when(rtl, |this| this.flex_row_reverse())
+                .child(div().text_size(font).child(if rtl {
+                    format!("\u{200F}{marker}")
+                } else {
+                    marker
+                }))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .when(rtl, |this| this.flex().justify_end())
+                        .child(content(item_index, item, cx)),
+                ),
+        );
+    }
+    col.into_any_element()
+}
+
+/// A collapsible block: its header over its body.
+pub(in crate::ui) fn details_rows(
+    row_id: u64,
+    index: usize,
+    font: Pixels,
+    header: AnyElement,
+    body: AnyElement,
+    cx: &mut Context<QuillApp>,
+) -> AnyElement {
+    div()
+        .id(format!("rich-details-{row_id}-{index}"))
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(
+            div()
+                .flex()
+                .gap_1()
+                .font_semibold()
+                .child(div().text_size(font).child("▾"))
+                .child(div().flex_1().min_w_0().child(header)),
+        )
+        .child(
+            div()
+                .ml_4()
+                .text_color(cx.theme().muted_foreground)
+                .child(body),
+        )
+        .into_any_element()
 }
 
 /// The box a link preview picture takes.

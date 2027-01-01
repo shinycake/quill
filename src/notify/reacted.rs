@@ -60,7 +60,7 @@ pub fn masked_preview(content: &MessageContent) -> String {
             .blocks
             .iter()
             .find(|block| block.preview_text().is_some())
-            .and_then(|block| match block {
+            .and_then(|block| match block.text_block() {
                 RichBlock::Paragraph { text, entities, .. }
                 | RichBlock::Heading { text, entities, .. } => {
                     Some((text.as_str(), entities.as_slice()))

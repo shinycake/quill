@@ -169,7 +169,7 @@ impl QuillApp {
                 )
             })
             // MED4: Instant View reader overlay (above the menu).
-            .when_some(self.instant_view_overlay(cx), |this, overlay| {
+            .when_some(self.instant_view_overlay(window, cx), |this, overlay| {
                 this.child(overlay)
             })
             // Link menu and tooltip above the reader, whose links open them.

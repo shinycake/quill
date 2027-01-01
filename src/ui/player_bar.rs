@@ -32,6 +32,7 @@ use quill::ids::{ChatId, MessageId};
 use quill::lang::{keys, tr};
 use quill::media_session::{self, Command, NowPlaying};
 use quill::playlist::{self, Move, OrderMode, RepeatMode, ShuffleState, Step, VoiceEntry};
+use quill::rich::ArticleOwner;
 use quill::telegram::envelope::MessageContent;
 use quill::voice::format_voice_duration;
 
@@ -97,6 +98,29 @@ fn random_below(n: usize) -> usize {
     nanos.wrapping_mul(2_654_435_761) % n.max(1)
 }
 
+/// The ids of an article's items that `wanted` takes, in reading order.
+fn article_tracks(
+    owner: ArticleOwner,
+    blocks: &[quill::rich::RichBlock],
+    wanted: impl Fn(&MessageContent) -> bool,
+) -> impl Iterator<Item = i64> {
+    quill::rich::article_items(blocks)
+        .filter(move |item| item.index < quill::rich::ARTICLE_ITEMS_MAX && wanted(&item.content))
+        .map(move |item| owner.item_id(item.index).0)
+}
+
+/// [`article_tracks`] of `message`, none when it is no article.
+fn message_tracks(
+    message: &quill::state::HistoryMessage,
+    wanted: impl Fn(&MessageContent) -> bool,
+) -> impl Iterator<Item = i64> {
+    let blocks: &[quill::rich::RichBlock] = match &message.content {
+        MessageContent::RichMessage(rich) => &rich.blocks,
+        _ => &[],
+    };
+    article_tracks(ArticleOwner::Message(message.id), blocks, wanted)
+}
+
 impl QuillApp {
     /// Title and subtitle for a message, from the chat history.
     pub(super) fn track_meta_for(
@@ -107,7 +131,11 @@ impl QuillApp {
     ) -> TrackMeta {
         let message = self
             .session()
-            .and_then(|session| session.loaded_message(chat, id).map(|m| (session, m)));
+            .and_then(|session| session.message_around(chat, id).map(|m| (session, m)));
+        // An article's track is named by its item.
+        let content = self
+            .session()
+            .and_then(|session| session.content_of_id(chat, id));
         // A saved-music track has no message: its id is the negated file id.
         if id.0 < 0
             && let Some(track) = self.session().and_then(|session| {
@@ -129,8 +157,8 @@ impl QuillApp {
             };
         }
         match (kind, message) {
-            (PlaybackKind::Audio, Some((_, m))) => {
-                if let MessageContent::Audio(audio) = &m.content {
+            (PlaybackKind::Audio, _) => {
+                if let Some(MessageContent::Audio(audio)) = content {
                     let title = [&audio.title, &audio.file_name]
                         .into_iter()
                         .find(|t| !t.trim().is_empty())
@@ -155,10 +183,6 @@ impl QuillApp {
             },
             (PlaybackKind::Voice, None) => TrackMeta {
                 title: tr(keys::Q_AV_VOICE_MESSAGE).into(),
-                subtitle: String::new(),
-            },
-            (PlaybackKind::Audio, None) => TrackMeta {
-                title: tr(keys::Q_AV_AUDIO).into(),
                 subtitle: String::new(),
             },
         }
@@ -226,8 +250,20 @@ impl QuillApp {
         slider
     }
 
-    /// The chat's playable messages, oldest first.
+    /// The chat's playable messages, oldest first, and the tracks inside
+    /// its articles where those are (tdesktop `ItemPlaylistTracks`). A track
+    /// of an Instant View page has that page's for its list.
     fn playlist_audio_ids(&self, chat: ChatId) -> std::rc::Rc<[i64]> {
+        let songs = |content: &MessageContent| matches!(content, MessageContent::Audio(_));
+        if let Some((owner @ ArticleOwner::Page(_), _)) =
+            self.active_playback_id().and_then(quill::rich::item_of_id)
+        {
+            return self
+                .session()
+                .and_then(|session| session.article_blocks(chat, owner))
+                .map(|page| article_tracks(owner, page, songs).collect())
+                .unwrap_or_default();
+        }
         let history = self.playlist_messages(chat);
         self.playback
             .player
@@ -236,8 +272,10 @@ impl QuillApp {
                 history
                     .map(|h| {
                         h.values()
-                            .filter(|m| matches!(m.content, MessageContent::Audio(_)))
-                            .map(|m| m.id.0)
+                            .flat_map(|m| {
+                                let own = songs(&m.content).then_some(m.id.0);
+                                own.into_iter().chain(message_tracks(m, songs))
+                            })
                             .collect()
                     })
                     .unwrap_or_default()
@@ -248,13 +286,24 @@ impl QuillApp {
         self.playlist_messages(chat)
             .map(|h| {
                 h.values()
-                    .filter_map(|m| match &m.content {
-                        MessageContent::VoiceNote(v) => Some(VoiceEntry {
-                            id: m.id.0,
-                            listened: v.is_listened,
+                    .flat_map(|m| {
+                        let own = match &m.content {
+                            MessageContent::VoiceNote(v) => Some(VoiceEntry {
+                                id: m.id.0,
+                                listened: v.is_listened,
+                                outgoing: m.is_outgoing,
+                            }),
+                            _ => None,
+                        };
+                        let notes = |content: &MessageContent| {
+                            matches!(content, MessageContent::VoiceNote(_))
+                        };
+                        let inside = message_tracks(m, notes).map(|id| VoiceEntry {
+                            id,
+                            listened: true,
                             outgoing: m.is_outgoing,
-                        }),
-                        _ => None,
+                        });
+                        own.into_iter().chain(inside).collect::<Vec<_>>()
                     })
                     .collect()
             })
@@ -349,7 +398,7 @@ impl QuillApp {
     ) {
         let content = self
             .session()
-            .and_then(|s| s.loaded_message(chat, id).map(|m| m.content.clone()));
+            .and_then(|s| s.content_of_id(chat, id).cloned());
         match content {
             Some(MessageContent::VoiceNote(v)) => self.voice_playback_from(
                 source,
@@ -421,7 +470,8 @@ impl QuillApp {
                 || session
                     .histories
                     .get(&key.chat.0)
-                    .is_some_and(|history| history.is_tombstone(key.message))
+                    .zip(quill::rich::message_of_id(key.message))
+                    .is_some_and(|(history, message)| history.is_tombstone(message))
         });
         if deleted {
             self.close_player(cx);
@@ -513,6 +563,11 @@ impl QuillApp {
         }
         let (Some(chat), Some(id)) = (self.playback.active.chat(), self.active_playback_id())
         else {
+            return;
+        };
+        // A track of an article is in its message; one of an Instant View
+        // page is in none.
+        let Some(id) = quill::rich::message_of_id(id) else {
             return;
         };
         if self.open_chat_id() == Some(chat) {
