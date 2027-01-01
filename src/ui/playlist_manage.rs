@@ -272,7 +272,9 @@ impl QuillApp {
             };
             let copied = cx
                 .background_executor()
-                .spawn(async move { std::fs::copy(&path, &dest).map(|_| dest) })
+                .spawn(async move {
+                    quill::file_prefs::copy_downloaded_file(&path, &dest).map(|_| dest)
+                })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.set_note(match copied {

@@ -95,7 +95,9 @@ fn run_copy_with_default(
             }
             quill::media_viewer::save_file_in_dir_as(source, &dir, &name)
         }
-        SaveTarget::Exact(dest) => std::fs::copy(source, &dest).map(|_| dest),
+        SaveTarget::Exact(dest) => {
+            quill::file_prefs::copy_downloaded_file(source, &dest).map(|_| dest)
+        }
     };
     match copied {
         Ok(dest) => CopyOutcome::Saved {

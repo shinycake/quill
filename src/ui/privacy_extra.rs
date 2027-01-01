@@ -579,6 +579,7 @@ impl QuillApp {
         if guard::refuse_outside_if_injecting("open a file with its app") {
             return;
         }
+        quill::file_prefs::mark_downloaded_file(path);
         self.open_file(path, tr(keys::Q_PREFS_COULD_NOT_OPEN_THE_FILE), cx);
     }
 
@@ -751,10 +752,12 @@ impl QuillApp {
             let Ok(Ok(Some(dest))) = picker.await else {
                 return;
             };
-            let copied = cx
-                .background_executor()
-                .spawn(async move { std::fs::copy(&src, &dest).map(|_| dest) })
-                .await;
+            let copied =
+                cx.background_executor()
+                    .spawn(async move {
+                        quill::file_prefs::copy_downloaded_file(&src, &dest).map(|_| dest)
+                    })
+                    .await;
             let _ = this.update(cx, |this, cx| {
                 this.set_note(match copied {
                     Ok(dest) => StatusNote::info(format!(

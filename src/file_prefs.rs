@@ -156,16 +156,16 @@ fn has(list: &str, extension: &str) -> bool {
 const EXECUTABLE: &str = "\
 ad ade adp ahk app application appref-ms asp aspx asx bas bat bin cab cdxml \
 cer cfg cgi chi chm cmd cnt com conf cpl crt csh der diagcab dll drv eml \
-exe fon fxp gadget grp hlp hpj hta htt inf ini ins inx isp isu its jar jnlp \
-job js jse jsp key ksh lexe library-ms lnk local lua mad maf mag mam \
+exe fon fxp gadget grp hlp hpj hta htt img inf ini ins inx iso isp isu its \
+jar jnlp job js jse jsp key ksh lexe library-ms lnk local lua mad maf mag mam \
 manifest maq mar mas mat mau mav maw mcf mda mdb mde mdt mdw mdz mht mhtml \
 mjs mmc mof msc msg msh msh1 msh2 msh1xml msh2xml mshxml msi msp mst ops \
 osd paf pcd phar php php3 php4 php5 php7 phps php-s pht phtml pif pl plg pm \
 pod prf prg ps1 ps2 ps1xml ps2xml psc1 psc2 psd1 psm1 pssc pst py py3 pyc \
 pyd pyi pyo pyw pyzw pyz rb reg rgs scf scr sct search-ms settingcontent-ms \
-sh shb shs slk sys swf t tmp u3p url vb vbe vbp vbs vbscript vdx vsmacros \
-vsd vsdm vsdx vss vssm vssx vst vstm vstx vsw vsx vtx website wlua ws wsc \
-wsf wsh xbap xll xlsb xlsm xnk xs";
+sh shb shs slk sys swf t tmp u3p url vb vbe vbp vbs vbscript vcd vdx vhd \
+vhdx vsmacros vsd vsdm vsdx vss vssm vssx vst vstm vstx vsw vsx vtx website \
+wlua ws wsc wsf wsh xbap xll xlsb xlsm xnk xs";
 #[cfg(target_os = "macos")]
 const EXECUTABLE: &str = "\
 applescript action app bin command csh osx workflow terminal url caction \
@@ -273,6 +273,63 @@ pub fn open_warning(path: &Path, prefs: &FilePrefs, verified_sender: bool) -> Op
     None
 }
 
+/// Mark of the Web (`:Zone.Identifier` NTFS Alternate Data Stream) payload
+/// tagging files downloaded from Telegram as originating from the Internet
+/// security zone (`ZoneId=3`), matching browsers and Telegram Desktop so
+/// Windows SmartScreen and Office Protected View inspect them.
+#[cfg(any(target_os = "windows", test))]
+const MOTW_ZONE_INTERNET: &[u8] = b"[ZoneTransfer]\r\nZoneId=3\r\n";
+
+/// Build the NTFS Alternate Data Stream path `<path>:Zone.Identifier`.
+///
+/// Returns `None` for empty paths or paths whose final file name already
+/// names an alternate data stream (contains `:`), so callers never append
+/// a second stream suffix.
+pub fn zone_identifier_path(path: &Path) -> Option<std::ffi::OsString> {
+    let file_name = path.file_name()?;
+    if file_name.is_empty() || file_name.to_string_lossy().contains(':') {
+        return None;
+    }
+    let mut stream = path.as_os_str().to_os_string();
+    stream.push(":Zone.Identifier");
+    Some(stream)
+}
+
+/// Tag a file downloaded from Telegram with the Windows Mark of the Web
+/// (`ZoneId=3`) NTFS Alternate Data Stream.
+///
+/// Best-effort: silently ignored on non-NTFS volumes (FAT32, exFAT, network
+/// shares without ADS support) or read-only destinations so saving or
+/// opening a file never fails when ADS is unavailable. No-op off Windows.
+#[cfg(target_os = "windows")]
+pub fn mark_downloaded_file(path: &Path) {
+    use std::io::Write;
+    let Some(stream) = zone_identifier_path(path) else {
+        return;
+    };
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&stream)
+    {
+        let _ = file.write_all(MOTW_ZONE_INTERNET);
+    }
+}
+
+/// No-op off Windows: Mark of the Web (`:Zone.Identifier`) is a Windows NTFS
+/// mechanism.
+#[cfg(not(target_os = "windows"))]
+pub fn mark_downloaded_file(_path: &Path) {}
+
+/// Copy a file downloaded from Telegram to `dest` and apply the Windows
+/// Mark of the Web (`:Zone.Identifier`) to the saved copy.
+pub fn copy_downloaded_file(src: &Path, dest: &Path) -> std::io::Result<u64> {
+    let bytes = std::fs::copy(src, dest)?;
+    mark_downloaded_file(dest);
+    Ok(bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -334,5 +391,88 @@ mod tests {
         // Partial files fall back to defaults field by field.
         let partial: FilePrefs = serde_json::from_str(r#"{"ask_download_path":true}"#).unwrap();
         assert!(partial.ask_download_path && partial.ip_reveal_warning);
+    }
+
+    #[test]
+    fn disk_images_warn_as_executable_on_windows() {
+        let prefs = FilePrefs::default();
+        #[cfg(target_os = "windows")]
+        for name in [
+            "invoice.iso",
+            "archive.ISO",
+            "disk.img",
+            "backup.vhd",
+            "backup.vhdx",
+            "cd.vcd",
+        ] {
+            assert_eq!(
+                warn(name, &prefs),
+                Some(OpenWarning::Executable),
+                "{name} must warn as executable on Windows"
+            );
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            assert_eq!(warn("backup.vhd", &prefs), Some(OpenWarning::Unknown));
+            assert_eq!(warn("backup.vhdx", &prefs), Some(OpenWarning::Unknown));
+        }
+    }
+
+    #[test]
+    fn zone_identifier_path_appends_ads_and_skips_existing_streams() {
+        assert_eq!(
+            zone_identifier_path(Path::new("downloads/file.pdf")),
+            Some(std::ffi::OsString::from(
+                "downloads/file.pdf:Zone.Identifier"
+            ))
+        );
+        #[cfg(target_os = "windows")]
+        {
+            assert_eq!(
+                zone_identifier_path(Path::new(r"C:\Users\me\Downloads\file.pdf")),
+                Some(std::ffi::OsString::from(
+                    r"C:\Users\me\Downloads\file.pdf:Zone.Identifier"
+                ))
+            );
+            assert_eq!(
+                zone_identifier_path(Path::new(r"\\?\C:\Users\me\Downloads\file.iso")),
+                Some(std::ffi::OsString::from(
+                    r"\\?\C:\Users\me\Downloads\file.iso:Zone.Identifier"
+                ))
+            );
+        }
+        assert_eq!(
+            zone_identifier_path(Path::new("file.pdf:Zone.Identifier")),
+            None
+        );
+        assert_eq!(zone_identifier_path(Path::new("")), None);
+        assert_eq!(MOTW_ZONE_INTERNET, b"[ZoneTransfer]\r\nZoneId=3\r\n");
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn mark_downloaded_file_writes_ntfs_zone_identifier() {
+        let base = std::env::temp_dir().join(format!(
+            "quill-motw-{}",
+            crate::clock::SystemTime::now()
+                .duration_since(crate::clock::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos())
+        ));
+        std::fs::create_dir_all(&base).unwrap();
+        let src = base.join("sample.bin");
+        let dst = base.join("copied.bin");
+        std::fs::write(&src, b"payload").unwrap();
+
+        mark_downloaded_file(&src);
+        let src_ads = zone_identifier_path(&src).unwrap();
+        let content = std::fs::read(&src_ads).unwrap();
+        assert_eq!(content, MOTW_ZONE_INTERNET);
+
+        copy_downloaded_file(&src, &dst).unwrap();
+        let dst_ads = zone_identifier_path(&dst).unwrap();
+        assert_eq!(std::fs::read(&dst_ads).unwrap(), MOTW_ZONE_INTERNET);
+        assert_eq!(std::fs::read(&dst).unwrap(), b"payload");
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

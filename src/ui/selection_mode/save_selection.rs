@@ -97,7 +97,7 @@ impl QuillApp {
                     let mut saved = 0usize;
                     for (path, name) in files {
                         let (dest, claimed) = unique_destination(&dir, &name, &mut used);
-                        if std::fs::copy(&path, &dest).is_ok() {
+                        if quill::file_prefs::copy_downloaded_file(&path, &dest).is_ok() {
                             saved += 1;
                         } else if claimed {
                             // Drop the empty file `unique_destination` created,

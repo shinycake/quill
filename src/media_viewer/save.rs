@@ -119,6 +119,8 @@ fn copy_into_dir(
             let _ = std::fs::remove_file(&candidate);
             return Err(err);
         }
+        drop(output);
+        crate::file_prefs::mark_downloaded_file(&candidate);
         return Ok(candidate);
     }
 }
