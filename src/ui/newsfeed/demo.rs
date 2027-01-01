@@ -409,7 +409,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         use super::settings::SettingsPage;
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.main_demo_mut() else {
             return;
         };
         let newsfeed = &mut session.newsfeed;

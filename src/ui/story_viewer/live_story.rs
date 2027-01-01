@@ -45,7 +45,7 @@ impl QuillApp {
     }
 
     fn live_session_mut(&mut self) -> Option<&mut Session> {
-        self.session_mut()
+        self.window_session_mut()
     }
 
     /// Joins the live story the viewer shows and leaves the one it moved
@@ -81,7 +81,7 @@ impl QuillApp {
         else {
             return;
         };
-        let still_live = self.session().is_some_and(|session| {
+        let still_live = self.window_session().is_some_and(|session| {
             session
                 .stories
                 .stories
@@ -95,7 +95,7 @@ impl QuillApp {
 
     fn join_watched_live_story(&mut self, target: (ChatId, i32), cx: &mut Context<Self>) {
         let (chat_id, story_id) = target;
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.stories.live.watch_offline(target);
             cx.notify();
             return;
@@ -122,7 +122,7 @@ impl QuillApp {
         let Some((target, request)) = self.stories.live.joining() else {
             return;
         };
-        let Some(live) = self.clients.live.as_ref() else {
+        let Some(live) = self.window_client() else {
             return;
         };
         let session = &live.driver.session;
@@ -142,7 +142,7 @@ impl QuillApp {
         if self.stories.live.watching().is_none() {
             return;
         }
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         if session.stories.live.is_none() {
@@ -165,9 +165,9 @@ impl QuillApp {
             return;
         }
         self.stories.live.join = LiveJoin::Idle;
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.leave_live_story();
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.end_live_story();
         }
         // The player's images leave every window's atlas with it.
@@ -188,7 +188,7 @@ impl QuillApp {
         if self.stories.live.watching().is_none() {
             return;
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.live_story_reaction_tick(unix_ms_now());
         }
         let now = self.stories.live.now();
@@ -204,7 +204,7 @@ impl QuillApp {
         // A new comment scrolls the list to it while the list is at its
         // newest; scrolled up, it stays put.
         let newest = self
-            .session()
+            .window_session()
             .and_then(|s| s.calls.story_stream.as_ref())
             .and_then(|call| call.messages.last())
             .map(|message| message.message_id);
@@ -242,7 +242,7 @@ impl QuillApp {
 
     /// Whether this is your own live story (tdesktop `canManage`).
     pub(super) fn live_story_admin(&self) -> bool {
-        self.session()
+        self.window_session()
             .and_then(|s| s.live_call())
             .is_some_and(|call| call.can_be_managed)
     }
@@ -252,7 +252,7 @@ impl QuillApp {
     pub(super) fn send_live_comment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let markup = self.live_comment_markup(cx);
         let text = comment_text(&markup).0;
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let price = session
@@ -278,11 +278,14 @@ impl QuillApp {
                     return;
                 }
                 let stars = if admin { 0 } else { chosen };
-                if self.session().is_some_and(|s| s.live_needs_top_up(stars)) {
+                if self
+                    .window_session()
+                    .is_some_and(|s| s.live_needs_top_up(stars))
+                {
                     let _ = self.live_top_up(stars, cx);
                     return;
                 }
-                let sent = match self.clients.live.as_mut() {
+                let sent = match self.window_client_mut() {
                     Some(live) => live.driver.send_live_story_comment(&markup, stars).is_ok(),
                     None => {
                         self.set_note(StatusNote::silent(tr(
@@ -316,7 +319,7 @@ impl QuillApp {
     /// The driver's last refusal, in the status line.
     fn surface_live_note(&mut self) {
         if let Some(note) = self
-            .session()
+            .window_session()
             .and_then(|s| s.stories.live.as_ref())
             .and_then(|live| live.note.clone())
         {
@@ -336,20 +339,18 @@ impl QuillApp {
 
     fn add_live_stars(&mut self, stars: i64, cx: &mut Context<Self>) {
         let now = unix_ms_now();
-        if self.session().is_some_and(|s| s.live_needs_top_up(stars)) {
+        if self
+            .window_session()
+            .is_some_and(|s| s.live_needs_top_up(stars))
+        {
             let _ = self.live_top_up(stars, cx);
             return;
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if live.driver.add_live_story_reaction(stars, now).is_err() {
                 self.surface_live_note();
             }
-        } else if let Some(live) = self
-            .clients
-            .demo
-            .as_deref_mut()
-            .and_then(|s| s.stories.live.as_mut())
-        {
+        } else if let Some(live) = self.window_demo_mut().and_then(|s| s.stories.live.as_mut()) {
             live.pending_reaction = Some(quill::live_story::PendingLiveReaction::add(
                 live.pending_reaction,
                 stars,
@@ -373,7 +374,7 @@ impl QuillApp {
             return false;
         }
         let have = self
-            .session()
+            .window_session()
             .and_then(Session::live_spendable_stars)
             .unwrap_or(0);
         let needed = stars.saturating_sub(have).max(1);
@@ -383,10 +384,10 @@ impl QuillApp {
             &[("count", &group_digits(needed))],
         )));
         self.open_stars(cx);
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.payments.hub.stars.expand_packs();
             let _ = live.driver.maybe_fetch_star_packs();
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             // box-host: open_stars above named the window
             session.payments.hub.stars.open();
             session.payments.hub.stars.expand_packs();
@@ -397,14 +398,9 @@ impl QuillApp {
 
     /// The toast's Undo.
     pub(super) fn undo_live_stars(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.undo_live_story_reaction();
-        } else if let Some(live) = self
-            .clients
-            .demo
-            .as_deref_mut()
-            .and_then(|s| s.stories.live.as_mut())
-        {
+        } else if let Some(live) = self.window_demo_mut().and_then(|s| s.stories.live.as_mut()) {
             live.pending_reaction = None;
         }
         cx.notify();
@@ -420,7 +416,7 @@ impl QuillApp {
         then: AfterStars,
         cx: &mut Context<Self>,
     ) {
-        let max = self.session().map_or(2, Session::live_max_stars);
+        let max = self.window_session().map_or(2, Session::live_max_stars);
         let min = min.clamp(1, max);
         // A top-up the box waited on ends here; one for the same mode gives
         // its amount back, and its waiting comment.
@@ -462,7 +458,7 @@ impl QuillApp {
             then,
         });
         self.open_box(crate::ui::shell::DialogKind::LiveStoryStars);
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // The balance under the button.
             let _ = live.driver.maybe_fetch_star_transactions();
         }
@@ -483,7 +479,7 @@ impl QuillApp {
         };
         if boxed.mode != StarsBoxMode::Admin
             && self
-                .session()
+                .window_session()
                 .is_some_and(|s| s.live_needs_top_up(boxed.stars))
         {
             if boxed.mode == StarsBoxMode::Comment {
@@ -524,14 +520,12 @@ impl QuillApp {
 
     /// "Send message as...": who comments are sent as.
     pub(super) fn pick_live_sender(&mut self, sender: MessageSender, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if live.driver.set_live_story_sender(sender).is_err() {
                 self.surface_live_note();
             }
         } else if let Some(call) = self
-            .clients
-            .demo
-            .as_deref_mut()
+            .window_demo_mut()
             .and_then(|s| s.calls.story_stream.as_mut())
         {
             call.message_sender_id = Some(sender);
@@ -553,7 +547,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let name = self
-            .session()
+            .window_session()
             .map(|s| s.sender_label(sender))
             .unwrap_or_default();
         self.stories.live.delete = Some(LiveDelete {
@@ -573,7 +567,7 @@ impl QuillApp {
             return;
         };
         let all_from = delete.delete_all.then_some(delete.sender);
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // tdesktop `deleteConfirmed`: Ban User bans the sender from the
             // channel, or blocks them on a user's live story, once the
             // delete went out.
@@ -593,9 +587,7 @@ impl QuillApp {
                 Err(quill::connect::LiveDeleteFailed::Ban(_)) => self.surface_live_note(),
             }
         } else if let Some(call) = self
-            .clients
-            .demo
-            .as_deref_mut()
+            .window_demo_mut()
             .and_then(|s| s.calls.story_stream.as_mut())
         {
             call.messages.retain(|m| match all_from {
@@ -607,7 +599,7 @@ impl QuillApp {
     }
 
     pub(in crate::ui) fn live_story_muted(&self) -> bool {
-        self.clients.live.as_ref().is_some_and(|live| {
+        self.main_client().is_some_and(|live| {
             live.driver
                 .session
                 .live_call()
@@ -618,7 +610,7 @@ impl QuillApp {
     /// The header's sound toggle (tdesktop's volume toggle): the story's
     /// sound only, not the call you are in.
     pub(in crate::ui) fn toggle_live_story_sound(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.main_client_mut()
             && let Some(call_id) = live.driver.session.live_call().map(|c| c.id)
         {
             let muted = live.driver.group_call_playback_muted(call_id);

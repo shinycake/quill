@@ -226,7 +226,7 @@ impl QuillApp {
     /// is not on disk yet: one-shot downloads, like chat thumbnails.
     pub(super) fn ensure_live_custom_emoji_downloads(&mut self) {
         let file_ids: Vec<FileId> = {
-            let Some(session) = self.session() else {
+            let Some(session) = self.window_session() else {
                 return;
             };
             let Some(live) = session.stories.live.as_ref() else {
@@ -268,7 +268,7 @@ impl QuillApp {
             ids.dedup();
             ids
         };
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             for file_id in file_ids {
                 let _ = live.driver.download_file(file_id, 1);
             }

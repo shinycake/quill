@@ -17,7 +17,7 @@ impl QuillApp {
     /// over for the next one in the walk.
     pub(in crate::ui) fn story_sibling_key(&self, delta: i32) -> Option<(ChatId, i32)> {
         let walk = self.stories.viewer.tray_walk()?;
-        let session = self.session()?;
+        let session = self.window_session()?;
         let now = self.stories.clock.now();
         walk.neighbours(delta)
             .into_iter()
@@ -41,7 +41,7 @@ impl QuillApp {
     /// whether Prev / Next can cross to that poster.
     pub(in crate::ui) fn story_sibling_item(&self, delta: i32) -> Option<StoryViewerItem> {
         let (chat_id, story_id) = self.story_sibling_key(delta)?;
-        let stories = &self.session()?.stories.stories;
+        let stories = &self.window_session()?.stories.stories;
         collect_found_story_items(&[(chat_id.0, story_id)], stories)
             .into_iter()
             .next()
@@ -85,7 +85,7 @@ impl QuillApp {
             return;
         };
         let (chat_id, story_id) = target.key();
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let Some(mut walk) = self.stories.viewer.tray_walk().cloned() else {

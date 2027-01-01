@@ -31,7 +31,7 @@ impl QuillApp {
     /// Close the window of a call you haven't joined.
     pub(super) fn close_group_call_window(&mut self, cx: &mut Context<Self>) {
         if let Some(id) = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .map(|c| c.id)
         {
@@ -46,7 +46,7 @@ impl QuillApp {
         self.sync_global_ptt(cx);
         self.sync_group_call_boxes();
         let call = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             // A live story plays in the story viewer, not in this window.
             .filter(|call| !call.is_live_story)
@@ -79,7 +79,7 @@ impl QuillApp {
         self.consume_stream_join_intent(cx);
         self.settle_stream_join();
         let call = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .filter(|call| !call.is_live_story)
             .map(|call| (call.id, uses_stream_layout(call)));
@@ -130,7 +130,7 @@ impl QuillApp {
             return;
         }
         let title: SharedString = if stream {
-            self.session()
+            self.main_session()
                 .and_then(|s| s.calls.active_group_call.as_ref())
                 .and_then(|call| self.group_call_chat(call))
                 .map(|chat| chat.title.clone())
@@ -174,7 +174,7 @@ impl QuillApp {
                                 let _ = weak.update(cx, |app, cx| {
                                     app.group_call.window = CallWindow::Closed;
                                     app.group_call_screen.window_closed_by_user = app
-                                        .session()
+                                        .main_session()
                                         .and_then(|s| s.calls.active_group_call.as_ref())
                                         .map(|c| c.id);
                                     app.group_call_screen.clear_stream_wish();
@@ -267,7 +267,7 @@ impl QuillApp {
                         // Kept shut for this call, like a window the user
                         // closed; Join or the call bar asks for it again.
                         let call = app
-                            .session()
+                            .main_session()
                             .and_then(|s| s.calls.active_group_call.as_ref())
                             .map(|call| call.id);
                         if call.is_some() {
@@ -291,7 +291,7 @@ impl QuillApp {
 
     pub(super) fn sync_group_call_large_tile(&mut self) {
         let tile = self.group_call_large_tile();
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             live.driver.set_group_call_large_tile(tile);
         }
     }
@@ -311,7 +311,7 @@ impl QuillApp {
 
     /// Whether the tracked call shows as a live stream.
     pub(super) fn group_call_is_stream(&self) -> bool {
-        self.session()
+        self.main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .is_some_and(uses_stream_layout)
     }
@@ -408,7 +408,7 @@ impl QuillApp {
         }
         let wants_stage = fullscreen || self.demo_ui.group_stage;
         let call = wants_stage
-            .then(|| self.session()?.calls.active_group_call.clone())
+            .then(|| self.main_session()?.calls.active_group_call.clone())
             .flatten();
         let stage = call.and_then(|call| self.group_call_stage(&call, cx));
         // The stage closed: its volume slider goes with it.

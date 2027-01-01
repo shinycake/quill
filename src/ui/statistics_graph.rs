@@ -21,7 +21,7 @@ use quill::telegram::envelope::{StatisticalGraph, StatisticalValue};
 /// Ask once for an async graph; the driver skips one in flight.
 fn request_graph(app: &QuillApp, chat_id: i64, token: String, cx: &mut Context<QuillApp>) {
     app.defer_screen(cx, move |this, cx| {
-        if let Some(live) = this.clients.live.as_mut()
+        if let Some(live) = this.window_client_mut()
             && matches!(
                 live.driver.load_stat_graph(ChatId(chat_id), &token, 0),
                 Ok(Some(_))
@@ -36,7 +36,7 @@ impl QuillApp {
     /// The session the statistics read and write: the live one, or the
     /// demo's.
     fn stats_session_mut(&mut self) -> Option<&mut Session> {
-        self.session_mut()
+        self.window_session_mut()
     }
 
     /// Zoom a graph into the day at `x`.
@@ -47,7 +47,7 @@ impl QuillApp {
         x: i64,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if live
                 .driver
                 .zoom_stat_graph(ChatId(chat_id), token, x)
@@ -81,7 +81,7 @@ impl QuillApp {
         match graph {
             StatisticalGraph::Data { json_data, .. } => Some(json_data),
             StatisticalGraph::Async { token } => {
-                match self.session()?.groups.stats.graph(chat_id, token, 0) {
+                match self.window_session()?.groups.stats.graph(chat_id, token, 0) {
                     Some(GraphFetch::Loaded(StatisticalGraph::Data { json_data, .. })) => {
                         Some(json_data)
                     }
@@ -132,7 +132,7 @@ impl QuillApp {
 
     /// Retry a graph that failed to load.
     fn retry_stat_graph(&mut self, chat_id: i64, token: &str, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live
                 .driver
                 .load_stat_graph(ChatId(chat_id), token, 0)
@@ -158,7 +158,7 @@ impl QuillApp {
         kind: ChartKind,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let stats = &self.session()?.groups.stats;
+        let stats = &self.window_session()?.groups.stats;
         let (json, zoom_token) = match graph {
             StatisticalGraph::Data {
                 json_data,

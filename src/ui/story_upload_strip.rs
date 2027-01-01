@@ -86,7 +86,10 @@ impl QuillApp {
     /// Per frame, and from the strip as it draws: move every post on
     /// (`story_frame_upkeep`). Returns whether a ring is still moving.
     pub(super) fn settle_story_uploads(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(uploads) = self.session().map(|s| s.stories.uploads.list().to_vec()) else {
+        let Some(uploads) = self
+            .window_session()
+            .map(|s| s.stories.uploads.list().to_vec())
+        else {
             return false;
         };
         // A request the session let go of unanswered: the post failed
@@ -102,7 +105,7 @@ impl QuillApp {
             .map(|upload| upload.id)
             .collect();
         if !lost.is_empty() {
-            if let Some(session) = self.session_mut() {
+            if let Some(session) = self.window_session_mut() {
                 for id in lost {
                     session
                         .stories
@@ -119,7 +122,7 @@ impl QuillApp {
         let mut failed_now = false;
         let mut drafts_done = Vec::new();
         for upload in &uploads {
-            let Some(session) = self.session() else {
+            let Some(session) = self.window_session() else {
                 break;
             };
             let state = shown(session, upload);
@@ -160,7 +163,7 @@ impl QuillApp {
             for id in &finished {
                 rings.remove(id);
             }
-            if let Some(session) = self.session_mut() {
+            if let Some(session) = self.window_session_mut() {
                 for id in finished {
                     session.stories.uploads.remove(id);
                 }
@@ -176,7 +179,12 @@ impl QuillApp {
     /// The ring to paint around `poster`'s avatar instead of its story
     /// ring: its newest post that has not folded in yet.
     pub(super) fn upload_ring_of(&mut self, poster: ChatId) -> Option<RingFrame> {
-        let id = self.session()?.stories.uploads.latest_for(poster)?.id;
+        let id = self
+            .window_session()?
+            .stories
+            .uploads
+            .latest_for(poster)?
+            .id;
         let ms = self.stories.posting.rings.millis(Instant::now());
         self.stories
             .posting
@@ -201,7 +209,7 @@ impl QuillApp {
         let group: SharedString = format!("story-tile-{chat_id}").into();
         let stoppable = self.stoppable_upload_of(poster);
         let uploading = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.stories.uploads.active_for(poster).is_some());
         let size = metrics::FULL_PHOTO;
         let mut wrap = div()
@@ -271,7 +279,7 @@ impl QuillApp {
     /// empty (tdesktop `Widget::setupAddStory`): a click or a drop posts a
     /// story; its menu hides it until the own story menu brings it back.
     pub(super) fn add_story_search_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let me = self.session()?.my_user_id?;
+        let me = self.window_session()?.my_user_id?;
         let shown = !self.story_strip_available()
             && self.chat_list.view.filter() != super::app::ChatListFilter::Archived
             && !self.chat_prefs.add_story_button_hidden;
@@ -322,7 +330,7 @@ impl QuillApp {
 
     /// The post to `poster` a hover can stop.
     pub(super) fn stoppable_upload_of(&self, poster: ChatId) -> Option<UploadId> {
-        self.session()?
+        self.window_session()?
             .stories
             .uploads
             .active_for(poster)
@@ -332,7 +340,7 @@ impl QuillApp {
 
     /// The menu facts of the posts to `poster`.
     pub(super) fn story_menu_posting(&self, poster: ChatId) -> quill::stories_menu::PostingFacts {
-        let Some(uploads) = self.session().map(|s| &s.stories.uploads) else {
+        let Some(uploads) = self.window_session().map(|s| &s.stories.uploads) else {
             return Default::default();
         };
         quill::stories_menu::PostingFacts {
@@ -364,7 +372,7 @@ impl QuillApp {
             return;
         };
         self.shut_posting_box();
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live.driver.stop_story_upload(id).is_err()
         {
             self.set_note(StatusNote::error(tr(keys::STORY_UPLOAD_FAILED)));
@@ -374,7 +382,7 @@ impl QuillApp {
 
     /// Try Again on a failed post.
     pub(super) fn retry_story_upload(&mut self, id: UploadId, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live.driver.retry_story_upload(id).is_err()
         {
             self.set_note(StatusNote::error(tr(keys::STORY_UPLOAD_FAILED)));
@@ -384,7 +392,7 @@ impl QuillApp {
 
     /// Remove a failed post.
     pub(super) fn remove_story_upload(&mut self, id: UploadId, cx: &mut Context<Self>) {
-        if let Some(session) = self.session_mut() {
+        if let Some(session) = self.window_session_mut() {
             session.stories.uploads.remove(id);
         }
         self.stories.posting.rings.rings.remove(&id);

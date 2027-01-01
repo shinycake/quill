@@ -194,7 +194,7 @@ impl QuillApp {
             .translate
             .prefs
             .to_language(&self.translate_ui_language());
-        let Some(session) = self.session().filter(|s| s.newsfeed_available()) else {
+        let Some(session) = self.main_session().filter(|s| s.newsfeed_available()) else {
             return;
         };
         let newsfeed = &session.newsfeed;
@@ -233,7 +233,7 @@ impl QuillApp {
         // box-host: this closes the box, nothing opens
         let closed = self.newsfeed.settings.take();
         if let Some(SaveStage::Saving { requests, .. }) = closed.map(|open| open.save)
-            && let Some(session) = self.session_mut()
+            && let Some(session) = self.main_session_mut()
         {
             for (request, _) in requests {
                 session.acks.forget(request);
@@ -260,7 +260,7 @@ impl QuillApp {
             }
         });
         if page == SettingsPage::Hidden {
-            if let Some(session) = self.session_mut() {
+            if let Some(session) = self.main_session_mut() {
                 session.newsfeed.hidden_channels.note.clear();
             }
             self.load_hidden_channels("");
@@ -311,7 +311,7 @@ impl QuillApp {
         let rules = open.draft.edited_rules(&open.was);
         let mut requests = Vec::new();
         let mut refused = None;
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let sent = [
                 sources.map(|sources| {
                     let sent = live.driver.set_newsfeed_sources(sources);
@@ -332,7 +332,7 @@ impl QuillApp {
                     Err(_) => refused = Some(tr(keys::Q_OPS_ERR_INVALID_REQUEST).to_string()),
                 }
             }
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             let settings = &mut session.newsfeed.settings;
             if let Some(sources) = sources {
                 settings.sources = sources;
@@ -370,7 +370,7 @@ impl QuillApp {
             return false;
         };
         if open.page == SettingsPage::Hidden
-            && let Some(session) = self.session()
+            && let Some(session) = self.main_session()
             && session.newsfeed.hidden_channels.list.is_outdated()
         {
             let query = session.newsfeed.hidden_channels.query.clone();
@@ -385,7 +385,7 @@ impl QuillApp {
         let asked = waiting.len();
         let mut refused = refused.clone();
         let mut saved = Vec::new();
-        if let Some(session) = self.session_mut() {
+        if let Some(session) = self.main_session_mut() {
             waiting.retain(|(request, part)| match session.acks.take(*request) {
                 None => true,
                 Some(Answer::Done) => {
@@ -414,7 +414,7 @@ impl QuillApp {
     /// The account's folders, in its order.
     fn newsfeed_folder_ids(&self) -> Vec<i32> {
         let folders = |s: &Session| s.chat_list.chat_folders.iter().map(|f| f.id).collect();
-        self.session().map(folders).unwrap_or_default()
+        self.main_session().map(folders).unwrap_or_default()
     }
 
     fn build_newsfeed_settings_dialog(

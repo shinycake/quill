@@ -126,9 +126,7 @@ impl QuillApp {
         let chat_shown = self.call_view().is_some_and(|view| view.chat_shown);
         let share_link = self.group_call_can_share_link(&call);
         let screen_source = self
-            .clients
-            .live
-            .as_ref()
+            .main_client()
             .is_some_and(|live| live.driver.group_call_screen_source_available())
             || self.uses_screen_chooser();
         Button::new("group-call-menu")
@@ -308,11 +306,11 @@ impl QuillApp {
         trace_slice_render("group-member-row");
         let name = self.group_call_participant_name(&participant.participant_id);
         let photo = match &participant.participant_id {
-            MessageSender::User { user_id } => {
-                self.session().and_then(|s| s.user_photo_path(*user_id))
-            }
+            MessageSender::User { user_id } => self
+                .main_session()
+                .and_then(|s| s.user_photo_path(*user_id)),
             MessageSender::Chat { chat_id } => self
-                .session()
+                .main_session()
                 .and_then(|s| s.chat_photo_path(quill::ids::ChatId(*chat_id))),
         }
         .and_then(|path| {

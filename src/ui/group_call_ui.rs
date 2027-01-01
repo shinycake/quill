@@ -25,12 +25,12 @@ impl QuillApp {
     pub(super) fn group_call_participant_name(&self, sender: &MessageSender) -> String {
         match sender {
             MessageSender::User { user_id } => self
-                .session()
+                .main_session()
                 .and_then(|s| s.user(*user_id))
                 .map(|u| u.display_name())
                 .unwrap_or_else(|| tr_with(keys::Q_AV_USER, &[("user_id", &user_id.to_string())])),
             MessageSender::Chat { chat_id } => self
-                .session()
+                .main_session()
                 .and_then(|s| s.chats.get(chat_id))
                 .map(|c| c.title.clone())
                 .unwrap_or_else(|| tr_with(keys::Q_AV_CHAT, &[("chat_id", &chat_id.to_string())])),
@@ -217,7 +217,7 @@ impl QuillApp {
             )
             .children(self.conference_link_row(call, cx));
         let contacts = self
-            .session()
+            .main_session()
             .and_then(|s| s.users_state.contacts.data().cloned())
             .unwrap_or_default();
         let mut rows = div()
@@ -231,7 +231,7 @@ impl QuillApp {
         let mut shown = 0;
         for user_id in contacts.iter().filter(|id| !in_call.contains(id)).take(30) {
             let name = self
-                .session()
+                .main_session()
                 .and_then(|s| s.user(*user_id))
                 .map(|u| u.display_name())
                 .unwrap_or_else(|| tr_with(keys::Q_AV_USER, &[("user_id", &user_id.to_string())]));
@@ -254,10 +254,10 @@ impl QuillApp {
             shown += 1;
         }
         let contacts_error = self
-            .session()
+            .main_session()
             .is_some_and(|s| s.users_state.contacts.error().is_some());
         let contacts_loading = self
-            .session()
+            .main_session()
             .is_some_and(|s| s.users_state.contacts.data().is_none())
             && !contacts_error;
         if shown == 0 && contacts_error {

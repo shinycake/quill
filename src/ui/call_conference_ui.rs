@@ -79,7 +79,7 @@ fn joined_line(names: &[String]) -> Option<String> {
 
 impl QuillApp {
     fn user_name(&self, user_id: i64) -> String {
-        self.session()
+        self.main_session()
             .and_then(|session| session.user(user_id))
             .map(|user| user.display_name())
             .unwrap_or_else(|| tr(keys::Q_OPS_TELEGRAM_USER).into())
@@ -87,7 +87,7 @@ impl QuillApp {
 
     /// The call window for the ringing invitation.
     pub(super) fn conference_invite_snapshot(&mut self) -> Option<CallSnap> {
-        let session = self.session()?;
+        let session = self.main_session()?;
         let invite = session.calls.conference_invite.clone()?;
         let photo = session.user_photo_path(invite.user_id).and_then(|path| {
             quill::local_path::sandboxed_display_path(path, &self.media_display_roots())
@@ -131,7 +131,7 @@ impl QuillApp {
     /// Join the ringing invitation.
     pub(super) fn accept_conference_invite(&mut self, cx: &mut Context<Self>) {
         let Some(invite) = self
-            .session()
+            .main_session()
             .and_then(|session| session.calls.conference_invite.clone())
         else {
             return;
@@ -142,7 +142,7 @@ impl QuillApp {
     /// Decline the ringing invitation.
     pub(super) fn decline_conference_invite(&mut self, cx: &mut Context<Self>) {
         let Some(invite) = self
-            .session()
+            .main_session()
             .and_then(|session| session.calls.conference_invite.clone())
         else {
             return;
@@ -154,7 +154,7 @@ impl QuillApp {
     /// answered (tdesktop `Panel::migrationInviteUsers`); a click
     /// dismisses it.
     pub(super) fn conference_invite_toast(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.main_session()?;
         let current = session.calls.active_group_call.as_ref()?.id;
         let results = session
             .calls
@@ -182,9 +182,9 @@ impl QuillApp {
                 .text_size(px(13.))
                 .cursor_pointer()
                 .on_click(cx.listener(|this, _, _, cx| {
-                    if let Some(live) = this.clients.live.as_mut() {
+                    if let Some(live) = this.main_client_mut() {
                         live.driver.session.calls.clear_invite_results();
-                    } else if let Some(session) = this.clients.demo.as_deref_mut() {
+                    } else if let Some(session) = this.main_demo_mut() {
                         session.calls.clear_invite_results();
                     }
                     cx.notify();
@@ -243,9 +243,7 @@ impl QuillApp {
     /// The invite panel was closed: a conference's "Share link" is done.
     pub(super) fn close_conference_link(&mut self) {
         if let Some(conference) = self
-            .clients
-            .live
-            .as_mut()
+            .main_client_mut()
             .and_then(|live| live.driver.session.calls.active_group_call.as_mut())
             .and_then(|call| call.conference.as_mut())
         {
@@ -260,7 +258,7 @@ impl QuillApp {
         let Some(link) = self.call_boxes.conference_link.take() else {
             return;
         };
-        match self.clients.live.as_mut() {
+        match self.main_client_mut() {
             Some(live) => {
                 if live.driver.join_conference_link(link).is_err() {
                     self.set_note(StatusNote::error(tr(

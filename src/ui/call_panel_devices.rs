@@ -115,7 +115,7 @@ impl QuillApp {
     /// The menu content for `target` from the live driver, or the demo's
     /// devices in the screenshot build.
     pub(super) fn call_device_sections(&self, target: DeviceMenuTarget) -> Vec<DeviceSection> {
-        if let Some(live) = self.clients.live.as_ref() {
+        if let Some(live) = self.main_client() {
             let (microphone, speaker) = live.driver.selected_call_devices();
             sections(
                 target,

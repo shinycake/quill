@@ -220,7 +220,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let folders: Vec<(i32, String)> = self
-            .session()
+            .main_session()
             .map(|s| {
                 s.chat_list
                     .chat_folders
@@ -289,9 +289,9 @@ impl QuillApp {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let interests = self.session().map(|s| &s.newsfeed.interests);
+        let interests = self.main_session().map(|s| &s.newsfeed.interests);
         let save_stage = self
-            .session()
+            .main_session()
             .map(|s| &s.newsfeed.interest_save)
             .cloned()
             .unwrap_or_default();
@@ -398,7 +398,7 @@ impl QuillApp {
     ) -> AnyElement {
         let media_roots = self.media_display_roots();
         let channels = self
-            .session()
+            .main_session()
             .map(|session| followed_newsfeed_channels(session, &media_roots))
             .unwrap_or_default();
 

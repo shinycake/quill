@@ -50,7 +50,7 @@ impl QuillApp {
     }
 
     fn demo_calls_tab(&mut self, active_calls: bool, cx: &mut Context<Self>) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
@@ -143,7 +143,9 @@ mod tests {
                 .expect("the shell is the root view");
             shell.read(cx).app.clone()
         });
-        let listed = app.peek(&vcx, |app, _| app.session().unwrap().live_group_calls());
+        let listed = app.peek(&vcx, |app, _| {
+            app.main_session().unwrap().live_group_calls()
+        });
         assert_eq!(
             listed.iter().map(|call| call.id).collect::<Vec<_>>(),
             vec![61, 62],

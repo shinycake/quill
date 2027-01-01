@@ -583,7 +583,7 @@ impl QuillApp {
     /// The period menu: 6, 12, 24 or 48 hours; the shorter and longer ones
     /// need Premium (tdesktop `FillPeriodMenu`).
     pub(super) fn story_editor_period_menu(&self, cx: &mut Context<Self>) -> AnyElement {
-        let premium = self.session().is_some_and(|s| s.my_is_premium());
+        let premium = self.window_session().is_some_and(|s| s.my_is_premium());
         let current = self.stories.composer.expiry;
         menu_card()
             .child(

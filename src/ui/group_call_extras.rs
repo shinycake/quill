@@ -28,7 +28,7 @@ const PTT_LISTEN_SLICE: Duration = Duration::from_millis(250);
 
 impl QuillApp {
     fn ptt_config(&self) -> PttConfig {
-        self.session()
+        self.main_session()
             .map(|s| s.calls.prefs.push_to_talk.sanitized())
             .unwrap_or_default()
     }
@@ -38,7 +38,7 @@ impl QuillApp {
     }
 
     fn group_call_joined(&self) -> bool {
-        self.session()
+        self.main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .is_some_and(|call| call.is_joined)
     }
@@ -60,11 +60,11 @@ impl QuillApp {
 
     /// Mute or unmute the microphone without a toggle round trip.
     pub(super) fn set_group_call_self_mute_to(&mut self, muted: bool, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             if let Err(err) = live.driver.set_group_call_self_mute(muted) {
                 self.note_self_mute_failure(&err);
             }
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             session.set_group_call_self_muted(muted);
         }
         cx.notify();
@@ -94,7 +94,7 @@ impl QuillApp {
         }
         // An admin-muted participant cannot open the microphone by key.
         let forced = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .and_then(|call| call.participants.iter().find(|p| p.is_current_user))
             .is_some_and(|me| me.is_muted_for_all_users && !me.can_unmute_self);
@@ -184,9 +184,8 @@ impl QuillApp {
     /// nothing changed, so it is safe to call from the render sync.
     pub(super) fn sync_global_ptt(&mut self, cx: &mut Context<Self>) {
         let config = self.ptt_config();
-        let want =
-            (self.clients.live.as_ref().is_some() && config.enabled && self.group_call_joined())
-                .then_some(config.key);
+        let want = (self.main_client().is_some() && config.enabled && self.group_call_joined())
+            .then_some(config.key);
         let mut events = None;
         let changed = self
             .group_call
@@ -340,13 +339,13 @@ impl QuillApp {
         sender: MessageSender,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             if live.driver.choose_group_call_join_as(sender).is_err() {
                 self.set_note(StatusNote::error(tr(
                     keys::Q_AV_COULDNT_CHANGE_WHO_YOU_JOIN,
                 )));
             }
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.main_demo_mut() {
             session.set_group_call_join_as(Some(sender));
         }
         cx.notify();

@@ -208,7 +208,7 @@ pub(super) struct StreamBody {
 impl QuillApp {
     /// The tracked call's facts when it shows as a live stream.
     pub(super) fn group_call_stream_facts(&self) -> Option<StreamFacts> {
-        let call = self.session()?.calls.active_group_call.as_ref()?;
+        let call = self.main_session()?.calls.active_group_call.as_ref()?;
         if !uses_stream_layout(call) {
             return None;
         }
@@ -240,18 +240,15 @@ impl QuillApp {
     /// one): the window joins it once it is tracked.
     pub(super) fn note_stream_join_intent(&mut self, intent: StreamJoinIntent) {
         let tracked = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .map(|call| call.id);
         self.group_call_screen.want_stream(intent, tracked);
         // A new ask starts clean: only an error after it ends the wish.
-        let calls = if let Some(live) = self.clients.live.as_mut() {
+        let calls = if let Some(live) = self.main_client_mut() {
             Some(&mut live.driver.session.calls)
         } else {
-            self.clients
-                .demo
-                .as_deref_mut()
-                .map(|session| &mut session.calls)
+            self.main_demo_mut().map(|session| &mut session.calls)
         };
         if let Some(calls) = calls {
             calls.group_call_error = None;
@@ -338,7 +335,7 @@ impl QuillApp {
             .into_any_element();
         let band = (!full).then(|| self.stream_title_band(cx));
         let share = if self.share_open() {
-            self.session()
+            self.main_session()
                 .and_then(|s| s.calls.active_group_call.as_ref())
                 .and_then(|call| self.group_call_share_overlay(call, cx))
         } else {
@@ -525,7 +522,7 @@ impl QuillApp {
     /// Whether you muted the stream's sound for yourself (tdesktop's
     /// local mute, the Settings box's "Mute for me").
     pub(super) fn stream_muted(&self) -> bool {
-        match self.clients.live.as_ref() {
+        match self.main_client() {
             Some(live) => live
                 .driver
                 .session
@@ -541,7 +538,7 @@ impl QuillApp {
     /// for you only, through the call's playback.
     pub(super) fn toggle_stream_mute(&mut self, cx: &mut Context<Self>) {
         let muted = self.stream_muted();
-        match self.clients.live.as_mut() {
+        match self.main_client_mut() {
             Some(live) => {
                 let call_id = live
                     .driver
@@ -587,7 +584,7 @@ impl QuillApp {
                     -KEY_STEP
                 };
                 let call_id = self
-                    .session()
+                    .main_session()
                     .and_then(|s| s.calls.active_group_call.as_ref())
                     .map(|c| c.id);
                 self.step_stream_volume(step, call_id, cx);
@@ -608,7 +605,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let error = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.group_call_error.clone());
         let joining = self.group_call_screen.joining_call() == Some(facts.id);
         let id = facts.id;
@@ -632,7 +629,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Option<Arc<RenderImage>> {
         let path = self
-            .session()
+            .main_session()
             .and_then(|session| session.chat_photo_path(ChatId(chat_id)))
             .map(|path| path.to_string());
         let Some(path) = path else {

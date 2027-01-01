@@ -86,7 +86,7 @@ pub(crate) fn call_picture_key(
 impl QuillApp {
     /// `key`'s feed: the driver's, or a demo fixture's.
     fn call_sink(&self, key: LiveKey) -> Option<LiveSink> {
-        match self.clients.live.as_ref() {
+        match self.main_client() {
             Some(live) => live.driver.live_sink(key),
             None => self
                 .demo_ui
@@ -105,7 +105,7 @@ impl QuillApp {
         cx: &mut App,
     ) -> Option<VideoPlayer> {
         let key = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_call.as_ref())
             .and_then(|call| call_picture_key(call, picture, self.call_camera_effective(call)));
         let sink = key.and_then(|key| self.call_sink(key));
@@ -161,7 +161,7 @@ impl QuillApp {
     /// The radial backdrop from the peer's profile colors (tdesktop
     /// `PanelBackground`), for the call or the ended call's summary.
     pub(crate) fn call_peer_backdrop(&self) -> Option<Arc<RenderImage>> {
-        let session = self.session()?;
+        let session = self.main_session()?;
         let user_id = match (
             &session.calls.active_call,
             crate::ui::call_conference_ui::shown_call_summary(session),

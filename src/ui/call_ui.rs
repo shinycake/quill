@@ -25,7 +25,7 @@ impl QuillApp {
     }
 
     fn call_overlay_card_pending(&self) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.main_session() else {
             return false;
         };
         // The call itself lives in the call window; the main window only
@@ -52,7 +52,7 @@ impl QuillApp {
     /// A call that came in reached no chat window that pressed Call: its
     /// card is the main window's, whatever window pressed Call before.
     pub(super) fn call_card_window(&self) -> super::chat_window::WindowKey {
-        let calls = self.session().map(|session| &session.calls);
+        let calls = self.main_session().map(|session| &session.calls);
         let incoming = calls.is_some_and(|calls| {
             calls
                 .active_call
@@ -76,14 +76,14 @@ impl QuillApp {
     }
 
     pub(super) fn call_peer_name(&self, user_id: i64) -> String {
-        self.session()
+        self.main_session()
             .and_then(|s| s.user(user_id))
             .map(|u| u.display_name())
             .unwrap_or_else(|| tr_with(keys::Q_OPS_USER, &[("user_id", &user_id.to_string())]))
     }
 
     pub(super) fn call_card(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        let session = self.session();
+        let session = self.main_session();
         let active = session.and_then(|s| s.calls.active_call.clone());
         let summary = session.and_then(|s| s.calls.summary.clone());
         let error = session.and_then(|s| s.calls.error.clone());
@@ -278,11 +278,9 @@ impl QuillApp {
             // + camera); otherwise say exactly what's missing instead of
             // the old "ships in a later slice" note.
             let video_ready = self
-                .clients
-                .live
-                .as_ref()
+                .main_client()
                 .is_some_and(|live| live.driver.call_video_ready())
-                || self.clients.live.as_ref().is_none();
+                || self.main_client().is_none();
             let note = if call.is_video {
                 if video_ready {
                     tr(keys::Q_OPS_VIDEO_CONNECTING_TILES_FILL_IN)
@@ -348,14 +346,12 @@ impl QuillApp {
             // only (no live Telegram, no real hardware). Empty means the
             // engine reported none — never fabricated.
             let no_engine = self
-                .clients
-                .live
-                .as_ref()
+                .main_client()
                 .is_some_and(|live| !live.driver.has_call_engine());
             let (devices, selected): (
                 Vec<quill::calls::engine::MediaDevice>,
                 (Option<String>, Option<String>),
-            ) = if let Some(live) = self.clients.live.as_ref() {
+            ) = if let Some(live) = self.main_client() {
                 let (microphone, speaker) = live.driver.selected_call_devices();
                 (
                     live.driver.call_devices().to_vec(),
@@ -424,12 +420,11 @@ impl QuillApp {
                 // engine reported other devices but no camera, the row
                 // says so honestly instead of vanishing.
                 if call.is_video {
-                    let camera_selected: Option<&str> =
-                        if let Some(live) = self.clients.live.as_ref() {
-                            live.driver.selected_call_camera()
-                        } else {
-                            self.demo_ui.selected_camera.as_deref()
-                        };
+                    let camera_selected: Option<&str> = if let Some(live) = self.main_client() {
+                        live.driver.selected_call_camera()
+                    } else {
+                        self.demo_ui.selected_camera.as_deref()
+                    };
                     pickers = pickers.child(
                         div()
                             .text_xs()
@@ -532,11 +527,9 @@ impl QuillApp {
                 // fixtures). Otherwise an honest "No camera available".
                 if call.is_video {
                     let video_ready = self
-                        .clients
-                        .live
-                        .as_ref()
+                        .main_client()
                         .is_some_and(|live| live.driver.call_video_ready())
-                        || self.clients.live.as_ref().is_none();
+                        || self.main_client().is_none();
                     if video_ready {
                         buttons = buttons.child(
                             Button::new("call-camera")
@@ -564,11 +557,9 @@ impl QuillApp {
                     // engine; demo: fixtures). Otherwise an honest
                     // "No screen source available".
                     let screen_ready = self
-                        .clients
-                        .live
-                        .as_ref()
+                        .main_client()
                         .is_some_and(|live| live.driver.call_screen_source_available())
-                        || self.clients.live.as_ref().is_none()
+                        || self.main_client().is_none()
                         || self.uses_screen_chooser();
                     if screen_ready {
                         buttons = buttons.child(

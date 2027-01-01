@@ -50,7 +50,7 @@ impl QuillApp {
     /// story's origin is gone, so its press opens the poster's profile.
     fn demo_story_repost_gone(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.demo_story_photo(window, cx);
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.main_demo_mut() {
             session.stories.story_fetch.gone((CHANNEL, GONE_ORIGIN));
         }
     }
@@ -74,7 +74,7 @@ impl QuillApp {
     }
 
     fn demo_stories(&mut self, music: Option<String>, cx: &mut Context<Self>) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);

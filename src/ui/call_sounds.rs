@@ -284,7 +284,7 @@ impl super::app::QuillApp {
     /// Ring, ring back, chime on connect and on hang-up, click on mute.
     pub(super) fn sync_call_sounds(&mut self) {
         use quill::telegram::envelope::CallState;
-        let Some(session) = self.session() else {
+        let Some(session) = self.main_session() else {
             // No session to ring for: only a call ringing on a background
             // account keeps the loop, so a lost session never leaves its
             // ring (and the output hold) behind.

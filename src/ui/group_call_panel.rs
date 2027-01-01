@@ -159,7 +159,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let Some(call) = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_group_call.clone())
         else {
             return div()
@@ -358,7 +358,7 @@ impl QuillApp {
 
         // A request that failed (invite, ban, volume, rejoin…).
         let error = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.group_call_error.clone())
             .map(|error| {
                 div()
@@ -776,7 +776,7 @@ impl QuillApp {
     /// The main window's bar for a joined voice chat: mute, the chat's
     /// title and count, leave; a click brings the window back.
     pub(super) fn group_call_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        self.session()?.calls.active_group_call.as_ref()?;
+        self.main_session()?.calls.active_group_call.as_ref()?;
         self.group_call_bar_body(cx)
     }
 
@@ -786,7 +786,7 @@ impl QuillApp {
     /// The outer function repeats this body's first check; keep the two in step.
     #[inline(never)]
     fn group_call_bar_body(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let call = self.session()?.calls.active_group_call.as_ref()?;
+        let call = self.main_session()?.calls.active_group_call.as_ref()?;
         // A live story plays in the story viewer, without the call bar.
         if !call.is_joined || call.is_live_story {
             return None;

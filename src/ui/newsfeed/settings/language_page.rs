@@ -14,7 +14,7 @@ use quill::translate::{normalize_code, search_languages};
 
 impl QuillApp {
     fn newsfeed_languages_left_alone(&self) -> Vec<&'static str> {
-        self.session().map_or_else(Vec::new, |session| {
+        self.main_session().map_or_else(Vec::new, |session| {
             let rules = session.newsfeed.translation_rules();
             let codes = rules.do_not_translate.iter();
             codes.filter_map(|code| normalize_code(code)).collect()

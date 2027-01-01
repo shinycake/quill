@@ -33,7 +33,7 @@ impl QuillApp {
         };
         let initial: Vec<i32> = match target {
             AlbumPickerTarget::Album(album_id) => self
-                .session()
+                .window_session()
                 .and_then(|s| s.stories.album_stories.get(&(chat_id.0, album_id)))
                 .cloned()
                 .unwrap_or_default(),
@@ -70,7 +70,8 @@ impl QuillApp {
 
     /// The stories the picker offers, newest first.
     fn picker_candidates(&self) -> Vec<i32> {
-        let (Some(page), Some(session)) = (self.stories.page.as_ref(), self.session()) else {
+        let (Some(page), Some(session)) = (self.stories.page.as_ref(), self.window_session())
+        else {
             return Vec::new();
         };
         let chat = page.chat_id.0;
@@ -108,7 +109,11 @@ impl QuillApp {
     /// size closest to the tile.
     fn picker_thumb_id(&self, story_id: i32) -> Option<quill::ids::FileId> {
         let chat = self.stories.page.as_ref()?.chat_id.0;
-        let story = self.session()?.stories.stories.get(&(chat, story_id))?;
+        let story = self
+            .window_session()?
+            .stories
+            .stories
+            .get(&(chat, story_id))?;
         match &story.content {
             StoryContentView::Photo { sizes } => sizes
                 .iter()
@@ -134,7 +139,7 @@ impl QuillApp {
         let Some(chat) = self.stories.page.as_ref().map(|page| page.chat_id.0) else {
             return false;
         };
-        self.session()
+        self.window_session()
             .and_then(|s| s.stories.archived_stories.get(&chat))
             .is_some_and(|archived| {
                 usize::try_from(archived.total_count).is_ok_and(|n| n > archived.story_ids.len())
@@ -147,7 +152,7 @@ impl QuillApp {
     /// does (`story_archive_more`): once per list length unless the reader
     /// scrolled, and never in a demo session.
     pub(super) fn picker_load_near_end(&mut self, cx: &mut Context<Self>, scrolled: bool) {
-        if self.clients.live.as_ref().is_none() {
+        if self.window_client().is_none() {
             return;
         }
         self.request_new_picker_thumbs(cx);
@@ -189,7 +194,7 @@ impl QuillApp {
             .into_iter()
             .filter_map(|id| self.picker_thumb_id(id))
             .filter(|file_id| {
-                !self.session().is_some_and(|session| {
+                !self.window_session().is_some_and(|session| {
                     session
                         .media
                         .files
@@ -212,7 +217,7 @@ impl QuillApp {
             .into_iter()
             .map(|story_id| {
                 let thumb = self.picker_thumb_id(story_id).and_then(|file_id| {
-                    self.session()?
+                    self.window_session()?
                         .media
                         .files
                         .get(&file_id.0)
@@ -220,7 +225,7 @@ impl QuillApp {
                         .and_then(|path| sandboxed_display_path(path, &roots))
                 });
                 let duration_label = self
-                    .session()
+                    .window_session()
                     .and_then(|s| s.stories.stories.get(&(chat, story_id)))
                     .and_then(|story| match &story.content {
                         StoryContentView::Video { duration_secs, .. } => {

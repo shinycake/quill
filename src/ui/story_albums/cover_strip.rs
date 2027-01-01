@@ -415,7 +415,7 @@ impl QuillApp {
         };
         // No second call for this story while one is in flight.
         let manage_busy = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.stories.manage.pending_for(cover.chat_id, cover.story_id));
         let chrome_text = || chrome::secondary();
         let ready = cover.stage.duration_ms().is_some();
@@ -624,8 +624,8 @@ impl QuillApp {
         };
         // Demo mode: surface the same notice as `story_composer_save_edit`
         // — management calls need live TDLib.
-        if self.clients.live.as_ref().is_none() {
-            if let Some(demo) = self.clients.demo.as_deref_mut() {
+        if self.window_client().is_none() {
+            if let Some(demo) = self.window_demo_mut() {
                 demo.stories.manage.fail_locally(
                     chat_id,
                     story_id,
@@ -635,7 +635,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match live
                 .driver
                 .edit_story_cover(ChatId(chat_id), story_id, timestamp_secs(at_ms))

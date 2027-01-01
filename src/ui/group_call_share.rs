@@ -36,7 +36,7 @@ pub(super) const LINK_COPIED: quill::lang::Key = keys::GROUP_INVITE_COPIED;
 impl QuillApp {
     /// The chat a video chat belongs to.
     pub(super) fn group_call_chat(&self, call: &ActiveGroupCall) -> Option<&ChatSummary> {
-        let session = self.session()?;
+        let session = self.main_session()?;
         session.chats.values().find(|chat| {
             chat.video_chat
                 .as_ref()
@@ -49,12 +49,12 @@ impl QuillApp {
         let chat = self.group_call_chat(call);
         let has_username = chat.is_some_and(|chat| match chat.kind {
             ChatKind::Supergroup { supergroup_id, .. } => self
-                .session()
+                .main_session()
                 .and_then(|session| session.supergroup_username(supergroup_id))
                 .is_some_and(|name| !name.is_empty()),
             _ => false,
         });
-        let can_send_other = match (self.session(), chat) {
+        let can_send_other = match (self.main_session(), chat) {
             (Some(session), Some(chat)) => {
                 let now = quill::clock::SystemTime::now()
                     .duration_since(quill::clock::UNIX_EPOCH)
@@ -101,7 +101,7 @@ impl QuillApp {
     /// A click on "Invite Members".
     pub(super) fn group_call_invite_row_clicked(&mut self, cx: &mut Context<Self>) {
         let Some(call) = self
-            .session()
+            .main_session()
             .and_then(|session| session.calls.active_group_call.clone())
         else {
             return;
@@ -121,10 +121,10 @@ impl QuillApp {
         if self.group_call_needs_unlock(cx) {
             return;
         }
-        let asked = match self.clients.live.as_mut() {
+        let asked = match self.main_client_mut() {
             Some(live) => live.driver.request_video_chat_share_links().is_ok(),
             // Screenshot demos and tests carry their links in the session.
-            None => self.clients.demo.as_deref().is_some(),
+            None => self.main_demo().is_some(),
         };
         if asked {
             // A call that is gone has no links to share: nothing opens.
@@ -147,7 +147,7 @@ impl QuillApp {
     }
 
     fn group_call_share_link(&self) -> Option<String> {
-        let call = self.session()?.calls.active_group_call.as_ref()?;
+        let call = self.main_session()?.calls.active_group_call.as_ref()?;
         call.share_links
             .current(self.share_speaker())
             .map(str::to_string)
@@ -201,7 +201,7 @@ impl QuillApp {
             .unwrap_or_default()
             .to_string();
         let choices: Vec<(ChatId, String, Option<std::path::PathBuf>)> = self
-            .session()
+            .main_session()
             .map(|session| {
                 session
                     .forward_destinations("")

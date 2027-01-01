@@ -56,7 +56,7 @@ impl QuillApp {
         let (chat_id, story_id, scope) = (ChatId(open.chat_id), open.story_id, open.scope);
         let mut wanted: Vec<i32> = match scope {
             StoryOpenScope::Tray => self
-                .session()
+                .window_session()
                 .and_then(|session| session.stories.tray.get(&chat_id.0))
                 .map(|tray| tray.stories.iter().map(|info| info.story_id).collect())
                 .unwrap_or_default(),
@@ -68,7 +68,7 @@ impl QuillApp {
         // A story `getStory` already failed for is known to be gone: asking
         // again would only delay the answer below.
         let fetch: Vec<i32> = self
-            .session()
+            .window_session()
             .map(|s| {
                 wanted
                     .into_iter()
@@ -79,7 +79,7 @@ impl QuillApp {
         // The opened story is asked for at once, even while a failed ask
         // waits out its retry clock; the poster's others are prefetches.
         let asks_story = fetch.contains(&story_id);
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             for id in fetch {
                 let _ = if id == story_id {
                     live.driver.get_story_now(chat_id, id)
@@ -88,7 +88,7 @@ impl QuillApp {
                 };
             }
         } else {
-            if let Some(session) = self.clients.demo.as_deref_mut() {
+            if let Some(session) = self.window_demo_mut() {
                 session
                     .stories
                     .story_fetch
@@ -96,7 +96,7 @@ impl QuillApp {
             }
             // The demo has no connection: the ask the live app would send
             // is recorded so the open waits on a request like a live one.
-            if asks_story && let Some(session) = self.clients.demo.as_deref_mut() {
+            if asks_story && let Some(session) = self.window_demo_mut() {
                 session.request_for_story(RequestPurpose::GetStory, chat_id, story_id);
             }
             if !fetch.is_empty() {
@@ -109,7 +109,7 @@ impl QuillApp {
         let rebuilt = self.rebuild_story_viewer(open, cx);
         if !rebuilt {
             let ask = self
-                .session()
+                .window_session()
                 .and_then(|session| {
                     session.requests.request_for_story_in_flight(
                         RequestPurpose::GetStory,
@@ -143,7 +143,7 @@ impl QuillApp {
         let Some(open) = self.stories.viewer.waiting() else {
             return;
         };
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let failed = session
@@ -196,7 +196,7 @@ impl QuillApp {
     /// Build the viewer for `open` from the cached stories. Returns `false`
     /// when the opened story is not cached yet.
     fn rebuild_story_viewer(&mut self, open: PendingStoryOpen, cx: &mut Context<Self>) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         let chat_id = ChatId(open.chat_id);
@@ -258,7 +258,7 @@ impl QuillApp {
         current: Option<(ChatId, i32)>,
     ) {
         let (close, open) = story_open_switch(previous, current);
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         if let Some((chat_id, story_id)) = close {

@@ -174,7 +174,7 @@ impl QuillApp {
     fn demo_story_posting(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let scene = std::env::var("QUILL_DEMO_STORY_POSTING").unwrap_or_default();
         let sink: Arc<dyn DiagnosticSink> = self.demo_ui.sink.clone();
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             sc::apply_ready_showcase(
                 session,
@@ -202,7 +202,7 @@ impl QuillApp {
             }
             "stop" => {
                 let upload = self
-                    .session()
+                    .main_session()
                     .and_then(|s| s.stories.uploads.active_for(ChatId(ME)))
                     .map(|upload| upload.id);
                 if let Some(id) = upload {

@@ -104,7 +104,7 @@ impl QuillApp {
     fn story_close_friends_out(&self) -> bool {
         match self.stories.viewer_ui().close_friends() {
             CloseFriendsStage::Saving { .. } => true,
-            CloseFriendsStage::Awaiting => self.session().is_some_and(|session| {
+            CloseFriendsStage::Awaiting => self.window_session().is_some_and(|session| {
                 matches!(
                     session.stories.close_friends,
                     CloseFriendsList::Loading { .. }
@@ -119,7 +119,7 @@ impl QuillApp {
     /// download is not running, is not waited on: the next redraw retries
     /// them (`warm_story_custom_emoji` keeps the backoff).
     fn story_custom_emoji_warming(&self) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         self.story_custom_emoji_fetch_ids().iter().any(|id| {

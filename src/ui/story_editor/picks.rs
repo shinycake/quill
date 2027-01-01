@@ -152,7 +152,7 @@ impl QuillApp {
         }
         let roots = self.media_display_roots();
         let path = self
-            .session()
+            .window_session()
             .and_then(|session| {
                 session
                     .media
@@ -163,7 +163,7 @@ impl QuillApp {
             })
             .and_then(|path| quill::local_path::sandboxed_display_path(&path, &roots));
         let Some(path) = path else {
-            if let Some(live) = self.clients.live.as_mut() {
+            if let Some(live) = self.window_client_mut() {
                 let _ = live.driver.download_file(item.file_id, 16);
             }
             self.set_note(StatusNote::silent(tr(keys::Q_MISC_DOWNLOADING_THE_STICKER)));

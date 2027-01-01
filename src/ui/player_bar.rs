@@ -107,11 +107,11 @@ impl QuillApp {
         kind: PlaybackKind,
     ) -> TrackMeta {
         let message = self
-            .session()
+            .main_session()
             .and_then(|session| session.loaded_message(chat, id).map(|m| (session, m)));
         // A saved-music track has no message: its id is the negated file id.
         if id.0 < 0
-            && let Some(track) = self.session().and_then(|session| {
+            && let Some(track) = self.main_session().and_then(|session| {
                 session
                     .media
                     .playlists
@@ -283,7 +283,7 @@ impl QuillApp {
     /// The user whose saved music holds the active track.
     pub(super) fn saved_track_owner(&self) -> Option<i64> {
         let id = self.active_playback_id()?;
-        self.session()?
+        self.main_session()?
             .media
             .playlists
             .iter()
@@ -349,7 +349,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let content = self
-            .session()
+            .main_session()
             .and_then(|s| s.loaded_message(chat, id).map(|m| m.content.clone()));
         match content {
             Some(MessageContent::VoiceNote(v)) => self.voice_playback_from(
@@ -417,7 +417,7 @@ impl QuillApp {
         if self.playing_saved_track() {
             return;
         }
-        let deleted = self.session().is_some_and(|session| {
+        let deleted = self.main_session().is_some_and(|session| {
             !session.chats.contains_key(&key.chat.0)
                 || session
                     .histories

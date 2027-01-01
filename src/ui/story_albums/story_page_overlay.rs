@@ -25,11 +25,11 @@ impl QuillApp {
         // One mutation of the page at a time (`story_page_mutate`): its
         // buttons are off while one is in flight, not silently ignored.
         let busy = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.stories.page_ops.mutating(chat_id));
         let rename_input = page.rename_input.clone();
         let title = self
-            .session()
+            .window_session()
             .and_then(|s| s.chats.get(&chat_id.0))
             .map(|c| c.title.clone())
             .unwrap_or_else(|| tr_with(keys::Q_MEDIA_CHAT_3, &[("0", &chat_id.0.to_string())]));
@@ -37,7 +37,7 @@ impl QuillApp {
         // already fired), mutations label their action, failures carry
         // the TDLib reason.
         let op_status = self
-            .session()
+            .window_session()
             .and_then(|s| s.stories.page_ops.status_for(Some(chat_id)).cloned())
             .map(|op| match op.state {
                 StoryPageOpState::Checking { .. } => format!("{}…", op.kind.label()),
@@ -52,7 +52,7 @@ impl QuillApp {
             });
         let label_for = |story_id: i32| {
             let caption = self
-                .session()
+                .window_session()
                 .and_then(|s| s.stories.stories.get(&(chat_id.0, story_id)))
                 .map(|story| story.caption.clone())
                 .unwrap_or_default();
@@ -76,7 +76,7 @@ impl QuillApp {
         } else if let Some(album_id) = open_album {
             // ---- Opened album: rename, delete, stories, add. ----
             let name = self
-                .session()
+                .window_session()
                 .and_then(|s| s.stories.albums.get(&chat_id.0))
                 .and_then(|albums| albums.iter().find(|a| a.id == album_id))
                 .map(|a| a.name.clone())
@@ -84,7 +84,7 @@ impl QuillApp {
                     tr_with(keys::Q_MEDIA_ALBUM, &[("album_id", &album_id.to_string())])
                 });
             let story_ids: Vec<i32> = self
-                .session()
+                .window_session()
                 .and_then(|s| s.stories.album_stories.get(&(chat_id.0, album_id)))
                 .cloned()
                 .unwrap_or_default();
@@ -220,7 +220,7 @@ impl QuillApp {
         } else {
             // ---- Album list + create form. ----
             let albums: Vec<(i32, String)> = self
-                .session()
+                .window_session()
                 .and_then(|s| s.stories.albums.get(&chat_id.0))
                 .map(|albums| albums.iter().map(|a| (a.id, a.name.clone())).collect())
                 .unwrap_or_default();
@@ -325,7 +325,7 @@ impl QuillApp {
             );
             // ---- Chat-page stories with pin/unpin. ----
             let (pinned, chat_page_ids): (Vec<i32>, Vec<i32>) = self
-                .session()
+                .window_session()
                 .and_then(|s| s.stories.chat_page_stories.get(&chat_id.0))
                 .map(|state| (state.pinned_story_ids.clone(), state.story_ids.clone()))
                 .unwrap_or_default();
@@ -405,7 +405,7 @@ impl QuillApp {
             chat_page = chat_page.child(posted_rows);
             // ---- Archive. ----
             let archived_ids: Vec<i32> = self
-                .session()
+                .window_session()
                 .and_then(|s| s.stories.archived_stories.get(&chat_id.0))
                 .map(|state| state.story_ids.clone())
                 .unwrap_or_default();

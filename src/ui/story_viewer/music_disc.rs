@@ -41,7 +41,7 @@ impl QuillApp {
         let name = music_name(music);
         let story = item.key();
         let roots = self.media_display_roots();
-        let session = self.session();
+        let session = self.window_session();
         let cover = music.cover_file_id().and_then(|id| {
             session?
                 .media
@@ -129,7 +129,7 @@ impl QuillApp {
             let _ = opened.update(cx, |this, cx| {
                 this.in_window_scope(drawn_in, cx, |this, cx| {
                     this.stories.with_viewer_ui(|ui| ui.menu.set(story, open));
-                    if open && let Some(live) = this.clients.live.as_mut() {
+                    if open && let Some(live) = this.window_client_mut() {
                         live.driver.check_story_music(story.0, story.1);
                     }
                     cx.notify();
@@ -159,7 +159,7 @@ impl QuillApp {
         else {
             return;
         };
-        let note = match (act, self.clients.live.as_mut()) {
+        let note = match (act, self.window_client_mut()) {
             (DiscAct::CopyName, _) => {
                 cx.write_to_clipboard(ClipboardItem::new_string(name));
                 StatusNote::info(tr(keys::TEXT_COPIED))
@@ -198,7 +198,7 @@ impl QuillApp {
         else {
             return;
         };
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         let wanted = live

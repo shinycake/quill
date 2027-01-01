@@ -411,7 +411,7 @@ impl Farewell for NewsfeedUi {
         app.flush_newsfeed_view_metrics();
         app.drop_newsfeed_settings();
         app.newsfeed.reset_transient();
-        if let Some(live) = app.clients.live.as_mut() {
+        if let Some(live) = app.main_client_mut() {
             live.driver.session.newsfeed.reopen();
         }
     }

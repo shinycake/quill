@@ -149,14 +149,14 @@ impl QuillApp {
             page: PlaylistPage::Main,
         });
         // "Profile" is offered only for a track that is not saved yet.
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let _ = live.driver.check_profile_audio(file_id);
         }
         cx.notify();
     }
 
     fn playlist_track(&self, file_id: FileId) -> Option<ProfileAudio> {
-        self.session()?
+        self.main_session()?
             .media
             .playlists
             .values()
@@ -174,7 +174,7 @@ impl QuillApp {
         onto: FileId,
         cx: &mut Context<Self>,
     ) {
-        let positions = self.session().and_then(|session| {
+        let positions = self.main_session().and_then(|session| {
             Some((
                 session.my_playlist_position(dragged)?,
                 session.my_playlist_position(onto)?,
@@ -183,7 +183,7 @@ impl QuillApp {
         let Some((from, to)) = positions else {
             return;
         };
-        match self.clients.live.as_mut() {
+        match self.main_client_mut() {
             Some(live) => {
                 // A refused send puts the list back; a failure TDLib answers
                 // later lands in the session's note.
@@ -194,7 +194,7 @@ impl QuillApp {
                 }
             }
             None => {
-                if let Some(session) = self.clients.demo.as_deref_mut() {
+                if let Some(session) = self.main_demo_mut() {
                     session.local_move_profile_audio(from, to);
                 }
             }
@@ -216,13 +216,13 @@ impl QuillApp {
         let Some(file_id) = self.playback.playlist.take_remove() else {
             return;
         };
-        let note = match self.clients.live.as_mut() {
+        let note = match self.main_client_mut() {
             Some(live) => match live.driver.remove_profile_audio_track(file_id) {
                 Ok(()) => StatusNote::silent(removed_toast()),
                 Err(_) => StatusNote::error(tr(keys::Q_MISC_COULDNT_REACH_TELEGRAM_TRY_AGAIN)),
             },
             None => {
-                if let Some(session) = self.clients.demo.as_deref_mut() {
+                if let Some(session) = self.main_demo_mut() {
                     session.local_remove_profile_audio(file_id);
                 }
                 StatusNote::silent(removed_toast())
@@ -239,12 +239,12 @@ impl QuillApp {
             return;
         };
         let path = self
-            .session()
+            .main_session()
             .and_then(|s| s.media.files.get(&file_id.0))
             .and_then(|f| f.usable_path())
             .map(std::path::PathBuf::from);
         let Some(path) = path else {
-            if let Some(live) = self.clients.live.as_mut() {
+            if let Some(live) = self.main_client_mut() {
                 let _ = live.driver.ensure_media_files(&[file_id]);
             }
             self.set_note(StatusNote::silent(tr(
@@ -295,7 +295,7 @@ impl QuillApp {
         let Some(track) = self.playlist_track(file_id) else {
             return;
         };
-        match self.clients.live.as_mut() {
+        match self.clients.main_mut() {
             Some(live) => {
                 self.screen.connection.set_note_for(
                     &self.screen.windows,
@@ -312,7 +312,7 @@ impl QuillApp {
                 );
             }
             None => {
-                if let Some(session) = self.clients.demo.as_deref_mut() {
+                if let Some(session) = self.main_demo_mut() {
                     session.local_save_profile_audio(track);
                 }
                 self.set_note(StatusNote::silent(added_toast()));
@@ -324,7 +324,7 @@ impl QuillApp {
     fn save_playlist_track_to_saved_messages(&mut self, file_id: FileId, cx: &mut Context<Self>) {
         self.screen.connection.set_note_for(
             &self.screen.windows,
-            match self.clients.live.as_mut() {
+            match self.clients.main_mut() {
                 Some(live) => match live.driver.send_track_to_saved_messages(file_id) {
                     Ok(_) => StatusNote::info(tr(keys::Q_AV_SAVED_TO_SAVED_MESSAGES)),
                     Err(_) => StatusNote::error(tr(keys::Q_AV_COULD_NOT_SAVE_TO_SAVED)),
@@ -346,7 +346,7 @@ impl QuillApp {
             page,
         } = menu;
         let save_to = page == PlaylistPage::SaveTo;
-        let session = self.session();
+        let session = self.main_session();
         let mine = session
             .and_then(|s| s.my_user_id)
             .zip(session)

@@ -23,7 +23,7 @@ impl QuillApp {
         if let Some(draft) = self.newsfeed.draft_interests.as_ref() {
             return draft.clone();
         }
-        self.session()
+        self.main_session()
             .and_then(|s| s.newsfeed.interests.data())
             .map(|cats| cats.selected_category_ids.iter().copied().collect())
             .unwrap_or_default()
@@ -42,9 +42,9 @@ impl QuillApp {
     pub(super) fn save_newsfeed_interests(&mut self, cx: &mut Context<Self>) {
         let mut ids: Vec<i32> = self.selected_newsfeed_interests().into_iter().collect();
         ids.sort_unstable();
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.main_client_mut() {
             let _ = live.driver.set_newsfeed_interest_categories(ids);
-        } else if let Some(session) = self.clients.demo.as_deref_mut()
+        } else if let Some(session) = self.main_demo_mut()
             && let Some(cats) = session.newsfeed.interests.data_mut()
         {
             cats.selected_category_ids = ids;
@@ -64,9 +64,9 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = cx.theme();
-        let interests = self.session().map(|s| &s.newsfeed.interests);
+        let interests = self.main_session().map(|s| &s.newsfeed.interests);
         let save_stage = self
-            .session()
+            .main_session()
             .map(|s| &s.newsfeed.interest_save)
             .cloned()
             .unwrap_or_default();

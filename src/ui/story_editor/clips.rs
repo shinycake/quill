@@ -126,7 +126,7 @@ impl QuillApp {
                 self.place_story_clip(path, cx);
             }
             None => {
-                if let Some(live) = self.clients.live.as_mut() {
+                if let Some(live) = self.window_client_mut() {
                     let _ = live.driver.download_file(file_id, 16);
                 }
                 self.set_gif_wait(GifWait::Downloading(file_id));
@@ -146,7 +146,7 @@ impl QuillApp {
     /// The GIF's file, when it is on disk.
     fn downloaded_gif(&self, file_id: FileId) -> Option<PathBuf> {
         let roots = self.media_display_roots();
-        self.session()
+        self.window_session()
             .and_then(|session| {
                 session
                     .media

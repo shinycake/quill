@@ -83,7 +83,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let Some(call) = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_group_call.clone())
         else {
             return Empty.into_any_element();

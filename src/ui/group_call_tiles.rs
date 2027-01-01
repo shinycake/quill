@@ -58,7 +58,7 @@ impl QuillApp {
     /// The live player of one feed, made on first use; a new feed (a
     /// rejoin) gets a new player. `None` without a feed.
     pub(super) fn group_tile_player(&mut self, key: LiveKey, cx: &mut App) -> Option<VideoPlayer> {
-        let sink = match self.clients.live.as_ref() {
+        let sink = match self.main_client() {
             Some(live) => live.driver.live_sink(key),
             None => self
                 .demo_ui

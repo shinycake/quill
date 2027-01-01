@@ -79,7 +79,7 @@ impl QuillApp {
             return;
         }
         let Some(call_id) = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .map(|call| call.id)
         else {
@@ -128,7 +128,7 @@ impl QuillApp {
         // One sound at a time; one live PiP at a time.
         self.close_every_video_pip(cx);
         self.close_live_pip(cx);
-        let account = self.session().map(|session| session.account.clone());
+        let account = self.main_session().map(|session| session.account.clone());
         let weak = cx.entity().downgrade();
         let display = return_to.and_then(|handle| {
             handle
@@ -219,7 +219,7 @@ impl QuillApp {
         };
         // Another account is active: its windows cannot take the player,
         // so the PiP closes (a stream's call stays on its account).
-        let account = self.session().map(|session| session.account.clone());
+        let account = self.main_session().map(|session| session.account.clone());
         if account != link.account {
             self.close_live_pip(cx);
             cx.notify();
@@ -230,7 +230,7 @@ impl QuillApp {
             LivePipSource::Stream { .. } => self.show_group_call_window(cx),
             LivePipSource::Story { chat_id, story_id } => {
                 let items = self
-                    .session()
+                    .main_session()
                     .map(|session| {
                         quill::story_viewer::collect_found_story_items(
                             &[(chat_id.0, story_id)],
@@ -325,7 +325,7 @@ impl QuillApp {
     /// PiP closes, as for a left call; the stream window keeps the
     /// manual Rejoin.
     fn live_pip_source_alive(&self, source: LivePipSource) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.main_session() else {
             return false;
         };
         // The same call id on another account is not this PiP's call.
@@ -372,7 +372,7 @@ impl QuillApp {
 
     /// The badge and the mute toggle's state.
     fn live_pip_facts(&self, source: LivePipSource) -> LivePipFacts {
-        let calls = self.session().map(|s| &s.calls);
+        let calls = self.main_session().map(|s| &s.calls);
         let (call, muted) = match source {
             LivePipSource::Stream { .. } => (
                 calls.and_then(|c| c.active_group_call.as_ref()),

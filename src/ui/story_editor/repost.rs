@@ -112,7 +112,7 @@ impl QuillApp {
         let [id] = draft.message_ids.as_slice() else {
             return None;
         };
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat = session.chats.get(&draft.from_chat_id.0)?;
         let message = session.loaded_message(draft.from_chat_id, *id)?;
         let protected = session.chat_has_protected_content(draft.from_chat_id);
@@ -126,7 +126,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &App,
     ) -> Option<CardSource> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat = session.chats.get(&chat_id.0)?;
         let message = session.loaded_message(chat_id, message_id)?;
         let roots = self.media_display_roots();

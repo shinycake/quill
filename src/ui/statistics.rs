@@ -94,7 +94,7 @@ impl QuillApp {
     /// post or story opened from it.
     pub(super) fn chat_statistics_panel(&self, chat_id: i64, cx: &mut Context<Self>) -> AnyElement {
         let page = self
-            .session()
+            .window_session()
             .map(|s| s.groups.stats.page(chat_id))
             .unwrap_or_default();
         let body = match page {
@@ -113,7 +113,7 @@ impl QuillApp {
     }
 
     fn statistics_overview(&self, chat_id: i64, cx: &mut Context<Self>) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let is_channel = session
             .and_then(|s| s.chats.get(&chat_id))
             .is_some_and(|chat| {
@@ -322,7 +322,7 @@ impl QuillApp {
         rows: Vec<(i64, String)>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let roots = self.media_display_roots();
         let mut list = div().flex().flex_col().gap_1().child(section_title(title));
         for (index, (user_id, status)) in rows.into_iter().enumerate() {
@@ -359,12 +359,12 @@ impl QuillApp {
         };
         let is_dark = super::chat_theme::is_dark_palette();
         let other_theme = self
-            .session()
+            .window_session()
             .and_then(|session| session.groups.chat_statistics.get(&chat_id))
             .is_some_and(|fetch| {
                 matches!(fetch, ChatStatisticsFetch::Loaded { is_dark: held, .. } if *held != is_dark)
             });
-        if !other_theme || self.clients.live.as_ref().is_none() {
+        if !other_theme || self.window_client().is_none() {
             return false;
         }
         // Only a request that went out is progress: a refusal leaves the
@@ -377,7 +377,7 @@ impl QuillApp {
     pub(super) fn refresh_statistics(&mut self, chat_id: i64, cx: &mut Context<Self>) -> bool {
         let is_dark = super::chat_theme::is_dark_palette();
         let mut sent = false;
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match live
                 .driver
                 .refresh_chat_statistics(ChatId(chat_id), is_dark)

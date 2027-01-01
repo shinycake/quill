@@ -67,7 +67,7 @@ impl QuillApp {
     fn demo_call_add_people(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let query = std::env::var("QUILL_DEMO_QUERY").unwrap_or_default();
         self.demo_high_contrast(cx);
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             let sink: Arc<dyn DiagnosticSink> = self.demo_ui.sink.clone();
             seed_video_call(session, false, &sink, &self.demo_ui.seq);
@@ -81,7 +81,7 @@ impl QuillApp {
         // `QUILL_DEMO_SECOND_CALL=1`: no box; a second call rings in and
         // the call window shows its card (`swap_call_window_card`).
         if std::env::var("QUILL_DEMO_SECOND_CALL").is_ok_and(|v| v == "1") {
-            if let Some(session) = self.clients.demo.as_deref_mut() {
+            if let Some(session) = self.main_demo_mut() {
                 session.calls.second_call = quill::state::SecondCall::Prompt {
                     call_id: CALL + 1,
                     user_id: 4511,

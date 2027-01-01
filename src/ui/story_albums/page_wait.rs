@@ -53,7 +53,7 @@ impl QuillApp {
             | PageWait::SavingPickerPartly { requests, .. } => requests.clone(),
         };
         let waits = !matches!(page.wait, PageWait::Idle);
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let delete_answer = deleting.map(|request| answer(&session.stories.page_ops, &[request]));

@@ -63,7 +63,7 @@ impl QuillApp {
     ) -> Option<Entity<SliderState>> {
         self.live_story_shown()?;
         let call_id = self
-            .session()?
+            .window_session()?
             .calls
             .story_stream
             .as_ref()
@@ -76,7 +76,13 @@ impl QuillApp {
     /// of the story's age (tdesktop `Header::setVideoStreamViewers`).
     pub(super) fn live_story_viewers(&self) -> Option<u32> {
         self.live_story_shown()?;
-        Some(self.session()?.calls.story_stream.as_ref()?.viewer_count)
+        Some(
+            self.window_session()?
+                .calls
+                .story_stream
+                .as_ref()?
+                .viewer_count,
+        )
     }
 
     /// The header's sound toggle (tdesktop's volume button) and PiP: the
@@ -87,7 +93,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         self.live_story_shown()?;
-        let call = self.session()?.calls.story_stream.as_ref()?;
+        let call = self.window_session()?.calls.story_stream.as_ref()?;
         let muted = self.live_story_muted();
         let view = cx.entity().downgrade();
         let pip_view = view.clone();
@@ -154,7 +160,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Option<PictureOverlay> {
         let failed = self
-            .session()
+            .window_session()
             .and_then(|s| s.calls.story_stream.as_ref())
             .is_some_and(ActiveGroupCall::join_failed);
         let input = if failed {
@@ -192,7 +198,7 @@ impl QuillApp {
     /// The watched live story's feed: the driver's (the stream, or the
     /// presenter's camera or screen), or the demo fixture's.
     pub(crate) fn live_story_sink(&self) -> Option<LiveSink> {
-        match self.clients.live.as_ref() {
+        match self.window_client() {
             Some(live) => live
                 .driver
                 .live_story_live_key()
@@ -227,7 +233,7 @@ impl QuillApp {
         }
         let key = item.chat_id.0;
         let player = self.live_story_player(cx);
-        let session = self.session()?;
+        let session = self.window_session()?;
         let live = session.stories.live.as_ref()?;
         let call = session
             .calls

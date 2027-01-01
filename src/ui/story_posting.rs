@@ -171,17 +171,17 @@ fn now_millis() -> u64 {
 impl QuillApp {
     /// The account's own folder; `None` in a demo, which keeps nothing.
     pub(super) fn story_account_root(&self) -> Option<PathBuf> {
-        if self.clients.demo.as_deref().is_some() {
+        if self.main_demo().is_some() {
             return None;
         }
-        let account = self.session()?.account.clone();
+        let account = self.window_session()?.account.clone();
         safe_app_root().map(|root| AccountPaths::for_root(&root, &account).root)
     }
 
     /// The account's drafts, read at first use. `None` with no account (or
     /// in a demo, whose drafts are set by the demo).
     pub(super) fn story_drafts(&mut self) -> Option<&mut StoryDrafts> {
-        if self.stories.posting.drafts.is_none() && self.clients.demo.as_deref().is_none() {
+        if self.stories.posting.drafts.is_none() && self.main_demo().is_none() {
             let root = self.story_account_root()?;
             let (drafts, expired) =
                 StoryDrafts::load(folder_in(&root), super::format_helpers::now_unix_secs());
@@ -226,14 +226,14 @@ impl QuillApp {
     /// channel the user owns or administers (the `canPostStory` check
     /// before the post has the final word).
     pub(super) fn can_post_story_to(&self, chat: ChatId) -> bool {
-        self.session()
+        self.window_session()
             .and_then(|s| s.chats.get(&chat.0))
             .is_some_and(|summary| summary.is_channel() && summary.is_admin_or_creator())
     }
 
     /// The draft poster key of a chat: `None` for the user's own stories.
     fn draft_poster(&self, poster: ChatId) -> Option<i64> {
-        let me = self.session().and_then(|s| s.my_user_id);
+        let me = self.window_session().and_then(|s| s.my_user_id);
         (Some(poster.0) != me).then_some(poster.0)
     }
 
@@ -610,7 +610,7 @@ impl QuillApp {
         if own && let Some(root) = self.story_account_root() {
             quill::story_privacy::save(&root, &saved);
         }
-        if let (Some(draft), Some(session)) = (draft, self.session_mut()) {
+        if let (Some(draft), Some(session)) = (draft, self.window_session_mut()) {
             session.stories.uploads.set_draft(request, draft);
         }
         self.end_story_composer(cx);

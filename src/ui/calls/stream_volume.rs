@@ -165,9 +165,9 @@ impl QuillApp {
     }
 
     pub(crate) fn stream_volume_shown(&self, call_id: Option<i32>) -> bool {
-        match self.clients.live.as_ref() {
+        match self.main_client() {
             Some(live) => call_id.is_some_and(|id| live.driver.stream_has_volume(id)),
-            None => self.clients.demo.as_deref().is_some(),
+            None => self.main_demo().is_some(),
         }
     }
 
@@ -253,7 +253,7 @@ impl QuillApp {
             return false;
         }
         let call_id = self
-            .session()
+            .main_session()
             .and_then(|s| s.calls.story_stream.as_ref())
             .map(|call| call.id);
         self.step_stream_volume(step, call_id, cx)
