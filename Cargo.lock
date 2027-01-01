@@ -7349,6 +7349,7 @@ dependencies = [
  "tar",
  "thiserror 2.0.24",
  "tiny-skia",
+ "tinyasr",
  "tracing",
  "tray-icon",
  "tungstenite",
@@ -9444,6 +9445,10 @@ dependencies = [
  "bytemuck",
  "strict-num",
 ]
+
+[[package]]
+name = "tinyasr"
+version = "0.1.0"
 
 [[package]]
 name = "tinystr"
