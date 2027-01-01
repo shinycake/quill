@@ -17,11 +17,11 @@ use std::time::Duration;
 
 impl Rig {
     /// The dictation button.
-    pub(super) fn dictate(&mut self) {
+    pub(in crate::ui) fn dictate(&mut self) {
         self.act(|app, _, cx| app.toggle_dictation(cx));
     }
 
-    pub(super) fn hear_in(&mut self, text: &str, language: &str, stage: Stage) {
+    pub(in crate::ui) fn hear_in(&mut self, text: &str, language: &str, stage: Stage) {
         let output = Output::of(text, language, KnownBy::Speech, stage);
         self.act(|app, _, _| {
             let words = app.words().expect("a dictation");
@@ -31,16 +31,16 @@ impl Rig {
         frames(&mut self.live.vcx);
     }
 
-    pub(super) fn hear(&mut self, text: &str) {
+    pub(in crate::ui) fn hear(&mut self, text: &str) {
         self.hear_in(text, "en", Stage::Listening);
     }
 
     /// The last words came.
-    pub(super) fn settle(&mut self, text: &str) {
+    pub(in crate::ui) fn settle(&mut self, text: &str) {
         self.hear_in(text, "en", Stage::Settled);
     }
 
-    pub(super) fn set_field(&mut self, text: &str, selection: Range<usize>) {
+    pub(in crate::ui) fn set_field(&mut self, text: &str, selection: Range<usize>) {
         self.act(|app, window, cx| {
             app.composer.update(cx, |input, cx| {
                 input.set_value(text.to_owned(), window, cx);
@@ -69,12 +69,12 @@ impl Rig {
         })
     }
 
-    pub(super) fn type_in(&mut self, text: &str) {
+    pub(in crate::ui) fn type_in(&mut self, text: &str) {
         self.live.vcx.simulate_input(text);
         frames(&mut self.live.vcx);
     }
 
-    pub(super) fn press(&mut self, keys: &str) {
+    pub(in crate::ui) fn press(&mut self, keys: &str) {
         self.live.vcx.update(|window, cx| window.press(keys, cx));
         frames(&mut self.live.vcx);
     }

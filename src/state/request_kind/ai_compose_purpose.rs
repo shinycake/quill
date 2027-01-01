@@ -24,6 +24,7 @@ impl AiComposePurpose {
             | Self::BoxFix
             | Self::ApplyInPlace
             | Self::PolishDictation
+            | Self::TouchUp
             | Self::CreateStyle
             | Self::EditStyle
             | Self::DeleteStyle

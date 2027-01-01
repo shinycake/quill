@@ -209,7 +209,7 @@ impl LiveText {
         let mode = match (&self.polish, paused) {
             (Polish::Asked { .. }, _) => Mode::Polishing,
             (Polish::Idle, true) => Mode::Paused {
-                ai: self.ai_chat.is_some(),
+                ai: self.ai_chat.is_some() && quill::ai_compose::prefs::tools_on(),
                 restorable: matches!(self.body, Body::Polished { .. }),
             },
             (Polish::Idle, false) => Mode::Speaking,
@@ -502,6 +502,13 @@ impl QuillApp {
             };
         }
         cx.notify();
+    }
+
+    /// AI tools were switched off: the rewrite is not waited for.
+    pub(in crate::ui) fn drop_live_polish(&mut self) {
+        if let Some(live) = self.recording.live_text_mut() {
+            live.polish = Polish::Idle;
+        }
     }
 
     fn give_up_polish(&mut self, request: RequestId, cx: &mut Context<Self>) {

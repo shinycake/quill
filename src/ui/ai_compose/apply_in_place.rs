@@ -32,7 +32,10 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.shortcut_blocked(window, cx) || self.chat_ui.rich.editor_open() {
+        if self.shortcut_blocked(window, cx)
+            || self.chat_ui.rich.editor_open()
+            || !prefs::tools_on()
+        {
             return false;
         }
         let Some(chat_id) = self.writable_open_chat() else {

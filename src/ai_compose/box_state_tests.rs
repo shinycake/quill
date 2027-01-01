@@ -438,20 +438,16 @@ fn a_translate_style_the_server_dropped_asks_again() {
 }
 
 #[test]
-fn ai_button_needs_styles_three_lines_and_real_text() {
+fn the_ai_button_needs_one_letter_and_nothing_else() {
     let cases = [
-        ("one\ntwo\nthree", 3, true, 4096, true),
-        ("one\ntwo\nthree", 2, true, 4096, false),
-        ("one\ntwo\nthree", 3, false, 4096, false),
-        ("   \n\t\n ", 3, true, 4096, false),
-        ("😀😀", 3, true, 3, false),
-        ("😀😀", 3, true, 4, true),
+        ("a", 4096, true),
+        ("one line", 4096, true),
+        ("", 4096, false),
+        ("   \n\t\n ", 4096, false),
+        ("😀😀", 3, false),
+        ("😀😀", 4, true),
     ];
-    for (text, lines, has_styles, max, expected) in cases {
-        assert_eq!(
-            ai_button_visible(text, lines, has_styles, max),
-            expected,
-            "{text:?} lines {lines} styles {has_styles} max {max}"
-        );
+    for (text, max, expected) in cases {
+        assert_eq!(ai_button_visible(text, max), expected, "{text:?} max {max}");
     }
 }

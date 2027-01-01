@@ -1,11 +1,13 @@
 //! The composer's AI button (tdesktop compose_ai_button_factory.cpp and
-//! history_view_compose_ai_button.cpp): "AI" with a sparkle that blinks
-//! out and back in when the button appears, at the top of the attach
-//! column, with a one-time hint above it.
+//! history_view_compose_ai_button.cpp): a sparkle that blinks out and back
+//! in when the button appears, with a one-time hint above it. Where tdesktop
+//! waits for three lines, it is there from the first letter, always in the
+//! same place, and opens a menu (`touch_up`).
 
 use crate::ui::app::QuillApp;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
+use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu, PopupMenuItem};
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -46,39 +48,37 @@ pub(super) fn hint_bubble(text: &'static str, cx: &App) -> Div {
 }
 
 impl QuillApp {
-    /// tdesktop `HasEnoughLinesForAi` while the recorder is hidden. The kit
-    /// field reports no wrapped line count, so lines are the draft's
-    /// newline-separated lines.
     fn ai_compose_button_wanted(&self, cx: &App) -> bool {
         let Some(session) = self.window_session() else {
             return false;
         };
-        if session.open_chat_id().is_none()
-            || self.recording_active()
-            || self.chat_ui.rich.editor_open()
-        {
+        // A dictation's "Enhance" opens the same menu: never both.
+        if self.words_shown().is_some() {
             return false;
         }
         let text = self.composer.read(cx).value();
         let max = usize::try_from(session.messages.message_text_length_max).unwrap_or(0);
-        ai_button_visible(
-            &text,
-            text.lines().count(),
-            !session.messages.ai_compose.styles.is_empty(),
-            max,
-        )
+        ai_button_visible(&text, max)
     }
 
+    /// The AI button's place beside the dictation button. It is there while
+    /// AI tools are, so the button appearing with the first letter moves
+    /// neither the text nor the caret.
     pub(in crate::ui) fn ai_compose_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        // Decided for the composer in place as the button draws: a chat
-        // window's field, not the main window's the upkeep looked at.
-        // The window's own composer remembers when its button appeared (the
-        // sparkle blinks from there, as tdesktop restarts it on every show)
-        // and forgets when the button is not drawn.
         let since = &self.composer_ui.ai_button_since;
-        if !self.ai_compose_button_wanted(cx) {
+        if !self.ai_tools_here() || self.recording_active() || self.shown_rich_draft().is_some() {
             since.set(None);
             return None;
+        }
+        let sizes = self.shape().composer_button();
+        let place = div()
+            .relative()
+            .flex_none()
+            .w(px(sizes.width))
+            .debug_selector(|| "composer-ai-place".into());
+        if !self.ai_compose_button_wanted(cx) {
+            since.set(None);
+            return Some(place.into_any_element());
         }
         let shown_at = since.get().unwrap_or_else(|| {
             let now = Instant::now();
@@ -86,53 +86,82 @@ impl QuillApp {
             now
         });
         let elapsed = shown_at.elapsed();
-        let reduce_motion = cx.reduce_motion();
-        if !reduce_motion && elapsed < BLINK {
+        // A window in the background gets no ticks.
+        let still = cx.reduce_motion() || !self.frame.window_active.get();
+        if !still && elapsed < BLINK {
             self.request_animation_tick(60, cx);
         }
-        let sparkle = cx
-            .theme()
-            .primary
-            .opacity(sparkle_opacity(elapsed, reduce_motion));
+        let sparkle = cx.theme().primary.opacity(sparkle_opacity(elapsed, still));
         let hint = !prefs::current().tooltip_hidden;
-        let button = Button::new("composer-ai")
+        let menu = self.ai_menu(false, cx);
+        let button = crate::ui::chrome::bars::field_button(Button::new("composer-ai"), sizes)
             .ghost()
-            .small()
-            .compact()
-            .label(tr(keys::Q_AI_COMPOSE_BUTTON))
-            .child(
-                Icon::new(IconName::Sparkles)
-                    .size(px(12.))
-                    .text_color(sparkle),
-            )
+            .icon(Icon::new(IconName::Sparkles).text_color(sparkle))
+            .tooltip(tr(keys::AI_COMPOSE_TITLE))
             .accessibility_label(tr(keys::AI_COMPOSE_TITLE))
-            .on_click(cx.listener(|this, _, window, cx| this.open_ai_compose(window, cx)));
+            .dropdown_menu(move |popup, _, _| menu(popup));
+        let hide = self.scoped_app(cx);
         Some(
-            div()
-                .relative()
-                .debug_selector(|| "composer-ai".into())
-                .when(hint, |wrap| {
-                    wrap.child(
-                        deferred(
-                            anchored()
-                                .anchor(Anchor::BottomLeft)
-                                .snap_to_window_with_margin(px(8.))
-                                .child(
-                                    hint_bubble(tr(keys::AI_COMPOSE_TOOLTIP), cx)
-                                        .mb_1()
-                                        .max_w(px(260.)),
-                                ),
-                        )
-                        .with_priority(1),
-                    )
-                })
-                .child(button)
+            place
+                .child(
+                    div()
+                        .id("composer-ai-wrap")
+                        .debug_selector(|| "composer-ai".into())
+                        .child(button)
+                        .context_menu(move |menu, _, _| {
+                            let hide = hide.clone();
+                            menu.item(PopupMenuItem::new(tr(keys::Q_AI_TOOLS_HIDE)).on_click(
+                                move |_, _, cx| {
+                                    let _ = hide.update(cx, |this, cx| this.hide_ai_tools(cx));
+                                },
+                            ))
+                        }),
+                )
+                .when(hint, |wrap| wrap.child(Self::ai_hint(cx)))
                 .into_any_element(),
         )
     }
 
-    /// The attach button with the AI button above it: tdesktop puts the AI
-    /// button at the top of the attach column of a grown field.
+    /// The one-time hint over the button: closed here or gone with the
+    /// first use, for good. It takes no keyboard.
+    fn ai_hint(cx: &mut Context<Self>) -> AnyElement {
+        let bubble = hint_bubble("", cx)
+            .mb_1()
+            .w(px(260.))
+            .flex()
+            .items_start()
+            .gap_2()
+            .child(div().flex_1().min_w_0().child(tr(keys::AI_COMPOSE_TOOLTIP)))
+            .child(
+                Button::new("composer-ai-hint-close")
+                    .icon(IconName::Close)
+                    .ghost()
+                    .xsmall()
+                    .flex_none()
+                    .accessibility_label(tr(keys::CLOSE))
+                    .on_click(cx.listener(|_, _, _, cx| {
+                        prefs::update(|prefs| prefs.tooltip_hidden = true);
+                        cx.notify();
+                    })),
+            );
+        // Its lower right corner stands on the button's upper right one.
+        div()
+            .absolute()
+            .top_0()
+            .right_0()
+            .child(
+                deferred(
+                    anchored()
+                        .anchor(Anchor::BottomRight)
+                        .snap_to_window_with_margin(px(8.))
+                        .child(bubble),
+                )
+                .with_priority(1),
+            )
+            .into_any_element()
+    }
+
+    /// The attach button, with a rich draft's discard button above it.
     pub(in crate::ui) fn ai_compose_attach_column(
         &self,
         attach: AnyElement,
@@ -141,12 +170,7 @@ impl QuillApp {
         v_flex()
             .self_stretch()
             .items_center()
-            // A rich draft's discard button takes the AI button's place
-            // (tdesktop `updateDiscardRichDraftGeometry`).
-            .children(
-                self.rich_draft_discard_button(cx)
-                    .or_else(|| self.ai_compose_button(cx)),
-            )
+            .children(self.rich_draft_discard_button(cx))
             .child(div().flex_1())
             .child(attach)
             .into_any_element()

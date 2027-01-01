@@ -85,7 +85,12 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let mut text = state.read(cx).value();
-        if matches!(event, InputEvent::Change) && self.words_wrote(&text) {
+        if matches!(event, InputEvent::Change) {
+            self.follow_touched(&text, state.read(cx).selected_range().end);
+        }
+        if matches!(event, InputEvent::Change)
+            && (self.words_wrote(&text) || self.touch_wrote(&text))
+        {
             self.dictated_into_field(&text, cx);
             return;
         }

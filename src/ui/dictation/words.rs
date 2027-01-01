@@ -16,10 +16,11 @@ use crate::ui::recording_state::{CaptureFor, StartId};
 use crate::ui::status_note::StatusNote;
 use gpui_base::input::DictatedWrite;
 use gpui_kit::*;
+use quill::ai_compose::TouchUp;
 use quill::dictation::field::FieldWords;
 use quill::dictation::mic::{FieldMic, MicEnd};
 use quill::dictation::worker::{AudioTap, Fault, KnownBy, MAX_SAMPLES, Output, Recognizer, Stage};
-use quill::ids::{AccountId, ChatId};
+use quill::ids::AccountId;
 use quill::lang::{keys, tr};
 use quill::send_rights::SendKind;
 use quill::voice::MicFault;
@@ -51,8 +52,6 @@ pub(in crate::ui) struct Dictation {
     /// Which undo entry the words belong to.
     step: u64,
     pub(super) account: AccountId,
-    /// The chat, unless it is secret: what AI may be sent goes there.
-    pub(super) ai_chat: Option<ChatId>,
     _watch: Task<()>,
 }
 
@@ -76,8 +75,10 @@ pub(super) enum Ear {
 }
 
 /// What follows the last words.
-pub(super) enum Then {
+pub(in crate::ui) enum Then {
     Rest,
+    /// The dictated text goes to AI, as asked.
+    TouchUp(TouchUp),
     /// The message goes out, once.
     Send(SendOnce),
 }
@@ -113,7 +114,7 @@ impl Lease {
 
 /// What the dictation button and the row over the field show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum WordsShown {
+pub(in crate::ui) enum WordsShown {
     /// The microphone is being opened.
     BeforeMic,
     Listening,
@@ -168,7 +169,7 @@ impl QuillApp {
         self.chat_ui.words.as_deref()
     }
 
-    pub(super) fn words_shown(&self) -> Option<WordsShown> {
+    pub(in crate::ui) fn words_shown(&self) -> Option<WordsShown> {
         let starting = self.recording.opening_for(CaptureFor::Words)
             && self.recording.opening_origin() == Some(self.windows.here());
         if starting {
@@ -319,7 +320,6 @@ impl QuillApp {
                 this.set_note(StatusNote::info(tr(keys::Q_DICTATION_LIMIT)));
             });
         });
-        let ai_chat = self.open_chat_id().filter(|_| !self.open_chat_is_secret());
         let mut words = FieldWords::default();
         let output = recognizer.output();
         words.set_language(&output.language);
@@ -340,7 +340,6 @@ impl QuillApp {
             selection,
             step: self.recording.next_step(),
             account,
-            ai_chat,
             _watch: self.watch_words(cx),
         }));
         cx.notify();
@@ -440,8 +439,13 @@ impl QuillApp {
             .map(|(_, handle)| handle)
     }
 
-    /// The field is written in its own window, which a task has to enter.
-    fn write_words_soon(&mut self, cx: &mut Context<Self>) {
+    /// Run `run` in the window in place, once this update is over: a task or
+    /// a listener without a window has to enter it.
+    pub(in crate::ui) fn in_own_window(
+        &mut self,
+        cx: &mut Context<Self>,
+        run: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
         let handle = self.window_handle_here();
         let app = self.scoped_app(cx);
         if let Some(handle) = handle {
@@ -450,10 +454,14 @@ impl QuillApp {
             // window-client: the same.
             cx.defer(move |cx| {
                 let _ = handle.update(cx, |_, window, cx| {
-                    let _ = app.update(cx, |this, cx| this.write_words(window, cx));
+                    let _ = app.update(cx, |this, cx| run(this, window, cx));
                 });
             });
         }
+    }
+
+    fn write_words_soon(&mut self, cx: &mut Context<Self>) {
+        self.in_own_window(cx, Self::write_words);
     }
 
     /// Bring the field to what was heard. Waits while a composition is open
@@ -554,7 +562,8 @@ impl QuillApp {
                 self.chat_ui.words = None;
                 self.submit_from_send_button(once, window, cx);
             }
-            Then::Rest if nothing => {
+            Then::TouchUp(touch) if !nothing => self.touch_up(touch, window, cx),
+            Then::Rest | Then::TouchUp(_) if nothing => {
                 let heard = self
                     .words()
                     .is_some_and(|words| !words.output.words.is_empty());
@@ -563,7 +572,7 @@ impl QuillApp {
                     self.set_note(StatusNote::silent(tr(keys::Q_DICTATION_NOTHING)));
                 }
             }
-            Then::Rest => {}
+            Then::Rest | Then::TouchUp(_) => {}
         }
     }
 
@@ -580,9 +589,22 @@ impl QuillApp {
         self.finish_dictation(Then::Rest, cx);
     }
 
-    fn finish_dictation(&mut self, then: Then, cx: &mut Context<Self>) {
+    /// Close the microphone; `then` follows the last words. `false` when it
+    /// is not open and no last words are coming.
+    pub(in crate::ui) fn finish_dictation(&mut self, then: Then, cx: &mut Context<Self>) -> bool {
+        if let Some(Ear::Finishing { then: after, .. }) = self
+            .chat_ui
+            .words
+            .as_deref_mut()
+            .map(|words| &mut words.stage)
+        {
+            if matches!(after, Then::Rest) {
+                *after = then;
+            }
+            return true;
+        }
         if !self.words().is_some_and(Dictation::is_listening) {
-            return;
+            return false;
         }
         let timer = cx.background_executor().timer(LAST_WORDS);
         let window = self.window_handle_here();
@@ -605,6 +627,34 @@ impl QuillApp {
         }
         self.write_words_soon(cx);
         cx.notify();
+        true
+    }
+
+    /// The bytes of the field that were dictated.
+    pub(in crate::ui) fn words_region(&self) -> Option<std::ops::Range<usize>> {
+        self.words()?.region()
+    }
+
+    /// AI replaced the bytes `at` of the field by `len` others; it holds
+    /// `text` now.
+    pub(in crate::ui) fn words_rewritten(
+        &mut self,
+        at: std::ops::Range<usize>,
+        len: usize,
+        text: &str,
+    ) {
+        if let Some(words) = self.chat_ui.words.as_deref_mut() {
+            if words
+                .region()
+                .is_some_and(|region| at.start <= region.start && region.end <= at.end)
+            {
+                words.words.rewritten(at, len);
+                words.field = text.to_owned();
+            } else {
+                let end = words.selection.end;
+                words.follow_hand(text, &(end..end));
+            }
+        }
     }
 
     /// Stop the dictation of whichever window has one: a call, a recording,
@@ -628,24 +678,19 @@ impl QuillApp {
         once: &SendOnce,
         cx: &mut Context<Self>,
     ) -> bool {
-        match self
+        if let Some(Ear::Finishing { then, .. }) = self
             .chat_ui
             .words
             .as_deref_mut()
             .map(|words| &mut words.stage)
         {
-            Some(Ear::Open { .. }) => {
-                self.finish_dictation(Then::Send(*once), cx);
-                true
+            // Send counts for more than what was to follow.
+            if !matches!(then, Then::Send(_)) {
+                *then = Then::Send(*once);
             }
-            Some(Ear::Finishing { then, .. }) => {
-                if matches!(then, Then::Rest) {
-                    *then = Then::Send(*once);
-                }
-                true
-            }
-            Some(Ear::Closed) | None => false,
+            return true;
         }
+        self.finish_dictation(Then::Send(*once), cx)
     }
 
     /// The field holds this dictation's own writing, not something the

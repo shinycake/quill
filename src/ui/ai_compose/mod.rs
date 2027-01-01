@@ -19,7 +19,11 @@ mod style_icon;
 mod style_menu;
 mod style_notices;
 mod style_preview;
+mod touch_demo;
+mod touch_up;
 mod upkeep;
+
+pub(in crate::ui) use touch_up::{TouchShown, TouchedUp};
 
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
@@ -108,7 +112,7 @@ impl QuillApp {
     /// `HistoryWidget::showAiComposeBox`): a box over the draft, on the
     /// Style tab, which asks for nothing until a style is picked.
     pub(super) fn open_ai_compose(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.chat_ui.rich.editor_open() {
+        if self.chat_ui.rich.editor_open() || !quill::ai_compose::prefs::tools_on() {
             return;
         }
         let Some(conversation) = self.open_conversation() else {

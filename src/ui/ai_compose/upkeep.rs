@@ -73,6 +73,7 @@ impl QuillApp {
         self.ai_apply_in_place_upkeep(window, cx);
         self.live_text_upkeep(window, cx);
         self.words_upkeep(window, cx);
+        self.touch_up_upkeep(window, cx);
         self.ai_chat_params_upkeep(window, cx);
         self.settle_ai_auto_rewrite(window, cx);
         self.ai_transcript_notices_upkeep(window, cx);

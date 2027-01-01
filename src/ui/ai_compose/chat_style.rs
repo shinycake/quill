@@ -315,7 +315,10 @@ impl QuillApp {
         &self,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        if self.chat_ui.is_editing() || self.chat_ui.rich.editor_open() {
+        if self.chat_ui.is_editing()
+            || self.chat_ui.rich.editor_open()
+            || !quill::ai_compose::prefs::tools_on()
+        {
             return None;
         }
         let chat_id = self.open_chat_id()?;

@@ -83,30 +83,13 @@ fn footer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<FooterA
 }
 
 #[gpui_kit::test]
-fn the_button_needs_three_lines_and_styles(cx: &mut TestAppContext) {
+fn all_options_opens_the_box_on_the_style_tab(cx: &mut TestAppContext) {
     let (app, mut main) = open_main(cx);
     close_box(&app, &mut main);
-    set_draft(&app, &mut main, DRAFT);
-    assert!(main.debug_bounds("composer-ai").is_some(), "three lines");
-    set_draft(&app, &mut main, "One line is too short");
-    assert!(main.debug_bounds("composer-ai").is_none(), "one line");
-    set_draft(&app, &mut main, DRAFT);
-    app.act(&mut main, |app, cx| {
-        if let Some(session) = app.clients.main_demo_mut() {
-            session.messages.ai_compose.styles.set_server(Vec::new());
-        }
-        cx.notify();
-    });
+    set_draft(&app, &mut main, "One line is enough");
+    assert!(main.debug_bounds("composer-ai").is_some());
+    app.act_in(&mut main, |app, window, cx| app.open_ai_compose(window, cx));
     frames(&mut main);
-    assert!(main.debug_bounds("composer-ai").is_none(), "no styles");
-}
-
-#[gpui_kit::test]
-fn the_button_opens_the_box_on_the_style_tab(cx: &mut TestAppContext) {
-    let (app, mut main) = open_main(cx);
-    close_box(&app, &mut main);
-    set_draft(&app, &mut main, DRAFT);
-    click(&mut main, "composer-ai");
     assert_eq!(
         card(&app, &mut main),
         Some((AiComposeMode::Style, CardState::Idle)),

@@ -1,7 +1,7 @@
 //! Connect driver: the AI compose box, the apply-in-place shortcut and the
 //! text composition style requests (TDLib 1.8.69).
 use super::*;
-use crate::ai_compose::{AiRequest, TextCompositionParameters};
+use crate::ai_compose::{AiRequest, TextCompositionParameters, TouchUp};
 use crate::rich::RichBlock;
 use crate::state::{AiComposePurpose, ExampleAnswer, StyleLookup, StyleReply};
 use crate::telegram::requests::{
@@ -23,6 +23,10 @@ impl<S: JsonSender> ConnectDriver<S> {
         chat_id: Option<ChatId>,
         build: impl FnOnce(RequestId) -> String,
     ) -> Result<RequestId, ConnectSendError> {
+        // The one way out for these requests: off is off, whoever asks.
+        if !crate::ai_compose::prefs::tools_on() {
+            return Err(ConnectSendError::InvalidRequest);
+        }
         let extra = self.session.request(
             RequestPurpose::Messages(MessagesPurpose::AiCompose(purpose)),
             chat_id,
@@ -296,6 +300,41 @@ impl<S: JsonSender> ConnectDriver<S> {
             text.to_string(),
         );
         Ok(extra)
+    }
+
+    /// Text in the message field, rewritten where it stands. Typed or
+    /// dictated, it goes one way; the answer lands in
+    /// `AiComposeState::touch_answers` under the returned request.
+    pub fn ai_touch_up(
+        &mut self,
+        chat_id: ChatId,
+        markup: &str,
+        touch: &TouchUp,
+    ) -> Result<RequestId, ConnectSendError> {
+        let named = match touch {
+            TouchUp::Fix | TouchUp::Enhance => true,
+            TouchUp::Translate(name) | TouchUp::Style(name) => !name.is_empty(),
+        };
+        if markup.trim().is_empty() || !named {
+            return Err(ConnectSendError::InvalidRequest);
+        }
+        self.ai_compose_guard(chat_id)?;
+        self.send_ai_compose(
+            AiComposePurpose::TouchUp,
+            Some(chat_id),
+            |extra| match touch {
+                TouchUp::Fix => fix_text_with_ai(extra, markup),
+                TouchUp::Enhance => {
+                    let spoken =
+                        crate::composer_doc::ComposerDoc::from_markup(markup).to_formatted();
+                    fix_recognized_text_with_ai(extra, &spoken.text, &spoken.entities)
+                }
+                TouchUp::Translate(language) => {
+                    compose_text_with_ai(extra, markup, language, "", false)
+                }
+                TouchUp::Style(style) => compose_text_with_ai(extra, markup, "", style, false),
+            },
+        )
     }
 
     /// Dictated text that is still being recorded: "Enhance"

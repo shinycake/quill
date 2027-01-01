@@ -140,6 +140,38 @@ impl Change {
     }
 }
 
+/// A piece of a field's text kept in sight while the person goes on typing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Followed {
+    pub at: Range<usize>,
+    /// The change was inside it.
+    pub touched: bool,
+}
+
+/// Where the bytes `at` of `old` are once the person made it `new`, ending
+/// at `caret`.
+pub fn follow(at: Range<usize>, old: &str, new: &str, caret: usize) -> Followed {
+    let Some(change) = Change::between(old, new, caret) else {
+        return Followed { at, touched: false };
+    };
+    let touched = change.at < at.end && change.old_end() > at.start;
+    let inside = change.old == 0 && at.start < change.at && change.at < at.end;
+    let start = if change.at <= at.start && change.old_end() <= at.start {
+        at.start - change.old + change.new
+    } else {
+        at.start.min(change.at)
+    };
+    let end = if change.at >= at.end {
+        at.end
+    } else {
+        change.moved(at.end)
+    };
+    Followed {
+        at: start..end.max(start),
+        touched: touched || inside,
+    }
+}
+
 fn common_prefix(a: &str, b: &str) -> usize {
     a.chars()
         .zip(b.chars())

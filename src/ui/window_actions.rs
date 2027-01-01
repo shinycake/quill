@@ -434,6 +434,10 @@ fn composer_actions<E: InteractiveElement>(el: E, o: &WeakEntity<QuillApp>, scop
         app.open_code_language_dialog(window, cx);
         true
     });
+    let el = on::<_, super::actions::RewriteWithAi>(el, o, scope, |app, _, window, cx| {
+        app.open_ai_compose(window, cx);
+        true
+    });
     on::<_, ComposerPastePlain>(el, o, scope, |app, _, window, cx| {
         app.paste_plain_text(window, cx);
         true

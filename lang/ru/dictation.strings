@@ -61,3 +61,4 @@
 "qll_dictation_why_added" = "Добавлен вами";
 "qll_dictation_remove" = "Удалить {language}";
 "qll_dictation_my_languages" = "Ваши языки";
+"qll_dictation_enhance_about" = "Исправляет неверно распознанные слова. Текст отправляется ИИ Telegram.";

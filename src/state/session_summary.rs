@@ -115,7 +115,10 @@ impl Session {
     /// The summary shown in place of the message's text, if it is.
     pub fn shown_summary(&self, chat_id: ChatId, message_id: MessageId) -> Option<&SummaryText> {
         match self.message_summary(chat_id, message_id) {
-            Some(MessageSummary::Shown(summary)) => Some(summary),
+            // Without AI tools every post is its original.
+            Some(MessageSummary::Shown(summary)) if crate::ai_compose::prefs::tools_on() => {
+                Some(summary)
+            }
             _ => None,
         }
     }
@@ -177,6 +180,24 @@ impl Session {
                 language,
             })
         });
+    }
+
+    /// AI tools were switched off: a summary on its way is not waited for,
+    /// and the posts that showed one are drawn anew.
+    pub fn forget_asked_summaries(&mut self) {
+        let asked: Vec<ChatMessage> = self
+            .messages
+            .summaries
+            .entries
+            .iter()
+            .filter(|(_, summary)| matches!(summary, MessageSummary::Asking { .. }))
+            .map(|(message, _)| *message)
+            .collect();
+        for message in asked {
+            self.messages.summaries.entries.remove(&message);
+        }
+        let revision = &mut self.messages.summaries.revision;
+        *revision = revision.wrapping_add(1);
     }
 
     /// `request` failed: the button asks again, or opens Premium when the

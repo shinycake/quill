@@ -479,7 +479,6 @@ impl QuillApp {
                             row.child(self.format_menu_button(cx))
                         })
                     })
-                    .when(!show_attach, |row| row.children(self.ai_compose_button(cx)))
                     .when_some(rich_preview, |row, preview| row.child(preview))
                     // The field, or its empty seat while the
                     // send box holds it.
@@ -511,6 +510,7 @@ impl QuillApp {
                     // while there's nothing to send, Send once
                     // there is, Save when editing, the slow-mode
                     // countdown while the chat is rate-limited.
+                    .children((!boxed).then(|| self.ai_compose_button(cx)).flatten())
                     .children((!boxed).then(|| self.dictation_button(cx)).flatten())
                     .child(self.composer_send_button(show_attach, sendable, cx))
                     // Emoji for `:word` or a pointed-at word,

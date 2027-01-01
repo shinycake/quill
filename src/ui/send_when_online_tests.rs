@@ -70,8 +70,9 @@ fn the_menu_entry_sends_when_the_person_is_online(cx: &mut TestAppContext) {
     );
     let labels = send_menu(&mut rig, ALICE);
     assert!(offered(&labels), "{labels:?}");
-    // Silent, Schedule, Send when online.
-    rig.vcx.simulate_keystrokes("down down down enter");
+    // The menu opens on its checked entry, Link preview; then Rewrite with
+    // AI, and round to Silent, Schedule, Send when online.
+    rig.vcx.simulate_keystrokes("down down down down enter");
     frames(&mut rig.vcx);
     let sent = rig.sent("sendMessage").pop().expect("it went");
     assert_eq!(

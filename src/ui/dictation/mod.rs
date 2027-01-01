@@ -14,7 +14,7 @@ mod row;
 pub(super) mod setup;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
-mod tests;
+pub(super) mod tests;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 mod words_tests;

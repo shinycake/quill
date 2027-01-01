@@ -88,7 +88,7 @@ pub(in crate::ui) fn transcription_row(
             })
             .into_any_element(),
         Some(SpeechRecognition::Text { text }) => {
-            if is_secret {
+            if is_secret || !quill::ai_compose::prefs::tools_on() {
                 return div()
                     .text_sm()
                     .child(format!("“{text}”"))

@@ -16,7 +16,7 @@ impl<S: JsonSender> ConnectDriver<S> {
         chat_id: ChatId,
         message_id: MessageId,
     ) -> Result<SummaryPress, ConnectSendError> {
-        if !self.chats_path_active() || message_id.0 <= 0 {
+        if !self.chats_path_active() || message_id.0 <= 0 || !crate::ai_compose::prefs::tools_on() {
             return Err(ConnectSendError::InvalidRequest);
         }
         if self
@@ -55,6 +55,9 @@ impl<S: JsonSender> ConnectDriver<S> {
         message_id: MessageId,
         language: Option<String>,
     ) -> Result<SummaryPress, ConnectSendError> {
+        if !crate::ai_compose::prefs::tools_on() {
+            return Err(ConnectSendError::InvalidRequest);
+        }
         let request = self
             .session
             .begin_summary(chat_id, message_id, language.as_deref());

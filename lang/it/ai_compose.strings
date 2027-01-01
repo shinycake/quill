@@ -1,1 +1,9 @@
-"qll_ai_compose_button" = "IA";
+"qll_ai_compose_menu_translate" = "Traduci in {language}";
+"qll_ai_compose_menu_other_language" = "Traduci in un'altra lingua…";
+"qll_ai_compose_menu_all" = "Tutte le opzioni…";
+"qll_ai_tools" = "Strumenti IA";
+"qll_ai_tools_about" = "Riscrivere, correggere, tradurre e dare stile a ciò che scrivi o detti, e i riassunti dei post. Se disattivati, nulla viene inviato all'IA di Telegram, nemmeno nelle chat con uno stile automatico.";
+"qll_ai_tools_hide" = "Nascondi strumenti IA";
+"qll_ai_tools_hidden" = "Strumenti IA nascosti. Puoi riattivarli in Impostazioni, Chat.";
+"qll_ai_tools_are_off" = "Gli strumenti IA sono disattivati.";
+"qll_ai_tools_turn_on" = "Attiva";

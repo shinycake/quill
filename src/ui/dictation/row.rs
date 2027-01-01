@@ -8,6 +8,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::chrome::bars::field_button;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
+use gpui_kit::component::menu::DropdownMenu;
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -58,7 +59,9 @@ impl QuillApp {
 
     /// The row over the field: whether it listens, and the language.
     pub(in crate::ui) fn dictation_row(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let shown = self.words_shown()?;
+        let Some(shown) = self.words_shown() else {
+            return self.ai_row(cx);
+        };
         let state = match shown {
             WordsShown::BeforeMic => tr(keys::Q_DICTATION_STARTING),
             WordsShown::Listening => tr(keys::DICTATION_LISTENING),
@@ -107,6 +110,8 @@ impl QuillApp {
                     .child(mark)
                     .child(div().min_w_0().truncate().child(state)),
             )
+            .children(self.touch_button(cx))
+            .children(self.words_enhance(cx))
             .children(self.words_language(cx));
         // The kit's animations rest under reduced motion.
         Some(
@@ -130,5 +135,64 @@ impl QuillApp {
         let offer = missing.and_then(|base| self.missing_language_offer(account, base, cx));
         let button = self.language_button(LanguageOf::Words, account, &output.language, cx);
         offer.into_iter().chain([button]).collect()
+    }
+
+    /// The row while AI works on typed text, or wrote it.
+    fn ai_row(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let button = self.touch_button(cx)?;
+        Some(
+            div()
+                .id("ai-touch-row")
+                .debug_selector(|| "ai-touch-row".into())
+                .role(Role::Status)
+                .flex()
+                .items_center()
+                .justify_end()
+                .w_full()
+                .min_w_0()
+                .child(button)
+                .into_any_element(),
+        )
+    }
+
+    /// "Enhance" with the AI menu behind it, once there are words. It stands
+    /// in for the AI button, which is not there meanwhile.
+    fn words_enhance(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.ai_tools_here() || self.words_region().is_none() {
+            return None;
+        }
+        let menu = self.ai_menu(true, cx);
+        let working = self.touch_shown() == Some(crate::ui::ai_compose::TouchShown::Rewriting);
+        Some(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .child(
+                    Button::new("dictation-enhance")
+                        .label(tr(keys::DICTATION_ENHANCE))
+                        .icon(IconName::Sparkles)
+                        .ghost()
+                        .xsmall()
+                        .disabled(working)
+                        // Said before the first press: this goes to Telegram.
+                        .tooltip(tr(keys::Q_DICTATION_ENHANCE_ABOUT))
+                        .accessibility_label(tr(keys::DICTATION_ENHANCE))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.touch_up(quill::ai_compose::TouchUp::Enhance, window, cx);
+                        })),
+                )
+                .child(
+                    Button::new("dictation-styles")
+                        .icon(IconName::ChevronDown)
+                        .ghost()
+                        .xsmall()
+                        .disabled(working)
+                        .tooltip(tr(keys::AI_COMPOSE_STYLE_TOOLTIP))
+                        .accessibility_label(tr(keys::AI_COMPOSE_STYLE_TOOLTIP))
+                        .dropdown_menu(move |popup, _, _| menu(popup)),
+                )
+                .into_any_element(),
+        )
     }
 }

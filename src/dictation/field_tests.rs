@@ -317,3 +317,26 @@ fn nothing_typed_is_ever_lost() {
         assert_eq!(marks, typed, "round {round}: {}", it.text);
     }
 }
+
+#[test]
+fn a_followed_piece_moves_with_the_text_around_it() {
+    let text = "one two three";
+    let (at, piece) = (4..7, |text: &str, one: &Followed| {
+        text[one.at.clone()].to_owned()
+    });
+    for (new, caret, touched, want) in [
+        ("ZZ one two three", 3, false, "two"),
+        ("one two three four", 18, false, "two"),
+        ("one two, three", 8, false, "two"),
+        ("two three", 0, false, "two"),
+        ("one tXwo three", 6, true, "tXwo"),
+        ("one three", 4, true, ""),
+    ] {
+        let one = follow(at.clone(), text, new, caret);
+        assert_eq!(
+            (one.touched, piece(new, &one).as_str()),
+            (touched, want),
+            "{new}"
+        );
+    }
+}

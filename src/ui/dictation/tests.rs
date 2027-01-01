@@ -21,13 +21,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 const ALICE: ChatId = ChatId(81);
 
-pub(super) struct Rig {
-    pub(super) live: Live,
+pub(in crate::ui) struct Rig {
+    pub(in crate::ui) live: Live,
     /// Recordings that asked for a recognizer.
     starts: Arc<AtomicUsize>,
 }
 
-pub(super) fn english() -> Vec<Installed> {
+pub(in crate::ui) fn english() -> Vec<Installed> {
     vec![
         installed("vad", Kind::Voice, &[]),
         installed("lid", Kind::Language, &[]),
@@ -38,7 +38,7 @@ pub(super) fn english() -> Vec<Installed> {
 
 impl Rig {
     /// Signed in, dictation offered, `shelf` installed, a group open.
-    pub(super) fn new(cx: &mut TestAppContext, shelf: Vec<Installed>) -> Self {
+    pub(in crate::ui) fn new(cx: &mut TestAppContext, shelf: Vec<Installed>) -> Self {
         let mut live = Live::new(cx);
         let starts = Arc::new(AtomicUsize::new(0));
         let counted = starts.clone();
@@ -63,7 +63,7 @@ impl Rig {
         Self { live, starts }
     }
 
-    pub(super) fn act<R>(
+    pub(in crate::ui) fn act<R>(
         &mut self,
         f: impl FnOnce(&mut QuillApp, &mut gpui_kit::Window, &mut gpui_kit::Context<QuillApp>) -> R,
     ) -> R {
@@ -72,7 +72,21 @@ impl Rig {
         out
     }
 
-    pub(super) fn record(&mut self) {
+    /// A secret chat with Alice, open.
+    pub(in crate::ui) fn open_secret_chat(&mut self) {
+        self.live.take(
+            json!({"@type": "updateSecretChat", "secret_chat": {"@type": "secretChat", "id": 5,
+            "user_id": 81, "state": {"@type": "secretChatStateReady"}, "is_outbound": true,
+            "key_hash": "", "layer": 144}}),
+        );
+        self.live.take(private_chat(
+            -5,
+            json!({"@type": "chatTypeSecret", "secret_chat_id": 5, "user_id": 81}),
+        ));
+        self.live.open(ChatId(-5));
+    }
+
+    pub(in crate::ui) fn record(&mut self) {
         self.act(|app, _, cx| app.start_voice_capture(CaptureFor::Message, cx));
         self.look(|app| assert!(app.recording_active(), "the voice message records"));
     }
@@ -89,7 +103,7 @@ impl Rig {
         self.act(|app, _, cx| app.toggle_record_pause(cx));
     }
 
-    pub(super) fn look<R>(&mut self, f: impl FnOnce(&QuillApp) -> R) -> R {
+    pub(in crate::ui) fn look<R>(&mut self, f: impl FnOnce(&QuillApp) -> R) -> R {
         self.live.app.peek(&self.live.vcx, |app, _| f(app))
     }
 
@@ -116,7 +130,7 @@ impl Rig {
         frames(&mut self.live.vcx);
     }
 
-    pub(super) fn sent_texts(&mut self) -> Vec<String> {
+    pub(in crate::ui) fn sent_texts(&mut self) -> Vec<String> {
         self.live
             .sent("sendMessage")
             .iter()
@@ -125,7 +139,7 @@ impl Rig {
             .collect()
     }
 
-    pub(super) fn composer(&mut self) -> String {
+    pub(in crate::ui) fn composer(&mut self) -> String {
         self.live.app.peek(&self.live.vcx, |app, cx| {
             app.composer.read(cx).value().to_string()
         })
@@ -337,16 +351,7 @@ fn an_answer_for_a_resumed_recording_is_dropped(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_secret_chats_text_never_goes_to_ai(cx: &mut TestAppContext) {
     let mut rig = Rig::new(cx, english());
-    rig.live.take(
-        json!({"@type": "updateSecretChat", "secret_chat": {"@type": "secretChat", "id": 5,
-        "user_id": 81, "state": {"@type": "secretChatStateReady"}, "is_outbound": true,
-        "key_hash": "", "layer": 144}}),
-    );
-    rig.live.take(private_chat(
-        -5,
-        json!({"@type": "chatTypeSecret", "secret_chat_id": 5, "user_id": 81}),
-    ));
-    rig.live.open(ChatId(-5));
+    rig.open_secret_chat();
     rig.record();
     rig.say("between us", Stage::Listening);
     rig.pause();

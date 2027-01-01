@@ -277,7 +277,9 @@ impl QuillApp {
     pub(in crate::ui) fn send_options_state(&self) -> SendOptionsState {
         let chat_id = self.open_chat_id();
         let secret = self.open_chat_is_secret();
-        let has_ai_chat_style = !secret
+        let tools = quill::ai_compose::prefs::tools_on();
+        let has_ai_chat_style = tools
+            && !secret
             && chat_id.is_some_and(|id| {
                 self.window_session().is_some_and(|s| {
                     s.messages
@@ -286,12 +288,8 @@ impl QuillApp {
                         .is_some()
                 })
             });
-        let ai_compose_available = !secret
-            && !self.chat_ui.rich.editor_open()
-            && chat_id.is_some()
-            && self
-                .window_session()
-                .is_some_and(|s| !s.messages.ai_compose.styles.is_empty());
+        let ai_compose_available =
+            tools && !secret && !self.chat_ui.rich.editor_open() && chat_id.is_some();
         SendOptionsState {
             silent: self.composer_effective_silent(),
             preview_off: self.pending_send().preview.disabled,
@@ -653,100 +651,104 @@ impl QuillApp {
         // `composeRichMessageWithAi` on them; "Create" treats the
         // draft as the prompt for `createRichMessageWithAi` and the
         // created blocks replace the draft.
-        buttons = buttons.child(
-            Button::new("rich-ai-fix")
-                .label(tr(keys::Q_CHAT_FIX))
-                .ghost()
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.run_ai_composer_action(
-                        cx,
-                        tr(keys::Q_CHAT_AI_FIXING_THE_TEXT),
-                        |live, chat_id, text| live.driver.fix_text_with_ai(chat_id, text),
-                    );
-                })),
-        );
-        buttons = buttons.child(
-            Button::new("rich-ai-rewrite")
-                .label(tr(keys::Q_CHAT_REWRITE))
-                .ghost()
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.run_ai_composer_action(
-                        cx,
-                        tr(keys::Q_CHAT_AI_REWRITING),
-                        |live, chat_id, text| live.driver.compose_text_with_ai(chat_id, text),
-                    );
-                })),
-        );
-        buttons = buttons.child(
-            Button::new("rich-ai-create")
-                .label(tr(keys::Q_CHAT_CREATE))
-                .ghost()
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.run_ai_composer_action(
-                        cx,
-                        tr(keys::Q_CHAT_AI_CREATING_FROM_THE_PROMPT),
-                        |live, chat_id, text| {
-                            live.driver.create_rich_message_with_ai(chat_id, text)
-                        },
-                    );
-                })),
-        );
-        buttons = buttons.child(
-            Button::new("rich-ai-fix-rich")
-                .label(tr(keys::Q_CHAT_FIX_RICH))
-                .ghost()
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.run_ai_composer_action(
-                        cx,
-                        tr(keys::Q_CHAT_AI_FIXING_THE_BLOCKS),
-                        |live, chat_id, text| {
-                            let blocks = quill::rich::preview_blocks(text);
-                            live.driver.fix_rich_message_with_ai(chat_id, &blocks)
-                        },
-                    );
-                })),
-        );
-        buttons = buttons.child(
-            Button::new("rich-ai-rewrite-rich")
-                .label(tr(keys::Q_CHAT_REWRITE_RICH))
-                .ghost()
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.run_ai_composer_action(
-                        cx,
-                        tr(keys::Q_CHAT_AI_REWRITING_THE_BLOCKS),
-                        |live, chat_id, text| {
-                            let blocks = quill::rich::preview_blocks(text);
-                            live.driver.compose_rich_message_with_ai(chat_id, &blocks)
-                        },
-                    );
-                })),
-        );
+        if quill::ai_compose::prefs::tools_on() {
+            buttons = buttons.child(
+                Button::new("rich-ai-fix")
+                    .label(tr(keys::Q_CHAT_FIX))
+                    .ghost()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.run_ai_composer_action(
+                            cx,
+                            tr(keys::Q_CHAT_AI_FIXING_THE_TEXT),
+                            |live, chat_id, text| live.driver.fix_text_with_ai(chat_id, text),
+                        );
+                    })),
+            );
+            buttons = buttons.child(
+                Button::new("rich-ai-rewrite")
+                    .label(tr(keys::Q_CHAT_REWRITE))
+                    .ghost()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.run_ai_composer_action(
+                            cx,
+                            tr(keys::Q_CHAT_AI_REWRITING),
+                            |live, chat_id, text| live.driver.compose_text_with_ai(chat_id, text),
+                        );
+                    })),
+            );
+            buttons = buttons.child(
+                Button::new("rich-ai-create")
+                    .label(tr(keys::Q_CHAT_CREATE))
+                    .ghost()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.run_ai_composer_action(
+                            cx,
+                            tr(keys::Q_CHAT_AI_CREATING_FROM_THE_PROMPT),
+                            |live, chat_id, text| {
+                                live.driver.create_rich_message_with_ai(chat_id, text)
+                            },
+                        );
+                    })),
+            );
+            buttons = buttons.child(
+                Button::new("rich-ai-fix-rich")
+                    .label(tr(keys::Q_CHAT_FIX_RICH))
+                    .ghost()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.run_ai_composer_action(
+                            cx,
+                            tr(keys::Q_CHAT_AI_FIXING_THE_BLOCKS),
+                            |live, chat_id, text| {
+                                let blocks = quill::rich::preview_blocks(text);
+                                live.driver.fix_rich_message_with_ai(chat_id, &blocks)
+                            },
+                        );
+                    })),
+            );
+            buttons = buttons.child(
+                Button::new("rich-ai-rewrite-rich")
+                    .label(tr(keys::Q_CHAT_REWRITE_RICH))
+                    .ghost()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.run_ai_composer_action(
+                            cx,
+                            tr(keys::Q_CHAT_AI_REWRITING_THE_BLOCKS),
+                            |live, chat_id, text| {
+                                let blocks = quill::rich::preview_blocks(text);
+                                live.driver.compose_rich_message_with_ai(chat_id, &blocks)
+                            },
+                        );
+                    })),
+            );
+        }
+        let tools = quill::ai_compose::prefs::tools_on();
+        if tools && !self.open_chat_is_secret() {
+            buttons = buttons.child(
+                Button::new("rich-ai-fix-speech")
+                    .label(tr(keys::Q_AI_COMPOSE_FIX_SPEECH_RICH))
+                    .ghost()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.run_ai_composer_action(
+                            cx,
+                            tr(keys::Q_AI_COMPOSE_AI_CLEANING_SPEECH),
+                            |live, chat_id, text| {
+                                let blocks = quill::rich::preview_blocks(text);
+                                live.driver
+                                    .fix_recognized_rich_message_with_ai(chat_id, &blocks)
+                            },
+                        );
+                    })),
+            );
+        }
         if !self.open_chat_is_secret() {
-            buttons = buttons
-                .child(
-                    Button::new("rich-ai-fix-speech")
-                        .label(tr(keys::Q_AI_COMPOSE_FIX_SPEECH_RICH))
-                        .ghost()
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.run_ai_composer_action(
-                                cx,
-                                tr(keys::Q_AI_COMPOSE_AI_CLEANING_SPEECH),
-                                |live, chat_id, text| {
-                                    let blocks = quill::rich::preview_blocks(text);
-                                    live.driver
-                                        .fix_recognized_rich_message_with_ai(chat_id, &blocks)
-                                },
-                            );
-                        })),
-                )
-                .child(
-                    Button::new("rich-translate")
-                        .label(tr(keys::CONTEXT_TRANSLATE))
-                        .ghost()
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.open_translate_rich_draft(window, cx);
-                        })),
-                );
+            buttons = buttons.child(
+                Button::new("rich-translate")
+                    .label(tr(keys::CONTEXT_TRANSLATE))
+                    .ghost()
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.open_translate_rich_draft(window, cx);
+                    })),
+            );
         }
         buttons = buttons.child(
             Button::new("rich-editor-close")

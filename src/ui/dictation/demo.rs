@@ -212,6 +212,33 @@ fn field_missing(app: &mut QuillApp, window: &mut Window, cx: &mut Context<Quill
     .detach();
 }
 
+fn field_enhanced(app: &mut QuillApp, window: &mut Window, cx: &mut Context<QuillApp>) {
+    in_field(
+        app,
+        "um running ten minutes late see you their",
+        "en",
+        Stage::Settled,
+        window,
+        cx,
+    );
+    app.spawn_scoped_in(window, cx, async move |this, cx| {
+        for step in 0..2 {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(500))
+                .await;
+            let _ = this.update_in(cx, |app, window, cx| {
+                if step == 0 {
+                    app.stop_dictation(cx);
+                    return;
+                }
+                app.touch_up(quill::ai_compose::TouchUp::Enhance, window, cx);
+                app.demo_touch_answer("Running ten minutes late. See you there.", window, cx);
+            });
+        }
+    })
+    .detach();
+}
+
 fn first_use(app: &mut QuillApp, _: &mut Window, cx: &mut Context<QuillApp>) {
     app.seed_dictation();
     app.preferences.dictation.ask_keyboards = || vec!["en-GB".into(), "ar".into(), "ru".into()];
@@ -247,6 +274,11 @@ register_demos! {
         "screenshot demo — dictation heard a language without a model",
     )
     .setup(field_missing),
+    DemoSpec::chats(
+        "ready-dictation-field-enhanced",
+        "screenshot demo — dictated text after Enhance",
+    )
+    .setup(field_enhanced),
     DemoSpec::chats(
         "ready-dictation-first-use",
         "screenshot demo — the first step of dictation",

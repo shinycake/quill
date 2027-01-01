@@ -73,6 +73,7 @@ impl QuillApp {
                     ),
                     self.appearance_spellcheck_section(cx),
                     self.appearance_suggest_emoji_section(cx),
+                    self.ai_tools_row(cx),
                 ]))
                 .child(group(
                     Some(tr(keys::Q_SETTINGS_CHATS_SEC_EMOJI)),

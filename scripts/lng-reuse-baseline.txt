@@ -37,7 +37,6 @@ qll_agent_tool_send_message
 qll_agent_tool_set_chat_folder
 qll_agent_tool_unmute_chat
 qll_agent_tool_unpin_message
-qll_ai_compose_button
 qll_av_copy
 qll_av_downloads
 qll_av_file

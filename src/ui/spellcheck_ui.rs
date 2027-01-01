@@ -403,6 +403,14 @@ impl QuillApp {
         // Cut / Copy / Paste / Paste as Plain Text / Select All, then the
         // Formatting submenu with its shortcuts (tdesktop's field menu).
         let menu = Self::unicode_control_menu(edit_menu_items(menu, has_selection, true));
+        let menu = if app.ai_tools_here() && !input.value().trim().is_empty() {
+            menu.separator().menu(
+                tr(keys::AI_COMPOSE_REWRITE_WITH_AI),
+                Box::new(crate::ui::actions::RewriteWithAi),
+            )
+        } else {
+            menu
+        };
         let in_code_block = if app.chat_ui.rich.editor_open() {
             quill::code_language::fence_at(&input.value(), caret).is_some()
         } else {
