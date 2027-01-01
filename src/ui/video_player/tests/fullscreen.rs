@@ -185,10 +185,7 @@ fn deleting_the_last_item_in_full_screen_gives_the_window_back(cx: &mut TestAppC
             .map(|item| (item.chat_id, item.message_id))
             .collect();
         let item = app.viewer.state.current().cloned().expect("an item");
-        app.viewer.pending_seek = Some((
-            quill::ids::ChatMessage::new(item.chat_id, item.message_id),
-            5.0,
-        ));
+        app.viewer.pending_seek = Some((item.key(), 5.0));
         let session = app.demo_session.as_mut().expect("the demo session");
         for (chat, message) in deleted {
             if let Some(history) = session.histories.get_mut(&chat.0) {

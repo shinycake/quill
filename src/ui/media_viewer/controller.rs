@@ -35,7 +35,7 @@ impl QuillApp {
         }
         let transport = self
             .viewer_transport()
-            .filter(|_| self.viewer.clip.video() == Some(item.message_id))
+            .filter(|_| self.viewer.clip.video() == Some(item.key()))
             .unwrap_or_else(|| Transport {
                 state: PlayState::Ready,
                 position: 0.0,
@@ -189,8 +189,7 @@ impl QuillApp {
             }
         } else if !local {
             let play_id = item.play_file_id?;
-            let message_id = item.message_id;
-            let chat_id = item.chat_id;
+            let key = item.key();
             // The press runs later, with no window's state in place: it
             // parks the clip for the viewer of the window drawing it.
             let scope = self.windows.scope;
@@ -211,8 +210,7 @@ impl QuillApp {
                     on_start: Rc::new(move |_, cx| {
                         let _ = view.update(cx, |this, cx| {
                             let target = PlayTarget::Viewer {
-                                chat: chat_id,
-                                message: message_id,
+                                item: key,
                                 window: scope,
                             };
                             this.in_window_scope(scope, cx, |this, cx| {

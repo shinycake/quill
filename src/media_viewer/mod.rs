@@ -27,6 +27,7 @@ mod controls;
 mod files;
 mod group_thumbs;
 mod items;
+mod key;
 pub mod pip;
 mod placement;
 mod profile;
@@ -60,6 +61,7 @@ pub use group_thumbs::{
 pub use items::{
     collect_media_items, poll_option_viewer_item, profile_photo_items, timed_viewer_item,
 };
+pub use key::ViewerItemKey;
 pub use placement::{
     CONTROLLER_MARGIN, ControllerPlace, ControllerSpot, ScreenCover, ViewRect, clamp_offset,
     screen_cover,

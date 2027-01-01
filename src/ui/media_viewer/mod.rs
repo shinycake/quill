@@ -25,8 +25,8 @@ use quill::local_path::sandboxed_display_path;
 use quill::media_viewer::{
     ControllerSpot, MediaViewer, MediaViewerItem, MediaViewerKind, SwipeAction, SwipeDir,
     SwipeInput, VIEWER_SHOW_MS, VIEWER_TRACKPAD_GESTURE_GAP, VIEWER_WAIT_HIDE_MS,
-    VIEWER_WHEEL_NOTCH_PX, ViewerKeyAction, ViewerKeyMods, ViewerOrientation, ViewerSource,
-    ViewerVideoStart, ViewerZoom, WheelAction, WheelInput, WheelSource, ZoomLevels,
+    VIEWER_WHEEL_NOTCH_PX, ViewerItemKey, ViewerKeyAction, ViewerKeyMods, ViewerOrientation,
+    ViewerSource, ViewerVideoStart, ViewerZoom, WheelAction, WheelInput, WheelSource, ZoomLevels,
     collect_media_items, controls_fade_ms, controls_should_hide,
     decide_viewer_video_start_with_stream, orient_rgba, pinch_zoom_factor, save_media_to_downloads,
     seek_target_secs, viewer_delete_gate, viewer_key_action, wheel_zoom_factor,
@@ -101,8 +101,8 @@ pub(super) struct ViewerExtra {
     pub(in crate::ui) video_fullscreen: fullscreen::VideoFullscreen,
     /// The "saved to your Downloads folder" toast; it owns its hide timer.
     pub(in crate::ui) saved_toast: SavedToastStage,
-    /// Turns of videos rotated in this run, by `(chat, message)`.
-    pub rotations: HashMap<(i64, i64), u8>,
+    /// Turns of videos rotated in this run, by item.
+    pub rotations: HashMap<ViewerItemKey, u8>,
     /// The width the last frame laid the thumbnail strip out in, which
     /// says which profile photo thumbs to fetch.
     strip_lane: Option<f32>,

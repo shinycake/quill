@@ -95,8 +95,7 @@ fn a_parked_viewer_clip_or_gif_belongs_to_its_window(cx: &mut TestAppContext) {
     open_chat_window(&app, main, cx);
     for target in [
         PlayTarget::Viewer {
-            chat: ChatId(11),
-            message: MessageId(7),
+            item: quill::media_viewer::ViewerItemKey::new(ChatId(11), MessageId(7), FileId(1)),
             window: Some(OTHER),
         },
         PlayTarget::Gif {

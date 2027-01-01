@@ -245,7 +245,7 @@ fn the_viewer_of_a_topic_gallery_steps_through_the_topic(cx: &mut TestAppContext
     for delta in [1, 1, 1, -1, -1, -1] {
         forum.update(|app, _, cx| app.step_media_viewer(delta, cx));
         let shown = forum.app.read_with(&forum.vcx, |app, _| {
-            app.viewer_item_key().map(|key| key.message.0)
+            app.viewer_item_key().map(|key| key.place.message.0)
         });
         seen.extend(shown);
     }

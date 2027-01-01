@@ -15,6 +15,7 @@ use gpui_kit::{Context, Task};
 use quill::clock::{Duration, Instant};
 use quill::ids::{ChatId, FileId, MessageId};
 use quill::lang::{keys, tr};
+use quill::media_viewer::ViewerItemKey;
 use std::rc::Rc;
 
 /// How long a parked play waits on a download TDLib reports idle before it
@@ -56,8 +57,7 @@ pub(super) enum PlayTarget {
     /// The media viewer's current clip, in `window`'s viewer (`None`: the
     /// main window's).
     Viewer {
-        chat: ChatId,
-        message: MessageId,
+        item: ViewerItemKey,
         window: Option<ChatId>,
     },
 }
@@ -68,8 +68,8 @@ impl PlayTarget {
             Self::Voice { message, .. }
             | Self::Audio { message, .. }
             | Self::Gif { message, .. }
-            | Self::Inline { message, .. }
-            | Self::Viewer { message, .. } => *message,
+            | Self::Inline { message, .. } => *message,
+            Self::Viewer { item, .. } => item.place.message,
         }
     }
 
@@ -403,15 +403,13 @@ impl QuillApp {
                     self.play_inline_on_demand(window, chat, message, file, demand, cx);
                 }
             }
-            PlayTarget::Viewer {
-                chat,
-                message,
-                window,
-            } => {
+            PlayTarget::Viewer { item, window } => {
                 self.in_window_scope(window, cx, |app, cx| {
-                    let current = app.viewer.state.current().is_some_and(|item| {
-                        item.chat_id == chat && item.message_id == message && item.plays_clip()
-                    });
+                    let current = app
+                        .viewer
+                        .state
+                        .current()
+                        .is_some_and(|shown| shown.key() == item && shown.plays_clip());
                     if current {
                         app.maybe_autoplay_viewer_video(cx);
                     }

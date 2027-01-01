@@ -6,7 +6,8 @@ use super::super::navigation::wheel_ui_tests::{add_photo, new_app, open};
 use crate::ui::forward_stage::{ForwardStage, ShareAt};
 use crate::ui::play_intent::{PlayIntent, PlayTarget};
 use quill::composer::ForwardDraft;
-use quill::ids::{ChatId, ChatMessage, FileId, MessageId, TopicId};
+use quill::ids::{ChatId, FileId, MessageId, TopicId};
+use quill::media_viewer::ViewerItemKey;
 
 #[gpui_kit::test]
 fn closing_the_viewer_drops_a_timestamp_start(cx: &mut gpui_kit::TestAppContext) {
@@ -15,7 +16,10 @@ fn closing_the_viewer_drops_a_timestamp_start(cx: &mut gpui_kit::TestAppContext)
     add_photo(&app, vcx, 8801);
     open(&app, vcx, 8801);
     app.update(vcx, |app, cx| {
-        app.viewer.pending_seek = Some((ChatMessage::new(ChatId(11), MessageId(8802)), 45.0));
+        app.viewer.pending_seek = Some((
+            ViewerItemKey::new(ChatId(11), MessageId(8802), FileId(8802)),
+            45.0,
+        ));
         app.close_media_viewer(cx);
         assert_eq!(app.viewer.pending_seek, None);
     });
@@ -28,7 +32,7 @@ fn stepping_to_another_item_drops_a_timestamp_start(cx: &mut gpui_kit::TestAppCo
     add_photo(&app, vcx, 8801);
     add_photo(&app, vcx, 8802);
     open(&app, vcx, 8801);
-    let key = ChatMessage::new(ChatId(11), MessageId(8801));
+    let key = ViewerItemKey::new(ChatId(11), MessageId(8801), FileId(8801));
     app.update(vcx, |app, cx| {
         app.viewer.pending_seek = Some((key, 45.0));
         // The call that armed it (an open, a quality change) keeps it.
@@ -90,8 +94,7 @@ fn a_main_viewer_stop_keeps_a_chat_windows_parked_clip(cx: &mut gpui_kit::TestAp
         wait: Default::default(),
         file: FileId(9),
         target: PlayTarget::Viewer {
-            chat: ChatId(12),
-            message: MessageId(5),
+            item: ViewerItemKey::new(ChatId(12), MessageId(5), FileId(9)),
             window: Some(ChatId(12)),
         },
     };

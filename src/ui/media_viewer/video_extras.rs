@@ -10,7 +10,7 @@ use quill::media_viewer::{VideoQualityOption, current_quality};
 
 /// Remember a video's turns for this run (tdesktop keeps them per document);
 /// no turns forgets the entry.
-pub(super) fn store_turns(map: &mut HashMap<(i64, i64), u8>, key: (i64, i64), turns: u8) {
+pub(super) fn store_turns(map: &mut HashMap<ViewerItemKey, u8>, key: ViewerItemKey, turns: u8) {
     if turns.is_multiple_of(4) {
         map.remove(&key);
     } else {
@@ -51,7 +51,7 @@ impl QuillApp {
         if let Some(item) = self.screen.viewer.state.current() {
             store_turns(
                 &mut self.screen.viewer.extra.rotations,
-                (item.chat_id.0, item.message_id.0),
+                item.key(),
                 orientation.turns,
             );
         }
@@ -173,12 +173,10 @@ impl QuillApp {
             return;
         }
         if repeats && let Some(item) = self.viewer.state.current() {
-            self.viewer.pending_repeat =
-                Some(quill::ids::ChatMessage::new(item.chat_id, item.message_id));
+            self.viewer.pending_repeat = Some(item.key());
         }
         if let (Some(item), Some(elapsed)) = (self.viewer.state.current(), elapsed) {
-            let key = quill::ids::ChatMessage::new(item.chat_id, item.message_id);
-            self.viewer.pending_seek = Some((key, elapsed));
+            self.viewer.pending_seek = Some((item.key(), elapsed));
         }
         let orientation = self.viewer.reorient.orientation();
         let fullscreen = self.viewer.extra.video_fullscreen;
@@ -270,16 +268,18 @@ impl QuillApp {
 #[cfg(test)]
 mod tests {
     use super::{HashMap, share_position_secs, store_turns};
-    use quill::media_viewer::ViewerOrientation;
+    use quill::ids::{ChatId, FileId, MessageId};
+    use quill::media_viewer::{ViewerItemKey, ViewerOrientation};
 
     #[test]
     fn turns_are_remembered_per_video_and_forgotten_at_zero() {
+        let key = |message| ViewerItemKey::new(ChatId(1), MessageId(message), FileId(9));
         let mut map = HashMap::new();
-        store_turns(&mut map, (1, 2), 3);
-        store_turns(&mut map, (1, 3), 1);
-        assert_eq!(map.get(&(1, 2)), Some(&3));
-        store_turns(&mut map, (1, 2), 4);
-        assert!(!map.contains_key(&(1, 2)));
+        store_turns(&mut map, key(2), 3);
+        store_turns(&mut map, key(3), 1);
+        assert_eq!(map.get(&key(2)), Some(&3));
+        store_turns(&mut map, key(2), 4);
+        assert!(!map.contains_key(&key(2)));
         assert_eq!(map.len(), 1);
     }
 

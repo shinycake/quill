@@ -223,11 +223,7 @@ impl QuillApp {
             live.driver.retry_photo_page(owner);
         }
         if let Some(item) = self.viewer.state.current()
-            && let Some(turns) = self
-                .viewer
-                .extra
-                .rotations
-                .get(&(item.chat_id.0, item.message_id.0))
+            && let Some(turns) = self.viewer.extra.rotations.get(&item.key())
         {
             orientation.turns = *turns;
         }
@@ -240,11 +236,7 @@ impl QuillApp {
         // A timestamp start belongs to the item it was set for (the open or
         // the quality change that called this): stepping to another item
         // drops it, so coming back later starts from 0.
-        let current = self
-            .viewer
-            .state
-            .current()
-            .map(|item| quill::ids::ChatMessage::new(item.chat_id, item.message_id));
+        let current = self.viewer.state.current().map(MediaViewerItem::key);
         let _ = self
             .viewer
             .pending_seek
@@ -367,11 +359,10 @@ impl QuillApp {
         self.viewer.pointer = Pointer::Panning(pos);
     }
 
-    /// The message the viewer shows, to tell a step that moved from one that
+    /// The item the viewer shows, to tell a step that moved from one that
     /// did not (the first item's Left, the last item's Right).
-    pub(in crate::ui) fn viewer_item_key(&self) -> Option<quill::ids::ChatMessage> {
-        let item = self.viewer.state.current()?;
-        Some(quill::ids::ChatMessage::new(item.chat_id, item.message_id))
+    pub(in crate::ui) fn viewer_item_key(&self) -> Option<quill::media_viewer::ViewerItemKey> {
+        self.viewer.state.current().map(MediaViewerItem::key)
     }
 
     pub(in crate::ui) fn step_media_viewer(&mut self, delta: i32, cx: &mut Context<Self>) {

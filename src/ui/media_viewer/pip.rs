@@ -67,7 +67,7 @@ impl QuillApp {
         let Some(item) = self.viewer.state.current().cloned() else {
             return;
         };
-        if self.viewer.clip.video() != Some(item.message_id) || !self.viewer_may_pip(&item) {
+        if self.viewer.clip.video() != Some(item.key()) || !self.viewer_may_pip(&item) {
             return;
         }
         let Some((player, stream)) = self.viewer.clip.take_player_and_stream() else {
@@ -323,7 +323,7 @@ impl QuillApp {
         player.clear_watchers();
         self.viewer
             .clip
-            .play_with_stream(item.message_id, player, stream);
+            .play_with_stream(item.key(), player, stream);
         self.create_viewer_sliders(duration, cx);
         self.ensure_viewer_session_tick(cx);
         cx.notify();

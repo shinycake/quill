@@ -663,6 +663,10 @@ mod press_to_play;
 #[cfg(feature = "demo-capture")]
 mod article_clips;
 
+/// Stepping between the items of one message in the viewer.
+#[cfg(feature = "demo-capture")]
+mod viewer_items;
+
 #[cfg(feature = "demo-capture")]
 mod viewer_repeat;
 

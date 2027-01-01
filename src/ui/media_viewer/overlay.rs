@@ -156,7 +156,7 @@ impl QuillApp {
             // the main window's video layer draws it above the panel.
             let inline_video = (part == ViewerPart::Inline
                 && item.plays_clip()
-                && self.viewer.clip.video() == Some(item.message_id))
+                && self.viewer.clip.video() == Some(item.key()))
             .then(|| {
                 if let Some(player) = self.viewer.clip.player() {
                     player.set_orientation(self.viewer.reorient.orientation().turns, false);

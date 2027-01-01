@@ -344,7 +344,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Option<Entity<ViewerVideoLayer>> {
         let content = match (self.viewer.clip.player(), self.viewer.clip.gif()) {
-            _ if !item.plays_clip() || self.viewer.clip.video() != Some(item.message_id) => {
+            _ if !item.plays_clip() || self.viewer.clip.video() != Some(item.key()) => {
                 LayerContent::Nothing
             }
             (Some(player), _) => LayerContent::Player(player.downgrade()),

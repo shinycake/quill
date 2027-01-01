@@ -88,7 +88,7 @@ impl QuillApp {
         self.viewer.pending_repeat = looped
             .then(|| items.get(at))
             .flatten()
-            .map(|item| quill::ids::ChatMessage::new(item.chat_id, item.message_id));
+            .map(MediaViewerItem::key);
         self.viewer.state = match owner {
             ArticleOwner::Message(_) => MediaViewer::open(items, at),
             ArticleOwner::Page(_) => MediaViewer::open_page(items, at),

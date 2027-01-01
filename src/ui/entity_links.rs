@@ -29,6 +29,7 @@ use quill::composer::{ComposerReplyTo, ComposerSnapshot};
 use quill::ids::{ChatId, MessageId};
 use quill::lang::{keys, tr, tr_with};
 use quill::link_policy::{OpenDecision, open_decision};
+use quill::media_viewer::collect_media_items;
 use quill::telegram::envelope::{ChatKind, MessageContent, MessageSender};
 use quill::text::LinkTarget;
 use std::ops::Range;
@@ -382,8 +383,10 @@ impl QuillApp {
                 }
             }
             (MessageContent::Video(video), SeekTarget::Video) => {
-                let key = ChatMessage::new(chat_id, target_id);
-                self.viewer.pending_seek = Some((key, clamp_seek(seconds, video.duration)));
+                let secs = clamp_seek(seconds, video.duration);
+                self.viewer.pending_seek = collect_media_items(std::slice::from_ref(target))
+                    .first()
+                    .map(|item| (item.key(), secs));
                 self.open_media_viewer(chat_id, target_id, cx);
             }
             (_, SeekTarget::Web(url)) => self.open_link(&url, cx),
