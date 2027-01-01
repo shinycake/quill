@@ -10,8 +10,9 @@ use crate::ids::{ChatId, ChatMessage, FileId, MessageId};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ViewerItemKey {
     pub place: ChatMessage,
-    /// The item's own picture or file, which a change of the quality
-    /// played leaves as it is.
+    /// The item's `download_file_id`: a photo's largest size, a file, and
+    /// for a video or GIF its thumbnail's file when it has one, else the
+    /// clip's own. A change of the quality played leaves it as it is.
     file: FileId,
 }
 

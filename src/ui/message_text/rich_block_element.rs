@@ -147,7 +147,7 @@ pub(in crate::ui) fn rich_block_element(
                 index,
                 font,
                 header_line,
-                details_words(body_line),
+                details_words(body_line, cx),
             ))
         }
         RichBlock::Document {
@@ -333,9 +333,13 @@ pub(in crate::ui) fn list_rows(
 
 /// Words of a collapsible block's body: a step quieter than the text around
 /// them, in the bubble's own color, which the theme's grey is not on a
-/// colored bubble.
-pub(in crate::ui) fn details_words(line: AnyElement) -> AnyElement {
-    div().opacity(0.8).child(line).into_any_element()
+/// colored bubble. Links and emoji keep theirs.
+pub(in crate::ui) fn details_words(line: AnyElement, cx: &App) -> AnyElement {
+    let around = super::selection_ink::text().unwrap_or(cx.theme().foreground);
+    div()
+        .text_color(around.opacity(0.8))
+        .child(line)
+        .into_any_element()
 }
 
 /// A collapsible block: its header over its body.

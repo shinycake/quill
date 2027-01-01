@@ -208,3 +208,91 @@ fn a_clip_never_plays_in_the_place_of_another(cx: &mut TestAppContext) {
     edit(&app, vcx, &[two, waits]);
     assert_eq!(clip_path(&app, vcx, 0), None);
 }
+
+/// A page of clips as wide as it, more than the decoded-picture budget holds.
+#[gpui_kit::test]
+fn a_pages_last_clip_plays_when_it_is_scrolled_to(cx: &mut TestAppContext) {
+    const CLIPS: usize = 10;
+    script_every_backend();
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    let clips: Vec<Value> = (0..CLIPS)
+        .map(|n| {
+            let mut clip = Files::Local.animation(2 * n as i32, "");
+            clip["animation"]["width"] = json!(1920);
+            clip["animation"]["height"] = json!(1080);
+            // The first waits for a press.
+            clip["need_autoplay"] = json!(n > 0);
+            clip
+        })
+        .collect();
+    app.update(vcx, |app, cx| {
+        app.demo_article_open(&[paragraph("a page")], false, true);
+        app.demo_page_open(&clips);
+        cx.notify();
+    });
+    settle(&app, vcx);
+    let id = |index| ArticleOwner::page(PAGE_URL).item_id(index);
+    app.update_in(vcx, |app, _, cx| {
+        app.toggle_animation_playback(id(0), FileId(demo_file(0)), "video/mp4".into(), cx);
+    });
+    settle(&app, vcx);
+    assert!(playing(&app, vcx, id(0)) && playing(&app, vcx, id(1)));
+    let opened = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, index| {
+        app.read_with(vcx, |app, _| {
+            let videos = &app.players.inline_videos;
+            videos.player(clip_key(CHAT, id(index))).is_some()
+        })
+    };
+    assert!(!opened(&app, vcx, CLIPS - 1), "it is not on screen yet");
+    let scroll = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, by: f32| {
+        vcx.simulate_event(gpui_kit::ScrollEvent {
+            position: gpui_kit::point(px(550.), px(800.)),
+            delta: gpui_kit::ScrollDelta::Pixels(gpui_kit::point(px(0.), px(by))),
+            modifiers: Default::default(),
+            touch_phase: gpui_kit::TouchPhase::Moved,
+            source: gpui_kit::ScrollSource::Pointer,
+        });
+        settle(app, vcx);
+    };
+    scroll(&app, vcx, -50_000.);
+    assert!(playing(&app, vcx, id(CLIPS - 1)));
+    assert!(!opened(&app, vcx, 1), "off screen it holds nothing");
+    // Back at the top both play again, the pressed one without a press.
+    scroll(&app, vcx, 50_000.);
+    assert!(playing(&app, vcx, id(0)) && playing(&app, vcx, id(1)));
+    assert!(!opened(&app, vcx, CLIPS - 1));
+}
+
+/// A clip that slept off screen wakes at a bubble's size when others have
+/// taken the room for its own.
+#[gpui_kit::test]
+fn a_sleeping_wide_clip_wakes_at_a_smaller_size(cx: &mut TestAppContext) {
+    use crate::ui::inline_players::{InlineVideos, RELEASE_AFTER};
+    use crate::ui::inline_video::InlineTile;
+    script_every_backend();
+    let videos = Rc::new(InlineVideos::default());
+    let pass = |cx: &mut TestAppContext, rows: &[i64], painted: &[i64]| {
+        cx.update(|cx| {
+            videos.begin_render(None, None, px(800.), cx);
+            for row in rows {
+                let tile = InlineTile::article(1920, 1080, (px(720.), px(405.)));
+                videos.frame(None, (11, *row), tile, None, || Some("c.mp4".into()), cx);
+            }
+            for row in painted {
+                if let Some(player) = videos.player((11, *row)) {
+                    player.note_shown();
+                }
+            }
+        });
+        cx.run_until_parked();
+    };
+    pass(cx, &[1], &[1]);
+    pass(cx, &[1], &[]);
+    cx.executor().advance_clock(RELEASE_AFTER);
+    cx.run_until_parked();
+    assert!(videos.is_asleep((11, 1)));
+    pass(cx, &[1, 2, 3, 4], &[2, 3, 4]);
+    pass(cx, &[1, 2, 3, 4], &[1, 2, 3, 4]);
+    assert!(!videos.is_asleep((11, 1)));
+}

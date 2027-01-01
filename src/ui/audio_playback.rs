@@ -151,6 +151,14 @@ impl QuillApp {
         quill::rich::item_file(&item.content)
     }
 
+    /// The track just started plays `file`; an item of an article is found by
+    /// it (`Track::item`).
+    fn note_article_file(&mut self, file: FileId) {
+        if let Some(track) = self.playback.active.track_mut() {
+            track.item = quill::rich::item_of_id(track.id).map(|_| file);
+        }
+    }
+
     fn active_heard(&self) -> Option<Heard> {
         let track = self.playback.active.track()?;
         let chat = track.chat?;
@@ -223,7 +231,7 @@ impl QuillApp {
         let meta = self.track_meta_for(chat_id, message_id, kind);
         let track = Track {
             id: message_id,
-            item: self.article_item_file(chat_id, message_id),
+            item: None,
             chat: Some(chat_id),
             source,
             meta: Some(meta),
@@ -736,6 +744,7 @@ impl QuillApp {
             source,
             cx,
         );
+        self.note_article_file(file_id);
         if !listened {
             self.mark_voice_opened(chat_id, message_id);
         }
@@ -838,6 +847,7 @@ impl QuillApp {
             source,
             cx,
         );
+        self.note_article_file(file_id);
         self.set_note(if playing {
             StatusNote::silent(tr(keys::Q_AV_PLAYING_AUDIO))
         } else {

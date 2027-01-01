@@ -151,6 +151,46 @@ fn a_spoiler_revealed_in_a_caption_is_revealed_in_that_one_alone(cx: &mut TestAp
     assert_eq!(key(&app, vcx), first);
 }
 
+/// A timestamp link to a self-destructing video, which opens alone.
+#[gpui_kit::test]
+fn a_timestamp_link_starts_a_timed_video_at_its_moment(cx: &mut TestAppContext) {
+    use quill::telegram::envelope::{MessageSelfDestruct, SelfDestructClock, SelfDestructKind};
+    for timed in [false, true] {
+        let (app, mut vcx) = new_app(cx);
+        let vcx = &mut vcx;
+        let script = super::playing_script();
+        super::queue_backend(&script);
+        app.update_in(vcx, |app, _, cx| {
+            let video = Files::Local.video(3, "");
+            app.demo_article_apply(&json!({"@type": "updateNewMessage", "message": {
+                "id": 205, "chat_id": 11, "is_outgoing": false, "date": 1_790_640_000,
+                "content": {"@type": "messageVideo", "video": video["video"],
+                    "alternative_videos": [], "storyboards": [], "cover": null,
+                    "start_timestamp": 0, "show_caption_above_media": false,
+                    "has_spoiler": false, "is_secret": timed,
+                    "caption": {"@type": "formattedText", "text": "", "entities": []}}}}));
+            let session = app.demo_session.as_mut().expect("the demo session");
+            let history = session.histories.get_mut(&11).expect("the chat");
+            let message = history.messages.get_mut(&205).expect("the video");
+            message.self_destruct = timed.then_some(MessageSelfDestruct {
+                kind: SelfDestructKind::Timer { secs: 600 },
+                clock: SelfDestructClock::Counting {
+                    expires_in_ms: 600_000,
+                    fetched_at_ms: quill::state::unix_ms_now(),
+                },
+            });
+            app.seek_media_timestamp(ChatId(11), MessageId(205), 5, cx);
+        });
+        settle(vcx);
+        assert!(plays(&app, vcx), "timed {timed}");
+        let calls = super::calls(&script);
+        assert!(
+            calls.iter().any(|call| call.starts_with("seek 5")),
+            "{timed}: {calls:?}"
+        );
+    }
+}
+
 const ALBUM: MessageId = MessageId(205);
 
 /// A bought paid album: a clip, a picture on disk and one that is not.

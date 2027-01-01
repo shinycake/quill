@@ -237,6 +237,9 @@ impl State {
 
     /// The slots of `list` (`None`: of every list) leave `window`.
     fn leave(&mut self, window: Option<ChatId>, list: Option<List>) -> HashMap<Key, Slot> {
+        if list.is_none_or(|list| list == List::Panel(Panel::Page)) {
+            self.leave_page(window);
+        }
         self.expire_waiting_demands(window, list);
         self.retire(|key, windows| {
             if list.is_none_or(|list| list == List::of(key)) {
@@ -362,7 +365,8 @@ impl InlineVideos {
     pub(in crate::ui) fn leave_panel(&self, window: Option<ChatId>, panel: Panel) {
         let list = List::Panel(panel);
         let dropped = self.with(|state| {
-            if !state.players.keys().any(|key| List::of(*key) == list) {
+            let page = panel == Panel::Page && !state.page_in_view.is_empty();
+            if !page && !state.players.keys().any(|key| List::of(*key) == list) {
                 return HashMap::new();
             }
             state.leave(window, Some(list))

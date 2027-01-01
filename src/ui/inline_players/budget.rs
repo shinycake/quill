@@ -20,6 +20,26 @@ pub(super) fn admits(held: usize, more: usize) -> bool {
     more == 0 || held == 0 || held.saturating_add(more) <= INLINE_DECODE_BUDGET
 }
 
+/// The longer side to decode the clip of `tile` at on a `scale` display
+/// beside players holding `held`, and the memory that takes. An article's
+/// wide clip the budget has no room for at its full size plays softer, at a
+/// bubble's, rather than not at all.
+pub(super) fn fitting(
+    tile: InlineTile,
+    scale: f32,
+    held: usize,
+    decoding: Decoding,
+) -> Option<(u32, usize)> {
+    let full = tile.decode_edge(scale);
+    [full, full.min(crate::ui::inline_video::INLINE_MAX_EDGE)]
+        .into_iter()
+        .map(|edge| {
+            let queued = quill::video_decode::OpenOptions::inline(edge).video_frames;
+            (edge, tile.decode_bytes(edge, queued))
+        })
+        .find(|(_, decoded)| admits(held, decoding.bytes(*decoded)))
+}
+
 /// Who decodes a slot's clip, as far as is known.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Decoding {

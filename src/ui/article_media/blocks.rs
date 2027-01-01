@@ -104,7 +104,7 @@ impl Words<'_> {
                 Segment::Text { text, entities } => {
                     let line = self.line(texts.next(), &text, &entities, cx);
                     match block.text {
-                        RichBlock::Collapsible { .. } => details_words(line),
+                        RichBlock::Collapsible { .. } => details_words(line, cx),
                         _ => line,
                     }
                 }

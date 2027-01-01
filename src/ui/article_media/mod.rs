@@ -433,8 +433,17 @@ impl QuillApp {
         let fit = MediaFit::Exact(frame.0, frame.1);
         // The author decides whether a clip starts by itself, and the
         // settings whether any does; a press plays it either way.
-        let asked = self.players.inline_videos.demand(clip_key).is_some();
-        let inline = (clip && (item.autoplay || asked))
+        let videos = &self.players.inline_videos;
+        let asked = videos.demand(clip_key).is_some();
+        let window = self.windows.scope;
+        let on_page = clip && matches!(host.owner, ArticleOwner::Page(_));
+        // Under a viewer no clip plays, and the page's have left the window.
+        let covered = self.viewer.state.is_open() || self.stories.viewer.is_open();
+        let in_view = !on_page || videos.page_clip_in_view(window, clip_key);
+        let framed = framed.when(on_page && !covered, |this| {
+            this.child(videos.page_clip_probe(window, clip_key, cx.entity_id()))
+        });
+        let inline = (clip && in_view && (item.autoplay || asked))
             .then(|| {
                 let message = item_message(host, id, item.content.clone());
                 self.inline_frame(&message, None, Some(frame), cx)

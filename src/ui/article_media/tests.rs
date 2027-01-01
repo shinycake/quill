@@ -626,16 +626,16 @@ fn a_map_card_has_no_empty_strip(cx: &mut TestAppContext) {
             let vcx = &mut vcx;
             vcx.simulate_resize(size(px(width), px(900.)));
             place.show(&app, vcx, &[map("")]);
-            let card = item(vcx, 0);
             let row = place.owner().item_id(0).0;
+            let card = find(vcx, format!("location-row-{row}")).expect("the card");
             let tile = find(vcx, format!("location-map-{row}")).expect("the map");
             let link = find(vcx, format!("location-open-map-{row}")).expect("the link");
-            assert!(tile.right() <= card.right(), "{place:?} {width}");
-            let ratio = f32::from(tile.size.width) / f32::from(tile.size.height);
-            assert!(
-                (ratio - 4. / 3.).abs() < 0.02,
-                "{place:?} {width}: {tile:?}"
-            );
+            let (left, right) = (tile.left() - card.left(), card.right() - tile.right());
+            assert!((left - right).abs() < px(1.), "{place:?} {width}: {tile:?}");
+            // The tile's shape, until that would be too tall.
+            let (w, h) = (f32::from(tile.size.width), f32::from(tile.size.height));
+            let wanted = (w * 3. / 4.).min(360.);
+            assert!((h - wanted).abs() < 1.5, "{place:?} {width}: {tile:?}");
             // The card's own padding and border are all that follows.
             let rest = f32::from(card.bottom() - link.bottom());
             assert!(
@@ -668,6 +668,42 @@ fn the_message_demo_scrolls_to_its_start_and_its_groups(cx: &mut TestAppContext)
                 at.top() > px(40.) && at.bottom() < view.height - px(40.),
                 "{place:?}: item {index} at {at:?}"
             );
+        }
+    }
+}
+
+/// The words of a collapsible block are quieter; a link in them is not.
+#[gpui_kit::test]
+fn details_dim_the_text_and_not_its_links(cx: &mut TestAppContext) {
+    let styled = |kind: &str| {
+        json!({"@type": "pageBlockParagraph", "text":
+            {"@type": kind, "text": plain("words"), "url": "https://example.com/"}})
+    };
+    for outgoing in [true, false] {
+        for media in [true, false] {
+            let (app, mut vcx) = new_app(cx);
+            let vcx = &mut vcx;
+            let mut inside = vec![styled("richTextUrl"), styled("richTextUnderline")];
+            inside.extend(media.then(|| Files::Local.document(22, "")));
+            let details = json!({"@type": "pageBlockDetails", "is_open": true,
+                "header": plain("More"), "blocks": inside});
+            app.update(vcx, |app, cx| {
+                app.demo_article_open(&[details], outgoing, true);
+                cx.notify();
+            });
+            frames(vcx);
+            // An underline has its text's color; only an own link has one.
+            let mut lines = vcx.update(|window, _| {
+                let scene = window.rendered_scene();
+                let lines = scene.underlines.iter();
+                lines
+                    .map(|line| (line.bounds.origin.y.0, line.color.a))
+                    .collect::<Vec<_>>()
+            });
+            lines.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let inks: Vec<f32> = lines.iter().map(|line| line.1).collect();
+            let wanted: &[f32] = if outgoing { &[1., 0.8] } else { &[0.8] };
+            assert_eq!(inks, wanted, "outgoing {outgoing}, media {media}");
         }
     }
 }

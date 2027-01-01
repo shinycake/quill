@@ -21,10 +21,17 @@ fn show(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, blocks: &[Value]) {
 
 /// The author edits the article to `blocks`.
 fn edit(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, blocks: &[Value]) {
+    edit_to(app, vcx, rich(blocks, true));
+}
+
+fn rich(blocks: &[Value], is_full: bool) -> Value {
+    json!({"@type": "messageRichMessage", "message": rich_message(blocks, is_full)})
+}
+
+fn edit_to(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, content: Value) {
     app.update(vcx, |app, cx| {
         app.demo_article_apply(&json!({"@type": "updateMessageContent", "chat_id": CHAT.0,
-            "message_id": ARTICLE.0, "new_content": {"@type": "messageRichMessage",
-                "message": rich_message(blocks, true)}}));
+            "message_id": ARTICLE.0, "new_content": content}));
         app.check_playing_track(cx);
         cx.notify();
     });
@@ -142,4 +149,75 @@ fn a_press_waiting_for_its_song_follows_it(cx: &mut TestAppContext) {
     assert_eq!(waits(&app, vcx), Some(OWNER.item_id(1)));
     edit(&app, vcx, &[two]);
     assert_eq!(waits(&app, vcx), None);
+}
+
+fn playing(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<MessageId> {
+    app.read_with(vcx, |app, _| app.active_playback_id())
+}
+
+/// An edit may arrive cut short: a song not in that part is not gone.
+#[gpui_kit::test]
+fn a_song_outlives_an_edit_that_is_not_fully_loaded(cx: &mut TestAppContext) {
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    let (one, two) = (Files::Local.audio(20, ""), Files::Local.audio(41, ""));
+    show(&app, vcx, std::slice::from_ref(&one));
+    let disc = item(vcx, 0).origin + point(px(20.), px(22.));
+    press(vcx, disc);
+    edit_to(&app, vcx, rich(std::slice::from_ref(&two), false));
+    let now = playing(&app, vcx);
+    assert!(now.is_some(), "it plays on");
+    assert_ne!(now, Some(OWNER.item_id(0)), "not as the song shown there");
+    // All of it came: the song is at its place again.
+    edit(&app, vcx, &[two.clone(), one]);
+    assert_eq!(playing(&app, vcx), Some(OWNER.item_id(1)));
+    edit_to(&app, vcx, rich(&[], false));
+    assert!(playing(&app, vcx).is_some(), "nothing of it came yet");
+    edit(&app, vcx, &[two]);
+    assert_eq!(playing(&app, vcx), None, "the whole article is without it");
+}
+
+/// A press that waited while its song was not loaded plays it, and the song
+/// is still found when the rest comes.
+#[gpui_kit::test]
+fn a_song_that_lands_in_a_cut_article_is_found_again(cx: &mut TestAppContext) {
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    let (one, two) = (Files::Remote.audio(20, ""), Files::Local.audio(41, ""));
+    show(&app, vcx, std::slice::from_ref(&one));
+    app.update(vcx, |app, cx| {
+        let file = quill::ids::FileId(FILES + 20);
+        app.toggle_audio_playback(CHAT, OWNER.item_id(0), file, 214., cx);
+    });
+    edit_to(&app, vcx, rich(std::slice::from_ref(&two), false));
+    app.update(vcx, |app, cx| {
+        let file = Files::Local.json(20, "demo-voice.ogg");
+        app.demo_article_apply(&json!({"@type": "updateFile", "file": file}));
+        app.resume_play_intent(cx);
+    });
+    assert!(playing(&app, vcx).is_some());
+    edit(&app, vcx, &[two, one]);
+    assert_eq!(playing(&app, vcx), Some(OWNER.item_id(1)));
+}
+
+#[gpui_kit::test]
+fn an_article_edited_into_a_text_ends_what_played_in_it(cx: &mut TestAppContext) {
+    let text = json!({"@type": "messageText", "text": {"@type": "formattedText",
+        "text": "gone", "entities": []}});
+    for files in [Files::Local, Files::Remote] {
+        let (app, mut vcx) = new_app(cx);
+        let vcx = &mut vcx;
+        show(&app, vcx, &[files.audio(20, "")]);
+        app.update(vcx, |app, cx| {
+            let file = quill::ids::FileId(FILES + 20);
+            app.toggle_audio_playback(CHAT, OWNER.item_id(0), file, 214., cx);
+            let waits = app.playback.intent.is_some();
+            assert_ne!(app.active_playback_id().is_some(), waits, "{files:?}");
+        });
+        edit_to(&app, vcx, text.clone());
+        app.read_with(vcx, |app, _| {
+            assert_eq!(app.active_playback_id(), None, "{files:?}");
+            assert!(app.playback.intent.is_none(), "{files:?}");
+        });
+    }
 }

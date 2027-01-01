@@ -36,6 +36,7 @@
 
 mod budget;
 mod demand;
+mod page;
 mod revive;
 mod sound;
 mod stage;
@@ -47,7 +48,7 @@ use super::video_player::{PlayState, Purpose, VideoPlayer};
 #[cfg(target_os = "macos")]
 #[cfg(feature = "demo-capture")]
 pub(super) use budget::INLINE_DECODE_BUDGET;
-use budget::{Decoding, admits};
+use budget::{Decoding, fitting};
 pub(super) use demand::Demand;
 use gpui_kit::*;
 use quill::clock::Instant;
@@ -247,13 +248,12 @@ fn run(commands: Vec<(VideoPlayer, Command)>) {
 #[derive(Clone)]
 struct Source {
     path: PathBuf,
-    max_edge: u32,
+    /// Where it is drawn, which says how large to decode it.
+    tile: InlineTile,
     /// Decoded picture memory a player of it holds (`Slot::bytes`) when
     /// Quill decodes it.
     decoded_bytes: usize,
     decoding: Decoding,
-    /// The media's size as its message gives it.
-    media: Option<(u32, u32)>,
     /// The message's duration, shown until the file's own is known.
     duration: Option<f64>,
 }
@@ -367,6 +367,9 @@ struct State {
     /// The file each clip of an article had when it was last drawn
     /// ([`InlineVideos::stand_for`]).
     stands_for: HashMap<Key, FileId>,
+    /// The clips of the page each window reads that are in view there
+    /// (`page`).
+    page_in_view: HashSet<(Option<ChatId>, Key)>,
     /// The windows whose presentation is watched (from their first frame
     /// until they close).
     watched: HashMap<Option<ChatId>, Subscription>,
@@ -762,17 +765,7 @@ impl InlineVideos {
             )
         })?;
         let decoding = Decoding::of_new_clips();
-        let cost = |max_edge: u32| {
-            let queued = quill::video_decode::OpenOptions::inline(max_edge).video_frames;
-            tile.decode_bytes(max_edge, queued)
-        };
-        // A page-wide clip the budget has no room for at its full size
-        // plays softer rather than not at all.
-        let full = tile.decode_edge(scale);
-        let max_edge = [full, full.min(super::inline_video::INLINE_MAX_EDGE)]
-            .into_iter()
-            .find(|edge| admits(held, decoding.bytes(cost(*edge))))?;
-        let decoded_bytes = cost(max_edge);
+        let (max_edge, decoded_bytes) = fitting(tile, scale, held, decoding)?;
         let bytes = decoding.bytes(decoded_bytes);
         let path = path()?;
         if self.with(|state| state.note_unopenable(key, &path, window, pass)) == Some(true) {
@@ -784,8 +777,7 @@ impl InlineVideos {
             return None;
         };
         self.with(|state| state.unopenable.remove(&key));
-        let media = tile.media_size();
-        if let Some(size) = media {
+        if let Some(size) = tile.media_size() {
             player.expect_size(size);
         }
         player.set_volume(0.0);
@@ -814,10 +806,9 @@ impl InlineVideos {
                     player,
                     source: Source {
                         path,
-                        max_edge,
+                        tile,
                         decoded_bytes,
                         decoding,
-                        media,
                         duration,
                     },
                     bytes,

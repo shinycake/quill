@@ -29,7 +29,9 @@ Schema: `pageBlockPhoto`, `pageBlockVideo`, `pageBlockAnimation`,
   revealed spoiler (`spoiler_fx::media_key`), a slideshow's picture
   (`ArticleSlides`), a track's position (`Heard`). A track, a GIF file and a
   press waiting for its download follow the file to its new place, or stop
-  (`follow_article_item`). A clip's player stops (`InlineVideos::stand_for`).
+  (`follow_article_item`). A file missing from an article that is not loaded
+  whole may be in the rest, so what plays goes on; an article edited into
+  another kind of message ends it. A clip's player stops (`InlineVideos::stand_for`).
 - The viewer names an item by its message and its file (`ViewerItemKey`):
   the items of an article, and of a bought paid album, share their message.
 - The clips of a page are keyed to `Panel::Page`. The history's sweep pauses
@@ -44,11 +46,16 @@ Schema: `pageBlockPhoto`, `pageBlockVideo`, `pageBlockAnimation`,
 - A slideshow is as tall as its tallest picture, at most square and at least
   200 px. Previous and Next wrap around.
 - A block TDLib sends without its media shows its caption.
+- A page draws all its items, on screen or not, so a clip of it holds a
+  player only while its tile is in view (`inline_players/page.rs`). It starts
+  over when it is scrolled back to.
+- A map fills its card at 4:3, at most 360 points tall. A location message of
+  its own keeps its 320 points.
 - A clip is decoded for the width it is drawn at, up to a page's 720 points
   at 2x. Where the decoded-picture budget has no room for that, it is decoded
   at the 800 px of a bubble's clip.
 - The words of a collapsible block are the bubble's own text color, a step
-  quieter. The theme's grey could not be read on a colored bubble.
+  quieter; links in them keep theirs. The theme's grey could not be read on a colored bubble.
 
 ## Long articles
 
