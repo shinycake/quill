@@ -25,31 +25,34 @@ register_demos![
     .setup(QuillApp::demo_page_media),
 ];
 
-pub(super) const CHAT: ChatId = ChatId(61);
-pub(super) const ARTICLE: MessageId = MessageId(6101);
-pub(super) const PAGE_URL: &str = "https://example.com/alpine-weekend";
+pub(in crate::ui) const CHAT: ChatId = ChatId(61);
+pub(in crate::ui) const ARTICLE: MessageId = MessageId(6101);
+pub(in crate::ui) const PAGE_URL: &str = "https://example.com/alpine-weekend";
 /// The first file of the demo's blocks; each block below names its own.
-pub(super) const FILES: i32 = 61_000;
+pub(in crate::ui) const FILES: i32 = 61_000;
 
 /// What the demo's files are to the session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Files {
+pub(in crate::ui) enum Files {
     Local,
     Remote,
-    Loading,
+    /// On their way, `done` bytes of them here.
+    Part {
+        done: i64,
+    },
 }
 
 impl Files {
     fn chosen() -> Self {
         match std::env::var("QUILL_DEMO_ARTICLE").as_deref() {
             Ok("remote") => Self::Remote,
-            Ok("loading") => Self::Loading,
+            Ok("loading") => Self::Part { done: 10 },
             _ => Self::Local,
         }
     }
 
     /// File `id` (from [`FILES`] on), the fixture `name` when it is local.
-    pub(super) fn json(self, id: i32, name: &str) -> Value {
+    pub(in crate::ui) fn json(self, id: i32, name: &str) -> Value {
         let path = demo_media_allowlist().join(name);
         let local = self == Self::Local;
         let path = match local {
@@ -58,16 +61,16 @@ impl Files {
         };
         let json = demo_file_json(FILES + id, &path, local);
         let mut file: Value = serde_json::from_str(&json).unwrap_or_default();
-        if self == Self::Loading
+        if let Self::Part { done } = self
             && let Some(local) = file.get_mut("local").and_then(Value::as_object_mut)
         {
             local.insert("is_downloading_active".into(), json!(true));
-            local.insert("downloaded_size".into(), json!(10));
+            local.insert("downloaded_size".into(), json!(done));
         }
         file
     }
 
-    pub(super) fn photo(self, id: i32, name: &str, size: (i32, i32), words: &str) -> Value {
+    pub(in crate::ui) fn photo(self, id: i32, name: &str, size: (i32, i32), words: &str) -> Value {
         json!({"@type": "pageBlockPhoto", "url": "", "has_spoiler": false,
             "caption": caption(words, ""),
             "photo": {"@type": "photo", "has_stickers": false, "minithumbnail": null, "sizes": [
@@ -75,7 +78,7 @@ impl Files {
                  "width": size.0, "height": size.1, "progressive_sizes": []}]}})
     }
 
-    pub(super) fn video(self, id: i32, words: &str) -> Value {
+    pub(in crate::ui) fn video(self, id: i32, words: &str) -> Value {
         json!({"@type": "pageBlockVideo", "caption": caption(words, ""), "need_autoplay": false,
             "is_looped": false, "has_spoiler": false,
             "video": {"@type": "video", "duration": 12, "width": 640, "height": 360,
@@ -85,7 +88,7 @@ impl Files {
                 "video": self.json(id, "demo-clip-12s.mp4")}})
     }
 
-    pub(super) fn animation(self, id: i32, words: &str) -> Value {
+    pub(in crate::ui) fn animation(self, id: i32, words: &str) -> Value {
         json!({"@type": "pageBlockAnimation", "caption": caption(words, ""), "need_autoplay": true,
             "has_spoiler": false,
             "animation": {"@type": "animation", "duration": 2, "width": 480, "height": 270,
@@ -100,7 +103,7 @@ impl Files {
             "height": 180, "file": self.json(id, name)})
     }
 
-    pub(super) fn audio(self, id: i32, words: &str) -> Value {
+    pub(in crate::ui) fn audio(self, id: i32, words: &str) -> Value {
         json!({"@type": "pageBlockAudio", "caption": caption(words, ""),
             "audio": {"@type": "audio", "duration": 214, "title": "Night Drive",
                 "performer": "Ada Lovelace", "file_name": "night.mp3", "mime_type": "audio/mpeg",
@@ -108,7 +111,7 @@ impl Files {
                 "external_album_covers": [], "audio": self.json(id, "demo-voice.ogg")}})
     }
 
-    pub(super) fn voice(self, id: i32, words: &str) -> Value {
+    pub(in crate::ui) fn voice(self, id: i32, words: &str) -> Value {
         let wave = quill::voice::waveform_base64(&[4, 16, 28, 12, 8, 20, 6, 18, 10, 24, 8, 14]);
         json!({"@type": "pageBlockVoiceNote", "caption": caption(words, ""),
             "voice_note": {"@type": "voiceNote", "duration": 12, "waveform": wave,
@@ -116,7 +119,7 @@ impl Files {
                 "voice": self.json(id, "demo-voice.ogg")}})
     }
 
-    pub(super) fn document(self, id: i32, words: &str) -> Value {
+    pub(in crate::ui) fn document(self, id: i32, words: &str) -> Value {
         json!({"@type": "pageBlockDocument", "caption": caption(words, ""),
             "document": {"@type": "document", "file_name": "demo-notes.txt",
                 "mime_type": "text/plain", "minithumbnail": null, "thumbnail": null,
@@ -124,7 +127,7 @@ impl Files {
     }
 
     /// Every block, with the nested ones at the end.
-    pub(super) fn blocks(self) -> Vec<Value> {
+    pub(in crate::ui) fn blocks(self) -> Vec<Value> {
         let wide = "showcase/p1.jpg";
         let square = "demo-video-avatar-still.jpg";
         let mut hidden = self.photo(30, wide, (1100, 739), "Click to reveal");
@@ -193,23 +196,23 @@ impl Files {
     }
 }
 
-pub(super) fn plain(text: &str) -> Value {
+pub(in crate::ui) fn plain(text: &str) -> Value {
     json!({"@type": "richTextPlain", "text": text})
 }
 
-pub(super) fn caption(text: &str, credit: &str) -> Value {
+pub(in crate::ui) fn caption(text: &str, credit: &str) -> Value {
     json!({"@type": "pageBlockCaption", "text": plain(text), "credit": plain(credit)})
 }
 
-pub(super) fn paragraph(text: &str) -> Value {
+pub(in crate::ui) fn paragraph(text: &str) -> Value {
     json!({"@type": "pageBlockParagraph", "text": plain(text)})
 }
 
-pub(super) fn group(kind: &str, blocks: Vec<Value>, words: &str) -> Value {
+pub(in crate::ui) fn group(kind: &str, blocks: Vec<Value>, words: &str) -> Value {
     json!({"@type": kind, "blocks": blocks, "caption": caption(words, "")})
 }
 
-pub(super) fn map(words: &str) -> Value {
+pub(in crate::ui) fn map(words: &str) -> Value {
     json!({"@type": "pageBlockMap", "zoom": 13, "width": 600, "height": 300,
         "caption": caption(words, ""),
         "location": {"@type": "location", "latitude": 45.9237, "longitude": 6.8694,
@@ -217,12 +220,12 @@ pub(super) fn map(words: &str) -> Value {
 }
 
 /// A `richMessage` of `blocks`.
-pub(super) fn rich_message(blocks: &[Value], is_full: bool) -> Value {
+pub(in crate::ui) fn rich_message(blocks: &[Value], is_full: bool) -> Value {
     json!({"@type": "richMessage", "blocks": blocks, "is_rtl": false, "is_full": is_full})
 }
 
 impl QuillApp {
-    pub(super) fn demo_article_apply(&mut self, update: &Value) {
+    pub(in crate::ui) fn demo_article_apply(&mut self, update: &Value) {
         let Some(session) = self.demo_session.as_mut() else {
             return;
         };
@@ -237,7 +240,12 @@ impl QuillApp {
     }
 
     /// A chat open on one article of `blocks`.
-    pub(super) fn demo_article_open(&mut self, blocks: &[Value], outgoing: bool, is_full: bool) {
+    pub(in crate::ui) fn demo_article_open(
+        &mut self,
+        blocks: &[Value],
+        outgoing: bool,
+        is_full: bool,
+    ) {
         self.demo_article_apply(&json!({"@type": "updateNewChat", "chat": {"id": CHAT.0,
             "title": "Alpine Trails", "unread_count": 0,
             "type": {"@type": "chatTypePrivate", "user_id": CHAT.0}}}));
@@ -257,7 +265,7 @@ impl QuillApp {
     }
 
     /// The Instant View reader on a page of `blocks`.
-    pub(super) fn demo_page_open(&mut self, blocks: &[Value]) {
+    pub(in crate::ui) fn demo_page_open(&mut self, blocks: &[Value]) {
         let page = json!({"@type": "webPageInstantView", "blocks": blocks, "view_count": 0,
             "version": 2, "is_rtl": false, "is_full": true});
         // The answer's files, as TDLib's would reach the session.

@@ -1,0 +1,149 @@
+//! An article's clips: a GIF its author lets start by itself loops in the
+//! message and in the Instant View reader, one that does not waits for a
+//! press, and a looped video repeats in the viewer.
+
+use super::script_every_backend;
+use crate::ui::app::QuillApp;
+use crate::ui::article_media::demo::{ARTICLE, CHAT, Files, PAGE_URL, paragraph};
+use crate::ui::inline_players::clip_key;
+use crate::ui::screenshot_demo::ScreenshotDemo;
+use crate::ui::shell::QuillShell;
+use gpui_kit::component::Root;
+use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
+use quill::ids::{FileId, MessageId};
+use quill::rich::ArticleOwner;
+use serde_json::{Value, json};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
+    cx.update(gpui_kit::init);
+    let slot = Rc::new(RefCell::new(None));
+    let slot_in = slot.clone();
+    let handle = cx.open_window(size(px(1100.), px(1600.)), move |window, cx| {
+        let demo = ScreenshotDemo::named("ready-chats");
+        let view = cx.new(|cx| QuillApp::new_with_demo(window, cx, None, Some(demo)));
+        *slot_in.borrow_mut() = Some(view.clone());
+        let shell = cx.new(|_| QuillShell::new(view));
+        Root::new(shell, window, cx)
+    });
+    let app = slot.borrow().clone().expect("the builder fills the slot");
+    let mut vcx = VisualTestContext::from_window(handle.into(), cx);
+    vcx.update(|window, _| window.activate_window());
+    (app, vcx)
+}
+
+/// Draws the window, and the history by itself in between.
+fn settle(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
+    for _ in 0..4 {
+        app.update_in(vcx, |app, _, cx| app.notify_conversation(cx));
+        vcx.run_until_parked();
+        vcx.update(|window, _| window.refresh());
+        vcx.run_until_parked();
+    }
+}
+
+/// A GIF that starts by itself, a video and a GIF that do not.
+fn blocks() -> [Value; 3] {
+    let mut waits = Files::Local.animation(7, "");
+    waits["need_autoplay"] = json!(false);
+    [
+        Files::Local.animation(5, ""),
+        Files::Local.video(3, ""),
+        waits,
+    ]
+}
+
+fn playing(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: MessageId) -> bool {
+    app.read_with(vcx, |app, _| {
+        let player = app.players.inline_videos.player(clip_key(CHAT, id));
+        player.is_some_and(|player| player.wants_play())
+    })
+}
+
+#[gpui_kit::test]
+fn an_articles_gif_loops_where_its_author_lets_it(cx: &mut TestAppContext) {
+    script_every_backend();
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    for owner in [ArticleOwner::Message(ARTICLE), ArticleOwner::page(PAGE_URL)] {
+        let page = matches!(owner, ArticleOwner::Page(_));
+        app.update(vcx, |app, cx| {
+            if page {
+                app.demo_article_open(&[paragraph("a page")], false, true);
+                app.demo_page_open(&blocks());
+            } else {
+                app.demo_article_open(&blocks(), false, true);
+            }
+            cx.notify();
+        });
+        settle(&app, vcx);
+        assert!(playing(&app, vcx, owner.item_id(0)), "{owner:?}");
+        assert!(!playing(&app, vcx, owner.item_id(1)), "{owner:?}");
+        assert!(!playing(&app, vcx, owner.item_id(2)), "{owner:?}");
+        // A press plays the GIF that waited.
+        app.update_in(vcx, |app, _, cx| {
+            let (id, file) = (owner.item_id(2), FileId(demo_file(7)));
+            app.toggle_animation_playback(id, file, "video/mp4".into(), cx);
+        });
+        settle(&app, vcx);
+        assert!(playing(&app, vcx, owner.item_id(2)), "{owner:?}: pressed");
+    }
+    // Closing the reader ends its clips.
+    app.update(vcx, |app, cx| {
+        let session = app.demo_session.as_mut().expect("the demo session");
+        session.messages.instant_view = None;
+        cx.notify();
+    });
+    settle(&app, vcx);
+    assert!(!playing(&app, vcx, ArticleOwner::page(PAGE_URL).item_id(0)));
+}
+
+fn demo_file(id: i32) -> i32 {
+    crate::ui::article_media::demo::FILES + id
+}
+
+#[gpui_kit::test]
+fn autoplay_off_keeps_an_articles_gif_still(cx: &mut TestAppContext) {
+    script_every_backend();
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    app.update(vcx, |app, cx| {
+        app.demo_article_open(&blocks(), false, true);
+        let session = app.demo_session.as_mut().expect("the demo session");
+        session.settings.media_prefs.autoplay_gifs = false;
+        cx.notify();
+    });
+    settle(&app, vcx);
+    assert!(!playing(
+        &app,
+        vcx,
+        ArticleOwner::Message(ARTICLE).item_id(0)
+    ));
+}
+
+#[gpui_kit::test]
+fn a_looped_video_repeats_in_the_viewer(cx: &mut TestAppContext) {
+    script_every_backend();
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    let mut looped = Files::Local.video(3, "");
+    looped["is_looped"] = json!(true);
+    app.update(vcx, |app, cx| {
+        app.demo_article_open(&[looped, Files::Local.video(8, "")], false, true);
+        cx.notify();
+    });
+    settle(&app, vcx);
+    for (index, loops) in [(0, true), (1, false)] {
+        app.update_in(vcx, |app, _, cx| {
+            let id = ArticleOwner::Message(ARTICLE).item_id(index);
+            app.open_media_viewer(CHAT, id, cx);
+        });
+        settle(&app, vcx);
+        app.update_in(vcx, |app, _, cx| {
+            let player = app.viewer.clip.player().expect("the clip plays");
+            assert_eq!(player.is_looping(), loops, "video {index}");
+            app.close_media_viewer(cx);
+        });
+    }
+}

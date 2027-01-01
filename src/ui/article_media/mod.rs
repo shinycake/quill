@@ -30,7 +30,7 @@ use quill::telegram::envelope::{MessageContent, effective_content};
 use std::collections::VecDeque;
 
 mod blocks;
-mod demo;
+pub(in crate::ui) mod demo;
 mod slideshow;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
@@ -204,6 +204,10 @@ impl QuillApp {
             width: width.clamp(1, PAGE_MAX_WIDTH),
             can_preview: window.can_preview_files(),
         };
+        // Clips the page no longer draws stop.
+        self.players
+            .inline_videos
+            .begin_panel_render(self.windows.scope, super::inline_players::Panel::Page);
         self.article_art(&host, &page.rich.blocks, self.msg_font(), cx)
     }
 
@@ -421,7 +425,7 @@ impl QuillApp {
         let asked = self
             .players
             .inline_videos
-            .demand((host.chat.0, id.0))
+            .demand(super::inline_players::clip_key(host.chat, id))
             .is_some();
         let inline = (item.autoplay || asked)
             .then(|| self.inline_frame(&message, None, cx))

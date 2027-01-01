@@ -10,7 +10,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::app::QuillApp;
-use super::inline_players::{Demand, InlineVideos, Panel};
+use super::inline_players::{Demand, InlineVideos, Panel, clip_key};
 use super::media_panel::PanelTab;
 use super::play_intent::PlayTarget;
 use super::video_player::VideoPlayer;
@@ -268,6 +268,12 @@ impl QuillApp {
         if !(panel.is_open() && panel.tab() == PanelTab::Gifs) {
             videos.leave_panel(window, Panel::Gifs);
         }
+        let page = self
+            .session()
+            .and_then(|session| session.messages.instant_view.as_ref());
+        if page.is_none() {
+            videos.leave_panel(window, Panel::Page);
+        }
     }
 
     /// The inline frame for a history row's video or GIF, when it should
@@ -294,7 +300,7 @@ impl QuillApp {
             return None;
         }
         let prefs = &session.settings.media_prefs;
-        let key = (message.chat_id.0, message.id.0);
+        let key = clip_key(message.chat_id, message.id);
         let demand = self.players.inline_videos.demand(key);
         // Playing is Battery and Animations' setting alone; "Download media
         // automatically" only decides what is fetched (below).
@@ -486,7 +492,7 @@ impl QuillApp {
         self.playback.intent = None;
         self.players
             .inline_videos
-            .request(window, (chat_id.0, message_id.0), demand);
+            .request(window, clip_key(chat_id, message_id), demand);
         self.notify_conversation(cx);
         cx.notify();
     }

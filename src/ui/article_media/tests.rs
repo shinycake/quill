@@ -112,10 +112,10 @@ fn every_block_draws_its_media_in_the_bubble_and_on_a_page(cx: &mut TestAppConte
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     for place in PLACES {
-        for files in [Files::Local, Files::Remote, Files::Loading] {
+        for files in [Files::Local, Files::Remote, Files::Part { done: 10 }] {
             place.show(&app, vcx, &files.blocks());
             let items = count(&app, vcx, place);
-            assert_eq!(items, 20, "the demo has every block");
+            assert_eq!(items, 19, "the demo has every block");
             for index in 0..items {
                 // The slideshow (items 6 to 8) shows its first picture.
                 let hidden = matches!(index, 7 | 8);
@@ -169,7 +169,7 @@ fn pictures_fill_the_article_in_every_look(cx: &mut TestAppContext) {
             // no wider than what they stand in.
             let video = item(vcx, 1);
             assert_eq!(video.size.width, cover.size.width, "{place:?} {look:?}");
-            for nested in [14, 16, 19] {
+            for nested in [14, 16, 18] {
                 let inside = item(vcx, nested);
                 assert!(inside.left() > cover.left(), "{place:?} {look:?} {nested}");
                 assert!(
@@ -203,12 +203,17 @@ fn a_right_to_left_article_keeps_its_media_inside(cx: &mut TestAppContext) {
     for place in PLACES {
         place.show(&app, vcx, &blocks);
         let (photo, listed) = (item(vcx, 0), item(vcx, 1));
-        // The marker stands on the right, so the picture ends before it.
+        // The marker stands on the right, so the picture ends before it; a
+        // page lays its right-to-left list out from the window's right edge.
+        let right = match place {
+            Place::Bubble => photo.right(),
+            Place::Page => px(1100.),
+        };
         assert!(
             listed.left() >= photo.left() - px(1.),
             "{place:?}: {listed:?}"
         );
-        assert!(listed.right() < photo.right(), "{place:?}: {listed:?}");
+        assert!(listed.right() < right, "{place:?}: {listed:?}");
     }
 }
 
@@ -386,10 +391,11 @@ fn tracks_notes_and_gifs_play_where_they_are(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_file_downloads_cancels_retries_and_opens(cx: &mut TestAppContext) {
-    let (app, mut vcx) = new_app(cx);
-    let vcx = &mut vcx;
     const FILE: i32 = FILES + 22;
     for place in PLACES {
+        // Its own app: a file once on disk stays so to the session.
+        let (app, mut vcx) = new_app(cx);
+        let vcx = &mut vcx;
         place.show(&app, vcx, &Files::Remote.blocks());
         let disc = item(vcx, 12).origin + point(px(20.), px(22.));
         let state = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
@@ -406,7 +412,6 @@ fn a_file_downloads_cancels_retries_and_opens(cx: &mut TestAppContext) {
         app.update(vcx, |app, cx| {
             let session = app.demo_session.as_mut().expect("session");
             session.media.downloads.end_as(FILE, DownloadOrigin::User);
-            session.abort_download(FileId(0));
             cx.notify();
         });
         frames(vcx);

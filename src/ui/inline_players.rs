@@ -51,7 +51,7 @@ use budget::{Decoding, admits};
 pub(super) use demand::Demand;
 use gpui_kit::*;
 use quill::clock::Instant;
-use quill::ids::ChatId;
+use quill::ids::{ChatId, MessageId};
 use stage::{Audio, Presence};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -71,6 +71,9 @@ pub(super) type Key = (i64, i64);
 pub(super) enum Panel {
     InlineResults,
     Gifs,
+    /// The Instant View reader, which lies over the history and is drawn
+    /// by passes of its own.
+    Page,
 }
 
 impl Panel {
@@ -78,13 +81,23 @@ impl Panel {
         match self {
             Self::InlineResults => i64::MIN,
             Self::Gifs => i64::MIN + 1,
+            Self::Page => i64::MIN + 2,
         }
     }
 
     fn of(chat: i64) -> Option<Self> {
-        [Self::InlineResults, Self::Gifs]
+        [Self::InlineResults, Self::Gifs, Self::Page]
             .into_iter()
             .find(|panel| panel.chat() == chat)
+    }
+}
+
+/// The key of the clip of `message` in `chat`: an Instant View page's clip
+/// is the reader's, whatever chat it is read over.
+pub(super) fn clip_key(chat: ChatId, message: MessageId) -> Key {
+    match quill::rich::item_of_id(message) {
+        Some((quill::rich::ArticleOwner::Page(_), _)) => (Panel::Page.chat(), message.0),
+        _ => (chat.0, message.0),
     }
 }
 
