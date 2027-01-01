@@ -37,6 +37,7 @@ mod connect_flow;
 mod deep_link_routing;
 mod deep_links;
 mod desktop_switch;
+mod dictation;
 mod direct_messages;
 mod drafts_everywhere;
 mod drafts_polls;

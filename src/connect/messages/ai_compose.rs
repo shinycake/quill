@@ -298,6 +298,29 @@ impl<S: JsonSender> ConnectDriver<S> {
         Ok(extra)
     }
 
+    /// Dictated text that is still being recorded: "Enhance"
+    /// (`fixRecognizedTextWithAi`) without a style, else `composeTextWithAi`.
+    /// Sent only when the person presses it, and never for a secret chat.
+    pub fn polish_dictation(
+        &mut self,
+        chat_id: ChatId,
+        text: &str,
+        style: Option<&str>,
+    ) -> Result<RequestId, ConnectSendError> {
+        if text.trim().is_empty() || style.is_some_and(str::is_empty) {
+            return Err(ConnectSendError::InvalidRequest);
+        }
+        self.ai_compose_guard(chat_id)?;
+        self.send_ai_compose(
+            AiComposePurpose::PolishDictation,
+            Some(chat_id),
+            |extra| match style {
+                None => fix_recognized_text_with_ai(extra, text, &[]),
+                Some(style) => compose_text_with_ai(extra, text, "", style, false),
+            },
+        )
+    }
+
     /// `fixRecognizedRichMessageWithAi` (`schema/td_api.tl:14011`): cleans
     /// up speech recognition blocks in a rich message draft. Refuses secret
     /// chats.

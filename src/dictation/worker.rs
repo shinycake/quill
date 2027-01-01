@@ -18,7 +18,7 @@
 use super::SAMPLE_RATE;
 use super::engine::{Engine, Identifier, IdentifierFiles, LoadError, Model, ModelFiles};
 use super::language::{Detector, Guess, base_of};
-use super::words::{Heard, Transcript};
+use super::words::{Heard, Transcript, Word};
 use crate::locks::{LockExt, lock_or_recover};
 use crate::resample::Resampler;
 use std::collections::BTreeMap;
@@ -115,6 +115,23 @@ pub struct Output {
     pub missing: Option<String>,
 }
 
+impl Output {
+    /// What a recognizer that heard `text` in `language` would say: for
+    /// screenshot demos and tests.
+    pub fn of(text: &str, language: &str, known: KnownBy, stage: Stage) -> Self {
+        let mut words = Transcript::default();
+        words.apply(Heard::Partial(vec![Word::new(text, false)]));
+        Self {
+            stretch: Stretch(0),
+            stage,
+            words,
+            language: language.to_owned(),
+            known,
+            missing: None,
+        }
+    }
+}
+
 /// Why the language is the one it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KnownBy {
@@ -183,8 +200,28 @@ impl Recognizer {
         Ok(recognizer)
     }
 
+    /// A recognizer with no thread: it says what it is told to
+    /// ([`Self::say`]). For screenshot demos and tests.
+    pub fn idle(choice: Choice, library: Arc<Library>) -> Self {
+        Self::new(choice, library)
+    }
+
+    /// Stand in for the thread: `output` is said for the current stretch.
+    pub fn say(&self, output: Output) {
+        let mut slot = self.shared.output.lock_or_recover();
+        let stretch = slot.stretch;
+        *slot = Output { stretch, ..output };
+        drop(slot);
+        crate::wake::DICTATION.poke();
+    }
+
+    /// What the owner asked for last.
+    pub fn choice(&self) -> Choice {
+        self.shared.inputs.lock_or_recover().choice.clone()
+    }
+
     fn new(choice: Choice, library: Arc<Library>) -> Self {
-        let output = fresh(Stretch(0), &choice);
+        let output = fresh(Stretch(0), &choice, &library);
         Self {
             shared: Arc::new(Shared {
                 inputs: Mutex::new(Inputs {
@@ -228,7 +265,8 @@ impl Recognizer {
             inputs.stretch = Stretch(inputs.stretch.0.wrapping_add(1));
             inputs.from = inputs.samples.len();
             inputs.feed = Feed::Open;
-            *lock_or_recover(&self.shared.output) = fresh(inputs.stretch, &inputs.choice);
+            *lock_or_recover(&self.shared.output) =
+                fresh(inputs.stretch, &inputs.choice, &inputs.library);
         });
     }
 
@@ -280,18 +318,25 @@ impl Drop for ReportFault<'_> {
     }
 }
 
-fn fresh(stretch: Stretch, choice: &Choice) -> Output {
+/// A stretch nothing was recognized of yet. Whether there is a model for it
+/// is known at once, so nobody is told to speak into nothing.
+fn fresh(stretch: Stretch, choice: &Choice, library: &Library) -> Output {
     let (language, known) = match choice {
         Choice::Auto { start, .. } => (start.clone(), KnownBy::Start),
         Choice::Picked(base) => (base.clone(), KnownBy::Person),
     };
+    let heard = library.models.contains_key(&language);
     Output {
         stretch,
-        stage: Stage::Listening,
+        stage: if heard {
+            Stage::Listening
+        } else {
+            Stage::NoModel
+        },
         words: Transcript::default(),
+        missing: (!heard).then(|| language.clone()),
         language,
         known,
-        missing: None,
     }
 }
 

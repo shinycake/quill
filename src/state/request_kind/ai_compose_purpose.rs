@@ -23,6 +23,7 @@ impl AiComposePurpose {
             Self::BoxCompose
             | Self::BoxFix
             | Self::ApplyInPlace
+            | Self::PolishDictation
             | Self::CreateStyle
             | Self::EditStyle
             | Self::DeleteStyle

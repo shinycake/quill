@@ -122,7 +122,8 @@ impl QuillApp {
         if self.sticker_panel_open() {
             self.close_sticker_panel(cx);
         }
-        if self.deny_send(SendKind::VoiceMessages, cx) || self.refused_by_slow_mode(cx) {
+        let refused = !self.records_for_text_only() && self.deny_send(SendKind::VoiceMessages, cx);
+        if refused || self.refused_by_slow_mode(cx) {
             return;
         }
         self.with_capture_access(false, Self::begin_voice_capture, cx);
@@ -273,11 +274,13 @@ impl QuillApp {
         };
         if capture.is_paused() {
             capture.resume();
+            self.resume_live_text();
             self.stop_record_preview();
             self.begin_record_tick(cx);
             self.set_note(StatusNote::silent(tr(keys::Q_MISC_RECORDING_VOICE_NOTE)));
         } else {
             capture.pause();
+            self.pause_live_text();
             self.set_note(StatusNote::silent(tr(keys::Q_MISC_RECORDING_PAUSED)));
         }
         self.sync_voice_action();

@@ -59,6 +59,7 @@ impl Session {
                 self.apply_earn_option(&name, &value);
                 self.payments.gift_market.apply_option(&name, &value);
                 self.apply_ai_compose_option(&name, &value);
+                self.media.speech.apply_option(&name, &value);
                 self.stories.stealth_periods.apply_option(&name, &value);
                 if let OptionValue::Integer(number) = &value {
                     self.payments.hub.limits.apply_option(&name, *number);

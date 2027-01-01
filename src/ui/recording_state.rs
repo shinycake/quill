@@ -3,6 +3,7 @@
 
 use crate::ui::chat_window::WindowKey;
 use quill::composer::DraftTopic;
+use quill::dictation::worker::AudioTap;
 use std::sync::Arc;
 
 use quill::ids::ChatId;
@@ -11,6 +12,7 @@ use quill::video::VideoNoteCapture;
 use quill::voice::VoiceCapture;
 
 use super::app::QuillApp;
+use super::dictation::live::LiveText;
 use super::recording_leave::{Home, Question};
 
 /// What is being recorded.
@@ -98,6 +100,9 @@ pub(crate) struct Capture {
     /// The paused recording is being played back (position of the
     /// preview).
     preview: Option<PlaybackClock>,
+    /// The text the speech turns into, while dictation is on. It ends with
+    /// the recording, so no other chat, account or window ever shows it.
+    live: Option<Box<LiveText>>,
     /// The live camera image while a video message records.
     round: super::round_record::RoundPreview,
     /// The wake-up for the capture's own deadlines: it belongs to the
@@ -130,10 +135,13 @@ enum Delivery {
     PlayOnce,
 }
 
+/// Opens the microphone; what it hears also goes to the tap.
+pub(super) type OpenVoice = dyn Fn(Option<AudioTap>) -> Result<VoiceCapture, String> + Send + Sync;
+
 pub(crate) struct RecordingUi {
     stage: RecordStage,
     next_start: u64,
-    pub(super) open_voice: Arc<dyn Fn() -> Result<VoiceCapture, String> + Send + Sync>,
+    pub(super) open_voice: Arc<OpenVoice>,
     /// What the OS says about the microphone and camera, and its prompt.
     pub(super) device_os: super::capture_access::DeviceOs,
 }
@@ -355,6 +363,22 @@ impl RecordingUi {
 
     pub(super) fn take_preview(&mut self) -> Option<PlaybackClock> {
         self.capture_mut()?.preview.take()
+    }
+
+    /// The dictation of the recording in progress.
+    pub(super) fn live_text(&self) -> Option<&LiveText> {
+        self.capture()?.live.as_deref()
+    }
+
+    pub(super) fn live_text_mut(&mut self) -> Option<&mut LiveText> {
+        self.capture_mut()?.live.as_deref_mut()
+    }
+
+    /// The recording that just started turns into `live` as well.
+    pub(super) fn set_live_text(&mut self, live: LiveText) {
+        if let Some(capture) = self.capture_mut() {
+            capture.live = Some(Box::new(live));
+        }
     }
 
     pub(super) fn active(&self) -> bool {
@@ -614,6 +638,7 @@ impl QuillApp {
             discard: DiscardRow::Hidden,
             delivery: Delivery::Normal,
             preview: None,
+            live: None,
             round: Default::default(),
             wake: RecordWake::Stopped,
         }));

@@ -248,6 +248,8 @@ pub(crate) struct PreferencesUi {
     /// Translation prefs (`translate_prefs.json`); the dialog and the
     /// bar's toast are the screen's (`OnScreen::translate`).
     pub(super) translate: super::translate_ui::TranslateUi,
+    /// Dictation: its prefs and the speech models (`ui/dictation`).
+    pub(super) dictation: super::dictation::DictationUi,
     pub(super) update_state: quill::updater::UpdateState,
     /// "Update automatically" (`update_prefs.json`).
     pub(super) updates: quill::settings::UpdatePrefs,
@@ -292,6 +294,7 @@ impl PreferencesUi {
             font_picker,
             accent_picker,
             translate: super::translate_ui::TranslateUi::load(),
+            dictation: super::dictation::DictationUi::load(),
             update_state: if demo.is_none() {
                 quill::update_install::startup_state()
             } else {

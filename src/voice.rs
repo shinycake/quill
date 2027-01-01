@@ -10,6 +10,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use crate::clock::Instant;
+use crate::dictation::worker::AudioTap;
 use crate::locks::LockExt;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -394,9 +395,10 @@ enum Source {
 }
 
 impl VoiceCapture {
-    /// Start recording the default microphone.
+    /// Start recording the default microphone. `tap` is handed a copy of
+    /// what is encoded (`crate::dictation`).
     #[cfg(all(feature = "ui", not(target_arch = "wasm32")))]
-    pub fn start() -> Result<Self, String> {
+    pub fn start(mut tap: Option<AudioTap>) -> Result<Self, String> {
         use std::io::BufWriter;
         use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -438,6 +440,9 @@ impl VoiceCapture {
                             continue;
                         };
                         encoder.push(&chunk)?;
+                        if let Some(tap) = &mut tap {
+                            tap.push(&chunk);
+                        }
                         samples.store(encoder.samples() as u64, Ordering::Relaxed);
                         if let Some(fresh) = encoder.levels().get(sent..)
                             && !fresh.is_empty()
@@ -481,7 +486,7 @@ impl VoiceCapture {
     }
 
     #[cfg(any(not(feature = "ui"), target_arch = "wasm32"))]
-    pub fn start() -> Result<Self, String> {
+    pub fn start(_tap: Option<AudioTap>) -> Result<Self, String> {
         Err("Recording needs the full Quill build.".into())
     }
 

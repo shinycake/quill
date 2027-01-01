@@ -346,7 +346,8 @@ impl QuillApp {
             .flex_col()
             .gap_2()
             .when(self.recording_here(), |this| {
-                this.child(self.record_bar(cx))
+                this.children(self.live_text_panel(cx))
+                    .child(self.record_bar(cx))
             })
             .when_some(self.chat_ui.forward_result.clone(), |this, result| {
                 this.child(self.forward_success_banner(&result, cx))

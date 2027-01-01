@@ -37,7 +37,7 @@ fn open_chat(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     app.act_in(&mut vcx, |app, window, cx| {
         app.select_listed_chat(CHAT, window, cx);
-        app.recording.open_voice = Arc::new(|| {
+        app.recording.open_voice = Arc::new(|_| {
             let path = std::env::temp_dir().join("quill-lock-gate-test.ogg");
             Ok(VoiceCapture::preview(path, 1, vec![4]))
         });

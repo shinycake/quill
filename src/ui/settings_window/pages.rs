@@ -184,6 +184,7 @@ impl QuillApp {
                 column.child(self.call_settings_section(cx))
             }
             Page::Language => column.child(self.language_page(cx)),
+            Page::Dictation => column.child(self.dictation_page(cx)),
             Page::Shortcuts => column
                 .children(cards([self.appearance_keybindings_section(cx)]))
                 .child(self.shortcuts_reference(cx)),

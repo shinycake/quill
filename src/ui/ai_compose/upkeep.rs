@@ -71,6 +71,7 @@ impl QuillApp {
             self.fetch_ai_style_icons();
         }
         self.ai_apply_in_place_upkeep(window, cx);
+        self.live_text_upkeep(window, cx);
         self.ai_chat_params_upkeep(window, cx);
         self.settle_ai_auto_rewrite(window, cx);
         self.ai_transcript_notices_upkeep(window, cx);
@@ -238,7 +239,7 @@ impl QuillApp {
         }
     }
 
-    pub(super) fn ai_compose_error_toast(
+    pub(in crate::ui) fn ai_compose_error_toast(
         &mut self,
         error: &AiBoxError,
         window: &mut Window,

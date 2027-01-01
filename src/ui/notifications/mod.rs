@@ -558,6 +558,10 @@ impl QuillApp {
         // Under the lock too: a locked settle shows the generic text, and a
         // photo that landed should not wait out the deadline for it.
         progressed |= self.settle_preview_waits(cx);
+        // Locked, a model that arrived waits to be unpacked: nothing records.
+        if !self.lock_waits() {
+            progressed |= self.poll_speech_downloads(cx);
+        }
         self.finish_successful_sends(cx);
         if progressed || send_failed || self.polled_chrome() != shown_before {
             need = RedrawNeed::Now;

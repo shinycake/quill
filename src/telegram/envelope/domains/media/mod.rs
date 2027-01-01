@@ -23,6 +23,8 @@ pub enum MediaPayload {
     UpdateFileRemovedFromDownloads {
         file_id: i32,
     },
+    /// `speechRecognitionModels`, the `getSpeechRecognitionModels` answer.
+    SpeechModels(Box<crate::dictation::catalog::ListedModels>),
     UpdateFile(ParsedFile),
     File(ParsedFile),
     /// `updateFileGenerationStart`: TDLib asks the app to make a file. Quill

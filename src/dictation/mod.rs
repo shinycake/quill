@@ -3,11 +3,16 @@
 //!
 //! Nothing in here sends or logs audio or text. `engine` is the speech
 //! library, `worker` the thread it runs on, `language` when to believe what
-//! it says about the spoken language.
+//! it says about the spoken language, `catalog` which model serves which
+//! language, `store` the folder they are kept in, `prefs` what the person chose.
 #![deny(clippy::indexing_slicing)]
 
+pub mod catalog;
 pub mod engine;
 pub mod language;
+pub mod names;
+pub mod prefs;
+pub mod store;
 pub mod words;
 pub mod worker;
 

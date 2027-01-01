@@ -42,7 +42,7 @@ fn fake_microphone(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Arc<A
     let opens = Arc::new(AtomicUsize::new(0));
     let counted = opens.clone();
     app.act(vcx, |app, _| {
-        app.recording.open_voice = Arc::new(move || {
+        app.recording.open_voice = Arc::new(move |_| {
             counted.fetch_add(1, Ordering::SeqCst);
             let path = std::env::temp_dir().join("quill-voice-start-test.ogg");
             Ok(VoiceCapture::preview(path, 1, vec![4]))
@@ -125,7 +125,7 @@ fn closing_the_story_reply_cancels_a_start_on_its_way_up(cx: &mut TestAppContext
 fn a_microphone_that_will_not_open_says_why(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_chat(cx);
     app.act(&mut vcx, |app, _| {
-        app.recording.open_voice = Arc::new(|| Err("No microphone found.".to_string()));
+        app.recording.open_voice = Arc::new(|_| Err("No microphone found.".to_string()));
     });
     start(&app, CaptureFor::Message, &mut vcx);
     vcx.run_until_parked();
@@ -139,7 +139,7 @@ fn a_microphone_that_will_not_open_says_why(cx: &mut TestAppContext) {
 fn a_cancelled_start_that_failed_says_nothing(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_chat(cx);
     app.act(&mut vcx, |app, _| {
-        app.recording.open_voice = Arc::new(|| Err("No microphone found.".to_string()));
+        app.recording.open_voice = Arc::new(|_| Err("No microphone found.".to_string()));
     });
     start(&app, CaptureFor::Message, &mut vcx);
     app.act(&mut vcx, |app, cx| app.cancel_recording_here(cx));

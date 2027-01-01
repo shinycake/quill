@@ -22,6 +22,11 @@ impl Session {
                 .disk_search
                 .failed(pending.id, crate::clock::Instant::now());
         }
+        if let Some(pending) = pending
+            && pending.purpose == RequestPurpose::Media(MediaPurpose::GetSpeechModels)
+        {
+            self.media.speech.failed(pending.id);
+        }
         // A place without a tile keeps the coordinate card.
         if let Some(pending) = pending
             && pending.purpose == RequestPurpose::GetMapThumbnailFile

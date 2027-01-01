@@ -161,7 +161,7 @@ impl Default for CallPrefs {
 
 /// Shared load: a missing or corrupt prefs file falls back to defaults —
 /// prefs must never block startup or panic.
-fn load_json_prefs<T>(paths: &AccountPaths, file_name: &str) -> T
+pub(crate) fn load_json_prefs<T>(paths: &AccountPaths, file_name: &str) -> T
 where
     T: Default + for<'de> Deserialize<'de>,
 {
@@ -174,7 +174,7 @@ where
 /// Shared save, written by the settings writer thread (tdesktop saves
 /// settings from its storage thread). A failed write reaches the status
 /// note through [`take_deferred_write_failure`].
-fn save_json_prefs<T>(paths: &AccountPaths, file_name: &str, prefs: &T)
+pub(crate) fn save_json_prefs<T>(paths: &AccountPaths, file_name: &str, prefs: &T)
 where
     T: Serialize,
 {

@@ -8,9 +8,11 @@ mod error;
 mod file_map;
 mod folder_saves;
 mod purpose;
+mod speech;
 mod state;
 
 pub use purpose::*;
+pub use speech::SpeechList;
 
 pub use disk_pauses::{DiskPauses, PauseKey};
 pub(crate) use download_extras::DownloadExtras;

@@ -129,7 +129,7 @@ fn a_release_cancels_the_story_reply_being_recorded(cx: &mut TestAppContext) {
     use crate::ui::recording_state::CaptureFor;
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     app.act(&mut vcx, |app, cx| {
-        app.recording.open_voice = std::sync::Arc::new(|| {
+        app.recording.open_voice = std::sync::Arc::new(|_| {
             let path = std::env::temp_dir().join("quill-story-reply-release-test.ogg");
             Ok(quill::voice::VoiceCapture::preview(path, 1, vec![4]))
         });

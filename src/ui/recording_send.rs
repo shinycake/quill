@@ -226,7 +226,7 @@ impl QuillApp {
     /// The recording bar's Send for a voice message from the window whose
     /// state is in place.
     pub(super) fn send_voice_recording(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.send_story_reply_voice_recording(cx) {
+        if self.send_story_reply_voice_recording(cx) || self.voice_refused_for_text(cx) {
             return;
         }
         // An edit half done is not the recording's caption: it stays in the
@@ -593,13 +593,16 @@ impl QuillApp {
         }
         let start = self.recording.next_start_id();
         let open = self.recording.open_voice.clone();
+        // Listening starts with the microphone: the first word counts.
+        let (live, tap) = self.begin_live_text(purpose, cx).unzip();
         // The microphone is opened from inside the task the stage holds: a
         // start cancelled before the task first runs opens nothing.
         let task = self.spawn_scoped(cx, async move |this, cx| {
-            let mut result = Some(cx.background_spawn(async move { open() }).await);
+            let mut live = live;
+            let mut result = Some(cx.background_spawn(async move { open(tap) }).await);
             let held = this.update(cx, |this, cx| {
                 if let Some(result) = result.take() {
-                    this.hold_started_voice(result, start, purpose, cx);
+                    this.hold_started_voice(result, live.take(), start, purpose, cx);
                 }
             });
             if held.is_err() {
@@ -618,6 +621,7 @@ impl QuillApp {
     fn hold_started_voice(
         &mut self,
         result: Result<VoiceCapture, String>,
+        live: Option<super::dictation::live::LiveText>,
         start: StartId,
         purpose: CaptureFor,
         cx: &mut Context<Self>,
@@ -627,6 +631,7 @@ impl QuillApp {
         match result {
             Ok(capture) if wanted => {
                 self.hold_capture_from(CaptureMedia::Voice(capture), purpose, home);
+                self.hold_live_text(live, cx);
                 self.begin_record_tick(cx);
                 let note = match purpose {
                     CaptureFor::Message => {

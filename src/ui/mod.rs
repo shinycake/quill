@@ -224,6 +224,7 @@ pub(crate) use privacy::apply_ready_privacy;
 mod dialog_focus;
 mod dialog_name_tests;
 mod dialogs;
+mod dictation;
 mod direct_messages_admin;
 mod direct_messages_chat;
 mod direct_messages_state;

@@ -61,6 +61,8 @@ pub enum MediaPurpose {
     },
     /// "Cancel Upload": `deleteMessages` on a message still being sent.
     CancelUpload,
+    /// `getSpeechRecognitionModels`. Response is `speechRecognitionModels`.
+    GetSpeechModels,
     /// `getMapThumbnailFile` for a location or venue message. Response is
     /// `file`; the tile's file id is kept per place (`Session::map_thumbs`).
     GetMapThumbnailFile,

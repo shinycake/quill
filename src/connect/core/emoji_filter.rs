@@ -259,6 +259,7 @@ fn media_adds_no_custom_emoji(payload: &MediaPayload) -> bool {
         MediaPayload::UpdateFileDownloads { .. }
         | MediaPayload::UpdateFileAddedToDownloads(_)
         | MediaPayload::FoundFileDownloads(_)
+        | MediaPayload::SpeechModels(_)
         | MediaPayload::UpdateFileRemovedFromDownloads { .. }
         | MediaPayload::UpdateFile(_)
         | MediaPayload::File(_)
