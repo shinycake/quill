@@ -1,0 +1,7 @@
+// Português do Brasil · pt-br
+"qll_summarize_post" = "Resumir";
+"qll_summarize_failed" = "Não foi possível resumir a publicação.";
+"qll_story_music_reading" = "Lendo o arquivo de áudio…";
+"qll_story_music_about" = "Toca com o Story, até o primeiro minuto.";
+"qll_story_music_could_not_read" = "Não foi possível ler este arquivo de áudio.";
+"qll_story_music_could_not_mix" = "Não foi possível adicionar a música ao Story.";

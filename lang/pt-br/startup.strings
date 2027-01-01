@@ -1,0 +1,12 @@
+// Português do Brasil · pt-br
+"qll_startup_failed_title" = "Não foi possível abrir esta conta";
+"qll_startup_wrong_key" = "A chave salva não abre seus dados locais. Se você restaurou este computador ou moveu seus dados, restaure a chave também e tente novamente.";
+"qll_startup_data_folder" = "O Quill não consegue ler nem gravar em sua pasta de dados. Verifique se o disco está conectado e tem espaço livre, e se você tem permissão para usar a pasta.";
+"qll_startup_key_locked" = "O Quill não conseguiu obter a chave que protege seus dados locais. Permita o acesso quando o sistema solicitar e tente novamente.";
+"qll_startup_key_unreadable" = "O Quill não conseguiu ler a chave que protege seus dados locais.";
+"qll_startup_key_missing" = "A chave que protege seus dados locais está ausente. Se você restaurou este computador ou moveu seus dados, restaure a chave também e tente novamente.";
+"qll_startup_library" = "Uma parte do Quill está ausente ou danificada. Instale o Quill novamente.";
+"qll_startup_no_thread" = "Seu computador recusou iniciar uma tarefa em segundo plano necessária para o Quill. Feche alguns aplicativos e tente novamente.";
+"qll_startup_close_unconfirmed" = "O Quill não conseguiu confirmar que a última conexão desta conta foi encerrada. Feche o Quill e abra-o novamente para usar esta conta.";
+"qll_startup_owner_stuck_title" = "O Quill não está respondendo";
+"qll_startup_owner_stuck_body" = "O Quill já está em execução, mas não respondeu. Force o encerramento e abra o Quill novamente.";

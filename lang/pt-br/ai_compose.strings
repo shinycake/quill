@@ -1,0 +1,17 @@
+// Português do Brasil · pt-br
+"qll_ai_compose_button" = "IA";
+"qll_ai_compose_find_style_title" = "Buscar estilo";
+"qll_ai_compose_find_style" = "Busque um estilo pelo nome ou link t.me/addstyle/";
+"qll_ai_compose_find_style_placeholder" = "Nome do estilo ou t.me/addstyle/…";
+"qll_ai_compose_auto_rewriting" = "Reescrevendo mensagem com IA…";
+"qll_ai_compose_speech_cleanup" = "Limpar com IA";
+"qll_ai_compose_speech_cleaning" = "Limpando transcrição…";
+"qll_ai_compose_speech_show_original" = "Mostrar transcrição original";
+"qll_ai_compose_speech_show_cleaned" = "Mostrar transcrição limpa";
+"qll_ai_compose_speech_flood_premium" = "Limite de transcrições com IA atingido — o Telegram Premium libera mais";
+"qll_ai_compose_speech_cleanup_failed" = "Não foi possível limpar a transcrição.";
+"qll_ai_compose_fix_speech_rich" = "Limpar fala";
+"qll_ai_compose_ai_cleaning_speech" = "IA limpando a fala…";
+"qll_translate_tone_formal" = "Formal";
+"qll_translate_tone_casual" = "Casual";
+"qll_translate_rich_updated" = "Rascunho formatado atualizado com a tradução.";

@@ -1,0 +1,22 @@
+// Português do Brasil · pt-br
+"qll_live_story_failed" = "Não foi possível enviar a mensagem.";
+"qll_live_story_hide_comments" = "Ocultar comentários";
+"qll_live_story_show_comments" = "Mostrar comentários";
+"qll_stories_link_url_placeholder" = "https://… (opcional, Premium)";
+"qll_stories_live_adding_stories_to_album" = "adicionando stories ao álbum";
+"qll_stories_live_creating_album" = "criando álbum";
+"qll_stories_live_deleting_album" = "excluindo álbum";
+"qll_stories_live_loading_album_stories" = "carregando stories do álbum";
+"qll_stories_live_loading_albums" = "carregando álbuns";
+"qll_stories_live_loading_archived_stories" = "carregando stories arquivados";
+"qll_stories_live_loading_chat_page_stories" = "carregando stories da página da conversa";
+"qll_stories_live_loading_close_friends" = "carregando amigos próximos";
+"qll_stories_live_moving_stories" = "movendo stories";
+"qll_stories_live_pinning_stories" = "fixando stories";
+"qll_stories_live_removing_stories_from_album" = "removendo stories do álbum";
+"qll_stories_live_renaming_album" = "renomeando álbum";
+"qll_stories_live_reordering_album_stories" = "reordenando stories do álbum";
+"qll_stories_live_reordering_albums" = "reordenando álbuns";
+"qll_stories_live_saving_close_friends" = "salvando amigos próximos";
+"qll_stories_live_story_request" = "solicitação de story";
+"qll_stories_live_updating_profile_stories" = "atualizando stories do perfil";

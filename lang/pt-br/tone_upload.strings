@@ -1,0 +1,4 @@
+// Português do Brasil · pt-br
+"qll_tone_delete_failed" = "Não foi possível excluir o som. Tente novamente.";
+"qll_tone_upload_failed" = "Não foi possível adicionar o som. Tente novamente.";
+"qll_tone_uploading" = "Enviando…";

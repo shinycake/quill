@@ -1,0 +1,18 @@
+// Português do Brasil · pt-br
+"qll_oauth_dialog_title" = "Login do Telegram";
+"qll_oauth_loading" = "Carregando solicitação de login…";
+"qll_oauth_verifying_code" = "Verificando código selecionado…";
+"qll_oauth_submitting" = "Entrando…";
+"qll_oauth_declining" = "Recusando solicitação de login…";
+"qll_oauth_share_phone" = "Compartilhar número de telefone ({phone})";
+"qll_oauth_phone_not_set" = "Compartilhar número de telefone";
+"qll_oauth_ton_unsupported" = "O Quill não oferece suporte ao acesso a carteiras TON Connect. Você pode entrar sem conectar uma carteira ou usar um aplicativo oficial do Telegram para recursos de carteira.";
+"qll_oauth_open_official_apps" = "Aplicativos oficiais do Telegram";
+"qll_oauth_from_browser_hint" = "Solicitado por {domain}";
+"qll_oauth_unknown_bot" = "Bot #{id}";
+"qll_oauth_wrong_match_code" = "Não correspondeu. Toque no emoji exibido no seu outro dispositivo.";
+"qll_oauth_declined" = "Solicitação de login recusada.";
+"qll_oauth_redirect_blocked" = "Login concluído, mas o endereço de retorno usa um esquema sem suporte.";
+"qll_oauth_bot_label" = "Bot do app";
+"qll_oauth_as_user" = "Entrar como {user}";
+"qll_oauth_outside_only" = "Este link de Login do Telegram só pode ser aberto fora do Quill.";

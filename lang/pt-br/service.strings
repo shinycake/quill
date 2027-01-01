@@ -1,0 +1,26 @@
+// Português do Brasil · pt-br
+"qll_service_upgraded_to" = "Este grupo foi atualizado para um supergrupo";
+"qll_service_upgraded_from" = "O grupo «{title}» foi atualizado para um supergrupo";
+"qll_service_topic_icon_changed" = "{from} alterou o ícone do tópico";
+"qll_service_topic_edited" = "Tópico editado";
+"qll_service_users_shared" = "Você compartilhou {users} com {chat}";
+"qll_service_web_app" = "App";
+"qll_service_suggested_birthday_me" = "Você sugeriu que {user} adicione uma data de nascimento: {date}";
+"qll_service_suggested_birthday" = "{user} sugeriu que você adicione sua data de nascimento: {date}";
+"qll_service_passport_received" = "Dados do Telegram Passport recebidos";
+"qll_service_webapp_data_received" = "Dados do botão \"{text}\" foram recebidos.";
+"qll_service_paid_media" = "Mídia paga · {stars}";
+"qll_service_pinned_message" = "uma mensagem";
+"qll_service_a_chat" = "uma conversa";
+"qll_service_gift_upgrade_for" = "Você enviou uma melhoria de {cost} para o presente de {name}.";
+"qll_service_gift_sold_named" = "Você vendeu {name} por {cost}.";
+"qll_service_gift_sold_named_other" = "{user} vendeu {name} por {cost}.";
+"qll_service_offer_declined_me" = "Você recusou a oferta de compra de {name} por {cost}.";
+"qll_service_giveaway_stars#one" = "Sorteio: {amount} para {count} ganhador";
+"qll_service_giveaway_stars#other" = "Sorteio: {amount} para {count} ganhadores";
+"qll_service_giveaway_premium#one" = "Sorteio: {count} assinatura do Telegram Premium por {months}";
+"qll_service_giveaway_premium#other" = "Sorteio: {count} assinaturas do Telegram Premium por {months}";
+"qll_service_todo_marked_both" = "{from} marcou {done} como concluído e {not_done} como não concluído.";
+"qll_service_todo_marked_both_self" = "Você marcou {done} como concluído e {not_done} como não concluído.";
+"qll_service_stake_nothing" = "{from} não ganhou nada";
+"qll_service_stake_nothing_you" = "Você não ganhou nada";

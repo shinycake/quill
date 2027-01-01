@@ -1,0 +1,15 @@
+// Português do Brasil · pt-br
+"qll_location_venues_failed" = "Não foi possível carregar os locais.";
+"qll_location_venues_retry" = "Tentar novamente";
+"qll_location_denied" = "O Quill não tem permissão para usar sua localização. Ative-a nas configurações de privacidade do sistema ou arraste o mapa até um local.";
+"qll_location_unavailable" = "Sua localização não está disponível no momento. Arraste o mapa até um local.";
+"qll_location_my_location" = "Mostrar minha localização";
+"qll_location_map" = "Mapa. Arraste para mover o marcador.";
+"qll_location_close_search" = "Fechar busca";
+"qll_location_request_title" = "Compartilhar sua localização";
+"qll_location_request_text" = "Deseja compartilhar sua localização atual com {bot_name}?";
+"qll_location_request_locating" = "Obtendo sua localização…";
+"qll_location_request_denied" = "O Quill não tem permissão para usar sua localização. Ative-a nas configurações de privacidade do sistema e tente novamente.";
+"qll_location_request_unavailable" = "Sua localização não está disponível no momento. Tente novamente em instantes.";
+"qll_location_request_retry" = "Tentar novamente";
+"qll_location_request_bot_only" = "Apenas um bot pode solicitar sua localização";

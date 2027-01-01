@@ -1,0 +1,3 @@
+// Português do Brasil · pt-br
+"qll_passkey_error_access_denied" = "O Quill não tem permissão para usar sua chave de segurança. Adicione a regra udev para chaves de segurança, desconecte a chave e conecte-a novamente.";
+"qll_passkey_windows_waiting" = "Aguardando a Segurança do Windows…";

@@ -416,6 +416,7 @@ fn lang_keys(manifest: &Path, out: &Path) -> Result<(), String> {
 /// Community translations of Quill's strings: every `lang/<code>/*.strings`
 /// except English, embedded as `(code, file text)`.
 fn overlays(lang: &Path) -> Result<String, String> {
+    println!("cargo:rerun-if-changed={}", lang.display());
     let mut files = Vec::new();
     let dirs = std::fs::read_dir(lang).map_err(|err| format!("{}: {err}", lang.display()))?;
     for dir in dirs.filter_map(Result::ok).map(|e| e.path()) {

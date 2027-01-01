@@ -1,0 +1,4 @@
+// Português do Brasil · pt-br
+"qll_sharing_answer_failed" = "Não foi possível responder à solicitação";
+"qll_start_files_dropped#one" = "{count} arquivo não foi adicionado: muitos arquivos foram enviados de uma vez.";
+"qll_start_files_dropped#other" = "{count} arquivos não foram adicionados: muitos arquivos foram enviados de uma vez.";

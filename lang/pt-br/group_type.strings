@@ -1,0 +1,6 @@
+// Português do Brasil · pt-br
+"qll_group_type_link_check_failed" = "Não foi possível verificar este link. Clique em Salvar para tentar novamente.";
+"qll_group_type_revoke_failed" = "Não foi possível revogar o link";
+"qll_group_upgraded_link_not_saved" = "O grupo foi atualizado, mas não foi possível salvar o link";
+"qll_group_ownership_check_failed" = "Não foi possível verificar se você pode transferir a propriedade: {reason}";
+"qll_group_setting_change_failed" = "Não foi possível alterar a configuração do grupo (erro {code})";

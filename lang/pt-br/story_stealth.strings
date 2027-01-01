@@ -1,0 +1,4 @@
+// Português do Brasil · pt-br
+"qll_stealth_enabled_tip" = "Os autores dos Stories que você visualizou nos últimos **{past}** ou visualizar nos próximos **{future}** não verão você na lista de visualizações.";
+"qll_stealth_next_about" = "Ocultar minhas visualizações pelos próximos {duration}.";
+"qll_stealth_past_about" = "Ocultar minhas visualizações dos últimos {duration}.";

@@ -1,0 +1,6 @@
+// Português do Brasil · pt-br
+"qll_people_upgrade_supergroup_sure" = "Converter \"{title}\" em um supergrupo? O grupo antigo será desativado e os membros serão movidos para o novo. Esta ação não pode ser desfeita.";
+"qll_people_secret_passcode_about" = "Ao definir uma senha de bloqueio adicional, você precisará digitá-la toda vez que abrir {name}. A prévia das mensagens ficará oculta na lista de conversas.\n\nAtenção: se você esquecer a senha, o conteúdo desta conversa será perdido.\n\nSe quiser uma senha global, use Configurações > Privacidade e Segurança > Senha de bloqueio.";
+"qll_people_set_photo_button" = "Definir foto";
+"qll_people_photo_suggested" = "Foto sugerida";
+"qll_people_photo_reset_done" = "Foto redefinida";

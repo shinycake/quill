@@ -1,0 +1,12 @@
+// Português do Brasil · pt-br
+"qll_translate_chats_hint" = "Oferecer a tradução de conversas inteiras em uma barra acima da conversa.";
+"qll_language_beta_title" = "Beta";
+"qll_language_beta_about" = "Traduções em que a comunidade do Telegram ainda está trabalhando. O que ainda não foi traduzido permanece em inglês.";
+"qll_language_translated_percent" = "{percent}% traduzido";
+"qll_translate_chats_premium" = "Traduzir conversas inteiras exige o Telegram Premium.";
+"qll_language_link_looking_up" = "Buscando idioma…";
+"qll_language_link_progress" = "Progresso";
+"qll_language_link_status" = "Status";
+"qll_language_link_beta" = "Beta";
+"qll_language_link_about" = "O Quill mudará a interface para {lang_name}. Textos ainda não traduzidos permanecerão em inglês. Você pode voltar quando quiser em Configurações → Idioma.";
+"qll_language_link_already" = "O Quill já está usando este idioma. Você pode escolher outro quando quiser em Configurações → Idioma.";

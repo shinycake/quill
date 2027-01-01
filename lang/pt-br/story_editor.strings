@@ -1,0 +1,10 @@
+// Português do Brasil · pt-br
+"qll_story_editor_pen" = "Caneta";
+"qll_story_editor_marker" = "Marcador";
+"qll_story_editor_blur" = "Desfoque";
+"qll_story_editor_eraser" = "Borracha";
+"qll_story_editor_brush_size" = "Tamanho do pincel";
+"qll_story_editor_color" = "Cor {number}";
+"qll_story_editor_story_period" = "Duração do Story";
+"qll_story_editor_photo_failed" = "Não foi possível abrir esta foto.";
+"qll_story_music_trim" = "Trecho da música para reproduzir";

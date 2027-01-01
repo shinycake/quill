@@ -1,0 +1,3 @@
+// Português do Brasil · pt-br
+"qll_new_chat_failed" = "Não foi possível criar a conversa: {reason}";
+"qll_new_chat_photo_failed" = "A conversa foi criada, mas não foi possível definir a foto.";

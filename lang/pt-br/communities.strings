@@ -1,0 +1,11 @@
+// Português do Brasil · pt-br
+"qll_community_ban_unavailable" = "Não foi possível banir: esta comunidade não está mais disponível.";
+"qll_community_create_busy" = "Outra comunidade ainda está sendo criada.";
+"qll_community_step_unavailable" = "Essa conversa ou comunidade não está mais disponível.";
+"qll_community_banned_by_on" = "Banido por {user} em {date}";
+"qll_community_unban" = "Desbanir";
+"qll_community_admin_rights_saved" = "Privilégios de administrador atualizados.";
+"qll_community_admin_dismissed" = "Administrador removido.";
+"qll_community_admin_promoted" = "{user} agora é administrador da comunidade.";
+"qll_community_search_users" = "Buscar usuários";
+"qll_community_search_banned" = "Buscar usuários removidos";

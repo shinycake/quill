@@ -193,11 +193,12 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("quill-lang-prefs-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         assert!(load_choice(&dir).is_builtin());
+        // A pack without a shipped overlay round-trips only the cached Telegram strings.
         let choice = LanguageChoice {
-            pack_id: "pt-br".into(),
+            pack_id: "xx-test".into(),
             plural_code: "pt".into(),
-            name: "Portuguese (Brazil)".into(),
-            native_name: "Português (Brasil)".into(),
+            name: "Test Pack".into(),
+            native_name: "Pacote de teste".into(),
             ..Default::default()
         };
         save_choice(&dir, &choice).unwrap();
@@ -210,7 +211,7 @@ mod tests {
         );
         save_cache(&dir, &snapshot).unwrap();
         let loaded = load_cached_snapshot(&dir).unwrap();
-        assert_eq!(loaded.pack_id(), "pt-br");
+        assert_eq!(loaded.pack_id(), "xx-test");
         assert_eq!(
             loaded.entries(),
             vec![(name, PackValue::Ordinary("Olá".into()))]

@@ -1,0 +1,15 @@
+// Português do Brasil · pt-br
+"qll_first_run_notice_title" = "O Quill é experimental";
+"qll_first_run_notice_early" = "O Quill está em fase inicial de desenvolvimento. Espere bugs, recursos ausentes e mudanças entre versões.";
+"qll_first_run_notice_risk" = "Ele é fornecido como está, sem garantias de qualquer tipo. Você o utiliza por sua própria conta e risco, e seus desenvolvedores não se responsabilizam por eventuais perdas ou danos.";
+"qll_first_run_welcome" = "Boas-vindas ao Quill";
+"qll_first_run_open_title" = "Código aberto";
+"qll_first_run_open_body" = "Todo o código do Quill é público, sob a licença MIT.";
+"qll_first_run_native_title" = "Nativo em qualquer computador";
+"qll_first_run_native_body" = "Escrito em Rust e renderizado na GPU, para macOS, Windows e Linux.";
+"qll_first_run_telegram_title" = "Conversas, chamadas e Stories";
+"qll_first_run_telegram_body" = "Grupos, canais, chamadas de voz e vídeo, Stories e várias contas lado a lado.";
+"qll_first_run_replay" = "Mostrar apresentação de boas-vindas";
+"qll_first_run_style_title" = "Escolha um layout";
+"qll_first_run_style_later" = "Você pode mudar depois em Configurações › Aparência.";
+"qll_first_run_style_wallpaper_later" = "Aparece depois que você entrar na sua conta.";

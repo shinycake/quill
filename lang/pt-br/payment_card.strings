@@ -1,0 +1,5 @@
+// Português do Brasil · pt-br
+"qll_payment_card_processing_error" = "Desculpe, ocorreu um erro no processamento.";
+"qll_payment_card_smartglocal_error" = "Erro SmartGlocal: {id}";
+"qll_payment_card_stripe_error" = "Erro Stripe: {id}";
+"qll_payment_test_title" = "{title} (Teste)";

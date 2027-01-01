@@ -70,12 +70,12 @@ fn script_of<'a>(tags: impl Iterator<Item = &'a str>) -> Chinese {
 
 /// The shipped overlay (`lang/<code>/`) for `pack_id`: the pack's own code
 /// when Quill has one, else the language it translates (`ru-raw` → `ru`,
-/// `zhcncc` → `zh-hans`, `zh-tw` → `zh-hant`).
+/// `pt_BR` / `pt-br-raw` → `pt-br`, `zhcncc` → `zh-hans`, `zh-tw` → `zh-hant`).
 pub(super) fn overlay_code(pack_id: &str) -> Option<&'static str> {
     if pack_id.is_empty() {
         return None;
     }
-    let id = pack_id.to_ascii_lowercase();
+    let id = pack_id.to_ascii_lowercase().replace('_', "-");
     let shipped = |code: &str| {
         OVERLAYS
             .iter()
@@ -213,12 +213,45 @@ mod tests {
     }
 
     #[test]
+    fn pt_br_packs_load_the_pt_br_overlay() {
+        let text = OVERLAYS
+            .iter()
+            .find(|(lang, _)| *lang == "pt-br")
+            .map(|(_, text)| *text)
+            .expect("the pt-br overlay ships");
+        let entry = parse::parse_strings(text)
+            .expect("the pt-br overlay parses")
+            .into_iter()
+            .find(|entry| parse::split_plural(&entry.key).1.is_none())
+            .expect("the pt-br overlay has an ordinary key");
+        for (pack, base) in [
+            ("pt-br", ""),
+            ("pt_BR", ""),
+            ("pt-br-raw", ""),
+            ("pt-br-beta", "pt-br-raw"),
+            ("PT-BR", ""),
+        ] {
+            assert_eq!(overlay_code(pack), Some("pt-br"), "{pack}");
+            assert_eq!(
+                value_in(pack, base, &entry.key),
+                Some(PackValue::Ordinary(entry.value.clone())),
+                "{pack}"
+            );
+        }
+    }
+
+    #[test]
     fn unofficial_packs_use_their_language_overlay() {
         for (pack, code) in [
             ("ru", Some("ru")),
             ("ru-raw", Some("ru")),
             ("it-beta", Some("it")),
             ("IT", Some("it")),
+            ("pt-br", Some("pt-br")),
+            ("pt_BR", Some("pt-br")),
+            ("pt-br-raw", Some("pt-br")),
+            ("pt-br-beta", Some("pt-br")),
+            ("PT-BR", Some("pt-br")),
             ("ja-beta", None),
             ("he-raw", None),
             ("", None),

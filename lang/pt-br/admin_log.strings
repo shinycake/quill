@@ -1,0 +1,10 @@
+// Português do Brasil · pt-br
+"qll_admin_log_edited_message" = "editou a mensagem:";
+"qll_admin_log_deleted_message" = "apagou a mensagem:";
+"qll_admin_log_pinned_message" = "fixou a mensagem:";
+"qll_admin_log_unpinned_message" = "desafixou a mensagem";
+"qll_admin_log_invited" = "convidou {name}";
+"qll_admin_log_banned" = "baniu {name}";
+"qll_admin_log_unbanned" = "desbaniu {name}";
+"qll_admin_log_restricted" = "restringiu {name}";
+"qll_admin_log_loading_older" = "Carregando ações anteriores…";

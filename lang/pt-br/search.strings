@@ -1,0 +1,22 @@
+// Português do Brasil · pt-br
+"qll_search_voice" = "Voz";
+"qll_search_date_any" = "Qualquer data";
+"qll_search_date_week" = "Última semana";
+"qll_search_date_month" = "Último mês";
+"qll_search_date_year" = "Último ano";
+"qll_search_date_older" = "Mais antigos";
+"qll_search_hint_chats" = "Digite para buscar conversas e mensagens.";
+"qll_search_hint_channels" = "Digite para buscar canais.";
+"qll_search_hint_posts" = "Digite para buscar publicações de canais públicos.";
+"qll_search_none_photos" = "Nenhuma foto para mostrar.";
+"qll_search_none_videos" = "Nenhum vídeo para mostrar.";
+"qll_search_none_downloads" = "Nenhum download ainda.";
+"qll_search_none_links" = "Nenhum link para mostrar.";
+"qll_search_none_files" = "Nenhum arquivo para mostrar.";
+"qll_search_none_music" = "Nenhuma música para mostrar.";
+"qll_search_none_voice" = "Nenhuma mensagem de voz para mostrar.";
+"qll_business_start_page_how" = "Como?";
+"qll_search_a11y_tabs" = "Categorias de busca";
+"qll_search_a11y_clear_recent" = "Limpar buscas recentes";
+"qll_search_a11y_posts_paid#one" = "Buscar publicações públicas por {count} Estrela";
+"qll_search_a11y_posts_paid#other" = "Buscar publicações públicas por {count} Estrelas";
