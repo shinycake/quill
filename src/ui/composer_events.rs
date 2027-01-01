@@ -62,6 +62,19 @@ impl QuillApp {
         .detach();
     }
 
+    /// Dictation wrote into the field. The other side sees typing and the
+    /// draft is kept, as for typed words; nothing is suggested, replaced or
+    /// opened for words nobody typed.
+    fn dictated_into_field(&mut self, text: &SharedString, cx: &mut Context<Self>) {
+        self.follow_edit_marks(cx);
+        let prev = self.composer_ui.echo.set(text.clone());
+        self.sync_composer_typing(text);
+        self.retry_failed_link_preview(&prev, text);
+        self.note_open_draft(true, cx);
+        self.sync_spellcheck(text, cx);
+        cx.notify();
+    }
+
     /// An edit, focus change or Enter in a compose field, with the field's
     /// window in place (`in_window_of`).
     fn on_composer_event(
@@ -72,6 +85,10 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let mut text = state.read(cx).value();
+        if matches!(event, InputEvent::Change) && self.words_wrote(&text) {
+            self.dictated_into_field(&text, cx);
+            return;
+        }
         if matches!(event, InputEvent::Change) {
             self.follow_edit_marks(cx);
             let prev = self.composer_ui.echo.set(text.clone());
@@ -85,6 +102,8 @@ impl QuillApp {
                 // A macOS text replacement shortcut ended by this keystroke.
                 self.queue_system_text_replace(&prev, &text, window, cx);
             }
+            // What was dictated stays clear of what was just typed.
+            self.write_words(window, cx);
             self.end_button_command_menu(cx);
             self.sync_composer_typing(&text);
             self.retry_failed_link_preview(&prev, &text);

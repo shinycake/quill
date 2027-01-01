@@ -79,6 +79,18 @@ pub struct Installed {
     pub sha256: String,
 }
 
+impl Installed {
+    /// This is the file `offer` offers. A helper shipped with Quill goes by
+    /// another id than Telegram's copy of it: the size tells them, and a
+    /// newer helper differs in it.
+    fn is(&self, offer: &Offer) -> bool {
+        self.id == offer.id
+            || (self.kind == offer.kind
+                && self.kind != Kind::Speech
+                && self.download_size == offer.size)
+    }
+}
+
 /// The files that serve, out of the list Telegram sent.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Catalog {
@@ -214,7 +226,8 @@ impl Catalog {
         self.helpers
             .values()
             .chain([model])
-            .filter(|offer| !installed.iter().any(|file| file.id == offer.id))
+            .filter(|offer| !installed.iter().any(|file| file.is(offer)))
+            .filter(|offer| !super::bundled::ships(offer))
             .collect()
     }
 

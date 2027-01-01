@@ -93,11 +93,21 @@ fn read_note(path: &Path) -> Option<Installed> {
 
 /// Unpack the download at `from` and keep it as the model `offer`.
 pub fn install(folder: &Path, offer: &Offer, from: &Path) -> Result<Installed, StoreError> {
-    fs::create_dir_all(folder)?;
-    let mut input = BufReader::new(fs::File::open(from)?);
-    if input.get_ref().metadata()?.len() != offer.size {
+    let input = fs::File::open(from)?;
+    if input.metadata()?.len() != offer.size {
         return Err(StoreError::Damaged);
     }
+    install_from(folder, offer, input)
+}
+
+/// [`install`] from the packed bytes `packed` reads.
+pub fn install_from(
+    folder: &Path,
+    offer: &Offer,
+    packed: impl Read,
+) -> Result<Installed, StoreError> {
+    fs::create_dir_all(folder)?;
+    let mut input = BufReader::new(packed);
     let name = file_name(offer);
     let path = folder.join(&name);
     let part = path.with_extension(PART);
@@ -141,7 +151,7 @@ fn file_name(offer: &Offer) -> String {
 
 /// Write what `input` holds (gzipped, as Telegram serves it, or plain) to
 /// `to` and flush it to the disk; its length.
-fn unpack(input: &mut BufReader<fs::File>, to: &Path) -> Result<u64, StoreError> {
+fn unpack(input: &mut BufReader<impl Read>, to: &Path) -> Result<u64, StoreError> {
     let gzipped = io::BufRead::fill_buf(input)?.starts_with(&[0x1f, 0x8b]);
     let mut output = BufWriter::new(fs::File::create(to)?);
     // One byte past the limit tells a file at the limit from a bomb.

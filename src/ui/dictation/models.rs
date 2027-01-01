@@ -8,7 +8,10 @@
 use super::{DeleteAsk, Shelf, models_folder};
 use crate::ui::app::QuillApp;
 use gpui_kit::{AppContext as _, Context, Task};
-use quill::dictation::catalog::{Catalog, Installed, Kind, Offer, superseded};
+use quill::dictation::bundled;
+use quill::dictation::catalog::{
+    Catalog, Installed, Kind, Offer, RowState, installed_for, rows, superseded,
+};
 use quill::dictation::store::{self, StoreError};
 use quill::ids::AccountId;
 use quill::settings::{AutoDownloadKind, AutoDownloadSource};
@@ -74,7 +77,16 @@ impl QuillApp {
             return;
         }
         let folder = models_folder();
-        let read = cx.background_spawn(async move { store::scan(&folder) });
+        let read = cx.background_spawn(async move {
+            let mut installed = store::scan(&folder);
+            bundled::unpack_missing(&folder, &mut installed);
+            installed
+        });
+        self.adopt_speech_shelf(read, cx);
+    }
+
+    /// The folder is being read; what it holds is there once `read` ends.
+    fn adopt_speech_shelf(&mut self, read: Task<Vec<Installed>>, cx: &mut Context<Self>) {
         // screen-scope: the models are the app's; a recording on whichever screen hears with them.
         let task = Self::spawn_app(cx, async move |this, cx| {
             let installed = read.await;
@@ -217,7 +229,15 @@ impl QuillApp {
     fn unpack_speech_model(&self, offer: Offer, from: PathBuf, cx: &mut Context<Self>) -> JobStage {
         let folder = models_folder();
         let id = offer.id.clone();
-        let unpacked = cx.background_spawn(async move { store::install(&folder, &offer, &from) });
+        let mut there = self.preferences.dictation.installed().to_vec();
+        let unpacked = cx.background_spawn(async move {
+            let installed = store::install(&folder, &offer, &from)?;
+            // The first model brings the helpers Quill ships.
+            let before = there.len() + 1;
+            there.push(installed.clone());
+            bundled::unpack_missing(&folder, &mut there);
+            Ok((installed, there.split_off(before)))
+        });
         // screen-scope: the models are the app's; a recording on whichever screen hears with them.
         let task = Self::spawn_app(cx, async move |this, cx| {
             let result = unpacked.await;
@@ -231,7 +251,7 @@ impl QuillApp {
     fn speech_model_unpacked(
         &mut self,
         id: &str,
-        result: Result<Installed, StoreError>,
+        result: Result<(Installed, Vec<Installed>), StoreError>,
         cx: &mut Context<Self>,
     ) {
         let dictation = &mut self.preferences.dictation;
@@ -255,9 +275,14 @@ impl QuillApp {
         }
         let dictation = &mut self.preferences.dictation;
         match result {
-            Ok(installed) if dropped => remove_later(vec![installed], cx),
-            Ok(installed) => {
+            Ok((installed, _)) if dropped => remove_later(vec![installed], cx),
+            Ok((installed, helpers)) => {
                 if let Shelf::Read(shelf) = &mut dictation.shelf {
+                    for helper in helpers {
+                        if !shelf.iter().any(|file| file.kind == helper.kind) {
+                            shelf.push(helper);
+                        }
+                    }
                     shelf.retain(|file| file.id != installed.id);
                     shelf.push(installed.clone());
                     let old = superseded(shelf, &installed);
@@ -322,6 +347,22 @@ impl QuillApp {
         }
     }
 
+    /// Delete the speech model that holds `base`, whether it is there, on its
+    /// way, or an older one of the same language.
+    pub(super) fn delete_speech_model(&mut self, id: &str, base: &str, cx: &mut Context<Self>) {
+        self.cancel_speech_download(id, cx);
+        if let Shelf::Read(shelf) = &mut self.preferences.dictation.shelf {
+            let held = installed_for(shelf, base).map(|file| file.id.clone());
+            let gone = shelf
+                .extract_if(.., |file| {
+                    file.kind == Kind::Speech && (file.id == id || Some(&file.id) == held.as_ref())
+                })
+                .collect();
+            remove_later(gone, cx);
+        }
+        self.speech_models_changed(cx);
+    }
+
     /// Delete every model and every choice of a language.
     pub(super) fn delete_speech_models(&mut self, cx: &mut Context<Self>) {
         let ids: Vec<String> = self.preferences.dictation.jobs.keys().cloned().collect();
@@ -331,11 +372,12 @@ impl QuillApp {
         let dictation = &mut self.preferences.dictation;
         dictation.delete = DeleteAsk::Hidden;
         if let Shelf::Read(shelf) = &mut dictation.shelf {
-            remove_later(std::mem::take(shelf), cx);
+            // The helpers are part of Quill and stay.
+            let speech = shelf.extract_if(.., |file| file.kind == Kind::Speech);
+            remove_later(speech.collect(), cx);
         }
         self.change_dictation_prefs(
             |prefs| {
-                prefs.languages.clear();
                 prefs.added.clear();
             },
             cx,
@@ -363,20 +405,30 @@ impl QuillApp {
         };
         let damaged = shelf.remove(at);
         log::warn!("dictation: a damaged speech model is removed");
-        // A helper comes back with the speech model it belongs to.
-        let again = if damaged.kind == Kind::Speech {
-            Some(damaged.id.clone())
-        } else {
-            shelf
-                .iter()
-                .find(|file| file.kind == Kind::Speech)
-                .map(|file| file.id.clone())
-        };
+        let again = damaged.id.clone();
+        if damaged.kind != Kind::Speech {
+            // Quill has its own copy of a helper.
+            self.unpack_helpers_again(damaged, cx);
+            return;
+        }
         remove_later(vec![damaged], cx);
         self.speech_models_changed(cx);
-        if let Some(id) = again.filter(|_| self.speech_may_download(account)) {
-            self.download_speech_model(account, &id, cx);
+        if self.speech_may_download(account) {
+            self.download_speech_model(account, &again, cx);
         }
+    }
+
+    fn unpack_helpers_again(&mut self, damaged: Installed, cx: &mut Context<Self>) {
+        let folder = models_folder();
+        let read = cx.background_spawn(async move {
+            if let Err(error) = store::remove(&folder, &damaged) {
+                log::warn!("dictation: a damaged helper could not be deleted: {error}");
+            }
+            let mut installed = store::scan(&folder);
+            bundled::unpack_missing(&folder, &mut installed);
+            installed
+        });
+        self.adopt_speech_shelf(read, cx);
     }
 
     /// How the download of the speech model `id` stands. A missing or
@@ -409,16 +461,28 @@ impl QuillApp {
         }
     }
 
-    /// A new recording may try again what failed by itself before.
-    pub(super) fn forget_failed_speech_downloads(&mut self) {
-        self.preferences
-            .dictation
-            .jobs
-            .retain(|_, job| !matches!(job.stage, JobStage::Failed(_)));
+    /// Bring installed models to their newest version, where models download
+    /// by themselves. Called when nobody is dictating: what is in use stays
+    /// until the new one is there and checked.
+    pub(super) fn update_speech_models(&mut self, account: AccountId, cx: &mut Context<Self>) {
+        if !self.speech_may_download(account) {
+            return;
+        }
+        let installed = self.preferences.dictation.installed();
+        let old: Vec<String> = rows(self.speech_catalog(account), installed)
+            .into_iter()
+            .filter(|row| row.state == RowState::Outdated)
+            .map(|row| row.id)
+            .collect();
+        for id in old {
+            if !self.preferences.dictation.jobs.contains_key(&id) {
+                self.download_speech_model(account, &id, cx);
+            }
+        }
     }
 
     fn speech_models_changed(&mut self, cx: &mut Context<Self>) {
-        self.live_text_library_changed();
+        self.live_text_library_changed(cx);
         cx.notify();
     }
 }

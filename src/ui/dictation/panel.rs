@@ -2,18 +2,17 @@
 //! of controls and the text under it. Drawn from [`Shown`] alone.
 #![deny(clippy::indexing_slicing)]
 
-use super::language_label;
+use super::languages::LanguageOf;
 use super::live::{Mode, Shown};
 use crate::ui::app::QuillApp;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
 use gpui_kit::component::input::Textarea;
-use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
+use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use quill::dictation::catalog::rows;
-use quill::lang::{keys, tr, tr_with};
+use quill::lang::{keys, tr};
 use quill::settings_catalog::Page;
 use std::time::Duration;
 
@@ -21,14 +20,6 @@ use std::time::Duration;
 pub(super) const MAX_LINES: usize = 6;
 /// tdesktop `kAppearDuration`.
 const APPEAR: Duration = Duration::from_millis(210);
-
-/// A language of the menu: its code, its name, its variants' codes and
-/// names when it has several.
-struct MenuLanguage {
-    code: String,
-    name: String,
-    variants: Vec<(String, String)>,
-}
 
 impl QuillApp {
     /// The live text of the recording in this window, if there is any.
@@ -79,22 +70,24 @@ impl QuillApp {
                     })),
             );
         match shown.mode {
-            Mode::Speaking => row
-                .child(self.live_text_language(shown, cx))
-                .when(has_text, |row| {
-                    row.child(
-                        Button::new("live-text-send")
-                            .label(tr(keys::SEND_BUTTON))
-                            .outline()
-                            .small()
-                            .tooltip(tr(keys::Q_DICTATION_SEND_TEXT))
-                            .accessibility_label(tr(keys::Q_DICTATION_SEND_TEXT))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.send_live_text(window, cx);
-                            })),
-                    )
-                }),
+            Mode::Speaking => {
+                row.children(self.live_text_language(shown, cx))
+                    .when(has_text, |row| {
+                        row.child(
+                            Button::new("live-text-send")
+                                .label(tr(keys::SEND_BUTTON))
+                                .outline()
+                                .small()
+                                .tooltip(tr(keys::Q_DICTATION_SEND_TEXT))
+                                .accessibility_label(tr(keys::Q_DICTATION_SEND_TEXT))
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.send_live_text(window, cx);
+                                })),
+                        )
+                    })
+            }
             Mode::Paused { ai, restorable } => row
+                .children(self.live_text_language(shown, cx))
                 .when(ai && has_text, |row| {
                     row.child(
                         Button::new("live-text-enhance")
@@ -204,100 +197,15 @@ impl QuillApp {
             .into_any_element()
     }
 
-    fn live_text_language(&self, shown: &Shown, cx: &mut Context<Self>) -> AnyElement {
-        let languages = self.live_text_languages();
-        let picked = self.preferences.dictation.prefs.languages.clone();
-        let code_of = |base: &str| {
-            let variants = &self.preferences.dictation.prefs.variants;
-            let row = languages.iter().find(|one| one.code == base);
-            let default = row.and_then(|row| row.variants.first());
-            variants
-                .get(base)
-                .cloned()
-                .or_else(|| default.map(|(code, _)| code.clone()))
+    /// The language, and how to get one that was heard and is not there.
+    fn live_text_language(&self, shown: &Shown, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let Some(account) = self.recording.live_text().map(|live| live.account()) else {
+            return Vec::new();
         };
-        let name = match &shown.language {
-            None => tr(keys::DICTATION_DETECTING).to_owned(),
-            Some(base) => match code_of(base) {
-                Some(code) => language_label(&code, true),
-                None => language_label(base, false),
-            },
-        };
-        let current = match picked.as_slice() {
-            [only] => Some((only.clone(), code_of(only))),
-            _ => None,
-        };
-        let label = tr_with(keys::Q_DICTATION_LANGUAGE, &[("language", &name)]);
-        let app = cx.entity().downgrade();
-        Button::new("live-text-language")
-            .label(name)
-            .outline()
-            .small()
-            .dropdown_caret(true)
-            .accessibility_label(label)
-            .dropdown_menu(move |menu, window, cx| {
-                let pick = |code: Option<String>| {
-                    let app = app.clone();
-                    move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-                        let code = code.clone();
-                        let _ = app.update(cx, |this, cx| this.pick_dictation_language(code, cx));
-                    }
-                };
-                let menu = menu.scrollable(true).max_h(px(360.)).item(
-                    PopupMenuItem::new(tr(keys::Q_CHAT_AUTO_DETECT))
-                        .checked(current.is_none())
-                        .on_click(pick(None)),
-                );
-                languages.iter().fold(menu, |menu: PopupMenu, language| {
-                    let here = current.as_ref().filter(|(base, _)| *base == language.code);
-                    if language.variants.is_empty() {
-                        return menu.item(
-                            PopupMenuItem::new(language.name.clone())
-                                .checked(here.is_some())
-                                .on_click(pick(Some(language.code.clone()))),
-                        );
-                    }
-                    let variants: Vec<_> = language
-                        .variants
-                        .iter()
-                        .map(|(code, name)| {
-                            let checked =
-                                here.is_some_and(|(_, picked)| picked.as_ref() == Some(code));
-                            (name.clone(), checked, pick(Some(code.clone())))
-                        })
-                        .collect();
-                    // A menu that scrolls has no submenus: the variants
-                    // stand in a row with their language's name.
-                    let _ = (&window, &cx);
-                    variants
-                        .into_iter()
-                        .fold(menu, |menu, (name, checked, pick)| {
-                            menu.item(PopupMenuItem::new(name).checked(checked).on_click(pick))
-                        })
-                })
-            })
-            .into_any_element()
-    }
-
-    fn live_text_languages(&self) -> Vec<MenuLanguage> {
-        let catalog = self
-            .window_session()
-            .and_then(|session| session.media.speech.catalog());
-        rows(catalog, self.preferences.dictation.installed())
-            .into_iter()
-            .map(|row| MenuLanguage {
-                name: language_label(&row.base, false),
-                variants: if row.codes.len() > 1 {
-                    row.codes
-                        .iter()
-                        .map(|code| (code.clone(), language_label(code, true)))
-                        .collect()
-                } else {
-                    Vec::new()
-                },
-                code: row.base,
-            })
-            .collect()
+        let button = self.language_button(LanguageOf::Recording, account, &shown.language, cx);
+        let missing = shown.missing.as_ref();
+        let offer = missing.and_then(|base| self.missing_language_offer(account, base, cx));
+        std::iter::once(button).chain(offer).collect()
     }
 
     /// The styles of the AI editor, and "Enhance" last as in tdesktop.

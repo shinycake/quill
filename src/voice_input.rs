@@ -232,7 +232,7 @@ mod tests {
 
     #[test]
     fn each_fault_is_told_apart() {
-        let of = |kind, text: &str| mic_fault(&cpal::Error::with_message(kind, text));
+        let of = |kind, text: &str| mic_fault(&cpal::Error::with_message(kind, text.to_string()));
         assert!(matches!(
             of(ErrorKind::BackendError, "Accesso negato. (0x80070005)"),
             MicFault::NoAccess(_)

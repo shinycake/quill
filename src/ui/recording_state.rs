@@ -75,13 +75,15 @@ pub(crate) enum CaptureFor {
     StoryReply,
     /// A round video for the story being edited.
     StoryEditor,
+    /// Words for the message field: no recording (`dictation::words`).
+    Words,
 }
 
 impl CaptureFor {
     /// It was asked for at a chat's message field, where its trouble shows.
     pub(super) fn is_at_field(self) -> bool {
         match self {
-            Self::Message => true,
+            Self::Message | Self::Words => true,
             Self::StoryReply | Self::StoryEditor => false,
         }
     }
@@ -153,6 +155,11 @@ pub(crate) struct RecordingUi {
     stage: RecordStage,
     next_start: u64,
     pub(super) open_voice: Arc<OpenVoice>,
+    /// Opens the microphone of a dictation into the message field.
+    pub(super) open_words: Arc<super::dictation::words::OpenWords>,
+    /// The dictation whose microphone is open, if one is.
+    pub(super) words: Option<super::dictation::words::Lease>,
+    next_step: u64,
     /// What the OS says about the microphone and camera, and its prompt.
     pub(super) device_os: super::capture_access::DeviceOs,
 }
@@ -178,6 +185,7 @@ impl super::on_screen::Farewell for RecordingUi {
         _: &mut gpui_kit::Window,
         cx: &mut gpui_kit::Context<QuillApp>,
     ) {
+        app.stop_dictation_anywhere(cx);
         if app.recording_busy() {
             app.cancel_recording(cx);
         }
@@ -251,6 +259,9 @@ impl RecordingUi {
             stage: RecordStage::Idle,
             next_start: 0,
             open_voice: Arc::new(VoiceCapture::start),
+            open_words: Arc::new(quill::dictation::mic::FieldMic::open),
+            words: None,
+            next_step: 0,
             device_os: Default::default(),
         }
     }
@@ -453,7 +464,19 @@ impl RecordingUi {
 
     /// A recording runs or is about to: another one must not start.
     pub(super) fn busy(&self) -> bool {
-        !matches!(self.stage, RecordStage::Idle)
+        !matches!(self.stage, RecordStage::Idle) || self.words_origin().is_some()
+    }
+
+    /// The window whose field is dictated into now.
+    pub(super) fn words_origin(&self) -> Option<WindowKey> {
+        let words = self.words.as_ref().filter(|words| words.is_open())?;
+        Some(words.origin)
+    }
+
+    /// A new undo step for dictated words.
+    pub(super) fn next_step(&mut self) -> u64 {
+        self.next_step = self.next_step.wrapping_add(1);
+        self.next_step
     }
 
     pub(super) fn opening_video(&self) -> bool {
@@ -508,6 +531,9 @@ impl RecordingUi {
     /// The window `to` took the place of `from`: what records there goes on
     /// in it.
     pub(super) fn move_window(&mut self, from: WindowKey, to: WindowKey) {
+        if let Some(words) = self.words.as_mut().filter(|words| words.origin == from) {
+            words.origin = to;
+        }
         let origin = match &mut self.stage {
             RecordStage::Recording(capture) => &mut capture.origin,
             RecordStage::Opening { origin, .. } => origin,

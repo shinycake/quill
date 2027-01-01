@@ -32,6 +32,8 @@ gpui_kit::assets::icon_assets!(
         Trash,
         Phone,
         AudioLines,
+        // Dictation into the message field.
+        Speech,
         Lock,
         // The story editor's unlocked background video.
         LockOpen,

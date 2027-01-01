@@ -113,6 +113,7 @@ impl QuillApp {
     }
 
     pub(super) fn start_voice_recording(&mut self, cx: &mut Context<Self>) {
+        self.stop_dictation_anywhere(cx);
         if self.chat_ui.is_editing() || self.recording_busy() {
             return;
         }
@@ -404,6 +405,12 @@ impl QuillApp {
     pub(super) fn cancel_recording(&mut self, cx: &mut Context<Self>) {
         self.stop_record_preview();
         let by = self.recording_by();
+        if self.recording.opening_for(CaptureFor::Words) {
+            // Nothing was recorded: no word about it.
+            self.recording.cancel_start();
+            cx.notify();
+            return;
+        }
         let was_video = self.recording.video().is_some() || self.recording.opening_video();
         match self.recording.take() {
             Some(media) => cx.background_spawn(async move { media.discard() }).detach(),

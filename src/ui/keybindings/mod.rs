@@ -1,12 +1,12 @@
 #![deny(clippy::indexing_slicing)]
 use super::actions::{
     AiComposeApply, ArchiveOpenChat, AttachFile, CancelSearch, ChatSearchNewer, ChatSearchOlder,
-    CloseWindow, ComposerEditLink, ComposerPastePlain, DeleteSelection, FirstChat, FocusComposer,
-    FocusSidebar, FormatBlockQuote, FormatBold, FormatClear, FormatItalic, FormatMonospace,
-    FormatSpoiler, FormatStrikethrough, FormatUnderline, HistoryPageDown, HistoryPageUp,
-    HistoryToBottom, HistoryToTop, JustSend, LastChat, LoadOlder, LockApp, MarkChatRead,
-    MinimizeWindow, NextChat, NextFolder, OpenArchive, OpenChatSearch, OpenContacts, OpenHelp,
-    OpenPinnedChat, OpenSavedMessages, OpenSearch, OpenSettings, OpenShortcuts, PrevChat,
+    CloseWindow, ComposerEditLink, ComposerPastePlain, DeleteSelection, Dictate, FirstChat,
+    FocusComposer, FocusSidebar, FormatBlockQuote, FormatBold, FormatClear, FormatItalic,
+    FormatMonospace, FormatSpoiler, FormatStrikethrough, FormatUnderline, HistoryPageDown,
+    HistoryPageUp, HistoryToBottom, HistoryToTop, JustSend, LastChat, LoadOlder, LockApp,
+    MarkChatRead, MinimizeWindow, NextChat, NextFolder, OpenArchive, OpenChatSearch, OpenContacts,
+    OpenHelp, OpenPinnedChat, OpenSavedMessages, OpenSearch, OpenSettings, OpenShortcuts, PrevChat,
     PrevFolder, QuitApp, RecordRoundMessage, ReopenClosedWindow, ReplyToNext, ReplyToPrevious,
     ScheduleSend, SelectionExtendNewer, SelectionExtendOlder, SelectionFocusNewer,
     SelectionFocusOlder, SendSilently, ShowAccount, ShowAdminLog, ShowChatMenu, ShowChatPreview,
@@ -288,6 +288,11 @@ pub const REBINDABLE_ACTIONS: &[RebindableAction] = &[
         defaults: &[],
     },
     RebindableAction {
+        id: "dictate",
+        label: keys::Q_DICTATION_START,
+        defaults: &[primary!("shift-j")],
+    },
+    RebindableAction {
         id: "show-admin-log",
         label: keys::SHORTCUTS_ADMIN_LOG,
         defaults: &[],
@@ -354,6 +359,7 @@ pub fn keybinding_for(id: &str, keystroke: &str, cx: &App) -> Option<KeyBinding>
         "schedule-send" => Box::new(ScheduleSend),
         "toggle-link-preview" => Box::new(ToggleLinkPreview),
         "record-round" => Box::new(RecordRoundMessage),
+        "dictate" => Box::new(Dictate),
         "ai-compose-apply" => Box::new(AiComposeApply),
         "show-admin-log" => Box::new(ShowAdminLog),
         _ => match id.strip_prefix("show-account-")?.parse::<usize>() {

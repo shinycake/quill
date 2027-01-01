@@ -13,6 +13,10 @@ pub const STAYS: &[(&str, &str)] = &[
     ("loader-circle", SPINS),
     ("sort-ascending", STATE),
     ("sort-descending", STATE),
+    (
+        "speech",
+        "a speaking head: a symbol with a microphone would read as the voice button",
+    ),
     ("square-slash", "no symbol for a bot's commands"),
     (
         "star-off",

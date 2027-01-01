@@ -5,13 +5,21 @@
 #![deny(clippy::indexing_slicing)]
 
 mod demo;
+mod languages;
 pub(super) mod live;
 mod models;
 mod page;
 mod panel;
+mod row;
+pub(super) mod setup;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 mod tests;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod words_tests;
+
+pub(super) mod words;
 
 use super::app::QuillApp;
 use gpui_kit::{Context, Task};
@@ -37,6 +45,11 @@ pub(crate) struct DictationUi {
     delete: DeleteAsk,
     /// Starts the recognition of a recording.
     start: Arc<StartRecognizer>,
+    /// The languages of the system's keyboards, as last asked for.
+    keyboards: Vec<String>,
+    ask_keyboards: fn() -> Vec<String>,
+    /// What the account that dictated last spoke where.
+    spoken: Option<languages::SpokenBy>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,6 +70,9 @@ impl DictationUi {
         Self {
             prefs: DictationPrefs::load(&QuillApp::appearance_paths()),
             shelf: Shelf::Unread,
+            keyboards: Vec::new(),
+            ask_keyboards: quill::dictation::keyboards::languages,
+            spoken: None,
             jobs: Jobs::default(),
             delete: DeleteAsk::Hidden,
             start: Arc::new(|choice, library| {

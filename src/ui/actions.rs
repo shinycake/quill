@@ -139,6 +139,8 @@ actions!(
         ShowScheduledMessages,
         ToggleLinkPreview,
         RecordRoundMessage,
+        /// Dictate into the message field, or stop: Cmd/Ctrl+Shift+J.
+        Dictate,
         AiComposeApply,
         ArchiveOpenChat,
         ShowAdminLog,

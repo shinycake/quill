@@ -14,7 +14,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::actions::{
-    AiComposeApply, ArchiveOpenChat, CancelSearch, JustSend, RecordRoundMessage,
+    AiComposeApply, ArchiveOpenChat, CancelSearch, Dictate, JustSend, RecordRoundMessage,
     ReopenClosedWindow, ScheduleSend, SendSilently, ShowAdminLog, ShowScheduledMessages,
     ToggleLinkPreview,
 };
@@ -164,6 +164,15 @@ impl QuillApp {
         true
     }
 
+    /// "Dictate": start or stop dictating into the message field.
+    pub(super) fn dictate_by_key(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.shortcut_blocked(window, cx) || !self.dictation_offered_here() {
+            return false;
+        }
+        self.toggle_dictation(cx);
+        true
+    }
+
     /// "Archive chat": archive the open chat, or take it out of the archive
     /// (`Window::ToggleHistoryArchived`), where the chat list is.
     pub(super) fn archive_chat_by_key(
@@ -257,6 +266,7 @@ pub(super) trait CommandActions: InteractiveElement + Sized {
             toggle_link_preview_by_key
         );
         let el = window_command!(el, owner, key, RecordRoundMessage, record_round_by_key);
+        let el = window_command!(el, owner, key, Dictate, dictate_by_key);
         let el = window_command!(el, owner, key, ArchiveOpenChat, archive_chat_by_key);
         let el = window_command!(el, owner, key, ShowAdminLog, admin_log_by_key);
         let el = window_command!(el, owner, key, AiComposeApply, ai_compose_apply_by_key);

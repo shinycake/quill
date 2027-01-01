@@ -18,9 +18,7 @@ use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::*;
 use quill::ai_compose::AiBoxError;
 use quill::composer::{enter_event_from_kit, send_text_on_enter, should_send_on_enter};
-use quill::dictation::catalog::{RowState, installed_bases, rows};
-use quill::dictation::prefs::{Options, detect, starting_choice};
-use quill::dictation::worker::{AudioTap, Choice, Fault, KnownBy, Output, Recognizer, Stage};
+use quill::dictation::worker::{AudioTap, Fault, KnownBy, Output, Recognizer, Stage};
 use quill::ids::{AccountId, ChatId, RequestId};
 use quill::lang::{keys, tr};
 use quill::send_rights::SendKind;
@@ -44,9 +42,6 @@ pub(in crate::ui) struct LiveText {
     account: AccountId,
     /// The chat, unless it is secret: what Enhance may send goes there.
     ai_chat: Option<ChatId>,
-    /// The models this recording asked for by itself. Each once: what the
-    /// person cancels or deletes meanwhile stays so.
-    fetched: Vec<String>,
     /// Reads the output whenever the recognizer got further.
     _watch: Task<()>,
 }
@@ -91,9 +86,10 @@ struct Field {
 pub(super) struct Shown {
     pub(super) text: String,
     pub(super) mode: Mode,
-    /// The language's code and whether it has variants; empty while the
-    /// speech has not told it.
-    pub(super) language: Option<String>,
+    /// The language being recognized.
+    pub(super) language: String,
+    /// One that was heard and has no model.
+    pub(super) missing: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,7 +120,6 @@ impl LiveText {
             field: None,
             account,
             ai_chat,
-            fetched: Vec::new(),
             _watch: Task::ready(()),
         }
     }
@@ -205,7 +200,7 @@ impl LiveText {
     pub(super) fn shown(&self, paused: bool) -> Option<Shown> {
         let text = self.text();
         let listening = match self.output.stage {
-            Stage::Listening => !paused,
+            Stage::Listening | Stage::CatchingUp => !paused,
             Stage::NoModel | Stage::Settled | Stage::Failed(_) => false,
         };
         if !has_text(&text) && !listening && self.body == Body::Heard {
@@ -219,16 +214,18 @@ impl LiveText {
             },
             (Polish::Idle, false) => Mode::Speaking,
         };
-        let told = self.output.known != KnownBy::Start || has_text(&text);
         Some(Shown {
             text,
             mode,
-            language: told.then(|| self.output.language.clone()),
+            language: self.output.language.clone(),
+            missing: self.output.missing.clone(),
         })
     }
 
-    #[cfg(test)]
-    #[cfg(feature = "demo-capture")]
+    pub(super) fn account(&self) -> AccountId {
+        self.account
+    }
+
     pub(super) fn recognizer(&self) -> &Recognizer {
         &self.recognizer
     }
@@ -239,53 +236,6 @@ impl LiveText {
 }
 
 impl QuillApp {
-    /// The account whose window is in place, if dictation is on, offered to
-    /// it, and there is a model or one may come by itself.
-    fn dictation_choice(&self, account: AccountId) -> Option<Choice> {
-        let dictation = &self.preferences.dictation;
-        let allowed = self
-            .account(account)
-            .is_some_and(|session| session.media.speech.allowed());
-        if !dictation.prefs.live_text || !allowed {
-            return None;
-        }
-        self.with_language_options(account, starting_choice)
-    }
-
-    /// Run `choose` over what the language is chosen from now.
-    pub(super) fn with_language_options<R>(
-        &self,
-        account: AccountId,
-        choose: impl FnOnce(&Options) -> R,
-    ) -> R {
-        let dictation = &self.preferences.dictation;
-        let offered = self
-            .speech_catalog(account)
-            .map(|catalog| catalog.bases())
-            .unwrap_or_default();
-        choose(&Options {
-            prefs: &dictation.prefs,
-            installed: &installed_bases(dictation.installed()),
-            offered: &offered,
-            own: &self.own_languages(),
-            may_download: self.speech_may_download(account),
-        })
-    }
-
-    /// The interface language, then the system's.
-    fn own_languages(&self) -> Vec<String> {
-        let system = quill::emoji::system_locale();
-        let mut own = Vec::new();
-        for tag in std::iter::once(self.translate_ui_language()).chain(system) {
-            let tag = tag.split(['.', '@']).next().unwrap_or_default();
-            let base = quill::dictation::language::base_of(tag);
-            if !matches!(base.as_str(), "" | "c" | "posix") && !own.contains(&base) {
-                own.push(base);
-            }
-        }
-        own
-    }
-
     /// The other person takes no voice messages, but text may be sent and a
     /// model is there: the recording is made for its text (tdesktop
     /// `VoiceRecordError`).
@@ -295,21 +245,8 @@ impl QuillApp {
         };
         rights.voice_refused_by.is_some()
             && self.send_denial(SendKind::Message).is_none()
+            && self.preferences.dictation.prefs.live_text
             && self.dictation_ready()
-    }
-
-    /// A recording started now would turn into text at once.
-    fn dictation_ready(&self) -> bool {
-        let Some(account) = self.window_session().map(|session| session.id) else {
-            return false;
-        };
-        let installed = installed_bases(self.preferences.dictation.installed());
-        match self.dictation_choice(account) {
-            Some(Choice::Picked(base) | Choice::Auto { start: base, .. }) => {
-                installed.contains(&base)
-            }
-            None => false,
-        }
     }
 
     /// The Send button of a recording made for its text: the voice message
@@ -340,19 +277,8 @@ impl QuillApp {
         };
         self.read_speech_shelf(cx);
         self.refresh_speech_catalog(account);
-        self.forget_failed_speech_downloads();
-        // Before the list came there is nothing to choose from. The audio is
-        // kept for the language detection starts with.
-        let choice = self.dictation_choice(account).or_else(|| {
-            let session = self.account(account)?;
-            let waiting =
-                session.media.speech.allowed() && session.media.speech.list().is_loading();
-            let start = self.own_languages().first()?.clone();
-            (waiting && self.speech_may_download(account)).then(|| Choice::Auto {
-                candidates: vec![start.clone()],
-                start,
-            })
-        })?;
+        self.read_keyboards();
+        let choice = self.dictation_choice(account)?;
         let dictation = &self.preferences.dictation;
         let recognizer = (dictation.start)(choice, dictation.library())
             .inspect_err(|error| log::warn!("dictation: no thread to recognize on: {error}"))
@@ -380,7 +306,6 @@ impl QuillApp {
         if let Some(live) = self.recording.live_text_mut() {
             live._watch = watch;
         }
-        self.fetch_live_text_model(cx);
     }
 
     /// The recognizer got further.
@@ -402,53 +327,37 @@ impl QuillApp {
         if let Some(path) = damaged {
             self.drop_damaged_model(&path, account, cx);
         }
-        if let Some(base) = told
-            && self.preferences.dictation.prefs.last_language != base
-        {
-            self.change_dictation_prefs(|prefs| prefs.last_language = base, cx);
+        if let (Some(base), Some(chat)) = (told, self.open_chat_id()) {
+            self.remember_dictation_language(account, chat, &base);
         }
-        self.fetch_live_text_model(cx);
         cx.notify();
-    }
-
-    /// The language has no model, or an old one: get it where models
-    /// download by themselves.
-    fn fetch_live_text_model(&mut self, cx: &mut Context<Self>) {
-        let Some((account, base)) = self.recording.live_text().map(|live| {
-            let output = &live.output;
-            let base = output.missing.as_ref().unwrap_or(&output.language);
-            (live.account, base.clone())
-        }) else {
-            return;
-        };
-        if !self.speech_may_download(account) {
-            return;
-        }
-        let installed = self.preferences.dictation.installed();
-        let wanted = rows(self.speech_catalog(account), installed)
-            .into_iter()
-            .find(|row| row.base == base && row.state != RowState::Installed)
-            .map(|row| row.id);
-        let first = self.recording.live_text_mut().zip(wanted);
-        if let Some((live, id)) = first.filter(|(live, id)| !live.fetched.contains(id)) {
-            live.fetched.push(id.clone());
-            self.download_speech_model(account, &id, cx);
-        }
     }
 
     /// The speech is recognized with the models there are now. One that came
     /// for a language that works already waits for the next recording: the
     /// text would be made again under the person's eyes.
-    pub(super) fn live_text_library_changed(&mut self) {
+    pub(super) fn live_text_library_changed(&mut self, cx: &mut Context<Self>) {
         let library = self.preferences.dictation.library();
         if let Some(live) = self.recording.live_text() {
             let output = &live.output;
             let works = output.missing.is_none()
-                && matches!(output.stage, Stage::Listening | Stage::Settled);
+                && matches!(
+                    output.stage,
+                    Stage::Listening | Stage::CatchingUp | Stage::Settled
+                );
             if !works {
-                live.recognizer.set_library(library);
+                live.recognizer.set_library(library.clone());
             }
         }
+        let works = |output: &Output| {
+            output.missing.is_none() && !matches!(output.stage, Stage::NoModel | Stage::Failed(_))
+        };
+        // The fields of every window, the same way.
+        self.in_every_window(cx, |app, _| {
+            if let Some(words) = app.words().filter(|words| !works(&words.output)) {
+                words.recognizer.set_library(library.clone());
+            }
+        });
     }
 
     pub(in crate::ui) fn pause_live_text(&mut self) {
@@ -482,9 +391,6 @@ impl QuillApp {
         if !self.recording_here() || self.recording.live_text().is_none() {
             return;
         }
-        // The list of models may have come since the recording started.
-        self.adopt_language_choice();
-        self.fetch_live_text_model(cx);
         self.take_polished_text(window, cx);
         let paused = self.live_text_paused();
         let Some(live) = self.recording.live_text_mut() else {
@@ -554,61 +460,6 @@ impl QuillApp {
                 }
             }
             _ => {}
-        }
-    }
-
-    /// A recording that started before the list of models came has no
-    /// choice of languages yet.
-    fn adopt_language_choice(&mut self) {
-        let Some(live) = self.recording.live_text() else {
-            return;
-        };
-        if live.output.stage != Stage::NoModel || live.output.known == KnownBy::Person {
-            return;
-        }
-        let account = live.account;
-        let choice = self.dictation_choice(account);
-        if let (Some(choice), Some(live)) = (choice, self.recording.live_text()) {
-            live.recognizer.choose(choice);
-        }
-    }
-
-    /// The language menu: `None` is "Auto-Detect". Remembered for the next
-    /// recordings (tdesktop does the same).
-    pub(super) fn pick_dictation_language(&mut self, code: Option<String>, cx: &mut Context<Self>) {
-        let base = code.as_deref().map(quill::dictation::language::base_of);
-        self.change_dictation_prefs(
-            |prefs| {
-                prefs.languages = base.iter().cloned().collect();
-                if let (Some(base), Some(code)) = (&base, code)
-                    && code.contains('-')
-                {
-                    prefs.variants.insert(base.clone(), code);
-                }
-            },
-            cx,
-        );
-        let Some(account) = self.recording.live_text().map(|live| live.account) else {
-            return;
-        };
-        let library = self.preferences.dictation.library();
-        let choice = match &base {
-            Some(base) => Some(Choice::Picked(base.clone())),
-            None => self.with_language_options(account, detect),
-        };
-        if let (Some(choice), Some(live)) = (choice, self.recording.live_text()) {
-            live.recognizer.set_library(library);
-            live.recognizer.choose(choice);
-        }
-        // Picked by hand, so it is downloaded whatever the automatic rule.
-        let missing = base.and_then(|base| {
-            let installed = self.preferences.dictation.installed();
-            rows(self.speech_catalog(account), installed)
-                .into_iter()
-                .find(|row| row.base == base && row.state == RowState::NotInstalled)
-        });
-        if let Some(row) = missing {
-            self.download_speech_model(account, &row.id, cx);
         }
     }
 

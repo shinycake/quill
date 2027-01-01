@@ -12,7 +12,7 @@ pub(super) const ENTRIES: &[Entry] = &[
         "transcription",
         "speech recognition",
     ]),
-    Entry::new("dictation.languages", P, keys::DICTATION_LANGUAGES).keywords(&[
+    Entry::new("dictation.languages", P, keys::Q_DICTATION_MY_LANGUAGES).keywords(&[
         "speech model",
         "offline",
         "on device",

@@ -56,6 +56,24 @@ impl Transcript {
         self.last.is_empty() && self.open.is_empty()
     }
 
+    /// All words in order.
+    pub fn words(&self) -> Vec<Word> {
+        self.last
+            .iter()
+            .chain(&self.open)
+            .filter(|word| !word.text.is_empty())
+            .cloned()
+            .collect()
+    }
+
+    /// How many of [`Self::words`], from the first, are final.
+    pub fn settled(&self) -> usize {
+        self.last
+            .iter()
+            .filter(|word| !word.text.is_empty())
+            .count()
+    }
+
     pub fn text(&self) -> String {
         let mut text = String::new();
         self.append_to(&mut text);

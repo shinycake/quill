@@ -198,6 +198,8 @@ impl QuillApp {
         start: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) {
+        // One owner of the microphone: a call or a recording takes it.
+        self.stop_dictation_anywhere(cx);
         let devices: &'static [bool] = if camera { &[true, false] } else { &[false] };
         self.with_device_access(devices, Refusal::Note, Box::new(start), cx);
     }

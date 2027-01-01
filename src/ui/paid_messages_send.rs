@@ -57,6 +57,9 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.send_waits_for_words(&once, cx) {
+            return;
+        }
         self.submit_composer_agreed(text, once, None, window, cx);
     }
 

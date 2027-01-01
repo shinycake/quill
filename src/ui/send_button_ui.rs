@@ -118,8 +118,10 @@ impl QuillApp {
             .unwrap_or(SendMorph::new(kind));
         morph.set(kind, now);
         self.chat_ui.send_morph.set(Some(morph));
-        let progress = morph.progress(now);
-        let animating = morph.is_animating(now);
+        // A window out of focus gets no ticks, and dictation writes there
+        // too: the button is at once what it turns into.
+        let animating = morph.is_animating(now) && self.frame.window_active.get();
+        let progress = if animating { morph.progress(now) } else { 1. };
         if animating {
             self.request_animation_tick(60, cx);
         }

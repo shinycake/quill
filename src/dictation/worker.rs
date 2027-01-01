@@ -30,6 +30,8 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 pub const MAX_SAMPLES: usize = 600 * SAMPLE_RATE as usize;
 /// Samples handed over at once: a change of mind is noticed in between.
 const STEP: usize = SAMPLE_RATE as usize * 320 / 1_000;
+/// Speech that waits longer than this was heard before, and is heard again.
+const BEHIND: usize = 2 * SAMPLE_RATE as usize;
 /// The language is told from the first 30 s of speech; a minute of audio
 /// holds enough of it.
 const IDENTIFY_WITHIN: usize = 60 * SAMPLE_RATE as usize;
@@ -86,6 +88,9 @@ pub enum Stage {
     /// The language has no installed model; the audio is kept for it.
     NoModel,
     Listening,
+    /// The speech so far is recognized once more, in another language or with
+    /// a model that just came: the words are behind what was said.
+    CatchingUp,
     /// The stretch ended and its text is final.
     Settled,
     Failed(Fault),
@@ -120,7 +125,11 @@ impl Output {
     /// screenshot demos and tests.
     pub fn of(text: &str, language: &str, known: KnownBy, stage: Stage) -> Self {
         let mut words = Transcript::default();
-        words.apply(Heard::Partial(vec![Word::new(text, false)]));
+        words.apply(Heard::Partial(
+            text.split_whitespace()
+                .map(|word| Word::new(word, false))
+                .collect(),
+        ));
         Self {
             stretch: Stretch(0),
             stage,
@@ -411,6 +420,13 @@ impl Shared {
         }
     }
 
+    /// Whether more speech waits after `cursor` than one that keeps up
+    /// leaves behind.
+    fn behind(&self, cursor: usize) -> bool {
+        let inputs = self.inputs.lock_or_recover();
+        inputs.samples.len().saturating_sub(cursor) > BEHIND
+    }
+
     fn next(&self, cursor: usize, seen: u64, idle: Idle) -> Next {
         let mut inputs = self.inputs.lock_or_recover();
         loop {
@@ -514,7 +530,15 @@ fn run(shared: &Shared, engine: &dyn Engine, idle: Idle) {
         };
         next = match turn {
             Turn::Again(plan) => Some(plan),
-            Turn::Rest(plan) => worker.rest(plan),
+            Turn::Rest(plan) => {
+                // Nobody speaks: a resumed or changed speech loads it again
+                // in a moment.
+                loaded = None;
+                if matches!(worker.ear, Ear::Loaded(_)) {
+                    worker.ear = Ear::Unloaded;
+                }
+                worker.rest(plan)
+            }
             Turn::Closed => None,
         };
     }
@@ -586,6 +610,7 @@ impl Worker<'_> {
         let known = self.known(&plan.choice);
         let missing = self.missing.clone();
         let stage = match files {
+            Some(_) if self.shared.behind(plan.from) => Stage::CatchingUp,
             Some(_) => Stage::Listening,
             None => Stage::NoModel,
         };
@@ -664,6 +689,9 @@ impl Worker<'_> {
                 Next::Audio(pcm) => {
                     self.deliver(plan.stretch, session.push(&pcm));
                     cursor += pcm.len();
+                    if !self.shared.behind(cursor) {
+                        self.caught_up(plan.stretch);
+                    }
                     if self.identify(&plan, cursor) != base {
                         return Turn::Again(plan);
                     }
@@ -679,6 +707,14 @@ impl Worker<'_> {
                 }
             }
         }
+    }
+
+    fn caught_up(&self, stretch: Stretch) {
+        self.shared.publish(stretch, |output| {
+            if output.stage == Stage::CatchingUp {
+                output.stage = Stage::Listening;
+            }
+        });
     }
 
     fn deliver(&self, stretch: Stretch, heard: Vec<Heard>) {

@@ -346,6 +346,7 @@ impl QuillApp {
             .flex_col()
             .gap_2()
             .children(self.mic_notice_bar(cx))
+            .children(self.dictation_setup_card(cx))
             .when(self.recording_here(), |this| {
                 this.children(self.live_text_panel(cx))
                     .child(self.record_bar(cx))
@@ -446,6 +447,7 @@ impl QuillApp {
                 (!boxed).then(|| self.text_limit_bar(cx)).flatten(),
                 |this, bar| this.child(bar),
             )
+            .children((!boxed).then(|| self.dictation_row(cx)).flatten())
             // kit Phase 5: the composer input row — attach and
             // emoji/sticker pickers, the borderless growing
             // kit Textarea (auto_grow on the state sizes
@@ -509,6 +511,7 @@ impl QuillApp {
                     // while there's nothing to send, Send once
                     // there is, Save when editing, the slow-mode
                     // countdown while the chat is rate-limited.
+                    .children((!boxed).then(|| self.dictation_button(cx)).flatten())
                     .child(self.composer_send_button(show_attach, sendable, cx))
                     // Emoji for `:word` or a pointed-at word,
                     // as wide as the row.

@@ -515,6 +515,11 @@ pub struct InputBaseState<M: InputModeKind> {
     pub(super) typing_spans: Option<super::text_spans::TypingSpans>,
     /// Spans of content being inserted, relative to it (Quill patch).
     pub(super) pending_spans: Option<Vec<super::TextSpan>>,
+    /// Inserted text never continues the span it follows (Quill patch,
+    /// `dictated.rs`).
+    pub(super) keep_spans_closed: bool,
+    /// The dictated words that may still change (Quill patch, `dictated.rs`).
+    pub(super) unsettled: super::dictated::Unsettled,
     /// Presentation of span tags, installed by the view (Quill patch).
     pub(super) span_styler: Option<super::TextSpanStyler>,
     pub(super) replaying_history: bool,
@@ -1174,6 +1179,8 @@ impl<M: InputModeKind> InputBaseState<M> {
             text_spans: std::rc::Rc::from([]),
             typing_spans: None,
             pending_spans: None,
+            keep_spans_closed: false,
+            unsettled: Default::default(),
             span_styler: None,
             replaying_history: false,
             validated_token_edit: false,
@@ -4109,7 +4116,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         match intent {
             EditIntent::Backspace => selection.place_at(range.end, None),
             EditIntent::DeleteForward => selection.place_at(range.start, None),
-            EditIntent::Typing | EditIntent::Atomic => {}
+            EditIntent::Typing | EditIntent::Atomic | EditIntent::Dictated(_) => {}
         }
         selection
     }

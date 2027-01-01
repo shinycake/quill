@@ -10,6 +10,7 @@ use crate::ui::recording_state::{CaptureFor, CaptureMedia};
 use crate::ui::screenshot_demo::{DemoSpec, register_demos};
 use gpui_kit::{Context, Window};
 use quill::dictation::catalog::{Installed, Kind, ListedModel, ListedModels};
+use quill::dictation::mic::FieldMic;
 use quill::dictation::worker::{Choice, KnownBy, Output, Recognizer, Stage};
 use quill::ids::{ChatId, FileId};
 use quill::settings_catalog::Page;
@@ -32,6 +33,9 @@ fn file(number: i32, id: &str, size: i64) -> ParsedFile {
     }
 }
 
+/// Hebrew with English words in it.
+const SPOKEN_HEBREW: &str = "אני מגיע בעוד עשר דקות, תזמין לי espresso ליד ה-station בבקשה.";
+
 /// A list like Telegram's, with a few of its languages.
 pub(super) fn listed() -> ListedModels {
     let model = |number, id: &str, codes: &[&str], size| ListedModel {
@@ -45,6 +49,7 @@ pub(super) fn listed() -> ListedModels {
             model(7_002, "es-it-pt", &["es", "it", "pt"], 32_201_841),
             model(7_003, "uz", &["uz-Latn", "uz-Cyrl"], 34_192_850),
             model(7_004, "ar", &["ar"], 31_288_207),
+            model(7_008, "he", &["he"], 30_402_116),
         ],
         voice_activity: Some(file(7_005, "vad", 1_936_861)),
         language_detection: Some(file(7_006, "lid", 3_873_157)),
@@ -79,6 +84,7 @@ impl QuillApp {
             installed("lid", Kind::Language, &[]),
             installed("par", Kind::Paragraphs, &[]),
             installed("en-ru-uk", Kind::Speech, &["en", "ru", "uk"]),
+            installed("he", Kind::Speech, &["he"]),
         ]);
     }
 
@@ -133,7 +139,124 @@ fn settings(app: &mut QuillApp, _: &mut Window, cx: &mut Context<QuillApp>) {
     app.open_settings(Some(Page::Dictation), cx);
 }
 
+/// Words in the field of the open chat: `settled` of them are final.
+fn in_field(
+    app: &mut QuillApp,
+    text: &str,
+    language: &str,
+    stage: Stage,
+    window: &mut Window,
+    cx: &mut Context<QuillApp>,
+) {
+    app.seed_dictation();
+    app.preferences.dictation.ask_keyboards = || vec!["en-GB".into(), "he".into(), "ru".into()];
+    app.preferences.dictation.start =
+        std::sync::Arc::new(|choice, library| Ok(Recognizer::idle(choice, library)));
+    app.recording.open_words = std::sync::Arc::new(|_| Ok(FieldMic::fixture(150)));
+    app.composer.update(cx, |input, cx| input.focus(window, cx));
+    app.toggle_dictation(cx);
+    let output = Output::of(text, language, KnownBy::Speech, stage);
+    // Said once the microphone is open.
+    app.spawn_scoped(cx, async move |app, cx| {
+        for _ in 0..40 {
+            let said = app.update(cx, |app, _| {
+                let words = app.words()?;
+                words.recognizer.say(output.clone());
+                Some(())
+            });
+            if !matches!(said, Ok(None)) {
+                break;
+            }
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(50))
+                .await;
+        }
+    })
+    .detach();
+}
+
+fn field_listening(app: &mut QuillApp, window: &mut Window, cx: &mut Context<QuillApp>) {
+    app.composer.update(cx, |input, cx| {
+        input.set_value("Hi Ann! ", window, cx);
+        input.set_selected_range(8..8, cx);
+    });
+    in_field(app, SPOKEN, "en", Stage::Listening, window, cx);
+}
+
+fn field_selection(app: &mut QuillApp, window: &mut Window, cx: &mut Context<QuillApp>) {
+    app.composer.update(cx, |input, cx| {
+        input.set_value("See you at the old café tomorrow.", window, cx);
+        input.set_selected_range(11..25, cx);
+    });
+    in_field(app, "", "en", Stage::Listening, window, cx);
+}
+
+fn field_mixed(app: &mut QuillApp, window: &mut Window, cx: &mut Context<QuillApp>) {
+    in_field(app, SPOKEN_HEBREW, "he", Stage::Listening, window, cx);
+}
+
+fn field_missing(app: &mut QuillApp, window: &mut Window, cx: &mut Context<QuillApp>) {
+    in_field(app, "Nos vemos", "en", Stage::Listening, window, cx);
+    let mut output = Output::of("Nose vay moss", "en", KnownBy::Start, Stage::Listening);
+    output.missing = Some("es".into());
+    app.spawn_scoped(cx, async move |this, cx| {
+        cx.background_executor()
+            .timer(std::time::Duration::from_millis(400))
+            .await;
+        let _ = this.update(cx, |app, _| {
+            if let Some(words) = app.words() {
+                words.recognizer.say(output);
+            }
+        });
+    })
+    .detach();
+}
+
+fn first_use(app: &mut QuillApp, _: &mut Window, cx: &mut Context<QuillApp>) {
+    app.seed_dictation();
+    app.preferences.dictation.ask_keyboards = || vec!["en-GB".into(), "ar".into(), "ru".into()];
+    app.preferences.dictation.shelf = Shelf::Read(Vec::new());
+    app.toggle_dictation(cx);
+}
+
+fn field_refused(app: &mut QuillApp, window: &mut Window, cx: &mut Context<QuillApp>) {
+    use crate::ui::capture_access::{Access, System};
+    app.recording.device_os.system = System::Mac;
+    app.recording.device_os.access = std::sync::Arc::new(|_| Access::Denied);
+    in_field(app, "", "en", Stage::Listening, window, cx);
+}
+
 register_demos! {
+    DemoSpec::chats(
+        "ready-dictation-field",
+        "screenshot demo — dictation into the message field",
+    )
+    .setup(field_listening),
+    DemoSpec::chats(
+        "ready-dictation-field-selection",
+        "screenshot demo — dictation with a selection about to be replaced",
+    )
+    .setup(field_selection),
+    DemoSpec::chats(
+        "ready-dictation-field-mixed",
+        "screenshot demo — dictated Hebrew with English words",
+    )
+    .setup(field_mixed),
+    DemoSpec::chats(
+        "ready-dictation-field-missing",
+        "screenshot demo — dictation heard a language without a model",
+    )
+    .setup(field_missing),
+    DemoSpec::chats(
+        "ready-dictation-first-use",
+        "screenshot demo — the first step of dictation",
+    )
+    .setup(first_use),
+    DemoSpec::chats(
+        "ready-mic-refused-dictation",
+        "screenshot demo — dictation without microphone access",
+    )
+    .setup(field_refused),
     DemoSpec::chats(
         "ready-dictation-live",
         "screenshot demo — dictation while recording",

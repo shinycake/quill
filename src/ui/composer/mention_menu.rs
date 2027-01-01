@@ -75,6 +75,10 @@ impl QuillApp {
             return None;
         }
         let text = input.value();
+        // Nobody typed a dictated "@".
+        if self.words_wrote(&text) {
+            return None;
+        }
         let token = quill::composer::mention_trigger(&text, caret.start)?;
         Some((token.range, token.query.to_string()))
     }

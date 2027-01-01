@@ -1,6 +1,7 @@
 //! Dictation in the real window over a stubbed TDLib. The recognizer has no
 //! thread: each test says what was heard, on the test's own thread.
 use super::demo::{installed, listed, offer_models};
+use super::languages::LanguageOf;
 use super::live::Mode;
 use super::models::{RowProgress, Trouble};
 use super::{Jobs, Shelf, models_folder};
@@ -10,6 +11,7 @@ use crate::ui::task_rig_tests::{GROUP, Live, frames};
 use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::TestAppContext;
 use quill::dictation::catalog::{Installed, Kind};
+use quill::dictation::mic::FieldMic;
 use quill::dictation::worker::{Choice, KnownBy, Output, Recognizer, Stage};
 use quill::ids::ChatId;
 use quill::voice::VoiceCapture;
@@ -19,13 +21,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 const ALICE: ChatId = ChatId(81);
 
-struct Rig {
-    live: Live,
+pub(super) struct Rig {
+    pub(super) live: Live,
     /// Recordings that asked for a recognizer.
     starts: Arc<AtomicUsize>,
 }
 
-fn english() -> Vec<Installed> {
+pub(super) fn english() -> Vec<Installed> {
     vec![
         installed("vad", Kind::Voice, &[]),
         installed("lid", Kind::Language, &[]),
@@ -36,7 +38,7 @@ fn english() -> Vec<Installed> {
 
 impl Rig {
     /// Signed in, dictation offered, `shelf` installed, a group open.
-    fn new(cx: &mut TestAppContext, shelf: Vec<Installed>) -> Self {
+    pub(super) fn new(cx: &mut TestAppContext, shelf: Vec<Installed>) -> Self {
         let mut live = Live::new(cx);
         let starts = Arc::new(AtomicUsize::new(0));
         let counted = starts.clone();
@@ -50,6 +52,8 @@ impl Rig {
                 counted.fetch_add(1, Ordering::SeqCst);
                 Ok(Recognizer::idle(choice, library))
             });
+            dictation.ask_keyboards = || vec!["en-GB".into(), "ru".into()];
+            app.recording.open_words = Arc::new(|_| Ok(FieldMic::fixture(128)));
             app.recording.open_voice = Arc::new(|_| {
                 let path = std::env::temp_dir().join("quill-dictation-test.ogg");
                 Ok(VoiceCapture::preview(path, 3, vec![4, 8, 12]))
@@ -59,7 +63,7 @@ impl Rig {
         Self { live, starts }
     }
 
-    fn act<R>(
+    pub(super) fn act<R>(
         &mut self,
         f: impl FnOnce(&mut QuillApp, &mut gpui_kit::Window, &mut gpui_kit::Context<QuillApp>) -> R,
     ) -> R {
@@ -68,7 +72,7 @@ impl Rig {
         out
     }
 
-    fn record(&mut self) {
+    pub(super) fn record(&mut self) {
         self.act(|app, _, cx| app.start_voice_capture(CaptureFor::Message, cx));
         self.look(|app| assert!(app.recording_active(), "the voice message records"));
     }
@@ -85,7 +89,7 @@ impl Rig {
         self.act(|app, _, cx| app.toggle_record_pause(cx));
     }
 
-    fn look<R>(&mut self, f: impl FnOnce(&QuillApp) -> R) -> R {
+    pub(super) fn look<R>(&mut self, f: impl FnOnce(&QuillApp) -> R) -> R {
         self.live.app.peek(&self.live.vcx, |app, _| f(app))
     }
 
@@ -112,7 +116,7 @@ impl Rig {
         frames(&mut self.live.vcx);
     }
 
-    fn sent_texts(&mut self) -> Vec<String> {
+    pub(super) fn sent_texts(&mut self) -> Vec<String> {
         self.live
             .sent("sendMessage")
             .iter()
@@ -121,7 +125,7 @@ impl Rig {
             .collect()
     }
 
-    fn composer(&mut self) -> String {
+    pub(super) fn composer(&mut self) -> String {
         self.live.app.peek(&self.live.vcx, |app, cx| {
             app.composer.read(cx).value().to_string()
         })
@@ -396,26 +400,42 @@ fn who_takes_no_voice_messages_still_gets_the_text(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_picked_language_is_kept_and_detection_comes_back(cx: &mut TestAppContext) {
+fn a_picked_language_hears_the_recording_again(cx: &mut TestAppContext) {
     let mut rig = Rig::new(cx, english());
     rig.record();
     let choice =
         |rig: &mut Rig| rig.look(|app| app.recording.live_text().unwrap().recognizer().choice());
-    rig.act(|app, _, cx| app.pick_dictation_language(Some("ru".into()), cx));
+    assert_eq!(
+        choice(&mut rig),
+        Choice::Auto {
+            candidates: vec!["en".into(), "ru".into()],
+            start: "en".into()
+        },
+        "only the person's languages"
+    );
+    rig.act(|app, _, cx| app.pick_dictation_language(LanguageOf::Recording, "ru", cx));
     assert_eq!(choice(&mut rig), Choice::Picked("ru".into()));
-    rig.look(|app| assert_eq!(app.preferences.dictation.prefs.languages, ["ru"]));
-    rig.act(|app, _, cx| app.pick_dictation_language(None, cx));
-    assert!(matches!(choice(&mut rig), Choice::Auto { .. }));
 }
 
 #[gpui_kit::test]
-fn a_missing_model_downloads_while_recording_and_is_deleted_again(cx: &mut TestAppContext) {
+fn without_a_model_a_recording_downloads_nothing_by_itself(cx: &mut TestAppContext) {
     let mut rig = Rig::new(cx, Vec::new());
     rig.record();
-    assert_eq!(rig.text(), None, "nothing to hear with yet");
-    let asked = rig.live.sent("downloadFile");
-    assert_eq!(asked.len(), 4, "the model and its three helpers");
-    // The speech model arrives, broken.
+    assert_eq!(rig.text(), None);
+    assert_eq!(rig.starts.load(Ordering::SeqCst), 0);
+    assert!(rig.live.sent("downloadFile").is_empty());
+}
+
+#[gpui_kit::test]
+fn a_damaged_download_says_so_and_can_be_given_up(cx: &mut TestAppContext) {
+    let mut rig = Rig::new(cx, Vec::new());
+    let account = rig.look(|app| app.main_session().unwrap().id);
+    rig.act(|app, _, cx| app.add_dictation_language(account, "en", cx));
+    assert_eq!(
+        rig.live.sent("downloadFile").len(),
+        1,
+        "the helpers are shipped with Quill"
+    );
     let dir = quill::scratch::unique_dir("quill-dictation-downloads");
     let bad = dir.join("bad");
     std::fs::write(&bad, b"not a model").unwrap();
@@ -431,15 +451,26 @@ fn a_missing_model_downloads_while_recording_and_is_deleted_again(cx: &mut TestA
         1,
         "TDLib's copy goes too"
     );
-    rig.look(|app| assert!(app.recording_active(), "the recording goes on"));
-    assert_eq!(
-        rig.live.sent("downloadFile").len(),
-        4,
-        "it is not fetched over and over"
-    );
-    rig.act(|app, _, cx| app.delete_speech_models(cx));
+    rig.act(|app, _, cx| app.remove_dictation_language(account, "en", cx));
     rig.look(|app| assert!(app.preferences.dictation.jobs.is_empty()));
-    assert!(rig.live.sent("cancelDownloadFile").len() >= 3);
+}
+
+#[gpui_kit::test]
+fn a_removed_languages_file_goes_unless_another_one_needs_it(cx: &mut TestAppContext) {
+    let mut rig = Rig::new(cx, english());
+    let account = rig.look(|app| app.main_session().unwrap().id);
+    rig.act(|app, _, _| app.read_keyboards());
+    let speech = |rig: &mut Rig| {
+        rig.look(|app| {
+            let installed = app.preferences.dictation.installed();
+            installed.iter().any(|file| file.kind == Kind::Speech)
+        })
+    };
+    rig.act(|app, _, cx| app.remove_dictation_language(account, "ru", cx));
+    assert!(speech(&mut rig), "English is in the same file");
+    rig.act(|app, _, cx| app.remove_dictation_language(account, "en", cx));
+    assert!(!speech(&mut rig));
+    rig.look(|app| assert!(app.dictation_languages(account).is_empty()));
 }
 
 #[gpui_kit::test]
@@ -483,21 +514,8 @@ fn a_download_shows_progress_fails_and_is_tried_again(cx: &mut TestAppContext) {
     rig.act(|app, _, cx| app.cancel_speech_download("es-it-pt", cx));
     rig.look(|app| {
         assert_eq!(app.speech_fetching("es-it-pt"), RowProgress::Still);
-        assert!(app.preferences.dictation.jobs.is_empty(), "the helpers too");
+        assert!(app.preferences.dictation.jobs.is_empty());
     });
-}
-
-#[gpui_kit::test]
-fn with_automatic_downloads_off_nothing_downloads_by_itself(cx: &mut TestAppContext) {
-    let mut rig = Rig::new(cx, Vec::new());
-    rig.act(|app, _, _| {
-        let session = app.main_session_mut().unwrap();
-        session.settings.media_prefs.data_saver = true;
-    });
-    rig.record();
-    assert_eq!(rig.text(), None);
-    assert_eq!(rig.starts.load(Ordering::SeqCst), 0);
-    assert!(rig.live.sent("downloadFile").is_empty());
 }
 
 #[gpui_kit::test]
@@ -523,9 +541,14 @@ fn an_unpacked_model_is_found_by_every_account(cx: &mut TestAppContext) {
     rig.act(|app, _, cx| app.download_speech_model(account, "en-ru-uk", cx));
     rig.file(7_001, true, &file.to_string_lossy());
     let kept = rig.look(|app| app.preferences.dictation.installed().to_vec());
-    assert_eq!(kept.len(), 1);
+    assert_eq!(kept.len(), 4, "the shipped helpers came with it");
+    let model = kept
+        .iter()
+        .find(|file| file.kind == Kind::Speech)
+        .expect("the model")
+        .clone();
     assert_eq!(
-        std::fs::read(models_folder().join(&kept[0].name)).unwrap(),
+        std::fs::read(models_folder().join(&model.name)).unwrap(),
         b"weights"
     );
     assert!(
@@ -533,7 +556,7 @@ fn an_unpacked_model_is_found_by_every_account(cx: &mut TestAppContext) {
         "no account's folder, and not the media cache"
     );
     rig.act(|app, _, cx| app.delete_speech_models(cx));
-    assert!(!models_folder().join(&kept[0].name).exists());
+    assert!(!models_folder().join(&model.name).exists());
 }
 
 #[gpui_kit::test]

@@ -33,6 +33,9 @@ preferences.dictation.shelf * | the speech models in the app's own folder, one s
 preferences.dictation.jobs * | model downloads by file id; each job holds the `AccountId` it downloads through, so a switch does not lose it
 preferences.dictation.delete | "Delete all languages" is asked about; it deletes the app's models, not an account's
 preferences.dictation.start | starts the recognition thread of a recording
+preferences.dictation.keyboards | the languages of the system's keyboards, the same for every account
+preferences.dictation.ask_keyboards | asks the system for its keyboards
+preferences.dictation.spoken * | what the account that dictated last spoke where, with that account's key: another account's is read from its own folder first
 preferences.keybinding_focus | the focus handle of the recording field
 preferences.keybinding | the rebinding capture in Settings and whether the keymap was installed, once per process
 preferences.keybinding.capture | the action being recorded

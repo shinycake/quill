@@ -104,6 +104,12 @@ fn engine_spans(spans: &[DocSpan]) -> Vec<TextSpan> {
 /// follows the theme.
 pub(super) fn span_styler() -> TextSpanStyler {
     Rc::new(|tag| {
+        if tag == gpui_base::input::UNSETTLED_TAG {
+            // Dictated words that may still change.
+            let mut style = TextSpanStyle::default();
+            style.highlight.color = Some(text_muted().into());
+            return Some(style);
+        }
         let tag = ComposerTag::from_tag(tag)?;
         let mut style = TextSpanStyle::default();
         let highlight = &mut style.highlight;

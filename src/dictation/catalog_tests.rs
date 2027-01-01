@@ -161,3 +161,41 @@ fn an_old_file_goes_once_others_serve_all_its_languages() {
     let helpers = [installed("vad", Kind::Voice, &[], 0), vad.clone()];
     assert_eq!(superseded(&helpers, &vad)[0].id, "vad");
 }
+
+#[test]
+fn a_shipped_helper_is_downloaded_only_when_telegram_has_a_newer_one() {
+    let mut listed = super::ListedModels::default();
+    let file = |id: i32, unique: &str, size| crate::telegram::envelope::ParsedFile {
+        id: crate::ids::FileId(id),
+        size,
+        expected_size: size,
+        remote_unique_id: unique.into(),
+        local: crate::telegram::envelope::LocalFileState::Absent { can_download: true },
+    };
+    listed.models.push(super::ListedModel {
+        file: file(1, "en", 30),
+        language_codes: vec!["en".into()],
+        version: 1,
+    });
+    listed.voice_activity = Some(file(2, "telegrams-voice", 1_936_861));
+    let shipped = Installed {
+        id: "quill-voice".into(),
+        kind: Kind::Voice,
+        codes: Vec::new(),
+        version: 0,
+        download_size: 1_936_861,
+        name: "voice.model".into(),
+        size: 1,
+        sha256: String::new(),
+    };
+    let wanted = |listed: &super::ListedModels| -> Vec<String> {
+        Catalog::of(listed)
+            .wanted("en", std::slice::from_ref(&shipped))
+            .into_iter()
+            .map(|offer| offer.id.clone())
+            .collect()
+    };
+    assert_eq!(wanted(&listed), ["en"], "the same file");
+    listed.voice_activity = Some(file(2, "telegrams-voice-2", 2_000_000));
+    assert_eq!(wanted(&listed), ["telegrams-voice-2", "en"]);
+}

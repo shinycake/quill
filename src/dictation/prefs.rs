@@ -1,7 +1,11 @@
 //! What the person chose for dictation, for the whole app
-//! (`dictation_prefs.json`; tdesktop keeps the same four in its app-wide
-//! settings, `speech_settings.cpp`), and the language choice a recording
-//! starts with.
+//! (`dictation_prefs.json`), the languages they spoke in each chat, kept with
+//! their account (`dictation_languages.json`), and the language choice a
+//! dictation starts with.
+//!
+//! Detection is only ever among the person's own languages ([`mine`]): among
+//! all of Telegram's it takes the wrong one about every fourth time after two
+//! seconds of speech, among two it is nearly always right.
 #![deny(clippy::indexing_slicing)]
 
 use super::worker::Choice;
@@ -10,31 +14,30 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 const FILE: &str = "dictation_prefs.json";
+const SPOKEN_FILE: &str = "dictation_languages.json";
+/// Chats whose language is remembered; the one spoken in longest ago goes.
+const SPOKEN_CHATS: usize = 300;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DictationPrefs {
     /// "Transcribe while recording".
     pub live_text: bool,
-    /// The chosen languages; empty is "Auto-Detect".
-    pub languages: Vec<String>,
     /// The chosen variant of a language that has several (`uz`: `uz-Cyrl`).
     pub variants: BTreeMap<String, String>,
-    /// Languages whose model the person downloaded: they speak them, so
-    /// detection looks for them too.
+    /// Languages the person added in Settings.
     pub added: Vec<String>,
-    /// The language the last dictation was surely in.
-    pub last_language: String,
+    /// Languages of their keyboards or system they took out.
+    pub removed: Vec<String>,
 }
 
 impl Default for DictationPrefs {
     fn default() -> Self {
         Self {
             live_text: true,
-            languages: Vec::new(),
             variants: BTreeMap::new(),
             added: Vec::new(),
-            last_language: String::new(),
+            removed: Vec::new(),
         }
     }
 }
@@ -48,101 +51,122 @@ impl DictationPrefs {
         crate::settings::save_json_prefs(paths, FILE, self);
     }
 
-    pub fn toggle_language(&mut self, base: &str) {
-        let before = self.languages.len();
-        self.languages.retain(|one| one != base);
-        if self.languages.len() == before {
-            self.languages.push(base.to_owned());
+    pub fn add_language(&mut self, base: &str) {
+        self.removed.retain(|one| one != base);
+        if !self.added.iter().any(|one| one == base) {
+            self.added.push(base.to_owned());
+        }
+    }
+
+    pub fn remove_language(&mut self, base: &str) {
+        self.added.retain(|one| one != base);
+        if !self.removed.iter().any(|one| one == base) {
+            self.removed.push(base.to_owned());
         }
     }
 }
 
-/// What the language of a recording is chosen from.
-pub struct Options<'a> {
-    pub prefs: &'a DictationPrefs,
-    /// Languages with an installed model.
-    pub installed: &'a [String],
-    /// Languages Telegram offers a model for.
-    pub offered: &'a [String],
-    /// The person's own languages: the app's, then the system's.
-    pub own: &'a [String],
-    /// Models may download by themselves.
-    pub may_download: bool,
+/// The languages an account dictated in.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Spoken {
+    /// Anywhere.
+    last: String,
+    /// In each chat, the latest last.
+    chats: Vec<(i64, String)>,
 }
 
-/// The language choice a recording starts with; `None` when nothing can be
-/// recognized (no model, and none may download).
-pub fn starting_choice(options: &Options) -> Option<Choice> {
-    let Options {
-        prefs, installed, ..
-    } = options;
-    let chosen: Vec<String> = prefs
-        .languages
+impl Spoken {
+    pub fn load(paths: &AccountPaths) -> Self {
+        crate::settings::load_json_prefs(paths, SPOKEN_FILE)
+    }
+
+    pub fn save(&self, paths: &AccountPaths) {
+        crate::settings::save_json_prefs(paths, SPOKEN_FILE, self);
+    }
+
+    /// `base` was surely spoken, or picked, in `chat`. `false` when that is
+    /// nothing new.
+    pub fn note(&mut self, chat: i64, base: &str) -> bool {
+        let known = self.last == base && self.chats.last().is_some_and(|(id, _)| *id == chat);
+        if known && self.in_chat(chat) == Some(base) {
+            return false;
+        }
+        self.last = base.to_owned();
+        self.chats.retain(|(id, _)| *id != chat);
+        self.chats.push((chat, base.to_owned()));
+        let over = self.chats.len().saturating_sub(SPOKEN_CHATS);
+        self.chats.drain(..over);
+        true
+    }
+
+    pub fn in_chat(&self, chat: i64) -> Option<&str> {
+        self.chats
+            .iter()
+            .find(|(id, _)| *id == chat)
+            .map(|(_, base)| base.as_str())
+    }
+
+    /// The languages to start with in `chat`, the likeliest first.
+    pub fn recent(&self, chat: i64) -> Vec<String> {
+        self.in_chat(chat)
+            .into_iter()
+            .chain((!self.last.is_empty()).then_some(self.last.as_str()))
+            .map(str::to_owned)
+            .collect()
+    }
+}
+
+/// Why a language is one of the person's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Why {
+    Keyboard,
+    Quill,
+    System,
+    Added,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mine {
+    pub base: String,
+    pub why: Why,
+}
+
+/// The person's languages that can be recognized: of their keyboards (the
+/// current one first), of Quill and of the system (`own`, in that order), and
+/// the added ones. `known` are those there is a model for.
+pub fn mine(own: &[Mine], prefs: &DictationPrefs, known: &[String]) -> Vec<Mine> {
+    let added = prefs.added.iter().map(|base| Mine {
+        base: base.clone(),
+        why: Why::Added,
+    });
+    let mut mine: Vec<Mine> = Vec::new();
+    for one in own.iter().cloned().chain(added) {
+        let taken = mine.iter().any(|other| other.base == one.base);
+        if !taken && known.contains(&one.base) && !prefs.removed.contains(&one.base) {
+            mine.push(one);
+        }
+    }
+    mine
+}
+
+/// The language choice a dictation starts with. `None` when none of the
+/// person's languages has its model.
+///
+/// It starts with the first of `recent` that is theirs and has its model. A
+/// language without one is listened for all the same, so that it can be
+/// offered when it is heard.
+pub fn starting_choice(mine: &[String], installed: &[String], recent: &[String]) -> Option<Choice> {
+    let ready = |base: &&String| installed.contains(base);
+    let start = recent
         .iter()
-        .filter(|base| installed.contains(base))
-        .cloned()
-        .collect();
-    match chosen.as_slice() {
-        [] => {}
-        [only] => return Some(Choice::Picked(only.clone())),
-        several => {
-            let start = own_first(several, options);
-            return start.map(|start| Choice::Auto {
-                candidates: several.to_vec(),
-                start,
-            });
-        }
-    }
-    detect(options)
-}
-
-/// The choice of "Auto-Detect": the person's own languages and those whose
-/// model is there. A language that merely shares a file with one of them is
-/// no candidate: the fewer there are, the fewer the mistakes.
-pub fn detect(options: &Options) -> Option<Choice> {
-    let usable = |base: &String| {
-        options.installed.contains(base) || (options.may_download && options.offered.contains(base))
-    };
-    let mut candidates: Vec<String> = Vec::new();
-    let own = std::iter::once(&options.prefs.last_language)
-        .chain(options.own)
-        .chain(&options.prefs.added);
-    for base in own.filter(|base| usable(base)) {
-        if !candidates.contains(base) {
-            candidates.push(base.clone());
-        }
-    }
-    if candidates.is_empty() {
-        let fallback = options
-            .installed
-            .first()
-            .or_else(|| {
-                options
-                    .offered
-                    .iter()
-                    .find(|base| *base == "en")
-                    .or(options.offered.first())
-            })
-            .filter(|base| usable(base))?;
-        candidates.push(fallback.clone());
-    }
-    let start = own_first(&candidates, options)?;
-    Some(Choice::Auto { candidates, start })
-}
-
-/// Where detection starts: the last language, else the person's first one,
-/// but rather one whose model is there than one still to download.
-fn own_first(candidates: &[String], options: &Options) -> Option<String> {
-    let preferred = || {
-        std::iter::once(&options.prefs.last_language)
-            .chain(options.own)
-            .chain(candidates)
-            .filter(|base| candidates.contains(base))
-    };
-    preferred()
-        .find(|base| options.installed.contains(base))
-        .or_else(|| preferred().next())
-        .cloned()
+        .filter(|base| mine.contains(base))
+        .chain(mine)
+        .find(ready)?;
+    Some(Choice::Auto {
+        candidates: mine.to_vec(),
+        start: start.clone(),
+    })
 }
 
 /// The app's own folder of `root`, where the prefs live.
@@ -158,19 +182,13 @@ mod tests {
         list.iter().map(|base| (*base).to_owned()).collect()
     }
 
-    fn choose(
-        prefs: &DictationPrefs,
-        installed: &[&str],
-        own: &[&str],
-        may_download: bool,
-    ) -> Option<Choice> {
-        starting_choice(&Options {
-            prefs,
-            installed: &bases(installed),
-            offered: &bases(&["ar", "en", "es", "it", "ru", "uk"]),
-            own: &bases(own),
-            may_download,
-        })
+    fn own(list: &[(&str, Why)]) -> Vec<Mine> {
+        list.iter()
+            .map(|(base, why)| Mine {
+                base: (*base).into(),
+                why: *why,
+            })
+            .collect()
     }
 
     fn auto(candidates: &[&str], start: &str) -> Option<Choice> {
@@ -181,62 +199,69 @@ mod tests {
     }
 
     #[test]
-    fn detection_looks_among_the_persons_own_languages() {
-        let prefs = DictationPrefs::default();
-        // Ukrainian shares the Russian file and is no candidate for it.
-        assert_eq!(
-            choose(&prefs, &["en", "ru", "uk"], &["it", "en"], true),
-            auto(&["it", "en"], "en"),
-            "it starts with the one that needs no download"
-        );
-        assert_eq!(
-            choose(&prefs, &["en"], &["it", "en"], false),
-            auto(&["en"], "en"),
-            "without downloads only what is there"
-        );
-    }
-
-    #[test]
-    fn the_last_language_starts_the_next_dictation() {
-        let prefs = DictationPrefs {
-            last_language: "ru".into(),
-            ..Default::default()
-        };
-        assert_eq!(
-            choose(&prefs, &["en", "ru"], &["en"], false),
-            auto(&["ru", "en"], "ru")
-        );
-    }
-
-    #[test]
-    fn chosen_languages_are_the_only_ones() {
+    fn the_persons_languages_are_those_they_type_read_or_added() {
+        let own = own(&[
+            ("he", Why::Keyboard),
+            ("en", Why::Keyboard),
+            ("en", Why::Quill),
+            ("xx", Why::System),
+            ("it", Why::System),
+        ]);
         let mut prefs = DictationPrefs::default();
-        prefs.toggle_language("it");
-        assert_eq!(
-            choose(&prefs, &["en", "it"], &["en"], true),
-            Some(Choice::Picked("it".into()))
-        );
-        prefs.toggle_language("es");
-        assert_eq!(
-            choose(&prefs, &["en", "es", "it"], &["en"], true),
-            auto(&["it", "es"], "it")
-        );
-        // A chosen one that was deleted does not count (tdesktop
-        // `EnabledLanguages`).
-        assert_eq!(choose(&prefs, &["en"], &["en"], false), auto(&["en"], "en"));
-        prefs.toggle_language("it");
-        assert_eq!(prefs.languages, ["es"]);
+        let known = bases(&["en", "he", "it", "ru", "uk"]);
+        let list = |prefs: &DictationPrefs| -> Vec<String> {
+            mine(&own, prefs, &known)
+                .into_iter()
+                .map(|one| one.base)
+                .collect()
+        };
+        assert_eq!(list(&prefs), ["he", "en", "it"], "xx has no model anywhere");
+        prefs.add_language("ru");
+        prefs.remove_language("it");
+        assert_eq!(list(&prefs), ["he", "en", "ru"]);
+        // A removed one that is added again is back, for its own reason.
+        prefs.add_language("it");
+        assert_eq!(list(&prefs), ["he", "en", "it", "ru"]);
     }
 
     #[test]
-    fn nothing_is_chosen_when_nothing_can_be_recognized() {
-        let prefs = DictationPrefs::default();
-        assert_eq!(choose(&prefs, &[], &["it"], false), None);
+    fn it_starts_with_the_language_of_this_chat_then_the_last_one() {
+        let mut spoken = Spoken::default();
+        assert!(spoken.note(7, "he"));
+        assert!(spoken.note(8, "en"));
+        assert!(!spoken.note(8, "en"), "nothing new");
+        let mine = bases(&["en", "he"]);
+        let start = |chat| starting_choice(&mine, &mine, &spoken.recent(chat));
+        assert_eq!(start(7), auto(&["en", "he"], "he"));
+        assert_eq!(start(8), auto(&["en", "he"], "en"));
+        assert_eq!(start(9), auto(&["en", "he"], "en"), "the last one anywhere");
+    }
+
+    #[test]
+    fn detection_listens_for_a_language_without_a_model_and_starts_with_one_that_has_it() {
+        let mine = bases(&["he", "en"]);
         assert_eq!(
-            choose(&prefs, &[], &["xx"], true),
-            auto(&["en"], "en"),
-            "a language Telegram has no model for"
+            starting_choice(&mine, &bases(&["en"]), &bases(&["he"])),
+            auto(&["he", "en"], "en")
         );
+        // Another person's language has a model: that is no start.
+        assert_eq!(starting_choice(&mine, &bases(&["ru"]), &[]), None);
+        // Spoken before, since removed from the list.
+        assert_eq!(
+            starting_choice(&bases(&["en"]), &bases(&["en", "ru"]), &bases(&["ru"])),
+            auto(&["en"], "en")
+        );
+    }
+
+    #[test]
+    fn only_so_many_chats_are_remembered() {
+        let mut spoken = Spoken::default();
+        for chat in 0..(SPOKEN_CHATS as i64 + 5) {
+            spoken.note(chat, "en");
+        }
+        assert_eq!(spoken.chats.len(), SPOKEN_CHATS);
+        assert_eq!(spoken.in_chat(0), None);
+        assert_eq!(spoken.in_chat(10), Some("en"));
     }
 
     #[test]

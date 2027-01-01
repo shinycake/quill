@@ -7,9 +7,13 @@
 //! language, `store` the folder they are kept in, `prefs` what the person chose.
 #![deny(clippy::indexing_slicing)]
 
+pub mod bundled;
 pub mod catalog;
 pub mod engine;
+pub mod field;
+pub mod keyboards;
 pub mod language;
+pub mod mic;
 pub mod names;
 pub mod prefs;
 pub mod store;

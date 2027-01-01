@@ -9,17 +9,17 @@ use crate::ui::app::QuillApp;
 use crate::ui::settings_window::rows::{danger_row, group, switch_row};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
-use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::progress::ProgressCircle;
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use quill::dictation::catalog::{LanguageRow, RowState, rows};
+use quill::dictation::prefs::{Mine, Why};
 use quill::ids::AccountId;
 use quill::lang::{Key, keys, tr, tr_with};
 
-fn trouble_text(trouble: Trouble) -> &'static str {
+pub(super) fn trouble_text(trouble: Trouble) -> &'static str {
     tr(match trouble {
         Trouble::Network => keys::Q_DICTATION_FAILED_NETWORK,
         Trouble::NoSpace => keys::Q_DICTATION_FAILED_SPACE,
@@ -67,6 +67,9 @@ impl QuillApp {
         if let Some(account) = account {
             self.refresh_speech_catalog(account);
         }
+        if self.preferences.dictation.keyboards.is_empty() {
+            self.read_keyboards();
+        }
         let about = group(
             None,
             [
@@ -97,7 +100,7 @@ impl QuillApp {
         );
         let live_text = self.setting_spot(&["dictation.live_text"], live_text, cx);
         let languages = group(
-            Some(tr(keys::DICTATION_LANGUAGES)),
+            Some(tr(keys::Q_DICTATION_MY_LANGUAGES)),
             self.dictation_language_rows(account, cx),
         );
         let facts = group(
@@ -144,40 +147,12 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let catalog = account.and_then(|account| self.speech_catalog(account));
-        let languages = rows(catalog, self.preferences.dictation.installed());
-        let chosen = &self.preferences.dictation.prefs.languages;
-        let mut out = vec![
-            div()
-                .w_full()
-                .px_3()
-                .py_2()
-                .child(
-                    Checkbox::new("dictation-auto-detect")
-                        .label(tr(keys::Q_CHAT_AUTO_DETECT))
-                        .checked(!languages.iter().any(|row| {
-                            row.state != RowState::NotInstalled && chosen.contains(&row.base)
-                        }))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.change_dictation_prefs(|prefs| prefs.languages.clear(), cx);
-                        })),
-                )
-                .into_any_element(),
-        ];
-        let mut file: Option<&str> = None;
-        for row in &languages {
-            // The languages of one download stand together, a line before
-            // the next download's.
-            if file != Some(row.id.as_str()) {
-                out.push(
-                    div()
-                        .h(px(1.))
-                        .mx_3()
-                        .bg(cx.theme().border)
-                        .into_any_element(),
-                );
+        let mut out: Vec<AnyElement> = Vec::new();
+        if let Some(account) = account {
+            for (one, row) in self.dictation_language_rows_of(account) {
+                out.push(self.dictation_language_row(account, &one, &row, cx));
             }
-            file = Some(&row.id);
-            out.push(self.dictation_language_row(account, row, cx));
+            out.push(self.dictation_add_language(account, cx));
         }
         if catalog.is_none()
             && let Some(note) = self.dictation_list_note(account)
@@ -195,8 +170,77 @@ impl QuillApp {
         out
     }
 
+    /// "Add a language": every one there is a model for and that is not in
+    /// the list. It is fetched at once.
+    fn dictation_add_language(&self, account: AccountId, cx: &mut Context<Self>) -> AnyElement {
+        let here = self.dictation_languages(account);
+        let installed = self.preferences.dictation.installed();
+        let mut others: Vec<(String, String)> = rows(self.speech_catalog(account), installed)
+            .into_iter()
+            .filter(|row| !here.iter().any(|one| one.base == row.base))
+            .map(|row| (language_label(&row.base, false), row.base))
+            .collect();
+        others.sort();
+        let app = self.scoped_app(cx);
+        div()
+            .px_3()
+            .py_2()
+            .child(
+                Button::new("dictation-add-language")
+                    .label(tr(keys::Q_DICTATION_ADD_LANGUAGE))
+                    .icon(IconName::Plus)
+                    .outline()
+                    .small()
+                    .disabled(others.is_empty())
+                    .dropdown_menu(move |menu, _, _| {
+                        let menu = menu.scrollable(true).max_h(px(360.));
+                        others.iter().fold(menu, |menu, (name, base)| {
+                            let (app, base) = (app.clone(), base.clone());
+                            menu.item(PopupMenuItem::new(name.clone()).on_click(move |_, _, cx| {
+                                let _ = app.update(cx, |this, cx| {
+                                    this.add_dictation_language(account, &base, cx);
+                                });
+                            }))
+                        })
+                    }),
+            )
+            .into_any_element()
+    }
+
+    pub(super) fn add_dictation_language(
+        &mut self,
+        account: AccountId,
+        base: &str,
+        cx: &mut Context<Self>,
+    ) {
+        self.change_dictation_prefs(|prefs| prefs.add_language(base), cx);
+        self.get_dictation_language(account, base, cx);
+    }
+
+    /// Take a language out of the list. Its file goes too, unless another
+    /// language of the list is in it.
+    pub(super) fn remove_dictation_language(
+        &mut self,
+        account: AccountId,
+        base: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let rows = self.dictation_language_rows_of(account);
+        let id = rows
+            .iter()
+            .find(|(one, _)| one.base == base)
+            .map(|(_, row)| row.id.clone());
+        let shared = rows
+            .iter()
+            .any(|(one, row)| one.base != base && Some(&row.id) == id.as_ref());
+        self.change_dictation_prefs(|prefs| prefs.remove_language(base), cx);
+        if let Some(id) = id.filter(|_| !shared) {
+            self.delete_speech_model(&id, base, cx);
+        }
+    }
+
     /// Why Telegram's languages are not listed.
-    fn dictation_list_note(&self, account: Option<AccountId>) -> Option<&'static str> {
+    pub(super) fn dictation_list_note(&self, account: Option<AccountId>) -> Option<&'static str> {
         let speech = &self.account(account?)?.media.speech;
         Some(tr(if !speech.allowed() {
             keys::Q_DICTATION_NOT_OFFERED
@@ -211,7 +255,8 @@ impl QuillApp {
 
     fn dictation_language_row(
         &self,
-        account: Option<AccountId>,
+        account: AccountId,
+        one: &Mine,
         row: &LanguageRow,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -223,26 +268,22 @@ impl QuillApp {
                 .unwrap_or(&base)
                 .to_owned();
         let name = language_label(&code, varied);
-        let installed = row.state != RowState::NotInstalled;
+        let why = tr(match one.why {
+            Why::Keyboard => keys::Q_DICTATION_WHY_KEYBOARD,
+            Why::Quill => keys::Q_DICTATION_WHY_QUILL,
+            Why::System => keys::Q_DICTATION_WHY_SYSTEM,
+            Why::Added => keys::Q_DICTATION_WHY_ADDED,
+        });
         let fetching = self.speech_fetching(&row.id);
         let muted = cx.theme().muted_foreground;
         let size = quill::spell_catalog::format_size(row.size);
         let (note, trouble) = match fetching {
             RowProgress::Broken(trouble) => (trouble_text(trouble).to_owned(), true),
-            RowProgress::Still | RowProgress::Downloaded(_) => (size, false),
+            RowProgress::Still | RowProgress::Downloaded(_) => (format!("{why} · {size}"), false),
         };
-        let title: AnyElement = if installed {
-            let toggled = base.clone();
-            Checkbox::new(SharedString::from(format!("dictation-language-{base}")))
-                .label(name.clone())
-                .checked(self.preferences.dictation.prefs.languages.contains(&base))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.change_dictation_prefs(|prefs| prefs.toggle_language(&toggled), cx);
-                }))
-                .into_any_element()
-        } else {
-            div().text_sm().child(name.clone()).into_any_element()
-        };
+        let title = div().text_sm().child(name.clone());
+        let removed = base.clone();
+        let remove_label = tr_with(keys::Q_DICTATION_REMOVE, &[("language", &name)]);
         div()
             .id(SharedString::from(format!("dictation-row-{base}")))
             .role(Role::Group)
@@ -272,13 +313,24 @@ impl QuillApp {
             .when(varied, |line| {
                 line.child(self.dictation_variants(row, &code, cx))
             })
+            .child(
+                Button::new(SharedString::from(format!("dictation-remove-{}", row.base)))
+                    .icon(IconName::Trash)
+                    .ghost()
+                    .small()
+                    .tooltip(remove_label.clone())
+                    .accessibility_label(remove_label)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.remove_dictation_language(account, &removed, cx);
+                    })),
+            )
             .into_any_element()
     }
 
     /// Download, Update, Try Again, or the progress with its Cancel.
     fn dictation_row_action(
         &self,
-        account: Option<AccountId>,
+        account: AccountId,
         row: &LanguageRow,
         fetching: RowProgress,
         cx: &mut Context<Self>,
@@ -327,27 +379,12 @@ impl QuillApp {
             (RowProgress::Still, RowState::Installed) => return div().into_any_element(),
         };
         let name = language_label(&base, false);
-        let first = row.state == RowState::NotInstalled;
         Button::new(SharedString::from(format!("dictation-download-{base}")))
             .label(tr(label))
             .outline()
             .small()
             .accessibility_label(format!("{} {name}", tr(label)))
             .on_click(cx.listener(move |this, _, _, cx| {
-                let Some(account) = account else {
-                    return;
-                };
-                if first {
-                    let base = base.clone();
-                    this.change_dictation_prefs(
-                        |prefs| {
-                            if !prefs.added.contains(&base) {
-                                prefs.added.push(base);
-                            }
-                        },
-                        cx,
-                    );
-                }
                 this.download_speech_model(account, &id, cx);
             }))
             .into_any_element()

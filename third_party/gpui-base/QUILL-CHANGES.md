@@ -248,6 +248,12 @@ few pixels in from the edge. `BidiParagraph` no longer stores the unused
 Added in 2026 for the formatted composer field
 (`docs/decisions/codex-composer-input.md`):
 
+- `src/input/base/dictated.rs` (new): `TextareaState::write_dictated` writes
+  words another source than the keyboard heard, as one undo entry per step
+  (`EditIntent::Dictated`, `UndoTransaction::absorb`), without scrolling back
+  to a caret the person scrolled away from, without continuing the span it
+  follows (`Inserted::Within`), and draws the words that may still change with
+  the styler's `UNSETTLED_TAG` style.
 - `src/input/base/text_spans.rs` (new): formatting spans, named tags over
   UTF-8 byte ranges (`TextSpan`), kept as part of the document of an `Input`
   or `Textarea`. Edits move them (text typed inside a span joins it, text
