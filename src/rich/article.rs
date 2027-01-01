@@ -34,7 +34,7 @@ pub struct ArticleItem {
 /// What a media block shows over its caption.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ArticleShow {
-    One(ArticleItem),
+    One(Box<ArticleItem>),
     /// Photos, videos and GIFs in the album layout.
     Collage(Vec<ArticleItem>),
     /// The same, one at a time.
@@ -313,7 +313,9 @@ pub(super) fn block_media(block: &Value) -> Option<Vec<ArticleMedia>> {
     let slideshow = match kind {
         "pageBlockPhoto" | "pageBlockVideo" | "pageBlockAnimation" | "pageBlockAudio"
         | "pageBlockVoiceNote" | "pageBlockDocument" | "pageBlockMap" => {
-            let show = item(block).map_or(ArticleShow::Missing, ArticleShow::One);
+            let show = item(block).map_or(ArticleShow::Missing, |item| {
+                ArticleShow::One(Box::new(item))
+            });
             return Some(vec![captioned(show)]);
         }
         "pageBlockCollage" => false,
@@ -340,7 +342,11 @@ pub(super) fn block_media(block: &Value) -> Option<Vec<ArticleMedia>> {
             .map(|items| ArticleShow::Collage(items.to_vec()))
             .collect(),
     };
-    groups.extend(others.into_iter().map(ArticleShow::One));
+    groups.extend(
+        others
+            .into_iter()
+            .map(|item| ArticleShow::One(Box::new(item))),
+    );
     let last = groups.pop().unwrap_or(ArticleShow::Missing);
     Some(
         groups
