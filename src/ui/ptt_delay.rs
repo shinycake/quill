@@ -18,7 +18,7 @@ impl QuillApp {
             return;
         }
         let saved = self
-            .session()
+            .main_session()
             .map(|s| s.calls.prefs.push_to_talk.sanitized().release_delay_ms)
             .unwrap_or_default();
         let slider = cx.new(|_| {

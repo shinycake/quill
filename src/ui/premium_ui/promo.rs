@@ -105,7 +105,7 @@ fn feature_icon(index: usize) -> Div {
 impl QuillApp {
     /// The page the Premium dialog is on.
     pub(super) fn promo_page(&self) -> PromoPage {
-        self.session()
+        self.window_session()
             .map(|s| s.payments.hub.promo_page())
             .unwrap_or_default()
     }
@@ -113,7 +113,7 @@ impl QuillApp {
     /// Ask for the example stickers; their files are fetched by
     /// [`Self::sync_premium_preview_files`] once the answer is in.
     fn start_sticker_examples(&mut self) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.maybe_fetch_premium_stickers();
         }
     }
@@ -161,11 +161,11 @@ impl QuillApp {
     /// (a download already asked for or done is skipped), so a slow answer
     /// is picked up whenever it lands. Run at every main frame.
     pub(in crate::ui) fn sync_premium_preview_files(&mut self) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let downloads = preview_downloads(&session.payments.hub);
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             for (id, priority) in downloads {
                 let _ = live.driver.download_file(FileId(id), priority);
             }
@@ -183,7 +183,7 @@ impl QuillApp {
 
     fn promo_overview(&self, cx: &mut Context<Self>) -> Div {
         let muted = cx.theme().muted_foreground;
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return div();
         };
         let hub = &session.payments.hub;
@@ -288,7 +288,7 @@ impl QuillApp {
     /// Plans and the subscribe button (`start_premium_payment`).
     pub(super) fn promo_subscribe(&self, cx: &mut Context<Self>) -> Div {
         let muted = cx.theme().muted_foreground;
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return div();
         };
         if !session.premium_possible() {
@@ -361,7 +361,9 @@ impl QuillApp {
     /// "Doubled limits": each limit with its free and Premium value.
     fn promo_limits(&self, cx: &mut Context<Self>) -> Div {
         let muted = cx.theme().muted_foreground;
-        let info = self.session().and_then(|s| s.payments.hub.premium.data());
+        let info = self
+            .window_session()
+            .and_then(|s| s.payments.hub.premium.data());
         let mut body = div().flex().flex_col().gap_2().child(
             div()
                 .text_sm()

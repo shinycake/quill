@@ -75,7 +75,7 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let info = session
             .chat_supergroup(chat_id)
             .and_then(|id| session.supergroup_full_info(id))?;
@@ -117,7 +117,7 @@ impl QuillApp {
         user_id: i64,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let mut column = div().flex().flex_col().gap_0p5();
         let mut any = false;
         let program = session
@@ -221,7 +221,7 @@ impl QuillApp {
         bot_id: i64,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let peer = EarnPeer::User(bot_id);
         let earn = &session.payments.earn;
         let (ton, stars) = (earn.ton_balance(peer), earn.star_balance(peer));
@@ -304,7 +304,7 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let broadcast = session.chats.get(&chat_id.0).is_some_and(|chat| {
             matches!(
                 chat.kind,
@@ -339,7 +339,7 @@ impl QuillApp {
     /// The Stars dialog's "View Statistics": shown once the user's own
     /// Stars revenue statistics answered (tdesktop `statsEnabled`).
     pub(in crate::ui) fn stars_stats_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let me = session.my_user_id?;
         session.payments.earn.self_stats.data()?;
         Some(
@@ -367,7 +367,7 @@ impl QuillApp {
     /// The Stars dialog's "Earn Stars from Mini Apps" (tdesktop
     /// `Join::Allowed(self)`).
     pub(in crate::ui) fn stars_earn_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let me = session.my_user_id?;
         if !session.earn_join_allowed(EarnPeer::User(me)) {
             return None;
@@ -396,7 +396,10 @@ impl QuillApp {
     /// Per-frame: the balances behind the rows above, once per peer
     /// (tdesktop asks when the profile or the edit box opens).
     pub(super) fn earn_balances_upkeep(&mut self) {
-        let Some(target) = self.session().and_then(|s| s.users_state.open_info_panel) else {
+        let Some(target) = self
+            .window_session()
+            .and_then(|s| s.users_state.open_info_panel)
+        else {
             // A failed ask is asked again at the next profile open.
             if let Some(earn) = self.earn_mut() {
                 earn.forget_failed_balances();
@@ -405,7 +408,7 @@ impl QuillApp {
             return;
         };
         let ask = {
-            let Some(session) = self.session() else {
+            let Some(session) = self.window_session() else {
                 return;
             };
             match target {
@@ -435,7 +438,7 @@ impl QuillApp {
                 _ => None,
             }
         };
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         // The affiliate rows' gates come from the app config.

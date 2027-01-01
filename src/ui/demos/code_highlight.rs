@@ -51,7 +51,7 @@ fn message(id: i64, intro: &str, code: &str, language: &str) -> String {
 
 impl QuillApp {
     fn demo_code_highlight(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
@@ -102,7 +102,7 @@ fn iv_page() -> quill::state::InstantViewPage {
 
 impl QuillApp {
     fn demo_iv_code_highlight(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.main_demo_mut() {
             session.messages.instant_view = Some(iv_page());
         }
     }
@@ -186,7 +186,7 @@ mod tests {
         vcx.run_until_parked();
         let open = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
             app.peek(vcx, |app, _| {
-                app.session()
+                app.main_session()
                     .is_some_and(|session| session.messages.instant_view.is_some())
             })
         };

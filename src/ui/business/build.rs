@@ -63,7 +63,7 @@ impl QuillApp {
     fn business_ads_section(&self, cx: &mut Context<Self>) -> Div {
         let muted = cx.theme().muted_foreground;
         let on = self
-            .session()
+            .window_session()
             .and_then(|s| s.my_user_id.and_then(|me| s.user_full_info(me)))
             .is_some_and(|info| info.extras.sponsored_enabled);
         div()
@@ -95,7 +95,7 @@ impl QuillApp {
                             .checked(on)
                             .accessibility_label(tr(keys::BUSINESS_BUTTON_SPONSORED))
                             .on_click(cx.listener(|this, &next: &bool, _, cx| {
-                                match this.clients.live.as_mut() {
+                                match this.window_client_mut() {
                                     Some(live) => {
                                         let _ = live.driver.set_sponsored_enabled(next);
                                     }
@@ -141,7 +141,7 @@ impl QuillApp {
         let active = cx.theme().secondary_active;
         // The server's order (`getBusinessFeatures`), else tdesktop's.
         let features = self
-            .session()
+            .window_session()
             .and_then(|s| s.payments.hub.business_features.data().cloned())
             .unwrap_or_else(|| BusinessFeature::FALLBACK_ORDER.to_vec());
         for feature in features {
@@ -196,7 +196,7 @@ impl QuillApp {
             );
         }
         let saving = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.settings.business.is_saving());
         body.when(saving, |this| {
             this.child(
@@ -332,7 +332,7 @@ impl QuillApp {
                         .child(note),
                 );
             }
-            let server_error = this.session().and_then(|s| {
+            let server_error = this.window_session().and_then(|s| {
                 s.settings
                     .business
                     .refusal(|area| view.shows(area))

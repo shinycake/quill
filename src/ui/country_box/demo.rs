@@ -70,7 +70,7 @@ pub(super) fn shipping_form() -> PaymentFormData {
 
 impl QuillApp {
     fn demo_country_poll(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.main_demo_mut() {
             open_demo_channel(session);
         }
         // The box is the chat's: let the view take the channel first, or
@@ -87,7 +87,7 @@ impl QuillApp {
     }
 
     fn demo_country_payment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.main_demo_mut() {
             session.payments.checkout = quill::state::CheckoutForm::ready(
                 shipping_form(),
                 quill::state::PaymentRequest {

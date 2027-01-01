@@ -98,7 +98,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let Some(target) = self
-            .session()
+            .window_session()
             .and_then(|session| session.avatar_profile_target(sender))
         else {
             return;
@@ -110,7 +110,7 @@ impl QuillApp {
         // A modal opened from inside another keeps the column it found.
         let previous = match self.dialogs.profile_modal.take() {
             Some(modal) => modal.previous,
-            None => self.session().and_then(|session| {
+            None => self.window_session().and_then(|session| {
                 let users = &session.users_state;
                 Some((users.open_info_panel?, users.panel_subject))
             }),
@@ -121,9 +121,9 @@ impl QuillApp {
             fade: ModalFade::Open(glide),
         });
         self.open_info_panel_for(target, subject, window, cx);
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.show_full_profile_media();
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.show_full_profile_media();
         }
     }
@@ -131,7 +131,7 @@ impl QuillApp {
     /// Whether the modal is the presenter of the open info panel.
     pub(super) fn profile_modal_active(&self) -> bool {
         self.dialogs.profile_modal.as_ref().is_some_and(|modal| {
-            self.session()
+            self.window_session()
                 .is_some_and(|session| session.users_state.open_info_panel == Some(modal.target))
         })
     }
@@ -232,10 +232,10 @@ impl QuillApp {
         };
         let previous = modal.previous.map(|(target, _)| target);
         let subject = modal.previous.and_then(|(_, subject)| subject);
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.set_info_panel(previous);
             live.driver.session.users_state.panel_subject = subject;
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.users_state.open_info_panel = previous;
             session.users_state.panel_subject = subject;
         }

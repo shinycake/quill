@@ -73,7 +73,7 @@ impl QuillApp {
     /// The person and rating of the open box; `None` closes it.
     fn rating_box_target(&self) -> Option<RatingView> {
         let user_id = self.profile_cover.rating_box?.user_id;
-        let session = self.session()?;
+        let session = self.window_session()?;
         let ratings = session.user_full_info(user_id)?.ratings;
         let is_self = session.my_user_id == Some(user_id);
         let name = (!is_self).then(|| {

@@ -46,7 +46,7 @@ impl QuillApp {
             cx.notify();
             return false;
         }
-        let Some((phone, old_first, old_last)) = self.session().and_then(|s| {
+        let Some((phone, old_first, old_last)) = self.window_session().and_then(|s| {
             s.user(user_id).map(|u| {
                 (
                     u.phone_number.clone(),
@@ -57,7 +57,7 @@ impl QuillApp {
         }) else {
             return false;
         };
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_DEMO_MODE_CONTACT_EDITS_NEED,
             )));
@@ -113,7 +113,7 @@ impl QuillApp {
         };
         let request = *request;
         let answer = self
-            .session_mut()
+            .window_session_mut()
             .and_then(|s| s.chat_list.dialog_answers.take(request));
         let Some(answer) = answer else {
             return false;

@@ -28,7 +28,7 @@ impl QuillApp {
     }
 
     fn ask_member_add_contacts(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // A refused send leaves the list failed, which the picker says.
             let _ = live.driver.fetch_contacts();
         }
@@ -81,7 +81,9 @@ impl QuillApp {
 
     fn member_add_status(&self, cx: &mut Context<Self>) -> AnyElement {
         // What the picker says when it has no one to show.
-        let contacts = self.session().map(|session| &session.users_state.contacts);
+        let contacts = self
+            .window_session()
+            .map(|session| &session.users_state.contacts);
         let failed = contacts.is_some_and(|contacts| contacts.error().is_some());
         let (id, text) = if failed {
             (
@@ -141,7 +143,7 @@ impl QuillApp {
         chat_id: quill::ids::ChatId,
         user_ids: &[i64],
     ) -> (StatusNote, bool) {
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return (
                 StatusNote::info(tr(keys::Q_PEOPLE_ADDING_MEMBERS_NEEDS_A_LIVE)),
                 false,

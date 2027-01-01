@@ -53,7 +53,7 @@ impl QuillApp {
     /// Eligible bot profile widget for `bot_user_id`: the user must be an
     /// unrestricted bot whose `botInfo.profile_widget` carries non-empty HTML.
     pub(in crate::ui) fn bot_profile_widget(&self, bot_user_id: i64) -> Option<&BotProfileWidget> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let user = session.user(bot_user_id)?;
         if !user.is_bot || !user.restriction_reason.is_empty() {
             return None;
@@ -110,7 +110,7 @@ impl QuillApp {
     )> {
         let widget = self.bot_profile_widget(bot_user_id)?.clone();
         let (theme, background) = self.widget_profile_theme(cx);
-        let viewer = self.session().and_then(|s| {
+        let viewer = self.window_session().and_then(|s| {
             let me = s.user(s.my_user_id?)?;
             Some(WidgetViewer {
                 id: me.id,
@@ -489,7 +489,7 @@ impl QuillApp {
         user_id: i64,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let user = session.and_then(|s| s.user(user_id)).cloned();
         let info = session.and_then(|s| s.user_full_info(user_id)).cloned();
         let widget = self.bot_profile_widget(user_id).cloned();

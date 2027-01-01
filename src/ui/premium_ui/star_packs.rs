@@ -12,7 +12,7 @@ use quill::telegram::envelope::format_payment_price;
 impl QuillApp {
     pub(super) fn toggle_star_packs(&mut self, cx: &mut Context<Self>) {
         let open = self.hub_mut().is_some_and(|hub| hub.stars.toggle_packs());
-        if open && let Some(live) = self.clients.live.as_mut() {
+        if open && let Some(live) = self.window_client_mut() {
             let _ = live.driver.maybe_fetch_star_packs();
         }
         cx.notify();

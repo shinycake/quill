@@ -62,7 +62,7 @@ impl QuillApp {
 
     /// Private chats with other users, A to Z: what the picker offers.
     pub(super) fn business_picker_chats(&self) -> Vec<(i64, String)> {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return Vec::new();
         };
         let me = session.my_user_id;
@@ -77,7 +77,7 @@ impl QuillApp {
     }
 
     fn business_chat_title(&self, chat_id: i64) -> String {
-        self.session()
+        self.window_session()
             .and_then(|s| s.chats.get(&chat_id))
             .map_or_else(
                 || tr_with(keys::Q_OPS_CHAT, &[("chat_id", &chat_id.to_string())]),
@@ -88,7 +88,7 @@ impl QuillApp {
     pub(super) fn business_avatar(&self, chat_id: i64, title: &str) -> AnyElement {
         let roots = self.media_display_roots();
         let photo = self
-            .session()
+            .window_session()
             .and_then(|s| s.chat_photo_path(quill::ids::ChatId(chat_id)))
             .and_then(|path| sandboxed_display_path(path, &roots));
         chat_avatar(title, photo.as_deref(), AVATAR).into_any_element()

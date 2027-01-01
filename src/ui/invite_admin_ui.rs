@@ -92,7 +92,7 @@ impl QuillApp {
     fn invite_link_details_open(&self, chat_id: ChatId, invite_link: &str) -> bool {
         self.invite_settings_of(chat_id).is_some()
             && self
-                .session()
+                .window_session()
                 .and_then(|s| s.groups.invite_pages.members(chat_id.0))
                 .is_some_and(|state| state.invite_link == invite_link)
     }
@@ -108,7 +108,7 @@ impl QuillApp {
             return;
         }
         if self.invite_link_details_open(chat_id, invite_link) {
-            if let Some(session) = self.session_mut() {
+            if let Some(session) = self.window_session_mut() {
                 session.groups.invite_pages.close_members(chat_id.0);
             }
             cx.notify();
@@ -116,7 +116,7 @@ impl QuillApp {
         }
         // The details open with the members page the request creates: a
         // refused send leaves no page, so nothing loads for good.
-        match self.clients.live.as_mut() {
+        match self.window_client_mut() {
             Some(live) => {
                 if !matches!(
                     live.driver
@@ -131,7 +131,7 @@ impl QuillApp {
             // Offline (a demo): the details open on the reason, closed by
             // the same toggle.
             None => {
-                if let Some(session) = self.session_mut() {
+                if let Some(session) = self.window_session_mut() {
                     session.groups.invite_pages.set_members(
                         chat_id.0,
                         InviteLinkMembersState {
@@ -155,7 +155,7 @@ impl QuillApp {
     pub(super) fn revoked_links_open(&self, chat_id: ChatId) -> bool {
         self.invite_settings_of(chat_id).is_some()
             && self
-                .session()
+                .window_session()
                 .is_some_and(|s| s.groups.revoked_invite_links.contains_key(&chat_id.0))
     }
 
@@ -166,7 +166,7 @@ impl QuillApp {
             return;
         }
         if self.revoked_links_open(chat_id) {
-            if let Some(session) = self.session_mut() {
+            if let Some(session) = self.window_session_mut() {
                 session.groups.revoked_invite_links.remove(&chat_id.0);
             }
             cx.notify();
@@ -174,7 +174,7 @@ impl QuillApp {
         }
         // The list opens with the fetch the request creates (a refused
         // send lands in it as its error).
-        match self.clients.live.as_mut() {
+        match self.window_client_mut() {
             Some(live) => {
                 // `Ok(None)`: not ready to ask (no connection to the chat
                 // yet), so nothing opened.
@@ -191,7 +191,7 @@ impl QuillApp {
             // Offline (a demo): the list opens on the reason, closed by the
             // same toggle.
             None => {
-                if let Some(session) = self.session_mut() {
+                if let Some(session) = self.window_session_mut() {
                     session.groups.revoked_invite_links.insert(
                         chat_id.0,
                         InviteLinkFetch::Failed(
@@ -207,7 +207,7 @@ impl QuillApp {
     fn delete_revoked_link(&mut self, chat_id: ChatId, invite_link: &str, cx: &mut Context<Self>) {
         self.screen.connection.set_note_for(
             &self.screen.windows,
-            match self.clients.live.as_mut() {
+            match self.clients.of_window_mut(self.screen.windows.in_place) {
                 Some(live) => match live
                     .driver
                     .delete_revoked_chat_invite_link(chat_id, invite_link)
@@ -246,7 +246,7 @@ impl QuillApp {
                         }
                         this.screen.connection.set_note_for(
                             &this.screen.windows,
-                            match this.clients.live.as_mut() {
+                            match this.clients.of_window_mut(this.screen.windows.in_place) {
                                 Some(live) => {
                                     match live.driver.delete_all_revoked_chat_invite_links(chat_id)
                                     {
@@ -272,7 +272,7 @@ impl QuillApp {
     }
 
     fn load_more_link_members(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.load_more_chat_invite_link_members(chat_id);
         }
         cx.notify();
@@ -290,7 +290,7 @@ impl QuillApp {
             return None;
         }
         let state = self
-            .session()
+            .window_session()
             .and_then(|s| s.groups.invite_pages.members(chat_id.0))
             .filter(|state| state.invite_link == invite_link)
             .cloned();
@@ -364,13 +364,13 @@ impl QuillApp {
             return Some(open);
         }
         let Some(InviteLinkCountsFetch::Loaded(counts)) = self
-            .session()
+            .window_session()
             .and_then(|s| s.groups.invite_link_counts.get(&chat_id.0))
             .cloned()
         else {
             return None;
         };
-        let me = self.session().and_then(|s| s.my_user_id);
+        let me = self.window_session().and_then(|s| s.my_user_id);
         let others: Vec<_> = counts
             .into_iter()
             .filter(|count| Some(count.user_id) != me)
@@ -457,7 +457,7 @@ impl QuillApp {
             return block.into_any_element();
         }
         let fetch = self
-            .session()
+            .window_session()
             .and_then(|s| s.groups.revoked_invite_links.get(&chat_id.0))
             .cloned();
         match fetch {

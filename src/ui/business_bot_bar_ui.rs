@@ -23,7 +23,7 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        self.session()?.business_bot_bar(chat_id)?;
+        self.window_session()?.business_bot_bar(chat_id)?;
         self.business_bot_bar_view_body(chat_id, cx)
     }
 
@@ -37,7 +37,7 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let bar = session.business_bot_bar(chat_id)?.clone();
         let name = self.contact_display_name(bar.bot_user_id);
         let photo = session
@@ -107,7 +107,7 @@ impl QuillApp {
     }
 
     fn toggle_business_bot(&mut self, chat_id: ChatId, paused: bool, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live
                 .driver
                 .toggle_business_bot_paused(chat_id, paused)
@@ -121,7 +121,7 @@ impl QuillApp {
     }
 
     fn remove_bot_from_bar_chat(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live.driver.remove_business_bot_from_chat(chat_id).is_err()
         {
             self.set_note(StatusNote::error(tr(
@@ -134,7 +134,7 @@ impl QuillApp {
     /// "Manage bot" opens the bar's `manage_url`, a t.me link the app
     /// routes itself; anything else goes to the browser.
     fn open_business_bot_manage(&mut self, url: &str, cx: &mut Context<Self>) {
-        if self.clients.live.as_ref().is_some() && url.starts_with("https://t.me/") {
+        if self.window_client().is_some() && url.starts_with("https://t.me/") {
             self.queue_deep_link(url.to_string());
             cx.notify();
         } else {

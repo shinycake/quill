@@ -13,7 +13,7 @@ impl QuillApp {
     /// added.
     fn community_limit_text(&self, chat_id: Option<i64>) -> String {
         let bot = chat_id.is_some_and(|id| self.community_chat_kind(id) == CommunityChatKind::Bot);
-        let limits = self.session().map(|s| &s.communities);
+        let limits = self.window_session().map(|s| &s.communities);
         let (key, count) = if bot {
             (
                 keys::COMMUNITY_BOT_PEERS_LIMIT,
@@ -143,7 +143,7 @@ impl QuillApp {
                 user_id,
                 change,
             } => {
-                if let Some(live) = self.clients.live.as_mut() {
+                if let Some(live) = self.window_client_mut() {
                     let _ = live.driver.fetch_community_administrators(community_id);
                 }
                 if matches!(
@@ -190,9 +190,7 @@ impl QuillApp {
     pub(in crate::ui) fn drain_communities(&mut self, cx: &mut Context<Self>) -> bool {
         let mut progressed = false;
         while let Some(outcome) = self
-            .clients
-            .live
-            .as_mut()
+            .window_client_mut()
             .and_then(|live| live.driver.session.communities.take_outcome())
         {
             self.apply_community_outcome(outcome, cx);

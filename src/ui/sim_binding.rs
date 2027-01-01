@@ -19,7 +19,7 @@ const TEXT_WIDTH: f32 = 420.;
 impl QuillApp {
     /// Whether the account on screen shows [`Self::sim_binding_page`].
     pub(super) fn sim_restricted(&self) -> bool {
-        self.session()
+        self.main_session()
             .is_some_and(|session| session.sim_restricted())
     }
 

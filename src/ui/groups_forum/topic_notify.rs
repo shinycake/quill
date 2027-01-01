@@ -17,7 +17,7 @@ impl QuillApp {
         info: &ForumTopic,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat_id = session.open_chat_id()?;
         let topic_id = info.forum_topic_id;
         let muted = session.effective_forum_topic_muted(chat_id, info);

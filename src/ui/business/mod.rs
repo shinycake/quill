@@ -107,7 +107,7 @@ impl QuillApp {
             line: state::Line::None,
         });
         self.open_box(crate::ui::shell::DialogKind::Business);
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.settings.business.error = None;
             let _ = live.driver.ensure_quick_reply_shortcuts();
             // The hub's row order, and the clips of the feature previews.
@@ -171,7 +171,7 @@ impl QuillApp {
             return;
         }
         let Some(line) = self
-            .session_mut()
+            .window_session_mut()
             .and_then(|session| session.settings.business.error.take())
             .map(|refusal| refusal.line)
         else {
@@ -194,7 +194,7 @@ impl QuillApp {
     /// hours, and a change on it would save those defaults over the real
     /// settings. Without an own user (the demo) nothing is waited for.
     pub(super) fn saved_business(&self) -> Option<BusinessInfo> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let Some(me) = session.my_user_id else {
             return Some(BusinessInfo::default());
         };
@@ -204,7 +204,7 @@ impl QuillApp {
     }
 
     pub(super) fn business_premium(&self) -> bool {
-        self.session().is_some_and(|s| s.my_is_premium())
+        self.window_session().is_some_and(|s| s.my_is_premium())
     }
 
     /// Show another screen, building its draft from the saved values.
@@ -222,7 +222,7 @@ impl QuillApp {
                     self.business_fill_draft(view, window, cx);
                 }
                 if view == View::Hours
-                    && let Some(live) = self.clients.live.as_mut()
+                    && let Some(live) = self.window_client_mut()
                 {
                     let _ = live.driver.ensure_time_zones();
                 }
@@ -236,7 +236,7 @@ impl QuillApp {
             }
             View::StickerPick => self.open_start_page_stickers(cx),
             View::ChatLinks => {
-                if let Some(live) = self.clients.live.as_mut() {
+                if let Some(live) = self.window_client_mut() {
                     let _ = live.driver.ensure_chat_links();
                 }
             }
@@ -319,13 +319,13 @@ impl QuillApp {
     /// Why the own full info a waiting screen needs did not come, when
     /// its request failed: the screen shows it with a Retry.
     pub(super) fn business_info_error(&self) -> Option<String> {
-        self.session()
+        self.window_session()
             .and_then(|s| s.business_own_info().error().map(str::to_string))
     }
 
     /// A waiting screen's Retry: the own full info, asked again.
     pub(super) fn retry_business_info(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.fetch_business_own_info();
         }
         cx.notify();
@@ -412,7 +412,7 @@ impl QuillApp {
         what: &str,
         send: impl FnOnce(&mut quill::connect::ConnectDriver<quill::connect::LiveSender>) -> bool,
     ) -> Leave {
-        match self.clients.live.as_mut() {
+        match self.window_client_mut() {
             None => Leave::Go(Some(Self::DEMO_LINE.into())),
             Some(live) => {
                 if send(&mut live.driver) {

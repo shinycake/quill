@@ -115,7 +115,7 @@ impl QuillApp {
         );
         if form.is_subscription() {
             let rate = self
-                .session()
+                .window_session()
                 .and_then(|s| s.groups.stars_usd_rate)
                 .unwrap_or(STARS_USD_RATE_DEFAULT);
             let stars = stars_amount(

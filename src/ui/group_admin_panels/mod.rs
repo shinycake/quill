@@ -25,7 +25,7 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let is_channel = self.session().is_some_and(|session| {
+        let is_channel = self.window_session().is_some_and(|session| {
             session.chats.get(&chat_id.0).is_some_and(|chat| {
                 matches!(
                     chat.kind,
@@ -40,9 +40,9 @@ impl QuillApp {
             return None;
         }
         let status = self
-            .session()
+            .window_session()
             .and_then(|session| session.groups.boost_level_and_count(chat_id.0));
-        let loading = self.session().is_some_and(|session| {
+        let loading = self.window_session().is_some_and(|session| {
             session
                 .groups
                 .boost_status_fetch(chat_id.0)
@@ -121,7 +121,7 @@ impl QuillApp {
     /// Slice G2: re-request the boost status (bypasses the cache; what is
     /// held stays on screen until the answer replaces it).
     pub(super) fn refresh_boost_status(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.groups.outdate_boost_status(chat_id.0);
             if live.driver.fetch_chat_boost_status(chat_id).is_err() {
                 self.set_note(StatusNote::error(tr(
@@ -145,7 +145,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         use gpui_kit::assets::IconName as I;
-        let session = self.session();
+        let session = self.window_session();
         let is_member = session
             .and_then(|s| s.chats.get(&chat_id.0))
             .and_then(|chat| chat.member_status())

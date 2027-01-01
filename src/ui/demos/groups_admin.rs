@@ -35,7 +35,7 @@ impl QuillApp {
         // The group-management fixture (viewer 777 is an admin with
         // `can_change_info`) with the info panel open instead of the
         // member dialog.
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_group_manage(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }
@@ -46,7 +46,7 @@ impl QuillApp {
 
     fn demo_join_request_refused(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let gone = std::env::var("QUILL_DEMO_JOIN_ERROR").as_deref() != Ok("other");
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_group_manage(session, &self.demo_ui.sink, &self.demo_ui.seq);
             let dyn_sink: Arc<dyn DiagnosticSink> = self.demo_ui.sink.clone();

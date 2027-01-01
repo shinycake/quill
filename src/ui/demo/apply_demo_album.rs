@@ -27,7 +27,7 @@ impl QuillApp {
         attachments: &[ComposerAttachment],
         reply: Option<&ComposerReplyTo>,
     ) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         let Some(chat_id) = session.open_chat_id() else {
@@ -106,7 +106,7 @@ impl QuillApp {
         attachment: Option<&ComposerAttachment>,
         reply: Option<&ComposerReplyTo>,
     ) {
-        let Some(chat_id) = self.clients.demo.as_deref().and_then(|s| s.open_chat_id()) else {
+        let Some(chat_id) = self.main_demo().and_then(|s| s.open_chat_id()) else {
             return;
         };
         self.apply_demo_outgoing_to(chat_id, text, attachment, reply);
@@ -121,7 +121,7 @@ impl QuillApp {
         attachment: Option<&ComposerAttachment>,
         reply: Option<&ComposerReplyTo>,
     ) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         // After the newest loaded message, so the send lands at the bottom
@@ -250,7 +250,7 @@ impl QuillApp {
         file_id: FileId,
         reply: Option<quill::telegram::SendReply>,
     ) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         let id = -(session.view_generation.0 as i64);
@@ -286,7 +286,7 @@ impl QuillApp {
         height: i32,
         reply: Option<quill::telegram::SendReply>,
     ) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         let id = -(session.view_generation.0 as i64);
@@ -318,7 +318,7 @@ impl QuillApp {
         text: impl Into<quill::composer::FormattedText>,
     ) {
         let text = text.into();
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         match edit.kind {
@@ -361,7 +361,7 @@ impl QuillApp {
     }
 
     pub(in crate::ui) fn apply_demo_delete(&mut self, chat_id: ChatId, message_id: MessageId) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         let json = format!(
@@ -378,7 +378,7 @@ impl QuillApp {
         chat_id: ChatId,
         sender: quill::telegram::envelope::MessageSender,
     ) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         let sender_json = match sender {
@@ -397,7 +397,7 @@ impl QuillApp {
     }
 
     pub(in crate::ui) fn apply_demo_forward(&mut self, dest: ChatId, draft: &ForwardDraft) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         let extra = session.request(RequestPurpose::ForwardMessages, Some(dest));
@@ -449,7 +449,7 @@ impl QuillApp {
         message_id: MessageId,
         emoji: &str,
     ) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.main_demo_mut() else {
             return;
         };
         let chosen = session
@@ -474,7 +474,7 @@ impl QuillApp {
         message_id: MessageId,
         option_id: &str,
     ) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.main_demo_mut() else {
             return;
         };
         let answer = session
@@ -504,7 +504,7 @@ impl QuillApp {
     }
 
     pub(in crate::ui) fn apply_demo_pin_toggle(&mut self, chat_id: ChatId, message_id: MessageId) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         let currently_pinned = session
@@ -528,7 +528,7 @@ impl QuillApp {
         edit: impl FnOnce(&mut ChatNotificationSettings),
         cx: &mut Context<Self>,
     ) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         let mut current = session
@@ -555,7 +555,7 @@ impl QuillApp {
         edit: impl FnOnce(&mut ChatNotificationSettings),
         cx: &mut Context<Self>,
     ) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.main_demo_mut() else {
             return;
         };
         session
@@ -574,7 +574,7 @@ impl QuillApp {
         folder_id: Option<i32>,
         spec: ChatFolderSpec,
     ) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.main_demo_mut() else {
             return;
         };
         match folder_id {
@@ -613,7 +613,7 @@ impl QuillApp {
 
     /// Parity slice: screenshot-demo folder delete.
     pub(in crate::ui) fn apply_demo_folder_delete(&mut self, folder_id: i32) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.main_demo_mut() else {
             return;
         };
         session.chat_list.chat_folders.retain(|f| f.id != folder_id);
@@ -625,7 +625,7 @@ impl QuillApp {
     /// Screenshot demo: there is no server to ask which chats could leave
     /// with the folder, so the answer is none.
     pub(in crate::ui) fn apply_demo_no_chats_to_leave(&mut self, folder_id: i32) {
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.main_demo_mut() {
             session
                 .chat_list
                 .folder_chats_to_leave
@@ -640,13 +640,13 @@ impl QuillApp {
         &mut self,
         order: &quill::folder_order::FolderOrder,
     ) {
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.main_demo_mut() {
             session.chat_list.apply_folder_order(order);
         }
     }
 
     pub(in crate::ui) fn apply_demo_archive(&mut self, chat_id: ChatId, archive: bool) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.main_demo_mut() else {
             return;
         };
         let order = session
@@ -699,7 +699,7 @@ impl QuillApp {
                 ),
             ]
         };
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             for json in jsons {
                 apply_demo_json(session, &self.demo_ui.seq, &self.demo_ui.sink, &json);
             }
@@ -709,7 +709,7 @@ impl QuillApp {
     /// Slice CL1: demo pin/unpin through the real `updateChatPosition`
     /// reducer (screenshot demos have no TDLib).
     pub(in crate::ui) fn apply_demo_pin(&mut self, chat_id: ChatId, pin: bool, list: ChatList) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         let order = session
@@ -734,7 +734,7 @@ impl QuillApp {
     /// Slice CL1: demo mark-as-unread through the real
     /// `updateChatIsMarkedAsUnread` reducer.
     pub(in crate::ui) fn apply_demo_marked_as_unread(&mut self, chat_id: ChatId, marked: bool) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         // Mark-as-read also clears real unread, mentions and reactions,

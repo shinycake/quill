@@ -55,7 +55,7 @@ impl QuillApp {
     }
 
     fn invite_link_facts(&self, chat_id: ChatId) -> ChatFacts {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return ChatFacts::default();
         };
         let current = session.group_type_current(chat_id);
@@ -71,7 +71,7 @@ impl QuillApp {
 
     /// The dearest monthly fee (`subscription_star_count_max`).
     pub(super) fn invite_link_stars_max(&self) -> i64 {
-        self.session()
+        self.window_session()
             .and_then(|s| s.groups.subscription_star_max)
             .unwrap_or(STARS_MAX_DEFAULT)
     }
@@ -126,9 +126,9 @@ impl QuillApp {
         .detach();
         if form.offers_subscription()
             && self
-                .session()
+                .window_session()
                 .is_some_and(|s| s.groups.stars_usd_rate.is_none())
-            && let Some(live) = self.clients.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             let _ = live.driver.ensure_earn_app_config();
         }
@@ -164,7 +164,7 @@ impl QuillApp {
     /// saving, until TDLib answers: it closes then, or keeps what was typed
     /// and shows the reason (`settle_invite_link_box`).
     pub(in crate::ui) fn save_invite_link_box(&mut self, cx: &mut Context<Self>) {
-        let requests = self.session().map(|session| &session.requests);
+        let requests = self.window_session().map(|session| &session.requests);
         let Some(link_box) = self
             .admin
             .invite_link_box
@@ -184,7 +184,7 @@ impl QuillApp {
             request,
             InviteLinkRequest::Create { .. } | InviteLinkRequest::CreateSubscription { .. }
         );
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_INVITE_LINKS_NEED_A_LIVE,
             )));
@@ -250,7 +250,7 @@ impl QuillApp {
 
     /// The link box leaves its Sending stage on TDLib's answer.
     pub(in crate::ui) fn settle_invite_link_box(&mut self, cx: &mut Context<Self>) {
-        let requests = self.session().map(|session| &session.requests);
+        let requests = self.window_session().map(|session| &session.requests);
         let Some(view) = self
             .admin
             .invite_link_box
@@ -307,7 +307,7 @@ impl QuillApp {
             let sending = this.invite_link_box().is_some_and(|link_box| {
                 link_box
                     .submit
-                    .is_sending(this.session().map(|session| &session.requests))
+                    .is_sending(this.window_session().map(|session| &session.requests))
             });
             let footer = div()
                 .flex()

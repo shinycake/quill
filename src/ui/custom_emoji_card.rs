@@ -48,7 +48,7 @@ impl QuillApp {
             return;
         }
         let set_id = self
-            .session()
+            .window_session()
             .and_then(|s| {
                 s.stickers
                     .emoji
@@ -61,7 +61,7 @@ impl QuillApp {
         let Some(set_id) = set_id else {
             return;
         };
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         // A send that failed asked nothing: no card waits for an answer.
@@ -104,7 +104,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let answer = self
-            .session_mut()
+            .window_session_mut()
             .and_then(|session| session.stickers.custom_emoji_answers.take(request));
         match answer {
             Some(CustomEmojiAnswer::Ready(preview)) if preview.emoji_id == emoji_id => {

@@ -86,7 +86,7 @@ impl QuillApp {
                 .is_some_and(|dialog| {
                     dialog
                         .save
-                        .is_sending(this.session().map(|session| &session.requests))
+                        .is_sending(this.window_session().map(|session| &session.requests))
                 });
             let footer = div()
                 .flex()
@@ -132,16 +132,16 @@ impl QuillApp {
     /// editable username (not just the primary) prefills the username
     /// field, since that is what `setUsername` changes.
     pub(super) fn open_edit_profile_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let me = self.session().and_then(|s| s.my_user_id);
+        let me = self.window_session().and_then(|s| s.my_user_id);
         let Some(me) = me else {
             return;
         };
         let (first, last, bio, username) = self
-            .session()
+            .window_session()
             .and_then(|s| s.user(me))
             .map(|u| {
                 let bio = self
-                    .session()
+                    .window_session()
                     .and_then(|s| s.user_full_info(me))
                     .map(|i| i.bio.clone())
                     .unwrap_or_default();
@@ -175,7 +175,7 @@ impl QuillApp {
             .edit_profile_dialog
             .take()
             .and_then(|dialog| dialog.op.in_flight());
-        if let Some(session) = self.session_mut() {
+        if let Some(session) = self.window_session_mut() {
             if let Some(id) = waiting {
                 session.acks.forget(id);
             }
@@ -198,7 +198,7 @@ impl QuillApp {
             None => None,
         };
         let has_dialog = self.screen.dialogs.edit_profile_dialog.is_some();
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         if let Some(id) = old {
@@ -212,7 +212,7 @@ impl QuillApp {
     /// Poll-loop half: the box's section operation leaves `Sending` on its
     /// own answer.
     pub(in crate::ui) fn settle_profile_op(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) else {
             return false;
         };
         let Some(dialog) = self.screen.dialogs.edit_profile_dialog.as_mut() else {
@@ -240,7 +240,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_DEMO_MODE_PROFILE_EDITS_NEED,
             )));
@@ -267,13 +267,13 @@ impl QuillApp {
         };
         let username = dialog.username_text(cx);
         let editable = self
-            .session()
+            .window_session()
             .and_then(|s| s.my_user_id)
-            .and_then(|me| self.session().and_then(|s| s.user(me)))
+            .and_then(|me| self.window_session().and_then(|s| s.user(me)))
             .map(|u| u.editable_username.clone())
             .unwrap_or_default();
         let checked_ok = self
-            .session()
+            .window_session()
             .and_then(|s| s.users_state.username_check.verdict_for(&username))
             .is_some_and(|result| result == UsernameCheckResult::Available);
         if !username.is_empty() && username != editable && !checked_ok {
@@ -283,7 +283,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_DEMO_MODE_PROFILE_EDITS_NEED,
             )));
@@ -313,9 +313,9 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let order: Vec<String> = self
-            .session()
+            .window_session()
             .and_then(|s| s.my_user_id)
-            .and_then(|me| self.session().and_then(|s| s.user(me)))
+            .and_then(|me| self.window_session().and_then(|s| s.user(me)))
             .map(|u| u.active_usernames.clone())
             .unwrap_or_default();
         let Some(pos) = order.iter().position(|u| u == username) else {
@@ -331,7 +331,7 @@ impl QuillApp {
         };
         let mut new_order = order;
         new_order.swap(pos, swap);
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_DEMO_MODE_PROFILE_EDITS_NEED,
             )));
@@ -356,7 +356,7 @@ impl QuillApp {
         is_active: bool,
         cx: &mut Context<Self>,
     ) {
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_DEMO_MODE_PROFILE_EDITS_NEED,
             )));
@@ -381,9 +381,9 @@ impl QuillApp {
     /// from the cached user full info).
     pub(super) fn remove_profile_photo(&mut self, cx: &mut Context<Self>) {
         let photo_id = self
-            .session()
+            .window_session()
             .and_then(|s| s.my_user_id)
-            .and_then(|me| self.session().and_then(|s| s.user_full_info(me)))
+            .and_then(|me| self.window_session().and_then(|s| s.user_full_info(me)))
             .and_then(|info| info.photo_id);
         let Some(photo_id) = photo_id else {
             self.set_note(StatusNote::silent(tr(
@@ -392,7 +392,7 @@ impl QuillApp {
             cx.notify();
             return;
         };
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_DEMO_MODE_PROFILE_EDITS_NEED,
             )));
@@ -424,9 +424,9 @@ impl QuillApp {
         if let Some(panel) = self.photo_sources_panel(cx) {
             return Some(panel);
         }
-        let me = self.session().and_then(|s| s.my_user_id);
+        let me = self.window_session().and_then(|s| s.my_user_id);
         let (active, disabled, editable) = me
-            .and_then(|me| self.session().and_then(|s| s.user(me)))
+            .and_then(|me| self.window_session().and_then(|s| s.user(me)))
             .map(|u| {
                 (
                     u.active_usernames.clone(),
@@ -436,15 +436,15 @@ impl QuillApp {
             })
             .unwrap_or_default();
         let has_photo = me
-            .and_then(|me| self.session().and_then(|s| s.user_full_info(me)))
+            .and_then(|me| self.window_session().and_then(|s| s.user_full_info(me)))
             .is_some_and(|info| info.photo_id.is_some());
         let username_text = dialog.username_text(cx);
         let verdict = self
-            .session()
+            .window_session()
             .and_then(|s| s.users_state.username_check.verdict_for(&username_text));
         let checking = verdict.is_none()
             && self
-                .session()
+                .window_session()
                 .is_some_and(|s| s.users_state.username_check.is_checking(&username_text));
         let error = dialog.op.error().map(|reason| {
             quill::lang::tr_with(keys::Q_PEOPLE_COULDNT_SAVE_REASON, &[("reason", reason)])
@@ -469,7 +469,7 @@ impl QuillApp {
         } else if verdict == Some(UsernameCheckResult::Purchasable) {
             // tdesktop `UsernameCheckInfo::PurchaseAvailable`: the Fragment
             // address from the app config, or its raw error without one.
-            let url = self.session().and_then(|session| {
+            let url = self.window_session().and_then(|session| {
                 session
                     .payments
                     .hub
@@ -722,7 +722,7 @@ impl QuillApp {
         // tdesktop's Settings phone row only explains that the number is
         // changed in the phone apps.
         let phone = me
-            .and_then(|me| self.session().and_then(|s| s.user(me)))
+            .and_then(|me| self.window_session().and_then(|s| s.user(me)))
             .map(|u| super::group_panels::format_phone(&u.phone_number))
             .unwrap_or_default();
         panel = panel.child(

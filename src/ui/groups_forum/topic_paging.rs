@@ -19,7 +19,7 @@ impl QuillApp {
         axis: Axis,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let more = self.session()?.threads.forum_topics.more(chat_id.0);
+        let more = self.window_session()?.threads.forum_topics.more(chat_id.0);
         let tail = match more {
             MoreTopics::End => return None,
             MoreTopics::Ready { .. } => {
@@ -48,7 +48,12 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let load = *self.session()?.threads.direct.loads.get(&chat_id.0)?;
+        let load = *self
+            .window_session()?
+            .threads
+            .direct
+            .loads
+            .get(&chat_id.0)?;
         match load {
             TopicsLoad::Exhausted => None,
             TopicsLoad::Loaded => Some(self.near_end_mark(
@@ -91,7 +96,7 @@ impl QuillApp {
     }
 
     fn load_more_forum_topics(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // A send that never left marks the page failed, which also
             // changes what is drawn.
             if !matches!(live.driver.load_more_forum_topics(chat_id), Ok(None)) {

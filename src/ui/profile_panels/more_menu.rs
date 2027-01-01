@@ -32,7 +32,7 @@ pub(in crate::ui) struct ProfileMenuModel {
 impl QuillApp {
     pub(in crate::ui) fn profile_menu_model(&self, target: ProfileTarget) -> ProfileMenuModel {
         let facts = self.profile_menu_facts(target);
-        let folders = match (self.session(), target.chat) {
+        let folders = match (self.window_session(), target.chat) {
             (Some(session), Some(chat_id)) if facts.can_add_to_folder => {
                 let held = session
                     .chats
@@ -62,10 +62,10 @@ impl QuillApp {
     }
 
     fn profile_menu_facts(&self, target: ProfileTarget) -> MenuFacts {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return MenuFacts::default();
         };
-        let live = self.clients.live.as_ref().is_some();
+        let live = self.window_client().is_some();
         let chat = target.chat.and_then(|id| session.chats.get(&id.0));
         let user = target.user.and_then(|id| session.user(id));
         let user_info = target.user.and_then(|id| session.user_full_info(id));
@@ -153,7 +153,7 @@ impl QuillApp {
         if target.kind != ProfilePeerKind::Channel {
             return None;
         }
-        let session = self.session()?;
+        let session = self.window_session()?;
         let info = session
             .chat_supergroup(target.chat?)
             .and_then(|id| session.supergroup_full_info(id))?;

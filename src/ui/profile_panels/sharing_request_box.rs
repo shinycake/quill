@@ -16,7 +16,7 @@ use quill::telegram::envelope::MessageSender;
 
 impl QuillApp {
     pub(super) fn enable_private_sharing(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_PEOPLE_DEMO_MODE_THIS_NEEDS_A)));
             cx.notify();
             return;
@@ -31,15 +31,15 @@ impl QuillApp {
     }
 
     fn sharing_request_box_chat(&self) -> Option<ChatId> {
-        self.session()
+        self.window_session()
             .and_then(|session| session.groups.private_sharing.request_box_chat())
     }
 
     pub(in crate::ui) fn close_sharing_request_box(&mut self, cx: &mut Context<Self>) {
-        match self.clients.live.as_mut() {
+        match self.window_client_mut() {
             Some(live) => live.driver.close_sharing_request_box(),
             None => {
-                if let Some(session) = self.clients.demo.as_deref_mut() {
+                if let Some(session) = self.window_demo_mut() {
                     session.groups.private_sharing.enable = EnableSharing::Idle;
                 }
             }
@@ -51,7 +51,7 @@ impl QuillApp {
         let Some(chat_id) = self.sharing_request_box_chat() else {
             return;
         };
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.close_sharing_request_box(cx);
             self.set_note(StatusNote::info(tr(keys::Q_PEOPLE_DEMO_MODE_THIS_NEEDS_A)));
             return;
@@ -94,7 +94,7 @@ impl QuillApp {
             let name = this
                 .sharing_request_box_chat()
                 .and_then(|chat_id| {
-                    let session = this.session()?;
+                    let session = this.window_session()?;
                     let user_id = session.private_chat_user_id(chat_id)?;
                     Some(crate::ui::suggested_posts_ui::sender_short_name(
                         session,

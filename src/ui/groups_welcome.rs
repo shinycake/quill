@@ -36,7 +36,7 @@ impl QuillApp {
     /// Ask for the open dialog's pack again (its Retry): only the request,
     /// so what was typed stays.
     pub(super) fn load_welcome_messages(&mut self, chat_id: ChatId) {
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live.driver.load_chat_welcome_messages(chat_id).is_err()
         {
             self.set_note(StatusNote::error(tr(
@@ -59,7 +59,10 @@ impl QuillApp {
         else {
             return false;
         };
-        let done = step(&mut edit, self.session().map(|session| &session.requests));
+        let done = step(
+            &mut edit,
+            self.window_session().map(|session| &session.requests),
+        );
         if let Some(dialog) = self.admin.welcome_dialog.as_mut() {
             dialog.edit = edit;
         }
@@ -87,7 +90,7 @@ impl QuillApp {
             Some(dialog)
                 if dialog
                     .add
-                    .is_sending(self.session().map(|session| &session.requests)) =>
+                    .is_sending(self.window_session().map(|session| &session.requests)) =>
             {
                 return;
             }
@@ -104,7 +107,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        let sent = match self.clients.live.as_mut() {
+        let sent = match self.window_client_mut() {
             Some(live) => match live.driver.add_chat_welcome_message(chat_id, &text) {
                 Ok(Some(id)) => Ok(id),
                 _ => Err(StatusNote::error(tr(
@@ -134,7 +137,7 @@ impl QuillApp {
                 Some(welcome_id)
                     if !dialog
                         .edit
-                        .is_saving(self.session().map(|session| &session.requests)) =>
+                        .is_saving(self.window_session().map(|session| &session.requests)) =>
                 {
                     (
                         dialog.chat_id,
@@ -153,7 +156,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        let sent = match self.clients.live.as_mut() {
+        let sent = match self.window_client_mut() {
             Some(live) => match live
                 .driver
                 .edit_chat_welcome_message(chat_id, welcome_id, &text)
@@ -191,7 +194,7 @@ impl QuillApp {
             .as_ref()
             .and_then(|dialog| Some((dialog.edit.welcome_id()?, dialog.chat_id)))
             .is_some_and(|(id, chat_id)| {
-                self.session()
+                self.window_session()
                     .and_then(|s| s.groups.welcome_messages.get(&chat_id.0))
                     .is_some_and(|messages| !messages.items().iter().any(|m| m.id == id))
             })
@@ -200,13 +203,13 @@ impl QuillApp {
             && !self.admin.welcome_dialog.as_ref().is_some_and(|dialog| {
                 dialog
                     .edit
-                    .is_saving(self.session().map(|session| &session.requests))
+                    .is_saving(self.window_session().map(|session| &session.requests))
             });
         if edit_gone && let Some(dialog) = self.admin.welcome_dialog.as_mut() {
             dialog.edit = WelcomeEdit::Idle;
             cx.notify();
         }
-        let requests = self.session().map(|session| &session.requests);
+        let requests = self.window_session().map(|session| &session.requests);
         let Some((add, save)) = self.admin.welcome_dialog.as_ref().map(|dialog| {
             (
                 dialog.add.view(requests),
@@ -262,7 +265,7 @@ impl QuillApp {
         welcome_id: i32,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match live.driver.delete_chat_welcome_message(chat_id, welcome_id) {
                 Ok(_) => self.set_note(StatusNote::silent(tr(
                     keys::Q_PEOPLE_WELCOME_MESSAGE_DELETED,
@@ -302,10 +305,10 @@ impl QuillApp {
             };
             let chat_id = dialog_state.chat_id;
             let editing = dialog_state.edit.welcome_id();
-            let requests = this.session().map(|session| &session.requests);
+            let requests = this.window_session().map(|session| &session.requests);
             let adding = dialog_state.add.is_sending(requests);
             let fetch = this
-                .session()
+                .window_session()
                 .and_then(|session| session.groups.welcome_messages.get(&chat_id.0).cloned());
             let messages: Vec<ParsedWelcomeMessage> = fetch
                 .as_ref()
@@ -441,7 +444,7 @@ impl QuillApp {
             let saving = self.admin.welcome_dialog.as_ref().is_some_and(|dialog| {
                 dialog
                     .edit
-                    .is_saving(self.session().map(|session| &session.requests))
+                    .is_saving(self.window_session().map(|session| &session.requests))
             });
             let edit_input = self
                 .admin
@@ -484,7 +487,7 @@ impl QuillApp {
             let other_saving = self.admin.welcome_dialog.as_ref().is_some_and(|dialog| {
                 dialog
                     .edit
-                    .is_saving(self.session().map(|session| &session.requests))
+                    .is_saving(self.window_session().map(|session| &session.requests))
             });
             row = row.child(
                 div()
@@ -497,7 +500,7 @@ impl QuillApp {
                             .disabled(other_saving)
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 let text = this
-                                    .session()
+                                    .window_session()
                                     .and_then(|session| {
                                         session.groups.welcome_messages.get(&chat_id.0).and_then(
                                             |pack| pack.items().iter().find(|m| m.id == welcome_id),

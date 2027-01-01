@@ -50,7 +50,7 @@ impl QuillApp {
             hub.open_premium_box(PromoPage::default(), start_ref);
         }
         self.open_box(DialogKind::PremiumFeatures);
-        let sent = self.clients.live.as_mut().map(|live| {
+        let sent = self.window_client_mut().map(|live| {
             // The subscribe button needs `premium_bot_username` / `premium_invoice_slug`.
             let _ = live.driver.ensure_earn_app_config();
             if matches!(
@@ -121,7 +121,7 @@ impl QuillApp {
             let dialog = dialog
                 .overlay(true)
                 .title(crate::ui::shell::dialog_title(title));
-            if this.session().is_none() {
+            if this.window_session().is_none() {
                 return dialog.on_close(on_close);
             }
             let body = this.premium_promo_body(cx);

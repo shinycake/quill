@@ -123,7 +123,7 @@ impl PeerColorDialog {
 impl QuillApp {
     /// The account's current colors from its user record.
     fn my_peer_colors(&self) -> Option<PeerColorDraft> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let user = session.user(session.my_user_id?)?;
         Some(PeerColorDraft {
             name_color_id: user.accent_color_id,
@@ -171,7 +171,7 @@ impl QuillApp {
             cx.notify();
             return;
         };
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // A request that cannot go leaves the icons failed (the box
             // says so), not loading for good.
             if live.driver.load_background_emoji_icons().is_err() {
@@ -195,7 +195,7 @@ impl QuillApp {
 
     /// Poll-loop half of Apply: settle each request on its own answer.
     pub(in crate::ui) fn drain_peer_color(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) else {
             return false;
         };
         let Some(dialog) = self.screen.dialogs.peer_color_dialog.as_mut() else {
@@ -225,9 +225,9 @@ impl QuillApp {
             .take()
             .map(|d| d.stage.in_flight().to_vec())
             .unwrap_or_default();
-        let session = match self.clients.live.as_mut() {
+        let session = match self.window_client_mut() {
             Some(live) => Some(&mut live.driver.session),
-            None => self.clients.demo.as_deref_mut(),
+            None => self.window_demo_mut(),
         };
         if let Some(session) = session {
             for id in waiting {
@@ -267,14 +267,14 @@ impl QuillApp {
             return;
         }
         let draft = dialog.draft;
-        let premium = self.session().is_some_and(|s| s.my_is_premium());
+        let premium = self.window_session().is_some_and(|s| s.my_is_premium());
         match draft.apply_outcome(&current, premium) {
             ApplyOutcome::NeedsPremium => {
                 self.open_premium_at(quill::premium_hub::PremiumFeature::AccentColor, cx);
             }
             ApplyOutcome::Unchanged => self.close_peer_color_dialog(cx),
             ApplyOutcome::Send { name, profile } => {
-                let Some(live) = self.clients.live.as_mut() else {
+                let Some(live) = self.window_client_mut() else {
                     self.set_note(StatusNote::info(tr(keys::Q_MISC_DEMO_MODE_COLORS_NEED_A)));
                     cx.notify();
                     return;
@@ -344,7 +344,7 @@ impl QuillApp {
             let Some(body) = this.peer_color_body(cx) else {
                 return dialog.on_close(on_close);
             };
-            let premium = this.session().is_some_and(|s| s.my_is_premium());
+            let premium = this.window_session().is_some_and(|s| s.my_is_premium());
             let footer = div()
                 .flex()
                 .justify_end()
@@ -386,7 +386,7 @@ impl QuillApp {
 
     /// One reply-icon tile: the custom emoji's thumbnail, or its emoji.
     fn peer_color_icon_visual(&self, custom_emoji_id: i64, size: f32) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let roots = self.media_display_roots();
         let sticker = session.and_then(|s| {
             s.users_state
@@ -458,7 +458,7 @@ impl QuillApp {
                     .child(div().text_sm().child(tr(keys::SETTINGS_COLOR_EMOJI_OFF))),
             );
         let icons: Vec<(usize, i64, String)> = self
-            .session()
+            .window_session()
             .map(|s| {
                 s.users_state
                     .background_emoji_icons
@@ -500,7 +500,7 @@ impl QuillApp {
         let tab = dialog.tab;
         let draft = dialog.draft;
         let stage = dialog.stage.clone();
-        let session = self.session();
+        let session = self.window_session();
         let my_name = session
             .and_then(|s| s.my_user_id.and_then(|id| s.user(id)))
             .map(|u| u.display_name())
@@ -823,7 +823,7 @@ impl QuillApp {
 
     /// Collectible gifts whose colors can be worn: one tile each.
     fn peer_color_gift_row(&self, worn: i64, cx: &mut Context<Self>) -> AnyElement {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return div().into_any_element();
         };
         let roots = self.media_display_roots();

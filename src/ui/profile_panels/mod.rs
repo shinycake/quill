@@ -76,7 +76,7 @@ impl QuillApp {
         user_id: i64,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let user = session.user(user_id)?;
         if session.my_user_id == Some(user_id) || user.is_bot {
             return None;
@@ -125,7 +125,7 @@ impl QuillApp {
         user_id: i64,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         if session.my_user_id == Some(user_id)
             || !session
                 .user_full_info(user_id)
@@ -170,7 +170,7 @@ impl QuillApp {
         chat_id: i64,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat = session.chats.get(&chat_id)?;
         let title = chat.title.clone();
         let roots = self.media_display_roots();
@@ -219,7 +219,7 @@ impl QuillApp {
         retry_id: &'static str,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let heading = div()
             .px_2()
             .text_xs()
@@ -307,7 +307,7 @@ impl QuillApp {
         key: i64,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let lists = &mut live.driver.session.users_state.profile_chat_lists;
             let failed = lists.remove(&(kind, key));
             let sent = match kind {
@@ -344,7 +344,7 @@ impl QuillApp {
     /// "Set as My Photo" under a suggested profile photo
     /// (`setProfilePhoto` with the suggestion's `chatPhoto.id`).
     pub(super) fn accept_suggested_photo(&mut self, photo_id: i64, cx: &mut Context<Self>) {
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_PROFILE_PHOTO_CHANGES_NEED_A,
             )));
@@ -395,13 +395,13 @@ impl QuillApp {
         });
         // The user id is the account's own: a picker answered after a
         // switch opens nothing on the account switched to.
-        let asked_on = self.session().map(|session| session.account.clone());
+        let asked_on = self.window_session().map(|session| session.account.clone());
         self.spawn_screen(cx, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = picker.await
                 && let Some(path) = paths.into_iter().next()
             {
                 let _ = this.update(cx, |this, cx| {
-                    if this.session().map(|session| &session.account) != asked_on.as_ref() {
+                    if this.window_session().map(|session| &session.account) != asked_on.as_ref() {
                         return;
                     }
                     if !is_profile_photo_file(&path) {

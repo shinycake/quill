@@ -78,7 +78,7 @@ impl QuillApp {
         total: i32,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let key = ProfileChatsKind::GroupsInCommon;
         let ids = session.profile_chat_list(key, user_id);
         if ids.is_empty() {
@@ -187,7 +187,7 @@ impl QuillApp {
 
     /// Ask for the next page of groups in common.
     fn load_more_common_groups(&mut self, user_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.fetch_more_groups_in_common(user_id);
         }
         cx.notify();

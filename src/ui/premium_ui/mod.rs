@@ -97,7 +97,8 @@ fn fact_row(label: &str, value: String, cx: &App) -> Div {
 
 impl QuillApp {
     pub(in crate::ui) fn hub_mut(&mut self) -> Option<&mut PremiumHub> {
-        self.session_mut().map(|session| &mut session.payments.hub)
+        self.window_session_mut()
+            .map(|session| &mut session.payments.hub)
     }
 
     // ---- Stars ----------------------------------------------------------
@@ -108,7 +109,7 @@ impl QuillApp {
         ) {
             return;
         }
-        let sent = self.clients.live.as_mut().map(|live| {
+        let sent = self.window_client_mut().map(|live| {
             live.driver.session.payments.hub.stars.open();
             // "View Statistics" and "Earn Stars from Mini Apps" gates.
             let _ = live.driver.probe_self_star_stats();
@@ -133,7 +134,7 @@ impl QuillApp {
     }
 
     fn set_tx_filter(&mut self, filter: TxFilter, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.set_star_transactions_filter(filter);
         } else if let Some(hub) = self.hub_mut() {
             hub.stars.filter = filter;
@@ -161,7 +162,7 @@ impl QuillApp {
             let dialog = dialog
                 .overlay(true)
                 .title(crate::ui::shell::dialog_title(tr(keys::Q_MONEY_STARS)));
-            let Some(session) = this.session() else {
+            let Some(session) = this.window_session() else {
                 return dialog.on_close(on_close);
             };
             let hub = &session.payments.hub;
@@ -262,9 +263,7 @@ impl QuillApp {
     /// Open the received gifts of `owner` (a user or a channel).
     pub(super) fn open_gifts(&mut self, owner: MessageSender, cx: &mut Context<Self>) {
         let sent = self
-            .clients
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.open_received_gifts(owner));
         if let Some(Err(_)) = sent {
             self.set_note(StatusNote::error(tr(keys::Q_MONEY_COULD_NOT_LOAD_GIFTS)));
@@ -277,7 +276,7 @@ impl QuillApp {
 
     /// "My gifts" from Settings.
     pub(super) fn open_my_gifts(&mut self, cx: &mut Context<Self>) {
-        if let Some(me) = self.session().and_then(|s| s.my_user_id) {
+        if let Some(me) = self.window_session().and_then(|s| s.my_user_id) {
             self.open_gifts(MessageSender::User { user_id: me }, cx);
         }
     }
@@ -308,9 +307,7 @@ impl QuillApp {
 
     fn toggle_gift(&mut self, id: String, saved: bool, cx: &mut Context<Self>) {
         let sent = self
-            .clients
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.toggle_gift_saved(&id, saved));
         if let Some(Err(_)) = sent {
             self.set_note(StatusNote::error(tr(
@@ -322,9 +319,7 @@ impl QuillApp {
 
     fn convert_gift(&mut self, id: String, cx: &mut Context<Self>) {
         let sent = self
-            .clients
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.convert_gift_to_stars(&id));
         if let Some(Err(_)) = sent {
             self.set_note(StatusNote::error(tr(
@@ -349,7 +344,7 @@ impl QuillApp {
             });
         app.update(cx, |this, cx| {
             let roots = this.media_display_roots();
-            let Some(session) = this.session() else {
+            let Some(session) = this.window_session() else {
                 return dialog.overlay(true).on_close(on_close);
             };
             let hub = &session.payments.hub;

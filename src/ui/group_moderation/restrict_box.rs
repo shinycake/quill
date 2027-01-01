@@ -75,7 +75,7 @@ impl QuillApp {
             // another moderator made never reaches it, so TDLib is asked
             // every time.
             let held = self
-                .session()
+                .window_session()
                 .and_then(|session| session.groups.held_member(chat_id.0, user_id))
                 .cloned();
             if let Some(member) = &held {
@@ -83,7 +83,7 @@ impl QuillApp {
             }
             match held {
                 // The offline demos have nobody to ask (and nowhere to save).
-                Some(member) if self.clients.live.as_ref().is_none() => {
+                Some(member) if self.window_client().is_none() => {
                     if let Some(dialog) = self.admin.restrict_dialog.as_mut() {
                         dialog.start = RestrictStart::Ready(member.status());
                     }
@@ -96,7 +96,7 @@ impl QuillApp {
     }
 
     fn group_permissions(&self, chat_id: ChatId) -> ChatPermissions {
-        self.session()
+        self.window_session()
             .and_then(|session| session.chats.get(&chat_id.0))
             .and_then(|chat| chat.permissions)
             .unwrap_or_else(ChatPermissions::all)
@@ -149,7 +149,7 @@ impl QuillApp {
         else {
             return;
         };
-        let start = match self.clients.live.as_mut() {
+        let start = match self.window_client_mut() {
             Some(live) => match live.driver.look_up_member_for_restriction(chat_id, user_id) {
                 Ok(request) => RestrictStart::Asking(request),
                 Err(_) => RestrictStart::Failed(tr(keys::Q_PEOPLE_ACTION_FAILED).to_string()),
@@ -177,9 +177,7 @@ impl QuillApp {
         };
         let request = *request;
         let Some(session) = self
-            .clients
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| &mut live.driver.session)
         else {
             return;
@@ -210,7 +208,7 @@ impl QuillApp {
         // A request still out answers with no box to show a refusal.
         if let Some(dialog) = self.admin.restrict_dialog.take()
             && let quill::state::Submit::Sending(requests) = dialog.submit
-            && let Some(live) = self.clients.live.as_mut()
+            && let Some(live) = self.window_client_mut()
         {
             for request in requests {
                 live.driver
@@ -242,7 +240,7 @@ impl QuillApp {
             return;
         };
         let (chat_id, user_id, permissions) = (dialog.chat_id, dialog.user_id, dialog.permissions);
-        let note = match self.clients.live.as_mut() {
+        let note = match self.window_client_mut() {
             Some(live) => {
                 match live
                     .driver
@@ -339,7 +337,7 @@ impl QuillApp {
     /// Slice G1: submit restrict/ban (`setChatMemberStatus`, schema
     /// 1.8.67 line 13592). Duration is now + days; 0 = forever.
     pub(super) fn submit_restrict_dialog(&mut self, cx: &mut Context<Self>) {
-        let requests = self.session().map(|session| &session.requests);
+        let requests = self.window_session().map(|session| &session.requests);
         let Some(dialog) = self.admin.restrict_dialog.as_ref() else {
             return;
         };
@@ -401,7 +399,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        let sent = match self.clients.live.as_mut() {
+        let sent = match self.window_client_mut() {
             Some(live) => {
                 let result = if ban {
                     live.driver.ban_chat_member(chat_id, user_id, until_date)
@@ -444,12 +442,12 @@ impl QuillApp {
     /// every way of asking.
     pub(in crate::ui) fn settle_restrict_box(&mut self, cx: &mut Context<Self>) {
         if self
-            .session()
+            .window_session()
             .is_some_and(|s| matches!(s.groups.box_lookup, BoxLookup::Answered(..)))
         {
             cx.notify();
         }
-        let requests = self.session().map(|session| &session.requests);
+        let requests = self.window_session().map(|session| &session.requests);
         let view = self
             .admin
             .restrict_dialog
@@ -503,7 +501,7 @@ impl QuillApp {
                     .on_close(on_close);
             };
             let name = this
-                .session()
+                .window_session()
                 .and_then(|session| session.user(dialog_state.user_id))
                 .map(|user| user.display_name())
                 .unwrap_or_else(|| {
@@ -693,7 +691,7 @@ impl QuillApp {
             }
             let sending = dialog_state
                 .submit
-                .is_sending(this.session().map(|session| &session.requests));
+                .is_sending(this.window_session().map(|session| &session.requests));
             let footer = div()
                 .flex()
                 .justify_end()

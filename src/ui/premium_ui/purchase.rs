@@ -19,7 +19,7 @@ impl QuillApp {
     pub(super) fn premium_start_ref(&self) -> String {
         match self.promo_page() {
             PromoPage::Overview => self
-                .session()
+                .window_session()
                 .map(|s| s.payments.hub.premium_ref().to_string())
                 .unwrap_or_default(),
             PromoPage::Limits => "double_limits".into(),
@@ -32,7 +32,10 @@ impl QuillApp {
     /// payment form opens. With neither there is nothing to open.
     pub(super) fn start_premium_payment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let start_ref = self.premium_start_ref();
-        let Some(purchase) = self.session().map(|s| s.payments.hub.purchase.clone()) else {
+        let Some(purchase) = self
+            .window_session()
+            .map(|s| s.payments.hub.purchase.clone())
+        else {
             return;
         };
         match purchase_route(&purchase, &start_ref) {
@@ -52,7 +55,7 @@ impl QuillApp {
                 // drops it. Without a driver (demos) nothing was asked, so
                 // there is nothing to wait for and nothing is queued.
                 let request = self
-                    .session()
+                    .window_session()
                     .and_then(|s| s.chats_state.deep_link_stage())
                     .and_then(quill::state::DeepLinkState::request)
                     .filter(|_| sent != Some(false));
@@ -78,7 +81,7 @@ impl QuillApp {
             }
             PremiumPurchaseRoute::Unavailable => {
                 // The app config may not have arrived yet.
-                if let Some(live) = self.clients.live.as_mut() {
+                if let Some(live) = self.window_client_mut() {
                     let _ = live.driver.ensure_earn_app_config();
                 }
                 self.set_status_note(
@@ -111,7 +114,7 @@ impl QuillApp {
         let DeepLinkAction::OpenUsername { domain, .. } = action else {
             return false;
         };
-        let Some(session) = self.session_mut() else {
+        let Some(session) = self.window_session_mut() else {
             return false;
         };
         let Some(PremiumAutoStart { start_ref, .. }) =

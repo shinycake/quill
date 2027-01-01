@@ -44,7 +44,7 @@ impl QuillApp {
     }
 
     fn disable_sharing_or_upsell(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if self.session().is_some_and(|s| s.my_is_premium()) {
+        if self.window_session().is_some_and(|s| s.my_is_premium()) {
             self.disable_private_sharing(chat_id, cx);
         } else {
             self.dismiss_profile_modal();
@@ -56,7 +56,7 @@ impl QuillApp {
     }
 
     fn disable_private_sharing(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_PEOPLE_DEMO_MODE_THIS_NEEDS_A)));
             cx.notify();
             return;
@@ -82,7 +82,7 @@ impl QuillApp {
                 cx.notify();
             });
         app.update(cx, |this, cx| {
-            let premium = this.session().is_some_and(|s| s.my_is_premium());
+            let premium = this.window_session().is_some_and(|s| s.my_is_premium());
             let muted = cx.theme().muted_foreground;
             let features = [
                 (

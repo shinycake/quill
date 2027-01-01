@@ -14,7 +14,7 @@ impl QuillApp {
     }
 
     fn choose_main_profile_tab(&mut self, tab: ProfileTab, cx: &mut Context<Self>) -> bool {
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_PEOPLE_DEMO_MODE_THIS_NEEDS_A)));
             cx.notify();
             return true;
@@ -43,7 +43,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Option<(String, AnyElement, AnyElement)> {
         let muted = cx.theme().muted_foreground;
-        let current = self.session()?.my_main_profile_tab();
+        let current = self.window_session()?.my_main_profile_tab();
         let mut body = div().flex().flex_col().gap_1().child(
             div()
                 .text_xs()

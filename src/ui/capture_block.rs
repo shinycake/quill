@@ -166,7 +166,7 @@ impl QuillApp {
     }
 
     pub(super) fn chat_is_secret(&self, chat_id: i64) -> bool {
-        self.session()
+        self.window_session()
             .as_ref()
             .and_then(|s| s.chats.get(&chat_id))
             .is_some_and(|chat| matches!(chat.kind, ChatKind::Secret { .. }))

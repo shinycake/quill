@@ -265,7 +265,7 @@ impl QuillApp {
     /// caller closes its box first.
     pub(super) fn recover_cloud_password(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let has_email = self
-            .session()
+            .window_session()
             .and_then(|s| s.auth_state.password_state.get())
             .is_some_and(|state| state.has_recovery_email_address);
         self.open_twofa(cx);
@@ -275,7 +275,7 @@ impl QuillApp {
             cx,
         );
         if has_email
-            && let Some(live) = self.clients.live.as_mut()
+            && let Some(live) = self.window_client_mut()
             && live.driver.request_password_recovery().is_err()
         {
             self.set_note(StatusNote::error(tr(

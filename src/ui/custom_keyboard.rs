@@ -27,7 +27,7 @@ impl QuillApp {
     /// B1: the active custom keyboard for the open chat, if any (live or
     /// demo session).
     pub(super) fn open_chat_custom_keyboard(&self) -> Option<(ChatId, MessageId, ReplyKeyboard)> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat_id = session.open_chat_id()?;
         session.custom_keyboard_for_chat(chat_id, &self.message_ui.dismissed_keyboards)
     }
@@ -75,7 +75,7 @@ impl QuillApp {
         if let Some(toggle) = self.keyboard_toggle_button(cx) {
             return Some(toggle);
         }
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat_id = session.open_chat_id()?;
         let has_commands = session
             .command_menu_items(chat_id)
@@ -203,7 +203,7 @@ impl QuillApp {
         // keyboard's message, so the bot reads it; with one person it takes
         // the reply already set, if any.
         let private = self
-            .session()
+            .window_session()
             .and_then(|session| session.chats.get(&chat_id.0))
             .is_some_and(|chat| {
                 matches!(
@@ -244,7 +244,7 @@ impl QuillApp {
         self.message_ui
             .dismissed_keyboards
             .insert(quill::ids::ChatMessage::new(chat_id, message_id));
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.delete_chat_reply_markup(chat_id, message_id);
         }
         cx.notify();
@@ -263,7 +263,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> bool {
         let ready = self
-            .session()
+            .window_session()
             .filter(|session| session.open_chat_id() == Some(target.chat_id))
             .is_some_and(|session| {
                 session
@@ -321,7 +321,9 @@ impl QuillApp {
             }
             KeyboardButtonType::RequestPhoneNumber => {
                 element.on_click(cx.listener(move |this, _, _, cx| {
-                    let bot = this.session().and_then(|s| s.bot_user_id_for_chat(chat_id));
+                    let bot = this
+                        .window_session()
+                        .and_then(|s| s.bot_user_id_for_chat(chat_id));
                     match bot {
                         Some(bot_user_id) => this.open_request_share(
                             chat_id,

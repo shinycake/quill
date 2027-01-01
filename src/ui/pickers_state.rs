@@ -140,10 +140,10 @@ impl PickerUi {
 /// account (the next screen's first sync opens what it shows).
 impl super::on_screen::Farewell for PickerUi {
     fn farewell(app: &mut QuillApp, _window: &mut Window, _cx: &mut Context<QuillApp>) {
-        if let Some(live) = app.clients.live.as_mut() {
+        if let Some(live) = app.main_client_mut() {
             live.driver.close_gif_panel();
             live.driver.close_emoji_status_choices();
-        } else if let Some(session) = app.clients.demo.as_deref_mut() {
+        } else if let Some(session) = app.main_demo_mut() {
             session.stickers.gifs.close();
         }
     }

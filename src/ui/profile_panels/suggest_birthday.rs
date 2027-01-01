@@ -17,7 +17,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let Some(name) = self
-            .session()
+            .window_session()
             .filter(|s| quill::profile_forms::can_suggest_birthday(s, user_id))
             .and_then(|s| s.user(user_id))
             .map(|u| u.display_name())
@@ -38,7 +38,7 @@ impl QuillApp {
         user_id: i64,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        self.session()
+        self.window_session()
             .filter(|s| quill::profile_forms::can_suggest_birthday(s, user_id))?;
         Some(
             action_row(
@@ -62,7 +62,7 @@ impl QuillApp {
         parts: (u8, u8, Option<i32>),
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_PEOPLE_BIRTHDAY_SUGGESTED)));
             cx.notify();
             return true;

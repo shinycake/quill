@@ -30,7 +30,7 @@ impl QuillApp {
         if !super::video_player::supported() {
             return None;
         }
-        let session = self.session()?;
+        let session = self.window_session()?;
         let clip = match session.userpic_video(user_id) {
             UserpicVideo::Still => return None,
             UserpicVideo::Unknown => {
@@ -67,7 +67,7 @@ impl QuillApp {
 
     fn defer_userpic_fetch(&self, fetch: UserpicFetch, cx: &mut Context<Self>) {
         self.defer_screen(cx, move |this, _| {
-            let Some(live) = this.clients.live.as_mut() else {
+            let Some(live) = this.window_client_mut() else {
                 return;
             };
             let _ = match fetch {
@@ -143,7 +143,7 @@ impl QuillApp {
     /// no Quill window is in front, and the main window's while something
     /// covers its chat.
     pub(super) fn sync_userpic_videos(&self, active: bool, scale: f32, history_drawn: bool) {
-        if let Some(session) = self.session() {
+        if let Some(session) = self.window_session() {
             self.players.userpic_videos.own(&session.account);
         }
         self.players.userpic_videos.frame_start(

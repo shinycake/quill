@@ -40,7 +40,7 @@ impl QuillApp {
             self.windows.in_place,
         ));
         self.open_box(DialogKind::AddSpecial);
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live
                 .driver
                 .fetch_supergroup_members(chat_id, MemberListFilter::Recent, "")
@@ -63,7 +63,7 @@ impl QuillApp {
         let chat_id = dialog.chat_id;
         let query = dialog.search.read(cx).value().trim().to_string();
         if !query.is_empty()
-            && let Some(live) = self.clients.live.as_mut()
+            && let Some(live) = self.window_client_mut()
             && live
                 .driver
                 .refresh_supergroup_members(chat_id, MemberListFilter::Search, &query)
@@ -83,7 +83,7 @@ impl QuillApp {
         };
         let chat_id = dialog.chat_id;
         let (filter, query) = Self::add_special_filter(dialog, cx);
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live
                 .driver
                 .refresh_supergroup_members(chat_id, filter, &query)
@@ -170,7 +170,7 @@ impl QuillApp {
 
     /// tdesktop `kickUser`: banned with `KickedRestrictedRights`, forever.
     fn kick_from_add_special(&mut self, chat_id: ChatId, user_id: i64, cx: &mut Context<Self>) {
-        let note = match self.clients.live.as_mut() {
+        let note = match self.window_client_mut() {
             // The picker closes and the note says "banned" when the answer
             // arrives (`settle_member_changes`).
             Some(live) => match live.driver.ban_chat_member(chat_id, user_id, 0) {
@@ -199,7 +199,7 @@ impl QuillApp {
     }
 
     fn special_member_name(&self, user_id: i64) -> String {
-        self.session()
+        self.window_session()
             .and_then(|session| session.user(user_id))
             .map(|user| user.display_name())
             .unwrap_or_else(|| tr_with(keys::Q_PEOPLE_USER, &[("user_id", &user_id.to_string())]))
@@ -252,8 +252,8 @@ impl QuillApp {
     fn add_special_list(&self, state: &AddSpecialDialog, cx: &mut Context<Self>) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         let (filter, _) = Self::add_special_filter(state, cx);
-        let me = self.session().and_then(|session| session.my_user_id);
-        let fetch = self.session().and_then(|session| {
+        let me = self.window_session().and_then(|session| session.my_user_id);
+        let fetch = self.window_session().and_then(|session| {
             session
                 .groups
                 .member_fetch((state.chat_id.0, filter))

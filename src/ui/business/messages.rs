@@ -41,14 +41,14 @@ impl QuillApp {
     /// The shortcut of a greeting or away message: its id and how many
     /// messages it has.
     pub(super) fn business_shortcut(&self, kind: MessageKind) -> (Option<i32>, i32) {
-        self.session()
+        self.window_session()
             .and_then(|s| s.settings.quick_replies.by_name(kind.shortcut()))
             .map_or((None, 0), |s| (Some(s.id), s.message_count))
     }
 
     /// tdesktop `_canHave`.
     fn business_can_enable(&self, kind: MessageKind) -> bool {
-        let Some(state) = self.session().map(|s| &s.settings.quick_replies) else {
+        let Some(state) = self.window_session().map(|s| &s.settings.quick_replies) else {
             return true;
         };
         let used = state

@@ -25,13 +25,13 @@ impl QuillApp {
     ) -> AnyElement {
         let chat_id = edit.chat_id;
         let title = self
-            .session()
+            .window_session()
             .and_then(|s| s.chats.get(&chat_id.0))
             .map(|chat| chat.title.clone())
             .unwrap_or_default();
         let roots = self.media_display_roots();
         let path = self
-            .session()
+            .window_session()
             .and_then(|s| s.chat_photo_path(chat_id))
             .and_then(|path| sandboxed_display_path(path, &roots));
         let fallback = kit_avatar_element(&title, path.as_deref(), px(PHOTO_PX)).into_any_element();

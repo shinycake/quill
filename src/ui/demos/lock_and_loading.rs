@@ -18,7 +18,7 @@ impl QuillApp {
     /// `ready-lock-swap-call`: Quill locked during a call while a second
     /// call rings in; the lock screen shows its Decline and End & Answer.
     fn demo_lock_swap_call(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.main_demo_mut() {
             session.calls.summary = None;
             session.calls.active_call = Some(ActiveCall::fresh(
                 5,
@@ -46,7 +46,7 @@ impl QuillApp {
     fn demo_business_loading(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let info = std::env::var("QUILL_DEMO_BUSINESS_INFO").unwrap_or_default();
         let landed = info == "landed";
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.main_demo_mut() {
             session.payments.premium_option = Some(true);
             session.my_user_id = Some(777);
             session.apply_quick_replies(QuickRepliesUpdate::Shortcut(QuickReplyShortcut {
@@ -58,12 +58,12 @@ impl QuillApp {
         self.open_business(window, cx);
         self.business_go(View::Greeting, window, cx);
         if info == "failed"
-            && let Some(session) = self.clients.demo.as_deref_mut()
+            && let Some(session) = self.main_demo_mut()
         {
             session.settings.business.own_info_error =
                 Some(quill::lang::tr(quill::lang::keys::Q_NOTES_NO_CONNECTION).to_string());
         }
-        if landed && let Some(session) = self.clients.demo.as_deref_mut() {
+        if landed && let Some(session) = self.main_demo_mut() {
             session.users_state.user_full_infos.insert(
                 777,
                 quill::state::UserFullInfoData {

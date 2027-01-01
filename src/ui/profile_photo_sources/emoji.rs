@@ -133,7 +133,7 @@ impl QuillApp {
     /// Fetch the thumbnails of the open tab that are not on disk yet.
     pub(super) fn emoji_prepare_render(&mut self) {
         let missing: Vec<quill::ids::FileId> = {
-            let Some(session) = self.session() else {
+            let Some(session) = self.window_session() else {
                 return;
             };
             let Some(sources) = self.sources() else {
@@ -149,7 +149,7 @@ impl QuillApp {
                 .filter(|id| session.should_download(*id))
                 .collect()
         };
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             for id in missing {
                 let _ = live.driver.download_file(id, 8);
             }
@@ -175,7 +175,7 @@ impl QuillApp {
     }
 
     pub(in crate::ui) fn sticker_visual(&self, item: &StickerItem, size: f32) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let roots = self.media_display_roots();
         let path = item
             .display_file_id()
@@ -196,7 +196,7 @@ impl QuillApp {
     }
 
     fn picked_item(&self, pick: Pick) -> Option<StickerItem> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         match pick {
             Pick::Emoji(id) => self
                 .photo_emoji_icons()
@@ -361,7 +361,7 @@ impl QuillApp {
                 }))
                 .child(label)
         };
-        let session = self.session();
+        let session = self.window_session();
         let (items, empty): (Vec<(Pick, StickerItem)>, Option<&str>) = match builder.tab {
             Tab::Emoji => {
                 let (icons, failed) = self.photo_emoji_icons();

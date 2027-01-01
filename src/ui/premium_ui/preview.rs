@@ -53,7 +53,7 @@ const GIFT_ROWS: [(IconName, quill::lang::Key, quill::lang::Key); 3] = [
 impl QuillApp {
     /// The features the preview of `feature` pages through.
     fn preview_features(&self, feature: PromoFeature) -> Vec<PromoFeature> {
-        let Some(hub) = self.session().map(|s| &s.payments.hub) else {
+        let Some(hub) = self.window_session().map(|s| &s.payments.hub) else {
             return vec![feature];
         };
         let premium = hub.premium.data().map_or(&[][..], |i| &i.features[..]);
@@ -84,7 +84,7 @@ impl QuillApp {
         }
         let roots = self.media_display_roots();
         let path = self
-            .session()?
+            .window_session()?
             .media
             .files
             .get(&file_id)
@@ -114,7 +114,7 @@ impl QuillApp {
 
     /// The clip, the sticker examples, or a star over the brand gradient.
     fn preview_stage(&self, feature: PromoFeature, cx: &mut Context<Self>) -> Div {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return div();
         };
         let hub = &session.payments.hub;
@@ -323,7 +323,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Div {
         let muted = cx.theme().muted_foreground;
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return div();
         };
         let hub = &session.payments.hub;

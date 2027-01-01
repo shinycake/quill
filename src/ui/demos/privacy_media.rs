@@ -79,7 +79,7 @@ register_demos![
 
 impl QuillApp {
     fn demo_ready_albums(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_albums(session, &self.demo_ui.sink, &self.demo_ui.seq);
             // `QUILL_DEMO_ALBUM_REACTIONS=1`: reactions on the second item
@@ -232,7 +232,7 @@ impl QuillApp {
     /// A draft saved on another device for the open chat: the frame
     /// upkeep puts it in the composer (`adopt_remote_draft`).
     fn demo_ready_drafts(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_drafts(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }
@@ -242,7 +242,7 @@ impl QuillApp {
     }
 
     fn demo_ready_link_preview(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_link_preview(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }
@@ -259,13 +259,13 @@ impl QuillApp {
             "channel" => sc::Scene::Channel,
             _ => sc::Scene::Hikers,
         };
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             sc::apply_ready_showcase(session, &self.demo_ui.sink, &self.demo_ui.seq, scene);
         }
         match view.as_str() {
             "reactions" => {
-                if let Some(session) = self.clients.demo.as_deref_mut() {
+                if let Some(session) = self.main_demo_mut() {
                     super::reaction_fixtures::seed_reaction_options(
                         session,
                         ChatId(sc::HIKERS),
@@ -313,7 +313,7 @@ impl QuillApp {
     }
 
     fn demo_ready_text_entities(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_text_entities(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }
@@ -321,7 +321,7 @@ impl QuillApp {
     }
 
     fn demo_ready_unsupported_message(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> =
                 self.demo_ui.sink.clone();
@@ -341,7 +341,7 @@ impl QuillApp {
     }
 
     fn demo_ready_video_note_send(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_video_note_send(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }
@@ -354,7 +354,7 @@ impl QuillApp {
         self.composer.update(cx, |input, cx| {
             input.set_value("sending a clip", window, cx);
         });
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_video_send(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }
@@ -366,7 +366,7 @@ impl QuillApp {
     fn demo_privacy(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         // Slice S3: Privacy overlay with injected rules, the read-date
         // setting, and the blocked list (no live Telegram).
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_privacy(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }

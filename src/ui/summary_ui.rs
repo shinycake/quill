@@ -175,7 +175,7 @@ impl QuillApp {
         message: &HistoryMessage,
         cx: &mut Context<Self>,
     ) -> Option<super::message_menu_ui::MenuRow> {
-        let session = self.session();
+        let session = self.window_session();
         if !offers_summary(message, session) {
             return None;
         }
@@ -225,9 +225,9 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        let press = match self.clients.live.as_mut() {
+        let press = match self.window_client_mut() {
             Some(live) => live.driver.press_message_summary(chat_id, message_id),
-            None => match self.clients.demo.as_deref_mut() {
+            None => match self.window_demo_mut() {
                 Some(session) => Ok(demo_press(session, chat_id, message_id)),
                 None => return,
             },
@@ -244,7 +244,7 @@ impl QuillApp {
     /// again), and the open chat's shown summaries follow its translation
     /// language. True when a row may have changed.
     pub(in crate::ui) fn pump_summaries(&mut self) -> bool {
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return false;
         };
         let before = live.driver.session.messages.summaries.revision;

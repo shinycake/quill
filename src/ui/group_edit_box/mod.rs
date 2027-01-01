@@ -234,7 +234,7 @@ impl QuillApp {
     /// The open Edit box; one whose save went through counts as closed.
     pub(crate) fn group_edit_box(&self) -> Option<&GroupEditBox> {
         let edit = self.admin.group_edit_box.as_ref()?;
-        (edit.state(self.session()) != EditBoxView::Saved).then_some(edit)
+        (edit.state(self.window_session()) != EditBoxView::Saved).then_some(edit)
     }
 
     pub(crate) fn group_edit_box_mut(&mut self) -> Option<&mut GroupEditBox> {
@@ -242,7 +242,7 @@ impl QuillApp {
             .admin
             .group_edit_box
             .as_ref()
-            .is_some_and(|edit| edit.state(self.session()) == EditBoxView::Saved);
+            .is_some_and(|edit| edit.state(self.window_session()) == EditBoxView::Saved);
         if saved {
             return None;
         }
@@ -257,7 +257,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let Some(chat) = session.chats.get(&chat_id.0) else {
@@ -268,7 +268,7 @@ impl QuillApp {
         let is_channel = chat.is_channel();
         let description = session.chat_description(chat_id).map(str::to_string);
         self.admin.boxes_under_profile = None;
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = match kind {
                 ChatKind::Supergroup { supergroup_id, .. } => {
                     live.driver.fetch_supergroup_full_info(supergroup_id)
@@ -358,7 +358,7 @@ impl QuillApp {
     /// or Leave waits for it instead of replacing its stage).
     pub(in crate::ui) fn group_edit_box_saving(&self, chat: ChatId) -> bool {
         self.admin.group_edit_box.as_ref().is_some_and(|edit| {
-            edit.chat_id == chat && edit.state(self.session()) == EditBoxView::Saving
+            edit.chat_id == chat && edit.state(self.window_session()) == EditBoxView::Saving
         })
     }
 
@@ -380,7 +380,9 @@ impl QuillApp {
     /// close as saved with the person's edits.
     pub(in crate::ui) fn settle_group_edit_box(&mut self, cx: &mut Context<Self>) {
         // A pack change whose request is gone leaves its stage.
-        let pending = self.session().map(|session| session.requests.pending_ids());
+        let pending = self
+            .window_session()
+            .map(|session| session.requests.pending_ids());
         if let (Some(pending), Some(edit)) = (pending, self.admin.group_edit_box.as_mut())
             && edit.packs.settle(|id| pending.contains(&id))
         {
@@ -392,7 +394,7 @@ impl QuillApp {
             .admin
             .group_edit_box
             .as_ref()
-            .is_some_and(|edit| edit.state(self.session()) == EditBoxView::Saved)
+            .is_some_and(|edit| edit.state(self.window_session()) == EditBoxView::Saved)
         {
             self.close_group_edit_box(cx);
             return;
@@ -408,7 +410,7 @@ impl QuillApp {
         let EditBoxView::Failed {
             field: GroupInfoField::Settings,
             reason,
-        } = edit.state(self.session())
+        } = edit.state(self.window_session())
         else {
             return;
         };
@@ -439,7 +441,7 @@ impl QuillApp {
     fn group_edit_plan(&self, edit: &GroupEditBox, cx: &App) -> EditPlan {
         let chat_id = edit.chat_id;
         let now = edit.fields(cx);
-        let session = self.session();
+        let session = self.window_session();
         let title = session
             .and_then(|s| s.chats.get(&chat_id.0))
             .map(|chat| chat.title.clone())
@@ -479,7 +481,7 @@ impl QuillApp {
         let Some(edit) = self.group_edit_box() else {
             return;
         };
-        if edit.state(self.session()) == EditBoxView::Saving {
+        if edit.state(self.window_session()) == EditBoxView::Saving {
             return;
         }
         let chat_id = edit.chat_id;
@@ -499,7 +501,7 @@ impl QuillApp {
             self.close_group_edit_box(cx);
             return;
         }
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_PEOPLE_DEMO_MODE_THIS_NEEDS_A)));
             self.close_group_edit_box(cx);
             return;
@@ -547,7 +549,7 @@ impl QuillApp {
         if let Some(panel) = self.supergroup_main_tab_panel(edit.chat_id, cx) {
             return Some(panel);
         }
-        let session = self.session();
+        let session = self.window_session();
         let chat = session.and_then(|s| s.chats.get(&edit.chat_id.0))?;
         let is_channel = chat.is_channel();
         let state = edit.state(session);
@@ -650,7 +652,7 @@ impl QuillApp {
             this.photo_sources_prepare_render(cx);
             let is_channel = this
                 .group_edit_box()
-                .and_then(|edit| this.session()?.chats.get(&edit.chat_id.0))
+                .and_then(|edit| this.window_session()?.chats.get(&edit.chat_id.0))
                 .is_some_and(|chat| chat.is_channel());
             let dialog =
                 dialog
@@ -665,7 +667,7 @@ impl QuillApp {
             }
             let saving = this
                 .group_edit_box()
-                .is_some_and(|edit| edit.state(this.session()) == EditBoxView::Saving);
+                .is_some_and(|edit| edit.state(this.window_session()) == EditBoxView::Saving);
             let panel_open = this.group_edit_box().is_some_and(|edit| {
                 edit.sources.is_open() || matches!(edit.sub, EditSub::MainProfileTab)
             });

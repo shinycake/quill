@@ -30,14 +30,14 @@ pub(crate) fn unrestrict_clamped(count: i32) -> i32 {
 
 impl QuillApp {
     pub(super) fn open_boost_extras(&mut self, chat_id: ChatId) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.fetch_chat_boost_features(chat_id);
             let _ = live.driver.refresh_group_admin(chat_id);
         }
     }
 
     fn set_unrestrict_boosts(&mut self, chat_id: ChatId, count: i32, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live
                 .driver
                 .set_unrestrict_boost_count(chat_id, unrestrict_clamped(count))
@@ -56,7 +56,7 @@ impl QuillApp {
         let muted = theme.muted_foreground;
         let accent = theme.primary;
         let track = theme.muted;
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return div().into_any_element();
         };
         let group = session

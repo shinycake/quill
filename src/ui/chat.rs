@@ -13,13 +13,13 @@ impl QuillApp {
     /// Phase A1: slow-mode wait (whole seconds) for a chat, via the
     /// session gate (`Session::slow_mode_wait_secs`).
     pub(super) fn slow_mode_wait_secs_for(&self, chat_id: ChatId) -> Option<u64> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         session.slow_mode_wait_secs(chat_id, unix_ms_now())
     }
 
     /// Phase A1: slow-mode wait for the currently open chat, if any.
     pub(super) fn slow_mode_wait_secs(&self) -> Option<u64> {
-        let chat_id = self.session()?.open_chat_id()?;
+        let chat_id = self.window_session()?.open_chat_id()?;
         self.slow_mode_wait_secs_for(chat_id)
     }
 
@@ -37,8 +37,8 @@ impl QuillApp {
             keys::Q_REST_SLOW_MODE_WAIT_S_BEFORE,
             &[("wait", &wait.to_string())],
         )));
-        if self.clients.live.as_ref().is_some() {
-            let supergroup_id = self.clients.live.as_ref().and_then(|live| {
+        if self.window_client().is_some() {
+            let supergroup_id = self.window_client().and_then(|live| {
                 let session = &live.driver.session;
                 match session.chats.get(&chat_id.0)?.kind {
                     ChatKind::Supergroup {
@@ -48,7 +48,7 @@ impl QuillApp {
                     _ => None,
                 }
             });
-            if let (Some(live), Some(supergroup_id)) = (self.clients.live.as_mut(), supergroup_id) {
+            if let (Some(live), Some(supergroup_id)) = (self.window_client_mut(), supergroup_id) {
                 let _ = live.driver.refresh_supergroup_full_info(supergroup_id);
             }
         }
@@ -60,7 +60,7 @@ impl QuillApp {
     /// sent, the next is held back (tdesktop `showSlowmodeError`,
     /// `latestSendingMessage`).
     fn slow_mode_has_one_sending(&mut self, chat_id: ChatId, cx: &mut Context<Self>) -> bool {
-        let sending = self.session().is_some_and(|session| {
+        let sending = self.window_session().is_some_and(|session| {
             session.slow_mode_applies(chat_id)
                 && session.histories.get(&chat_id.0).is_some_and(|history| {
                     history.messages.values().any(|message| {
@@ -84,7 +84,11 @@ impl QuillApp {
         messages: usize,
         cx: &mut Context<Self>,
     ) -> bool {
-        if messages <= 1 || !self.session().is_some_and(|s| s.slow_mode_applies(chat_id)) {
+        if messages <= 1
+            || !self
+                .window_session()
+                .is_some_and(|s| s.slow_mode_applies(chat_id))
+        {
             return false;
         }
         self.set_note(StatusNote::info(tr(keys::SLOWMODE_NO_MANY)));

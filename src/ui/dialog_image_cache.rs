@@ -90,9 +90,7 @@ mod tests {
 
         let (paths, cache) = app.peek(&vcx, |app, _| {
             let stage = app
-                .clients
-                .demo
-                .as_deref()
+                .main_demo()
                 .and_then(|s| s.stickers.sticker_set_view.as_ref())
                 .map(|view| &view.stage);
             let Some(StickerSetViewStage::Ready { stickers, .. }) = stage else {

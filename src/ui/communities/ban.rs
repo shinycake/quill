@@ -72,7 +72,7 @@ impl QuillApp {
     /// Moves a waiting ban on once its member chats answered. Any wait may
     /// settle, not only the oldest: one still out never holds up another.
     pub(super) fn drain_pending_ban(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return false;
         };
         let mut settled = None;
@@ -174,7 +174,7 @@ impl QuillApp {
         member: CommunityMember,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let sent = live.driver.ban_community_member(community_id, member);
             self.community_step_went(Some(community_id), sent);
         }
@@ -183,7 +183,7 @@ impl QuillApp {
 
     /// The member's short name for the ban copy (`shortName`).
     pub(super) fn community_member_name(&self, member: CommunityMember) -> String {
-        let session = self.session();
+        let session = self.window_session();
         match member {
             CommunityMember::User(user_id) => session
                 .and_then(|s| s.user(user_id))
@@ -196,7 +196,7 @@ impl QuillApp {
     /// The community a moderated chat belongs to, when the person may ban
     /// from it (tdesktop: owner or `can_ban_members`).
     pub(in crate::ui) fn moderation_ban_community(&self, chat_id: i64) -> Option<(i64, usize)> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let community_id = session.chat_community_id(chat_id)?;
         let community = session.groups.communities.get(&community_id)?;
         if !community.have_access || !community.can_ban_members {
@@ -213,10 +213,13 @@ impl QuillApp {
     /// Fetch the community full info a moderated chat's ban option needs
     /// (its chat count).
     pub(in crate::ui) fn want_community_for_moderation(&mut self, chat_id: i64) {
-        let Some(community_id) = self.session().and_then(|s| s.chat_community_id(chat_id)) else {
+        let Some(community_id) = self
+            .window_session()
+            .and_then(|s| s.chat_community_id(chat_id))
+        else {
             return;
         };
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.want_community_full_info(community_id);
         }
     }

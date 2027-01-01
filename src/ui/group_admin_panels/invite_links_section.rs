@@ -19,13 +19,13 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let can_manage = self
-            .session()
+            .window_session()
             .is_some_and(|session| session.chat_can_invite_users(chat_id));
         if !can_manage {
             return None;
         }
         let fetch = self
-            .session()
+            .window_session()
             .and_then(|session| session.groups.invite_links.get(&chat_id.0))
             .cloned();
         let mut section = div().flex().flex_col().w_full().gap_1().child(
@@ -306,19 +306,19 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let can_manage = self
-            .session()
+            .window_session()
             .is_some_and(|session| session.chat_can_invite_users(chat_id));
         if !can_manage {
             return None;
         }
         let fetch = self
-            .session()
+            .window_session()
             .and_then(|session| session.groups.join_requests.get(&chat_id.0))
             .cloned();
         let pending_count = match &fetch {
             Some(JoinRequestFetch::Loaded(list)) => list.total_count,
             _ => self
-                .session()
+                .window_session()
                 .and_then(|session| {
                     session
                         .groups
@@ -426,7 +426,7 @@ impl QuillApp {
                     for request in list.requests {
                         let user_id = request.user_id;
                         let name = self
-                            .session()
+                            .window_session()
                             .and_then(|session| session.user(user_id))
                             .map(|user| {
                                 format!("{} {}", user.first_name, user.last_name)

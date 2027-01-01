@@ -91,7 +91,7 @@ pub(super) fn custom_sticker(id: i64) -> StickerItem {
 
 impl QuillApp {
     fn demo_animated_emoji(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);

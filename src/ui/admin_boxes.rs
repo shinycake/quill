@@ -27,7 +27,7 @@ fn admin_kind(app: &QuillApp) -> Option<&AdminDialogKind> {
 
 impl QuillApp {
     fn admin_user_name(&self, user_id: i64) -> String {
-        self.session()
+        self.window_session()
             .and_then(|session| session.user(user_id))
             .map(|user| user.display_name())
             .unwrap_or_else(|| tr_with(keys::Q_PEOPLE_USER, &[("user_id", &user_id.to_string())]))
@@ -42,7 +42,7 @@ impl QuillApp {
         };
         (*rights).or_else(|| {
             match self
-                .session()?
+                .window_session()?
                 .groups
                 .admin_rights
                 .get(&(dialog.chat_id.0, *user_id))
@@ -59,7 +59,7 @@ impl QuillApp {
         let sending = self.admin.admin_dialog.as_ref().is_some_and(|dialog| {
             dialog
                 .submit
-                .is_sending(self.session().map(|session| &session.requests))
+                .is_sending(self.window_session().map(|session| &session.requests))
         });
         div()
             .flex()
@@ -248,7 +248,7 @@ impl QuillApp {
         let sending = this.admin.admin_dialog.as_ref().is_some_and(|dialog| {
             dialog
                 .submit
-                .is_sending(this.session().map(|s| &s.requests))
+                .is_sending(this.window_session().map(|s| &s.requests))
         });
         confirm_box_sending(
             app,
@@ -296,7 +296,7 @@ impl QuillApp {
         use quill::state::{MemberListFilter, SupergroupMembersFetch};
         use quill::telegram::envelope::{ChatAdminRights, MessageSender, ParsedChatMember};
         let chat = ChatId(12);
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.clients.window_demo_mut(self.screen.windows.in_place) {
             session.open_chat(chat);
             super::composer_date::demo_contacts(session, &self.demo_ui.sink, &self.demo_ui.seq);
             let members = [41, 42, 43]

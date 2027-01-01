@@ -51,7 +51,7 @@ const TAP_AFTER: Duration = Duration::from_millis(700);
 
 impl QuillApp {
     fn demo_emoji_tap(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
@@ -74,7 +74,7 @@ impl QuillApp {
         self.spawn_screen(cx, async move |this, cx| {
             cx.background_executor().timer(TAP_AFTER).await;
             let _ = this.update(cx, |this, cx| {
-                let Some(session) = this.clients.demo.as_deref_mut() else {
+                let Some(session) = this.main_demo_mut() else {
                     return;
                 };
                 session.stickers.interactions.push(EmojiEffect {
@@ -104,7 +104,7 @@ impl QuillApp {
     }
 
     fn demo_emoji_read(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);

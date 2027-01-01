@@ -160,7 +160,7 @@ impl QuillApp {
     /// `t.me/iv?url=`: the page in the Instant View reader, or its
     /// fallback in the browser when TDLib has no Instant View for it.
     fn open_instant_view_link(&mut self, url: &str, fallback: &str, cx: &mut Context<Self>) {
-        let requested = self.clients.live.as_mut().is_some_and(|live| {
+        let requested = self.window_client_mut().is_some_and(|live| {
             matches!(
                 live.driver.open_instant_view(url),
                 quill::connect::InstantViewOutcome::Requested
@@ -254,13 +254,13 @@ impl QuillApp {
         // The reader left the chat before the message loaded: nothing is
         // played or opened over the chat they moved to.
         if !self
-            .session()
+            .window_session()
             .is_some_and(|session| session.chat_is_shown(chat_id))
         {
             self.playback.media_seek = MediaSeek::Idle;
             return;
         }
-        let loaded = self.session().is_some_and(|session| {
+        let loaded = self.window_session().is_some_and(|session| {
             session
                 .histories
                 .get(&chat_id.0)
@@ -336,7 +336,7 @@ impl QuillApp {
         app.update(cx, |this, cx| {
             let text = this.share.link_text.clone().unwrap_or_default();
             let choices: Vec<(ChatId, String)> = this
-                .session()
+                .window_session()
                 .map(|session| {
                     session
                         .forward_destinations("")

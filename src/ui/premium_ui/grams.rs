@@ -44,7 +44,7 @@ crate::ui::shell::register_dialogs! {
     /// Settings → My Grams.
     Grams => DialogSpec::new(
         3805,
-        |app| app.session().is_some_and(|s| s.payments.hub.grams.is_open()),
+        |app| app.window_session().is_some_and(|s| s.payments.hub.grams.is_open()),
         QuillApp::build_grams_dialog,
     )
     .close(|app, _, cx| app.close_grams(cx)),
@@ -127,14 +127,14 @@ fn fact_row(label: &str, value: String, cx: &App) -> Div {
 
 impl QuillApp {
     pub(super) fn grams_mut(&mut self) -> Option<&mut GramsHub> {
-        self.session_mut()
+        self.window_session_mut()
             .map(|session| &mut session.payments.hub.grams)
     }
 
     /// Settings → My Grams.
     pub(in crate::ui) fn open_grams(&mut self, cx: &mut Context<Self>) {
         let is_dark = cx.theme().is_dark();
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             // A failed first page shows its error inside the open dialog;
             // the status line covers the case where it could not open.
             if live.driver.open_grams(is_dark).is_err()
@@ -160,7 +160,7 @@ impl QuillApp {
     }
 
     fn set_grams_filter(&mut self, filter: TxFilter, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.set_grams_filter(filter);
         } else if let Some(grams) = self.grams_mut() {
             grams.filter = filter;
@@ -171,7 +171,7 @@ impl QuillApp {
     /// Retry of a failed page: the first page starts over, a later page is
     /// asked again with the loaded rows kept.
     fn retry_grams(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.retry_grams();
         }
         cx.notify();
@@ -206,7 +206,7 @@ impl QuillApp {
         on_open: impl Fn(&mut Window, &mut App) + 'static,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let grams = &self.session()?.payments.hub.grams;
+        let grams = &self.window_session()?.payments.hub.grams;
         if !grams.shows_settings_row() {
             return None;
         }
@@ -242,7 +242,7 @@ impl QuillApp {
                     keys::CREDITS_CURRENCY_SUMMARY_TITLE,
                 )));
             let roots = this.media_display_roots();
-            let Some(session) = this.session() else {
+            let Some(session) = this.window_session() else {
                 return dialog.on_close(on_close);
             };
             let grams = &session.payments.hub.grams;

@@ -29,7 +29,7 @@ impl QuillApp {
     /// nothing opened) otherwise.
     pub(super) fn open_invite_to_bot(&mut self, bot_id: i64, cx: &mut Context<Self>) -> bool {
         let owned = self
-            .session()
+            .window_session()
             .and_then(|session| session.user(bot_id))
             .is_some_and(|user| user.is_bot && user.can_be_edited);
         if !owned {
@@ -55,7 +55,7 @@ impl QuillApp {
             .invite_to_bot
             .take()
             .and_then(|invite| invite.waits_for());
-        if let (Some(request), Some(live)) = (request, self.clients.live.as_mut()) {
+        if let (Some(request), Some(live)) = (request, self.window_client_mut()) {
             live.driver.forget_bot_invite(request);
         }
     }
@@ -63,7 +63,7 @@ impl QuillApp {
     /// tdesktop `InviteToBotController::createRow`: people only, never the
     /// user, a bot or a deleted account; in chat-list order.
     fn invite_to_bot_people(&self) -> Vec<(i64, String)> {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return Vec::new();
         };
         session
@@ -107,7 +107,7 @@ impl QuillApp {
             return;
         };
         let (bot_id, picked) = (invite.bot_id, invite.picked().to_vec());
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             // The offline demo has no TDLib: it reads as sent.
             self.finish_bot_invite(picked.len(), window, cx);
             return;
@@ -145,7 +145,7 @@ impl QuillApp {
             return;
         };
         let picked = invite.picked().to_vec();
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         let Some(answer) = live.driver.session.acks.take(request) else {
@@ -186,7 +186,7 @@ impl QuillApp {
             .into_iter()
             .map(|(user_id, name)| {
                 let photo = self
-                    .session()
+                    .window_session()
                     .and_then(|session| session.user_photo_path(user_id))
                     .map(std::path::PathBuf::from);
                 let checked = invite.is_picked(user_id);

@@ -55,11 +55,11 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let mut settings = self
-            .session()
+            .window_session()
             .and_then(|s| s.community_notification_settings(community_id))
             .unwrap_or_default();
         change(&mut settings);
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && let Err(err) = live
                 .driver
                 .set_community_notification_settings(community_id, settings)
@@ -87,7 +87,7 @@ impl QuillApp {
         let Some(summary) = self.community_row_summary(community_id) else {
             return;
         };
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let failed = summary
                 .member_chat_ids
                 .iter()
@@ -139,7 +139,7 @@ impl QuillApp {
     fn community_mute_row(&self, menu: RowMenu, cx: &mut Context<Self>) -> AnyElement {
         let community_id = menu.community_id;
         let settings = self
-            .session()
+            .window_session()
             .and_then(|s| s.community_notification_settings(community_id))
             .unwrap_or_default();
         let items = &self.frame.menu.items;

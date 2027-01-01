@@ -115,7 +115,7 @@ impl QuillApp {
 
     /// The open chat of the account on screen.
     fn open_account_chat(&self) -> Option<AccountChat> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         Some(AccountChat::new(
             session.account.clone(),
             session.open_chat_id()?,

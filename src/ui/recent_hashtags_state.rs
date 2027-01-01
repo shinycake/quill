@@ -42,7 +42,7 @@ impl QuillApp {
     /// The account on screen's recent hashtags, read from its folder the
     /// first time. `None` with no account on screen.
     pub(super) fn recent_hashtags(&mut self) -> Option<&RecentHashtags> {
-        let account = self.session()?.account.clone();
+        let account = self.window_session()?.account.clone();
         let list = self.screen.recent_hashtags.list.for_owner(&account);
         if list.is_none() {
             let loaded = account_paths(&account)
@@ -56,7 +56,7 @@ impl QuillApp {
     /// Remember the hashtags of a message that is being sent, for every
     /// window's composer, and save them in the account's folder.
     pub(super) fn remember_sent_hashtags(&mut self, text: &str) {
-        let Some(account) = self.session().map(|session| session.account.clone()) else {
+        let Some(account) = self.window_session().map(|session| session.account.clone()) else {
             return;
         };
         if self.recent_hashtags().is_none() {

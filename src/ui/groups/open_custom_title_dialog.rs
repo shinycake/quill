@@ -9,7 +9,7 @@ impl QuillApp {
     /// "Leaving group…" or "Leaving channel…", by the chat's kind.
     pub(in crate::ui) fn leaving_line(&self, chat_id: ChatId) -> String {
         let channel = self
-            .session()
+            .window_session()
             .and_then(|session| session.chats.get(&chat_id.0))
             .is_none_or(|chat| chat.is_channel());
         tr(if channel {
@@ -48,7 +48,7 @@ impl QuillApp {
     }
 
     pub(in crate::ui) fn submit_username_dialog(&mut self, cx: &mut Context<Self>) {
-        let requests = self.session().map(|session| &session.requests);
+        let requests = self.window_session().map(|session| &session.requests);
         let Some(dialog) = self.admin.username_dialog.as_ref() else {
             return;
         };
@@ -74,7 +74,7 @@ impl QuillApp {
                     cx.notify();
                     return;
                 }
-                match self.clients.live.as_mut() {
+                match self.window_client_mut() {
                     Some(live) => match live.driver.set_chat_member_tag(chat_id, user_id, &value) {
                         Ok(Some(id)) => Ok(id),
                         Ok(None) | Err(_) => Err(StatusNote::error(tr(
@@ -97,7 +97,7 @@ impl QuillApp {
                     cx.notify();
                     return;
                 }
-                match self.clients.live.as_mut() {
+                match self.window_client_mut() {
                     Some(live) => match live.driver.set_community_name(community_id, &value) {
                         Ok(Some(id)) => Ok(id),
                         Ok(None) | Err(_) => Err(StatusNote::error(tr(
@@ -124,7 +124,7 @@ impl QuillApp {
     /// The custom title and community name box leaves its Sending stage on
     /// TDLib's answer: it closes with its note, or stays with the reason.
     pub(in crate::ui) fn settle_username_dialog(&mut self, cx: &mut Context<Self>) {
-        let requests = self.session().map(|session| &session.requests);
+        let requests = self.window_session().map(|session| &session.requests);
         let Some(view) = self
             .admin
             .username_dialog
@@ -164,14 +164,14 @@ impl QuillApp {
         &self,
         chat: &quill::state::ChatSummary,
     ) -> Option<quill::clear_history::DeleteChatPlan> {
-        self.session()?.delete_chat_plan(chat)
+        self.window_session()?.delete_chat_plan(chat)
     }
 
     pub(in crate::ui) fn delete_chat_checkbox_label(
         &self,
         chat: &quill::state::ChatSummary,
     ) -> String {
-        let session = self.session();
+        let session = self.window_session();
         match &chat.kind {
             quill::telegram::envelope::ChatKind::Private { user_id }
             | quill::telegram::envelope::ChatKind::Secret { user_id, .. } => {
@@ -200,7 +200,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let chat = self
-            .session()
+            .window_session()
             .and_then(|s| s.chats.get(&chat_id.0))
             .cloned();
         if chat.as_ref().is_some_and(|chat| {
@@ -259,7 +259,7 @@ impl QuillApp {
     /// (`DeleteContact`, `BlockContact`) — falls back to "User {id}"
     /// like the info panel does.
     pub(in crate::ui) fn contact_display_name(&self, user_id: i64) -> String {
-        self.session()
+        self.window_session()
             .and_then(|s| s.user(user_id))
             .map(|u| u.display_name())
             .unwrap_or_else(|| tr_with(keys::Q_PEOPLE_USER, &[("user_id", &user_id.to_string())]))
@@ -301,7 +301,7 @@ impl QuillApp {
         // needs the session while `live` is mutably borrowed.
         let restart_bot_user_id = match dialog.action {
             GroupConfirmAction::RestartBot { chat_id } => self
-                .session()
+                .window_session()
                 .and_then(|session| session.bot_user_id_for_chat(chat_id)),
             _ => None,
         };
@@ -340,7 +340,7 @@ impl QuillApp {
         // The open member box has a line for a refused removal; the info
         // panel's members have none.
         let member_box = self.admin.member_dialog.as_ref().map(|d| d.chat_id);
-        let note = match self.clients.live.as_mut() {
+        let note = match self.window_client_mut() {
             Some(live) => {
                 let result = match dialog.action {
                     GroupConfirmAction::DeleteChat { chat_id } => {
@@ -612,7 +612,7 @@ impl QuillApp {
                 .into_any_element();
             let sending = dialog_state
                 .submit
-                .is_sending(this.session().map(|session| &session.requests));
+                .is_sending(this.window_session().map(|session| &session.requests));
             let footer = div()
                 .flex()
                 .justify_end()

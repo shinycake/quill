@@ -73,7 +73,7 @@ impl QuillApp {
         has_photo: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let ring = session.and_then(|s| s.chat_story_ring(user_id));
         let story = session
             .and_then(|s| s.stories.tray.get(&user_id))
@@ -124,7 +124,7 @@ impl QuillApp {
         user: &ParsedUser,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let session = self.session();
+        let session = self.window_session();
         let rating = session
             .and_then(|s| s.user_full_info(user.id))
             .and_then(|info| info.ratings.rating);
@@ -171,7 +171,7 @@ impl QuillApp {
     /// The Saved Messages chat's info cover: its bookmark avatar and how
     /// many chats it holds (tdesktop `TopBar` with `_savedMessages`).
     pub(in crate::ui) fn saved_messages_cover(&self, cx: &mut Context<Self>) -> Div {
-        let saved = self.session().map(|s| &s.threads.saved);
+        let saved = self.window_session().map(|s| &s.threads.saved);
         let status = saved_chats_status(
             saved.map_or(0, |saved| saved.topic_count),
             saved.is_some_and(|saved| saved.topics_exhausted()),

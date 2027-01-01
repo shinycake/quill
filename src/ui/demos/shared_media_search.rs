@@ -39,7 +39,7 @@ impl QuillApp {
     ) {
         let query =
             std::env::var("QUILL_DEMO_SHARED_MEDIA_QUERY").unwrap_or_else(|_| "report".to_string());
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.main_demo_mut() else {
             return;
         };
         let Some(chat_id) = session.open_chat_id() else {

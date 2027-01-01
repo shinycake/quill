@@ -228,7 +228,7 @@ impl QuillApp {
 
     /// The join page.
     pub(super) fn join_page(&self, peer: EarnPeer, cx: &mut Context<Self>) -> AnyElement {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return div().into_any_element();
         };
         let primary = cx.theme().primary;
@@ -435,10 +435,11 @@ impl QuillApp {
             .as_ref()
             .is_some_and(ProgramList::may_page);
         let join_open = matches!(
-            self.session().and_then(|s| s.users_state.open_info_panel),
+            self.window_session()
+                .and_then(|s| s.users_state.open_info_panel),
             Some(InfoPanelTarget::Earn(EarnPanel::Join { .. }))
         );
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) else {
             return;
         };
         // The file layer asks once per file and again only after a refused

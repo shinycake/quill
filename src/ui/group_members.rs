@@ -51,7 +51,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let is_basic_group = self.session().is_some_and(|session| {
+        let is_basic_group = self.window_session().is_some_and(|session| {
             session
                 .chats
                 .get(&chat_id.0)
@@ -63,9 +63,9 @@ impl QuillApp {
         self.open_box(DialogKind::Member);
         // Slice G1: a fresh dialog open clears the last action error —
         // stale failures from a previous open must not linger.
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.groups.open_member_actions(chat_id.0);
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.groups.open_member_actions(chat_id.0);
         }
         cx.notify();
@@ -75,12 +75,12 @@ impl QuillApp {
     pub(super) fn close_member_dialog(&mut self, cx: &mut Context<Self>) {
         if let Some(dialog) = self.admin.member_dialog.take() {
             let chat_id = dialog.chat_id;
-            if let Some(live) = self.clients.live.as_mut() {
+            if let Some(live) = self.window_client_mut() {
                 live.driver
                     .session
                     .groups
                     .clear_add_members_failed(chat_id.0);
-            } else if let Some(session) = self.clients.demo.as_deref_mut() {
+            } else if let Some(session) = self.window_demo_mut() {
                 session.groups.clear_add_members_failed(chat_id.0);
             }
         }
@@ -113,7 +113,7 @@ impl QuillApp {
             return;
         };
         let (chat_id, is_basic_group, tab) = (dialog.chat_id, dialog.is_basic_group, dialog.tab);
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             if let Some(dialog) = self.admin.member_dialog.as_mut() {
                 dialog.searched = query;
             }
@@ -201,10 +201,10 @@ impl QuillApp {
             let add_query = dialog_state.add_search.read(cx).value();
             let add_selected = dialog_state.add_selected.clone();
             let can_restrict = this
-                .session()
+                .window_session()
                 .is_some_and(|session| session.chat_can_restrict_members(chat_id));
             let can_add = this
-                .session()
+                .window_session()
                 .is_some_and(|session| session.chat_can_add_members(chat_id));
             let fetch = this.member_dialog_fetch();
 
@@ -247,7 +247,7 @@ impl QuillApp {
                 },
             ));
             if let Some(error) = this
-                .session()
+                .window_session()
                 .and_then(|session| session.groups.member_action_error(chat_id.0))
                 .map(str::to_owned)
             {
@@ -425,7 +425,7 @@ impl QuillApp {
                 );
                 if add_open {
                     if let Some(failed) = this
-                        .session()
+                        .window_session()
                         .map(|session| session.groups.add_members_failed(chat_id.0))
                         .filter(|count| *count > 0)
                     {
@@ -445,7 +445,7 @@ impl QuillApp {
                                         .label(tr(keys::GROUP_REQUESTS_DISMISS))
                                         .ghost()
                                         .on_click(cx.listener(move |this, _, window, cx| {
-                                            if let Some(live) = this.clients.live.as_mut() {
+                                            if let Some(live) = this.window_client_mut() {
                                                 live.driver
                                                     .session
                                                     .groups
@@ -488,7 +488,7 @@ impl QuillApp {
     /// Slice G1: contact rows filtered by a dialog search query.
     pub(super) fn g1_contact_rows(&self, query: &str, _cx: &mut Context<Self>) -> Vec<ContactRow> {
         let query = query.trim().to_lowercase();
-        self.session()
+        self.window_session()
             .map(|session| {
                 session
                     .contact_rows()
@@ -511,7 +511,7 @@ impl QuillApp {
     ) -> AnyElement {
         let name = row.name.clone();
         let photo = self
-            .session()
+            .window_session()
             .and_then(|s| s.user_photo_path(user_id))
             .map(std::path::PathBuf::from);
         div()
@@ -571,7 +571,7 @@ impl QuillApp {
     /// Slice G1: the member page the dialog's current tab shows.
     pub(super) fn member_dialog_fetch(&self) -> Option<SupergroupMembersFetch> {
         let dialog = self.admin.member_dialog.as_ref()?;
-        let session = self.session()?;
+        let session = self.window_session()?;
         if dialog.is_basic_group {
             return session
                 .groups
@@ -589,7 +589,8 @@ impl QuillApp {
     /// Whether the page the dialog's current tab shows is `Stale` (a
     /// membership change made it out of date and nobody asked again yet).
     pub(super) fn member_dialog_is_stale(&self) -> bool {
-        let (Some(dialog), Some(session)) = (self.admin.member_dialog.as_ref(), self.session())
+        let (Some(dialog), Some(session)) =
+            (self.admin.member_dialog.as_ref(), self.window_session())
         else {
             return false;
         };
@@ -606,7 +607,7 @@ impl QuillApp {
     /// The supergroup list the dialog's tab and search show.
     fn member_dialog_filter(&self) -> Option<MemberListFilter> {
         let dialog = self.admin.member_dialog.as_ref()?;
-        let session = self.session()?;
+        let session = self.window_session()?;
         let query = dialog.searched.as_str();
         let filter = match dialog.tab.filter() {
             Some(filter) => filter,
@@ -645,7 +646,7 @@ impl QuillApp {
         if !scrolled_near_end(scroll) {
             return;
         }
-        let loaded = self.session().and_then(|session| {
+        let loaded = self.window_session().and_then(|session| {
             match session.groups.member_fetch((chat_id.0, filter)) {
                 Some(SupergroupMembersFetch::Loaded {
                     members,
@@ -660,7 +661,7 @@ impl QuillApp {
         else {
             return;
         };
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live
                 .driver
                 .fetch_supergroup_members_more(chat_id, filter, query, loaded);
@@ -696,7 +697,7 @@ impl QuillApp {
         };
         let name = user_id
             .and_then(|id| {
-                self.session()
+                self.window_session()
                     .and_then(|session| session.user(id))
                     .map(|user| user.display_name())
             })

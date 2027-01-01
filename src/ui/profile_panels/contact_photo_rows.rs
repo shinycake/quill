@@ -25,7 +25,7 @@ impl QuillApp {
         host: PhotoRowsHost,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let user = session.user(user_id)?;
         if session.my_user_id == Some(user_id) || user.is_bot {
             return None;

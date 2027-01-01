@@ -166,14 +166,14 @@ impl PlayIntent {
 impl QuillApp {
     /// `file` is downloaded and readable.
     pub(super) fn file_is_local(&self, file: FileId) -> bool {
-        self.session()
+        self.window_session()
             .and_then(|session| session.file(file))
             .is_some_and(|file| file.usable_path().is_some())
     }
 
     /// `file` is downloading: what the media discs draw a cross for.
     fn file_is_fetching(&self, file: FileId) -> bool {
-        self.session().is_some_and(|session| {
+        self.window_session().is_some_and(|session| {
             super::message_media::file_is_downloading(
                 file,
                 &session.media.files,
@@ -189,7 +189,7 @@ impl QuillApp {
             .as_ref()
             .is_some_and(|intent| intent.file == file)
             || self
-                .session()
+                .window_session()
                 .is_some_and(|session| session.media.downloads.is_user(file.0))
     }
 
@@ -297,7 +297,7 @@ impl QuillApp {
     }
 
     fn download_is_stalled(&self, file: FileId) -> bool {
-        self.session()
+        self.window_session()
             .is_some_and(|session| session.media.downloads.is_stalled(file.0))
     }
 

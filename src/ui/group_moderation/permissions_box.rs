@@ -46,7 +46,7 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let Some(context) = session.permissions_box_context(chat_id) else {
@@ -109,7 +109,7 @@ impl QuillApp {
     /// changed; a basic group with slow mode or boosters set is upgraded
     /// first. Offline, the demo session takes the values directly.
     pub(super) fn submit_permissions_dialog(&mut self, cx: &mut Context<Self>) {
-        let requests = self.session().map(|session| &session.requests);
+        let requests = self.window_session().map(|session| &session.requests);
         let Some(dialog) = self.admin.permissions_dialog.as_ref() else {
             return;
         };
@@ -118,7 +118,7 @@ impl QuillApp {
         }
         let chat_id = dialog.chat_id;
         let save = PermissionsSave::new(dialog.permissions, dialog.slow_mode_delay, dialog.boosts);
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match live.driver.save_permissions_box(chat_id, save) {
                 Ok(PermissionsSent::Sent(ids)) => {
                     if let Some(dialog) = self.admin.permissions_dialog.as_mut() {
@@ -152,7 +152,7 @@ impl QuillApp {
             }
         } else {
             self.admin.permissions_dialog = None;
-            if let Some(session) = self.clients.demo.as_deref_mut() {
+            if let Some(session) = self.window_demo_mut() {
                 session.apply_permissions_save_locally(chat_id, save);
             }
         }
@@ -162,7 +162,7 @@ impl QuillApp {
     /// The permissions box leaves its Sending stage on TDLib's answer: it
     /// closes with its note, or stays with the reason.
     pub(in crate::ui) fn settle_permissions_dialog(&mut self, cx: &mut Context<Self>) {
-        let requests = self.session().map(|session| &session.requests);
+        let requests = self.window_session().map(|session| &session.requests);
         let Some(view) = self
             .admin
             .permissions_dialog
@@ -226,7 +226,7 @@ impl QuillApp {
                 .is_some_and(|dialog| {
                     dialog
                         .submit
-                        .is_sending(this.session().map(|session| &session.requests))
+                        .is_sending(this.window_session().map(|session| &session.requests))
                 });
             let footer = div()
                 .flex()
@@ -265,7 +265,7 @@ impl QuillApp {
 
     fn permissions_box_body(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let dialog = self.admin.permissions_dialog.as_ref()?;
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat_id = dialog.chat_id;
         let permissions = dialog.permissions;
         let muted = cx.theme().muted_foreground;

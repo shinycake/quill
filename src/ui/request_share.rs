@@ -144,7 +144,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let bot_name = self
-            .session()
+            .window_session()
             .and_then(|s| s.chats.get(&chat_id.0))
             .map(|chat| chat.title.clone())
             .unwrap_or_default();
@@ -167,7 +167,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         if self
-            .session()
+            .window_session()
             .and_then(|s| s.bot_user_id_for_chat(chat_id))
             .is_none()
         {
@@ -226,7 +226,7 @@ impl QuillApp {
 
     /// Facts about a chat for the request filters.
     fn request_peer_facts(&self, chat_id: ChatId) -> Option<PeerFacts> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat = session.chats.get(&chat_id.0)?;
         let mut facts = PeerFacts {
             is_user: false,
@@ -262,7 +262,7 @@ impl QuillApp {
 
     /// The chats that qualify for the open request, best first.
     fn request_candidates(&self, kind: &RequestShareKind) -> Vec<(ChatId, String)> {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return Vec::new();
         };
         session
@@ -320,7 +320,7 @@ impl QuillApp {
         let Some(share) = self.message_ui.request_share.take() else {
             return;
         };
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_OPS_SHARING_WITH_A_BOT_NEEDS)));
             cx.notify();
             return;
@@ -471,7 +471,7 @@ impl QuillApp {
                         .selected()
                         .iter()
                         .filter_map(|id| {
-                            this.session()
+                            this.window_session()
                                 .and_then(|s| s.chats.get(&id.0))
                                 .map(|chat| chat.title.clone())
                         })

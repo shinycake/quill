@@ -17,7 +17,7 @@ impl QuillApp {
         open: Option<ChatId>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let session = self.session();
+        let session = self.window_session();
         let topics: Vec<ForumTopic> = open
             .map(|id| {
                 session
@@ -83,7 +83,7 @@ impl QuillApp {
     /// has no topic. Only an answer says "No topics yet".
     fn forum_topics_absent(&self, open: Option<ChatId>, cx: &mut Context<Self>) -> AnyElement {
         let chat_id = open.unwrap_or(ChatId(0));
-        let (listed, failed) = self.session().map_or((false, false), |s| {
+        let (listed, failed) = self.window_session().map_or((false, false), |s| {
             (
                 s.threads.forum_topics.contains_key(&chat_id.0),
                 s.threads.forum_topics_failed(chat_id.0),
@@ -135,11 +135,11 @@ impl QuillApp {
         let topic_id = topic.forum_topic_id;
         let pinned = topic.is_pinned;
         let muted = self
-            .session()
+            .window_session()
             .is_some_and(|s| s.effective_forum_topic_muted(chat_id, topic));
         let can_pin = !topic.is_general
             && self
-                .session()
+                .window_session()
                 .is_some_and(|s| s.chat_can_manage_topics(chat_id));
         let extras = self.topic_extras(chat_id, topic);
         let owner = cx.entity().downgrade();
@@ -210,14 +210,14 @@ impl QuillApp {
     /// Whether the user is peeking at the chat list over the open forum's
     /// topics.
     pub(in crate::ui) fn forum_peeking(&self) -> bool {
-        let open = self.session().and_then(|s| s.open_chat_id());
+        let open = self.window_session().and_then(|s| s.open_chat_id());
         self.history.forum_peek.is_for(open)
     }
 
     /// Where the forum topic column sits in a window of this width: a pure
     /// function of the session, the width and the user's peek.
     pub(in crate::ui) fn forum_column_at(&self, width: f32) -> quill::state::ForumColumn {
-        self.session()
+        self.window_session()
             .map_or(quill::state::ForumColumn::Hidden, |s| {
                 s.forum_column(width, self.forum_peeking())
             })
@@ -242,14 +242,17 @@ impl QuillApp {
         use crate::ui::section_swipe_ui::SwipeSurface;
         use crate::ui::shell_layout::ForumPane;
         let title = open
-            .and_then(|id| self.session().and_then(|s| s.chats.get(&id.0)))
+            .and_then(|id| self.window_session().and_then(|s| s.chats.get(&id.0)))
             .map(|chat| chat.title.clone())
             .unwrap_or_default();
         let count = open
-            .and_then(|id| self.session().map(|s| s.threads.forum_topics.total(id.0)))
+            .and_then(|id| {
+                self.window_session()
+                    .map(|s| s.threads.forum_topics.total(id.0))
+            })
             .unwrap_or(0);
         let listed = open.is_some_and(|id| {
-            self.session()
+            self.window_session()
                 .is_some_and(|s| s.threads.forum_topics.contains_key(&id.0))
         });
         let chrome = self.chrome();
@@ -363,16 +366,16 @@ impl QuillApp {
         // view or the previous topic): save it there, then restore the new
         // topic's draft once the switch is done.
         self.flush_leaving_draft(cx);
-        let open_chat = self.session().and_then(|s| s.open_chat_id());
+        let open_chat = self.window_session().and_then(|s| s.open_chat_id());
         let mut opened = true;
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let result = live.driver.select_topic(forum_topic_id);
             opened = result.is_ok();
             self.set_note(match result {
                 Ok(_) => StatusNote::silent(tr(keys::Q_PEOPLE_TOPIC_SELECTED)),
                 Err(_) => StatusNote::error(tr(keys::Q_PEOPLE_COULD_NOT_OPEN_TOPIC)),
             });
-        } else if let Some(session) = self.clients.demo.as_deref_mut()
+        } else if let Some(session) = self.window_demo_mut()
             && let Some(chat_id) = session.open_chat_id()
         {
             session.select_topic(chat_id, forum_topic_id);
@@ -398,9 +401,9 @@ impl QuillApp {
             return;
         }
         self.flush_leaving_draft(cx);
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.deselect_topic();
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.deselect_topic();
         }
         self.request_draft_restore();

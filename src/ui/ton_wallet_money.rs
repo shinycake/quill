@@ -30,12 +30,13 @@ use quill::ton_wallet::{
 
 impl QuillApp {
     pub(super) fn ton_wallet_mut(&mut self) -> Option<&mut TonWalletState> {
-        self.session_mut().map(|session| &mut session.ton_wallet)
+        self.window_session_mut()
+            .map(|session| &mut session.ton_wallet)
     }
 
     /// Settings → Money.
     pub(super) fn open_money(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if live.driver.open_money_page().is_err() {
                 self.set_note(StatusNote::error(tr(keys::Q_MONEY_COULD_NOT_OPEN_MONEY)));
             }
@@ -55,7 +56,7 @@ impl QuillApp {
         {
             self.dismiss_first_grams_hint(cx);
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.close_money_page();
         } else if let Some(wallet) = self.ton_wallet_mut() {
             wallet.money = None;
@@ -64,7 +65,7 @@ impl QuillApp {
     }
 
     pub(super) fn set_money_tab(&mut self, tab: MoneyTab, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.set_money_tab(tab);
         } else if let Some(wallet) = self.ton_wallet_mut()
             && let Some(money) = wallet.money.as_mut()
@@ -76,7 +77,7 @@ impl QuillApp {
 
     /// Retry of a failed first page of the Money list.
     fn retry_money(&mut self, tab: MoneyTab, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = match tab {
                 MoneyTab::Transactions => live.driver.fetch_wallet_history(false),
                 MoneyTab::Collectibles => live.driver.fetch_wallet_nfts(false),
@@ -86,7 +87,7 @@ impl QuillApp {
     }
 
     fn load_more_money(&mut self, tab: MoneyTab, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = match tab {
                 MoneyTab::Transactions => live.driver.fetch_wallet_history(true),
                 MoneyTab::Collectibles => live.driver.fetch_wallet_nfts(true),
@@ -96,9 +97,9 @@ impl QuillApp {
     }
 
     pub(super) fn select_wallet_tx(&mut self, tx: WalletTx, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.show_wallet_transaction(tx);
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             session.show_wallet_transaction(tx);
         }
         cx.notify();
@@ -127,9 +128,9 @@ impl QuillApp {
 
     /// "Got it" on "Your first Grams!".
     pub(super) fn dismiss_first_grams_hint(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.dismiss_first_transfer_hint();
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             if let Some(money) = session.ton_wallet.money.as_mut()
                 && let quill::ton_wallet::MoneyDetail::Tx { hint, .. } = &mut money.detail
             {
@@ -145,7 +146,7 @@ impl QuillApp {
     }
 
     fn set_money_currency(&mut self, code: &'static str, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             if live.driver.set_wallet_currency(code).is_err() {
                 self.set_note(StatusNote::error(tr(
                     keys::Q_MONEY_COULD_NOT_SAVE_THE_CURRENCY,
@@ -165,7 +166,7 @@ impl QuillApp {
         on_open: impl Fn(&mut Window, &mut App) + 'static,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let wallet = &self.session()?.ton_wallet;
+        let wallet = &self.window_session()?.ton_wallet;
         if !wallet.can_use {
             return None;
         }
@@ -205,7 +206,7 @@ impl QuillApp {
                 .overlay(true)
                 .title(crate::ui::shell::dialog_title(tr(keys::Q_MONEY_MONEY)));
             let roots = this.media_display_roots();
-            let Some(session) = this.session() else {
+            let Some(session) = this.window_session() else {
                 return dialog.on_close(on_close);
             };
             let money = session.ton_wallet.money_page();
@@ -620,7 +621,7 @@ crate::ui::shell::register_dialogs! {
     /// Settings → Money: the own TON wallet, read-only.
     Money => DialogSpec::new(
         3810,
-        |app| app.session().is_some_and(|s| s.ton_wallet.can_use && s.ton_wallet.money_open()),
+        |app| app.window_session().is_some_and(|s| s.ton_wallet.can_use && s.ton_wallet.money_open()),
         QuillApp::build_money_dialog,
     )
     .close(|app, _, cx| app.close_money(cx)),

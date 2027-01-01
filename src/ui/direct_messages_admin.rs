@@ -33,7 +33,7 @@ impl QuillApp {
     /// tdesktop `TopBarWidget::paintTopBar` for a monoforum admin: "N
     /// chats" / "No chats" in All, the person and "N messages" in a chat.
     pub(super) fn direct_admin_header(&self) -> Option<AdminHeader> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat_id = session.open_chat_id()?;
         if !session.is_direct_messages_admin(chat_id) {
             return None;
@@ -69,7 +69,7 @@ impl QuillApp {
     /// and only while messages cost Stars (tdesktop `hasMenu` for
     /// `Section::SavedSublist`); everywhere else the chat menu.
     pub(super) fn header_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let open = self.session().and_then(|s| {
+        let open = self.window_session().and_then(|s| {
             let chat_id = s.open_chat_id()?;
             Some((chat_id, s.open_direct_topic(chat_id)?))
         });
@@ -85,7 +85,7 @@ impl QuillApp {
         topic_id: i64,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let price = session.direct_messages_price(chat_id);
         if price <= 0 {
             return None;
@@ -124,7 +124,7 @@ impl QuillApp {
             )
             .on_click(cx.listener(move |this, _, _, cx| {
                 if let Some((channel, user)) = ban
-                    && let Some(live) = this.clients.live.as_mut()
+                    && let Some(live) = this.window_client_mut()
                 {
                     let _ = live.driver.fetch_direct_member(channel, user);
                     cx.notify();
@@ -151,7 +151,7 @@ impl QuillApp {
                         .on_click(move |_, _, cx| {
                             let _ = owner.update(cx, |this, cx| {
                                 if check_failed {
-                                    if let Some(live) = this.clients.live.as_mut() {
+                                    if let Some(live) = this.window_client_mut() {
                                         let _ = live.driver.fetch_direct_member(channel, user);
                                     }
                                 } else {
@@ -202,7 +202,7 @@ impl QuillApp {
             return;
         }
         let name = self
-            .session()
+            .window_session()
             .and_then(|s| {
                 s.direct_topic(chat_id, topic_id)
                     .map(|t| s.direct_topic_name(t))
@@ -229,7 +229,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         if remove {
-            if let Some(live) = self.clients.live.as_mut() {
+            if let Some(live) = self.window_client_mut() {
                 let _ = live.driver.fetch_direct_topic_revenue(chat_id, topic_id);
             }
             self.open_remove_fee_for(user_id, Some((chat_id, topic_id)), cx);
@@ -293,7 +293,7 @@ impl QuillApp {
                     tr(keys::BOX_REMOVE),
                 ),
             };
-            let userpic = this.session().and_then(|s| {
+            let userpic = this.window_session().and_then(|s| {
                 let topic = s.direct_topic(confirm.chat_id, confirm.topic_id)?;
                 Some(sender_userpic(s, topic.sender, 44.))
             });

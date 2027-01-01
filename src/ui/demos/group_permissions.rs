@@ -192,7 +192,7 @@ fn apply_group(session: &mut Session, sink: &Arc<MemorySink>, seq: &AtomicU64, c
 
 impl QuillApp {
     fn demo_permissions_fixture(&mut self, chat_id: i64) {
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_group(session, &self.demo_ui.sink, &self.demo_ui.seq, chat_id);
         }
@@ -289,7 +289,7 @@ impl QuillApp {
 
     fn apply_demo_update(&mut self, json: &str) {
         let sink: Arc<dyn DiagnosticSink> = self.demo_ui.sink.clone();
-        if let Some(session) = self.clients.demo.as_deref_mut()
+        if let Some(session) = self.clients.main_demo_mut()
             && let Some(owned) = copy_and_parse(json, &self.demo_ui.seq, &sink)
         {
             session.apply(owned);

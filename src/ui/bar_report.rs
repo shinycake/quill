@@ -227,7 +227,7 @@ impl QuillApp {
         if self.chat_ui.made_for() != Some(chat_id) || self.screen.chat_ui.bar_work.is_out() {
             return;
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             match start(&mut live.driver) {
                 Started::Out(work) => self.screen.chat_ui.bar_work = work,
                 Started::Refused => {
@@ -235,7 +235,7 @@ impl QuillApp {
                 }
                 Started::Nothing => {}
             }
-        } else if let Some(session) = self.clients.demo.as_deref_mut() {
+        } else if let Some(session) = self.window_demo_mut() {
             match kind {
                 BarKind::NotSpam => {
                     if let Some(chat) = session.chats.get_mut(&chat_id.0) {
@@ -250,7 +250,7 @@ impl QuillApp {
 
     /// Each window's frame: the answers of the bar's work.
     pub(super) fn pump_bar_work(&mut self, cx: &mut Context<Self>) {
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) else {
             self.screen.chat_ui.bar_work = BarWork::Idle;
             return;
         };
@@ -275,7 +275,7 @@ impl QuillApp {
             }
             (BarKind::Unarchive, BarEnd::Done) => {
                 let chat = self.chat_ui.made_for();
-                if let (Some(live), Some(chat)) = (self.clients.live.as_mut(), chat) {
+                if let (Some(live), Some(chat)) = (self.window_client_mut(), chat) {
                     let _ = live.driver.dismiss_chat_action_bar(chat);
                 }
             }

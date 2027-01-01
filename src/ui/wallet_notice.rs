@@ -56,7 +56,7 @@ impl QuillApp {
 
     /// The notice is open: derived from `TonWalletState::notice`.
     pub(in crate::ui) fn wallet_notice_open(&self) -> bool {
-        self.session()
+        self.window_session()
             .is_some_and(|session| session.ton_wallet.notice.is_some())
     }
 
@@ -72,7 +72,7 @@ impl QuillApp {
             });
         let this_surface = app
             .read(cx)
-            .session()
+            .window_session()
             .and_then(|session| session.ton_wallet.notice);
         app.update(cx, |_, cx| {
             let body = div()

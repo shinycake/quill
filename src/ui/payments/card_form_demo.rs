@@ -94,7 +94,7 @@ impl QuillApp {
     fn demo_payment_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mode = std::env::var("QUILL_DEMO_CARD").unwrap_or_default();
         let password = mode == "password";
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.main_demo_mut() {
             session.payments.checkout = quill::state::CheckoutForm::ready(
                 stripe_checkout(!password, password),
                 quill::state::PaymentRequest {

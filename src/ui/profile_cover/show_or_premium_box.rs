@@ -123,7 +123,7 @@ impl QuillApp {
     /// exceptions, as tdesktop saves it. "Show My Read Time": read dates
     /// are shown again (`updateHideReadTime(false)`).
     fn show_mine(&mut self, kind: ShowOrPremium, cx: &mut Context<Self>) {
-        let sent = match (kind, self.clients.live.as_mut()) {
+        let sent = match (kind, self.window_client_mut()) {
             (ShowOrPremium::LastSeen, Some(live)) => {
                 let everybody = PrivacyRuleDetail {
                     who: Some(PrivacyWho::Everybody),
@@ -136,7 +136,7 @@ impl QuillApp {
             }
             (ShowOrPremium::ReadTime, Some(live)) => Some(live.driver.set_read_date_privacy(true)),
             (ShowOrPremium::ReadTime, None) => {
-                if let Some(demo) = self.clients.demo.as_deref_mut() {
+                if let Some(demo) = self.window_demo_mut() {
                     demo.settings.read_date = ReadDate::Known(true);
                 }
                 None
@@ -190,7 +190,7 @@ impl QuillApp {
         };
         // Settled by this box's own request: an unrelated save of the same
         // rule (or an older failure) says nothing about it.
-        let settled = self.session().map(|session| {
+        let settled = self.window_session().map(|session| {
             if session.requests.failure(request).is_some() {
                 Some(false)
             } else if session.requests.get(request).is_some() {
@@ -223,7 +223,7 @@ impl QuillApp {
             let app = app.read(cx);
             let open = app.profile_cover.show_or_premium;
             let name = open
-                .and_then(|open| app.session()?.user(open.user_id))
+                .and_then(|open| app.window_session()?.user(open.user_id))
                 .map(|user| quill::lang::format::unmarked(&user.first_name))
                 .unwrap_or_default();
             (open, name)

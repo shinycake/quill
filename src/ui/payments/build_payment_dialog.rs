@@ -23,7 +23,7 @@ impl QuillApp {
             let dialog = dialog
                 .overlay(true)
                 .title(crate::ui::shell::dialog_title(this.checkout_title()));
-            let Some(session) = this.session() else {
+            let Some(session) = this.window_session() else {
                 return dialog.on_close(on_close.clone());
             };
             if session.payments.checkout.form().is_none()
@@ -108,7 +108,7 @@ impl QuillApp {
             tr(keys::PAYMENTS_CHECKOUT_TITLE)
         };
         let is_test = self
-            .session()
+            .window_session()
             .and_then(|session| session.payments.checkout.form())
             .is_some_and(|form| match &form.form_type {
                 PaymentFormTypeData::Regular(regular) => regular.invoice.is_test,
@@ -139,7 +139,7 @@ impl QuillApp {
                 .title(crate::ui::shell::dialog_title(tr(
                     keys::Q_MONEY_PAYMENT_RECEIPT,
                 )));
-            let session = this.session();
+            let session = this.window_session();
             let receipt = session.as_ref().and_then(|s| s.payments.receipt.data());
             let Some(receipt) = receipt else {
                 return dialog.on_close(on_close);
@@ -238,7 +238,7 @@ impl QuillApp {
                 .title(crate::ui::shell::dialog_title(tr(
                     keys::Q_MONEY_SUBSCRIPTIONS,
                 )));
-            let Some(session) = this.session() else {
+            let Some(session) = this.window_session() else {
                 return dialog.on_close(on_close);
             };
             let mut body = div().flex().flex_col().gap_3();
@@ -340,7 +340,7 @@ impl QuillApp {
         ) {
             return;
         }
-        let sent = self.clients.live.as_mut().map(|live| {
+        let sent = self.window_client_mut().map(|live| {
             live.driver.session.payments.subscriptions.open();
             live.driver.maybe_fetch_star_subscriptions()
         });
@@ -357,7 +357,7 @@ impl QuillApp {
 
     /// Slice `parity:bots-payment-recurring`: close the Subscriptions dialog.
     pub(in crate::ui) fn close_subscriptions(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.payments.subscriptions.close();
         }
         cx.notify();
@@ -367,10 +367,10 @@ impl QuillApp {
     /// `getStarSubscriptions` page.
     fn subscriptions_more(&mut self, cx: &mut Context<Self>, scrolled: bool) {
         // Paging needs a live connection; a demo session has nothing to ask.
-        if self.clients.live.as_ref().is_none() {
+        if self.window_client().is_none() {
             return;
         }
-        let Some(payments) = self.session().map(|s| &s.payments) else {
+        let Some(payments) = self.window_session().map(|s| &s.payments) else {
             return;
         };
         if !payments.subscriptions.is_open()
@@ -391,9 +391,7 @@ impl QuillApp {
             return;
         }
         let sent = self
-            .clients
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.fetch_more_star_subscriptions());
         if !matches!(sent, Some(Ok(_))) {
             self.set_note(StatusNote::error(tr(
@@ -407,7 +405,7 @@ impl QuillApp {
     /// for inline confirmation first (`editStarSubscription` is a real
     /// money action).
     pub(in crate::ui) fn ask_cancel_subscription(&mut self, id: String, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.payments.subscriptions.ask_cancel(id);
         }
         cx.notify();
@@ -416,7 +414,7 @@ impl QuillApp {
     /// Slice `parity:bots-payment-recurring`: "Yes, cancel" —
     /// `editStarSubscription` with `is_canceled: true`.
     pub(in crate::ui) fn confirm_cancel_subscription(&mut self, cx: &mut Context<Self>) {
-        let id = self.session().and_then(|s| {
+        let id = self.window_session().and_then(|s| {
             s.payments
                 .subscriptions
                 .cancel_confirm()
@@ -425,7 +423,7 @@ impl QuillApp {
         let Some(id) = id else {
             return;
         };
-        let sent = self.clients.live.as_mut().map(|live| {
+        let sent = self.window_client_mut().map(|live| {
             live.driver.session.payments.subscriptions.clear_confirm();
             live.driver.edit_star_subscription(&id, true)
         });
@@ -440,7 +438,7 @@ impl QuillApp {
     /// Slice `parity:bots-payment-recurring`: "Keep" — dismiss the inline
     /// cancel confirmation without touching the subscription.
     pub(in crate::ui) fn dismiss_cancel_confirm(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver.session.payments.subscriptions.clear_confirm();
         }
         cx.notify();
@@ -450,9 +448,7 @@ impl QuillApp {
     /// `editStarSubscription` with `is_canceled: false`.
     pub(in crate::ui) fn reenable_subscription(&mut self, id: String, cx: &mut Context<Self>) {
         let sent = self
-            .clients
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.edit_star_subscription(&id, false));
         if !matches!(sent, Some(Ok(_))) {
             self.set_note(StatusNote::error(tr(keys::Q_MONEY_COULD_NOT_RE_ENABLE_THE)));
@@ -465,9 +461,7 @@ impl QuillApp {
     /// the user needs to rejoin (the type's `can_reuse` is true).
     pub(in crate::ui) fn rejoin_subscription(&mut self, id: String, cx: &mut Context<Self>) {
         let sent = self
-            .clients
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.reuse_star_subscription(&id));
         if !matches!(sent, Some(Ok(_))) {
             self.set_note(StatusNote::error(tr(

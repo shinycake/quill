@@ -42,7 +42,7 @@ impl QuillApp {
     /// Browse Gifts shows in your own box and in a channel you may send
     /// gifts to (tdesktop `BrowseShownValue`).
     fn qr_gifts_browse(&self) -> Option<ChatId> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         let peer = self
             .peer_qr
             .open
@@ -66,7 +66,7 @@ impl QuillApp {
         match panel {
             QrPanel::Colors | QrPanel::Emoji => panel_height(width),
             QrPanel::Gifts => {
-                let Some(session) = self.session() else {
+                let Some(session) = self.window_session() else {
                     return panel_height(width);
                 };
                 let gifts = &session.users_state.peer_qr.gifts;
@@ -87,7 +87,7 @@ impl QuillApp {
         width: f64,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return div().into_any_element();
         };
         let gifts = &session.users_state.peer_qr.gifts;

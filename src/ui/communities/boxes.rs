@@ -61,7 +61,7 @@ impl QuillApp {
     pub(super) fn community_chat_avatar(&self, chat_id: i64, title: &str, size: f32) -> AnyElement {
         let roots = self.media_display_roots();
         let photo = self
-            .session()
+            .window_session()
             .and_then(|s| s.chat_photo_path(quill::ids::ChatId(chat_id)))
             .and_then(|path| sandboxed_display_path(path, &roots));
         crate::ui::chat_row::chat_avatar(title, photo.as_deref(), size).into_any_element()
@@ -70,7 +70,7 @@ impl QuillApp {
     pub(super) fn community_user_avatar(&self, user_id: i64, name: &str, size: f32) -> AnyElement {
         let roots = self.media_display_roots();
         let photo = self
-            .session()
+            .window_session()
             .and_then(|s| s.user_photo_path(user_id))
             .and_then(|path| sandboxed_display_path(path, &roots));
         crate::ui::chat_row::chat_avatar(name, photo.as_deref(), size).into_any_element()
@@ -138,7 +138,7 @@ impl QuillApp {
             };
             let kind = this.community_chat_kind(chat_id);
             let joined: Vec<(i64, String)> = this
-                .session()
+                .window_session()
                 .and_then(|s| {
                     let ids = s.communities.joined.data()?;
                     Some(
@@ -151,10 +151,10 @@ impl QuillApp {
                 })
                 .unwrap_or_default();
             let loading = this
-                .session()
+                .window_session()
                 .is_some_and(|s| s.communities.joined.is_loading());
             let joined_error = this
-                .session()
+                .window_session()
                 .and_then(|s| s.communities.joined.error().map(str::to_string));
             let muted = cx.theme().muted_foreground;
             let mut body = div()
@@ -215,7 +215,7 @@ impl QuillApp {
                                 .label(tr(keys::Q_CHAT_RETRY))
                                 .small()
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    if let Some(live) = this.clients.live.as_mut()
+                                    if let Some(live) = this.window_client_mut()
                                         && let Err(err) = live.driver.fetch_joined_communities()
                                     {
                                         this.set_note(crate::ui::status_note::StatusNote::error(
@@ -258,7 +258,7 @@ impl QuillApp {
         let ok_app = app.clone();
         app.update(cx, |this, cx| {
             let dialog = dialog.overlay(true).w(px(BOX_WIDTH));
-            let session = this.session();
+            let session = this.window_session();
             let (hidden, busy, confirm) = match &this.admin.community.flow.open {
                 Some(CommunityBox::Visibility { hidden, ask, .. }) => {
                     (*hidden, ask.busy(session), tr(keys::COMMUNITY_ADD_TO))
@@ -351,7 +351,7 @@ impl QuillApp {
     /// whether the confirm is destructive, and whether its request is in
     /// flight.
     fn community_confirm_copy(&self) -> Option<(Option<String>, String, String, bool, bool)> {
-        let session = self.session();
+        let session = self.window_session();
         Some(match self.admin.community.flow.open.as_ref()? {
             CommunityBox::ConfirmAdd { chat_id, ask, .. } => (
                 Some(tr(keys::COMMUNITY_ADD_TO).to_string()),

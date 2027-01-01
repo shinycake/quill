@@ -101,11 +101,11 @@ impl GroupTypeBox {
     pub(super) fn status(&self, app: &QuillApp, facts: &TypeBoxFacts, cx: &App) -> LinkLine {
         let text = self.link_text(cx);
         let verdict = app
-            .session()
+            .window_session()
             .and_then(|s| s.group_username_verdict(facts.chat_id, &text))
             .map(|result| check_outcome(result, &text, &facts.editable));
         let failed = app
-            .session()
+            .window_session()
             .is_some_and(|s| s.group_username_check_failed(facts.chat_id, &text));
         match link_status(&text, &facts.editable, verdict) {
             LinkLine::Empty if matches!(self.link, LinkCheck::Refused { .. }) => {
@@ -148,7 +148,7 @@ impl QuillApp {
 
     pub(super) fn group_type_facts(&self) -> Option<TypeBoxFacts> {
         let (chat_id, setup) = self.group_type_chat()?;
-        let session = self.session()?;
+        let session = self.window_session()?;
         let chat = session.chats.get(&chat_id.0)?;
         let current = session.group_type_current(chat_id);
         let state = &session.groups.group_type;
@@ -177,7 +177,7 @@ impl QuillApp {
             return;
         };
         let chat_id = edit.chat_id;
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let draft = edit
@@ -204,10 +204,10 @@ impl QuillApp {
         })
         .detach();
         // A refusal of an earlier visit does not show in this one.
-        if let Some(session) = self.session_mut() {
+        if let Some(session) = self.window_session_mut() {
             session.groups.group_type.toggle_error = None;
         }
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.fetch_chat_invite_links(chat_id);
             if supergroup {
                 let _ = live.driver.fetch_chat_invite_link_counts(chat_id);
@@ -229,7 +229,7 @@ impl QuillApp {
         {
             edit.sub = crate::ui::group_edit_box::EditSub::None;
         }
-        if let Some(session) = self.session_mut() {
+        if let Some(session) = self.window_session_mut() {
             session.groups.group_type.toggle_error = None;
         }
         cx.notify();
@@ -277,7 +277,7 @@ impl QuillApp {
         let Some((chat_id, _)) = self.group_type_chat() else {
             return;
         };
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let _ = live.driver.check_group_username(chat_id, &text);
         }
         cx.notify();
@@ -288,9 +288,7 @@ impl QuillApp {
     /// slowly TDLib answered. True when it did something.
     pub(in crate::ui) fn drain_public_link_freed(&mut self, cx: &mut Context<Self>) -> bool {
         let freed = self
-            .clients
-            .live
-            .as_mut()
+            .window_client_mut()
             .is_some_and(|live| live.driver.session.take_public_link_freed());
         if freed {
             self.recheck_group_type_link(cx);
@@ -320,7 +318,7 @@ impl QuillApp {
             return;
         };
         if public && facts.public_blocked {
-            let unavailable = self.session().is_some_and(|s| {
+            let unavailable = self.window_session().is_some_and(|s| {
                 s.groups
                     .group_type
                     .public_unavailable
@@ -388,11 +386,11 @@ impl QuillApp {
             return;
         }
         let current = self
-            .session()
+            .window_session()
             .map(|s| s.group_type_current(facts.chat_id))
             .unwrap_or_default();
         let links = self
-            .session()
+            .window_session()
             .map_or(0, |s| s.chat_active_invite_link_count(facts.chat_id));
         let wanted = type_box.draft.request_to_join;
         let request_changed = wanted != current.request_to_join;
@@ -418,7 +416,7 @@ impl QuillApp {
         let (Some(facts), Some(type_box), Some(session)) = (
             self.group_type_facts(),
             self.group_type_box(),
-            self.session(),
+            self.window_session(),
         ) else {
             return false;
         };

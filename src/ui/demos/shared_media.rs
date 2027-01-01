@@ -288,7 +288,7 @@ impl QuillApp {
     ) {
         let sink: std::sync::Arc<dyn DiagnosticSink> = self.demo_ui.sink.clone();
         let tab = demo_tab();
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.main_demo_mut() {
             let seq = AtomicU64::new(session.last_seq);
             let user = json!({ "@type": "updateUser", "user": { "@type": "user", "id": CHAT,
                 "first_name": "Ada", "last_name": "Lovelace", "usernames": null,
@@ -367,7 +367,7 @@ impl QuillApp {
         cx: &mut gpui_kit::Context<Self>,
     ) {
         let sink: std::sync::Arc<dyn DiagnosticSink> = self.demo_ui.sink.clone();
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.main_demo_mut() {
             let seq = AtomicU64::new(session.last_seq);
             session.media.shared_media.select_tab(tab);
             fill_tab(session, &sink, &seq, tab, messages);

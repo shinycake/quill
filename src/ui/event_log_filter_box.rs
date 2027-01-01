@@ -89,7 +89,7 @@ impl QuillApp {
 
     /// The Filter button: open the box over what the chat filters by now.
     pub(super) fn open_event_log_filter(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let stored = session.groups.event_log_filter(chat_id.0);
@@ -139,7 +139,7 @@ impl QuillApp {
         else {
             return;
         };
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             live.driver
                 .set_chat_event_log_filter(chat_id, choice.categories, choice.admins);
         }
@@ -258,7 +258,7 @@ impl QuillApp {
         for user_id in open.admins.iter().copied() {
             let name = self.group_call_participant_name(&MessageSender::User { user_id });
             let photo = self
-                .session()
+                .window_session()
                 .and_then(|session| session.user_photo_path(user_id))
                 .map(std::path::PathBuf::from);
             admins = admins.child(

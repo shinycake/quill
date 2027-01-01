@@ -141,7 +141,7 @@ impl QuillApp {
                 if matches!(event, SliderEvent::Release(_)) {
                     self.index_sliders.storage = StorageDrag::Settled;
                     self.apply_storage_sliders(cx);
-                } else if let Some(account) = self.session().map(|s| s.account.clone()) {
+                } else if let Some(account) = self.window_session().map(|s| s.account.clone()) {
                     let (size, keep) = self.storage_slider_limits(cx);
                     self.index_sliders.storage = StorageDrag::Moved {
                         account,

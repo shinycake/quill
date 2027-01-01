@@ -42,7 +42,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let lookup = LookupSpec::new(entity, owner_name, owner_chat, copy_text);
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && live.driver.request_collectible_info(lookup).is_err()
         {
             self.set_note(StatusNote::error(tr(
@@ -60,13 +60,13 @@ impl QuillApp {
     /// tap is not silently dead.
     pub(super) fn pump_collectible_info(&mut self, cx: &mut Context<Self>) {
         let failed = self
-            .session()
+            .window_session()
             .and_then(|s| s.payments.hub.collectible.as_ref())
             .is_some_and(|lookup| lookup.failure().is_some());
         if !failed {
             return;
         }
-        let Some(live) = self.clients.live.as_mut() else {
+        let Some(live) = self.window_client_mut() else {
             return;
         };
         let Some(lookup) = live.driver.session.payments.hub.collectible.take() else {
@@ -93,7 +93,8 @@ impl QuillApp {
     }
 
     fn session_hub_mut(&mut self) -> Option<&mut quill::premium_hub::PremiumHub> {
-        self.session_mut().map(|session| &mut session.payments.hub)
+        self.window_session_mut()
+            .map(|session| &mut session.payments.hub)
     }
 
     /// The copy button and the header: tdesktop's `copyCallback`.
@@ -124,7 +125,7 @@ impl QuillApp {
             });
         app.update(cx, |this, cx| {
             let Some(lookup) = this
-                .session()
+                .window_session()
                 .and_then(|s| s.payments.hub.collectible.clone())
             else {
                 return dialog.on_close(on_close);
@@ -135,7 +136,7 @@ impl QuillApp {
             let formatted = format_entity(lookup.kind, &lookup.entity);
             let photo = lookup.owner_chat.and_then(|chat| {
                 let roots = this.media_display_roots();
-                this.session()
+                this.window_session()
                     .and_then(|s| s.chat_photo_path(chat))
                     .and_then(|path| quill::local_path::sandboxed_display_path(path, &roots))
             });
@@ -270,7 +271,7 @@ crate::ui::shell::register_dialogs! {
     CollectibleInfo => DialogSpec::new(
         4025,
         |app| {
-            app.session().is_some_and(|s| {
+            app.window_session().is_some_and(|s| {
                 s.payments
                     .hub
                     .collectible

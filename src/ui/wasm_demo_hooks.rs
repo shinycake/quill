@@ -269,7 +269,7 @@ impl QuillApp {
     /// Removes the scripted reply message from Maya's chat so loop restarts
     /// replay `TypeReply -> SubmitReply` cleanly without accumulation.
     fn clear_demo_reply_message(&mut self) {
-        let Some(session) = self.clients.demo.as_deref_mut() else {
+        let Some(session) = self.clients.main_demo_mut() else {
             return;
         };
         let has_reply = session
@@ -356,7 +356,7 @@ impl QuillApp {
         } else {
             text
         };
-        if let Some(session) = self.clients.demo.as_deref_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             let already_present = session
                 .histories
                 .get(&MAYA)

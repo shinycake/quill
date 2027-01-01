@@ -28,7 +28,7 @@ impl QuillApp {
             return;
         };
         let running = self
-            .session()
+            .window_session()
             .and_then(|s| s.payments.marketplace_gift.as_ref())
             .filter(|g| g.is_loading() || g.is_sending())
             .map(|g| g.chat_id);
@@ -46,7 +46,7 @@ impl QuillApp {
         // (the window, the chat left or blocked): a failure that landed
         // meanwhile shows.
         let resume = self.payments.marketplace.resumes(
-            self.session()
+            self.window_session()
                 .and_then(|s| s.payments.marketplace_gift.as_ref()),
         );
         if self.payments.marketplace.open_for(chat, resume) {
@@ -54,14 +54,12 @@ impl QuillApp {
         }
         if running.is_some() {
             // The box is shown again over the purchase it closed on.
-            if let Some(live) = self.clients.live.as_mut()
+            if let Some(live) = self.window_client_mut()
                 && let Some(gift) = live.driver.session.payments.marketplace_gift.as_mut()
             {
                 gift.reopen();
             } else if let Some(gift) = self
-                .clients
-                .demo
-                .as_deref_mut()
+                .window_demo_mut()
                 .and_then(|session| session.payments.marketplace_gift.as_mut())
             {
                 gift.reopen();
@@ -75,14 +73,12 @@ impl QuillApp {
     /// its outcome in a notice.
     fn close_marketplace_box(&mut self) {
         self.payments.marketplace.close();
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && let Some(gift) = live.driver.session.payments.marketplace_gift.as_mut()
         {
             gift.close();
         } else if let Some(gift) = self
-            .clients
-            .demo
-            .as_deref_mut()
+            .window_demo_mut()
             .and_then(|session| session.payments.marketplace_gift.as_mut())
         {
             gift.close();
@@ -103,7 +99,7 @@ impl QuillApp {
     /// The Send Gift box's recipient, as the chat a purchase for it goes
     /// to (a user's private chat has the user's id).
     pub(super) fn send_gift_recipient_chat(&self) -> Option<ChatId> {
-        let send = &self.session()?.payments.gifts_manage.send;
+        let send = &self.window_session()?.payments.gifts_manage.send;
         let recipient = send.recipient().filter(|_| send.is_open())?;
         Some(match recipient.sender {
             MessageSender::User { user_id } => ChatId(user_id),
@@ -121,7 +117,7 @@ impl QuillApp {
             .to_string();
         // Each cause says its own reason: no chat to buy for, no connection
         // (a demo, or signed out), a request that could not be sent.
-        let asked = match (self.payments.marketplace.chat(), self.clients.live.as_mut()) {
+        let asked = match (self.payments.marketplace.chat(), self.window_client_mut()) {
             (None, _) => Err(tr(keys::Q_OPS_CHOOSE_A_PRIVATE_CHAT_OR)),
             (Some(_), None) => Err(tr(keys::Q_MONEY_BUYING_GIFTS_NEEDS_A_SIGNED)),
             (Some(chat), Some(live)) => live
@@ -151,10 +147,12 @@ impl QuillApp {
             // a purchase of another chat or an earlier box never shows here.
             let draft = this.payments.marketplace.draft().cloned();
             let gift = this
-                .session()
+                .window_session()
                 .and_then(|s| s.payments.marketplace_gift.clone())
                 .filter(|gift| draft.as_ref().is_some_and(|d| d.shows(gift)));
-            let limit = this.session().and_then(|s| s.payments.gift_text_length_max);
+            let limit = this
+                .window_session()
+                .and_then(|s| s.payments.gift_text_length_max);
             let marketplace_private = this.payments.marketplace.draft().is_none_or(|d| d.private);
             let busy = gift
                 .as_ref()
@@ -235,7 +233,7 @@ impl QuillApp {
                                 .selected(gift.price() == Some(price))
                                 .disabled(busy || gift.is_completed())
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    if let Some(live) = this.clients.live.as_mut()
+                                    if let Some(live) = this.window_client_mut()
                                         && let Some(g) =
                                             live.driver.session.payments.marketplace_gift.as_mut()
                                     {
@@ -314,7 +312,7 @@ impl QuillApp {
                                         this.payments.marketplace.draft().is_none_or(|d| d.private);
                                     // A refusal says why in the purchase's note.
                                     this.payments.marketplace.set_error(None);
-                                    if let Some(live) = this.clients.live.as_mut() {
+                                    if let Some(live) = this.window_client_mut() {
                                         let _ = live
                                             .driver
                                             .buy_marketplace_gift(price, &comment, private);

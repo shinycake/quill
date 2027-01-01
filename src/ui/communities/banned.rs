@@ -44,7 +44,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && let Err(err) = live
                 .driver
                 .fetch_community_banned_members(community_id, "", false)
@@ -85,7 +85,7 @@ impl QuillApp {
             .flow
             .banned_view
             .of(community_id, query);
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && let Err(err) = live
                 .driver
                 .fetch_community_banned_members(community_id, query, false)
@@ -107,7 +107,7 @@ impl QuillApp {
         let community_id = *community_id;
         let query = search.read(cx).value().to_string();
         let Some(state) = self
-            .session()
+            .window_session()
             .and_then(|s| s.communities.banned_members(community_id))
             .filter(|state| state.query == query)
         else {
@@ -128,7 +128,7 @@ impl QuillApp {
         {
             return;
         }
-        if let Some(live) = self.clients.live.as_mut()
+        if let Some(live) = self.window_client_mut()
             && let Err(err) = live
                 .driver
                 .fetch_community_banned_members(community_id, &query, true)
@@ -144,7 +144,7 @@ impl QuillApp {
         member: CommunityMember,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.clients.live.as_mut() {
+        if let Some(live) = self.window_client_mut() {
             let sent = live.driver.unban_community_member(community_id, member);
             self.community_step_went(Some(community_id), sent);
         }
@@ -235,7 +235,7 @@ impl QuillApp {
             let query = search.read(cx).value().to_string();
 
             let state = this
-                .session()
+                .window_session()
                 .and_then(|s| s.communities.banned_members(community_id))
                 .filter(|state| state.query == query);
             let members: Vec<ParsedCommunityBannedMember> = state
@@ -265,7 +265,7 @@ impl QuillApp {
 
             for entry in &members {
                 let member = CommunityMember::from(entry.member);
-                let unbanning = this.session().is_some_and(|s| {
+                let unbanning = this.window_session().is_some_and(|s| {
                     s.communities.sent.any(|(cid, purpose)| {
                         *cid == community_id
                             && matches!(

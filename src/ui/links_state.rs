@@ -175,7 +175,7 @@ impl crate::ui::on_screen::Farewell for LinkUi {
         cx: &mut gpui_kit::Context<QuillApp>,
     ) {
         if app
-            .session()
+            .main_session()
             .is_some_and(|session| session.settings.language_link.is_some())
         {
             app.close_language_box(cx);
@@ -185,7 +185,7 @@ impl crate::ui::on_screen::Farewell for LinkUi {
         // still resolving, popped up on the switch back (`pump_deep_link`).
         // Kit `close_all_dialogs` runs no `on_close`, so the invite's
         // cancel never runs on a switch.
-        if let Some(session) = app.session_mut() {
+        if let Some(session) = app.main_session_mut() {
             session.chats_state.end_deep_link_flow();
         }
     }

@@ -13,9 +13,11 @@ use quill::quick_action::{QuickAction, QuickEffect};
 impl QuillApp {
     /// Settings: "Double-click a message to" Reply / React.
     pub(super) fn quick_action_radios(&self, cx: &mut Context<Self>) -> AnyElement {
-        let current = self.session().map_or_else(QuickAction::default, |s| {
-            s.settings.media_prefs.quick_action
-        });
+        let current = self
+            .window_session()
+            .map_or_else(QuickAction::default, |s| {
+                s.settings.media_prefs.quick_action
+            });
         div()
             .id("media-pref-quick-action")
             .flex()
@@ -60,7 +62,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(session) = self.session() else {
+        let Some(session) = self.window_session() else {
             return;
         };
         let sent = session

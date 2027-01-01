@@ -30,7 +30,7 @@ impl QuillApp {
     /// loading, loaded, or failed with a note to show.
     pub(super) fn payment_dialog_visible(&self) -> bool {
         self.payments.dialog.is_some()
-            && self.session().is_some_and(|s| {
+            && self.window_session().is_some_and(|s| {
                 s.payments.checkout.form().is_some()
                     || s.payments.checkout.is_loading()
                     || s.payments.checkout.note().is_some()
@@ -55,9 +55,7 @@ impl QuillApp {
         // a payment waits on its verification step, leaves the checkout
         // on screen as it was.
         let sent = self
-            .clients
-            .live
-            .as_mut()
+            .window_client_mut()
             .map(|live| live.driver.send_payment_form_request(invoice));
         match sent {
             Some(Ok(_)) => self.open_payment_dialog(window, cx),
@@ -111,7 +109,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let pack = self
-            .session()
+            .window_session()
             .and_then(|s| s.payments.star_packs.options.items().get(index).cloned());
         match pack {
             Some(pack) => self.start_invoice_checkout(stars_pack_invoice(&pack), window, cx),
@@ -131,7 +129,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (recipient, limit) = match self.session() {
+        let (recipient, limit) = match self.window_session() {
             Some(session) => (
                 session.payments.gifts_manage.send.recipient().cloned(),
                 session.payments.gift_text_length_max,
@@ -168,7 +166,7 @@ impl QuillApp {
             return;
         };
         // Its payment is out, or done: the giveaway is not bought twice.
-        let settled = self.session().is_some_and(|s| {
+        let settled = self.window_session().is_some_and(|s| {
             s.payments.giveaway_paying(draft.boosted_chat_id)
                 || s.payments
                     .giveaway
@@ -179,7 +177,7 @@ impl QuillApp {
             return;
         }
         let options = self
-            .session()
+            .window_session()
             .map(|s| s.payments.giveaway.options.clone())
             .unwrap_or_default();
         let note = match draft.validate(quill::local_time::now_unix() as i32) {
@@ -201,7 +199,7 @@ impl QuillApp {
     /// "Pay" on a form paid in Stars (`paymentFormTypeStars`): the Stars
     /// come from the balance, so there are no credentials.
     pub(super) fn submit_stars_payment(&mut self, cx: &mut Context<Self>) {
-        let snapshot = self.session().map(|session| {
+        let snapshot = self.window_session().map(|session| {
             (
                 session.payments.checkout.form().cloned(),
                 session.payments.checkout.invoice().cloned(),
@@ -214,7 +212,7 @@ impl QuillApp {
         if !matches!(form.form_type, PaymentFormTypeData::Stars { .. }) {
             return;
         }
-        let sent = self.clients.live.as_mut().map(|live| {
+        let sent = self.window_client_mut().map(|live| {
             live.driver.session.payments.checkout.set_note(None);
             live.driver.submit_payment_form(
                 &request.invoice,

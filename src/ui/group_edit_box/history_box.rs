@@ -53,7 +53,10 @@ impl QuillApp {
     /// The value the row showed when the box opened.
     fn history_box_saved(&self) -> Option<bool> {
         let edit = self.group_edit_box()?;
-        let control = self.session()?.group_admin_controls(edit.chat_id).history?;
+        let control = self
+            .window_session()?
+            .group_admin_controls(edit.chat_id)
+            .history?;
         Some(edit.history_visible.unwrap_or(control.visible))
     }
 
@@ -108,7 +111,7 @@ impl QuillApp {
             };
             let basic_group = this
                 .group_edit_box()
-                .and_then(|edit| this.session()?.chats.get(&edit.chat_id.0))
+                .and_then(|edit| this.window_session()?.chats.get(&edit.chat_id.0))
                 .is_some_and(|chat| matches!(chat.kind, ChatKind::BasicGroup { .. }));
             let muted = cx.theme().muted_foreground;
             let about = |text: &'static str| div().text_xs().text_color(muted).child(text);

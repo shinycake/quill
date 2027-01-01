@@ -199,7 +199,10 @@ impl QuillApp {
             return;
         };
         self.screen.payments.limit_toast = None;
-        let Some(toast) = self.session().and_then(|s| limit_toast_text(s, kind)) else {
+        let Some(toast) = self
+            .window_session()
+            .and_then(|s| limit_toast_text(s, kind))
+        else {
             return;
         };
         let app = cx.entity().downgrade();
@@ -230,7 +233,7 @@ impl QuillApp {
     /// After "Add to GIFs" on a full list: TDLib dropped the oldest GIF,
     /// and tdesktop tells a free account so (`Stickers::addSavedGif`).
     pub(in crate::ui) fn note_gif_replaced(&mut self, cx: &mut Context<Self>) {
-        let full = self.session().is_some_and(|s| {
+        let full = self.window_session().is_some_and(|s| {
             !s.my_is_premium()
                 && s.stickers.gifs.loaded()
                 && saved_list_full(
@@ -246,7 +249,7 @@ impl QuillApp {
     /// After "Add to Favorites" on a full list (tdesktop
     /// `Stickers::checkFavedLimit`): the same toast for stickers.
     pub(in crate::ui) fn note_faved_replaced(&mut self, file_id: FileId, cx: &mut Context<Self>) {
-        let full = self.session().is_some_and(|s| {
+        let full = self.window_session().is_some_and(|s| {
             let favorites = &s.stickers.stickers.favorites;
             !s.my_is_premium()
                 && !favorites.iter().any(|sticker| sticker.file_id == file_id)
@@ -265,7 +268,7 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let session = self.session()?;
+        let session = self.window_session()?;
         if session.my_is_premium() || !session.premium_possible() {
             return None;
         }
