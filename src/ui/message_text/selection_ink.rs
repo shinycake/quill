@@ -97,6 +97,12 @@ pub(super) fn ink_on(fill: Hsla) -> Hsla {
         .unwrap_or_else(|| usual.into())
 }
 
+/// The color of the text around what is built now; `None` outside a bubble,
+/// where it is the theme's.
+pub(super) fn text() -> Option<Hsla> {
+    SURFACE.with(Cell::get).map(|surface| surface.text)
+}
+
 /// Whether what is built now is in an outgoing bubble.
 pub(super) fn outgoing() -> bool {
     SURFACE

@@ -60,6 +60,7 @@ mod acks;
 mod album_preview;
 pub use album_preview::{AlbumPreview, preview_picture};
 pub mod answers;
+mod article;
 mod bot_stop;
 mod business_bot_bar;
 mod call_progress;
@@ -227,6 +228,7 @@ mod web_app_types;
 
 pub use account_notices::*;
 pub use acks::{Answer, RequestAcks};
+pub(crate) use article::carries_file;
 pub use bot_stop::BotStopStage;
 pub use call_progress::{CallProgress, CallReady};
 pub use call_rejoin::*;

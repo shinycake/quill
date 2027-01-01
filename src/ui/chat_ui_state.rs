@@ -134,6 +134,9 @@ pub(crate) struct ChatUi {
     /// `Factcheck::expanded`, held by the view's own message element): each
     /// window has its own, and a chat change starts them collapsed.
     pub(super) fact_check_expanded: std::collections::HashSet<i64>,
+    /// The picture each slideshow of this chat's articles (and of a page
+    /// read over it) is on.
+    pub(super) article_slides: super::article_media::ArticleSlides,
     /// Where the last jump-down press towards unread messages got to.
     pub(super) unread_seek: super::conversation::unread_jump::UnreadSeek,
     /// The copy menu of a phone number, card number or date.

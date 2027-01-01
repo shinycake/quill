@@ -556,12 +556,21 @@ pub(super) fn reveal_fade(key: RevealKey) -> Option<f32> {
     (t < 1.).then_some(1. - t)
 }
 
-/// The reveal key of a message's media spoiler (photo, video or GIF).
+/// The reveal key of a message's media spoiler (photo, video or GIF). An
+/// article's item goes by its file under its article's first id: an edit
+/// may put another covered picture in its place.
 pub(super) fn media_key(
     chat_id: quill::ids::ChatId,
     message_id: quill::ids::MessageId,
+    content: &quill::telegram::envelope::MessageContent,
 ) -> RevealKey {
-    (chat_id.0, message_id.0 as u64, u64::MAX, false)
+    match quill::rich::item_of_id(message_id).zip(quill::rich::item_file(content)) {
+        Some(((owner, _), file)) => {
+            let article = owner.item_id(0).0 as u64;
+            (chat_id.0, article, u64::from(file.0.unsigned_abs()), false)
+        }
+        None => (chat_id.0, message_id.0 as u64, u64::MAX, false),
+    }
 }
 
 /// A media spoiler's cover while it shows.

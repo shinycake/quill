@@ -146,6 +146,19 @@ fn message_locations(content: &MessageContent) -> Vec<GeoLocation> {
 }
 
 impl Session {
+    /// The places the open view draws: its messages', their articles' and
+    /// the open Instant View page's.
+    fn view_locations(&self) -> impl Iterator<Item = GeoLocation> {
+        let page = self.messages.instant_view.iter();
+        self.view_messages()
+            .flat_map(|message| crate::rich::with_article_items(&message.content))
+            .chain(
+                page.flat_map(|page| crate::rich::article_items(&page.rich.blocks))
+                    .map(|item| &item.content),
+            )
+            .flat_map(message_locations)
+    }
+
     /// Places in the open chat whose tile was not asked for yet, with the
     /// chat (TDLib wants it for rate limiting).
     pub fn map_thumbs_to_request(&self) -> Vec<(MapKey, ChatId)> {
@@ -153,12 +166,10 @@ impl Session {
             return Vec::new();
         };
         let mut wanted: Vec<MapKey> = Vec::new();
-        for message in self.view_messages() {
-            for location in message_locations(&message.content) {
-                let key = MapKey::of(&location);
-                if !self.media.map_thumbs.has_asked(&key) && !wanted.contains(&key) {
-                    wanted.push(key);
-                }
+        for location in self.view_locations() {
+            let key = MapKey::of(&location);
+            if !self.media.map_thumbs.has_asked(&key) && !wanted.contains(&key) {
+                wanted.push(key);
             }
         }
         wanted.into_iter().map(|key| (key, chat_id)).collect()
@@ -167,14 +178,12 @@ impl Session {
     /// Tile files of the open chat that still need downloading.
     pub(crate) fn map_thumb_file_ids_to_download(&self) -> Vec<FileId> {
         let mut ids = Vec::new();
-        for message in self.view_messages() {
-            for location in message_locations(&message.content) {
-                if let Some(file_id) = self.media.map_thumbs.file_id(&location)
-                    && self.should_download(FileId(file_id))
-                    && !ids.contains(&FileId(file_id))
-                {
-                    ids.push(FileId(file_id));
-                }
+        for location in self.view_locations() {
+            if let Some(file_id) = self.media.map_thumbs.file_id(&location)
+                && self.should_download(FileId(file_id))
+                && !ids.contains(&FileId(file_id))
+            {
+                ids.push(FileId(file_id));
             }
         }
         ids

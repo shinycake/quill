@@ -496,6 +496,7 @@ impl QuillApp {
                     &seen,
                     false,
                     font,
+                    None,
                     cx,
                 ));
         if collapsed {
@@ -559,6 +560,7 @@ impl QuillApp {
                     &seen,
                     false,
                     font,
+                    None,
                     cx,
                 ))
                 .into_any_element(),

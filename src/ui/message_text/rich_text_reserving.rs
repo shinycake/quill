@@ -108,7 +108,7 @@ pub(in crate::ui) fn rich_text_full_width(
 
 /// One text of a rich message's block: its runs get reveal keys of their
 /// own, since a message has many such texts and a spoiler reveals alone.
-pub(super) fn rich_part_line(
+pub(in crate::ui) fn rich_part_line(
     part: RichPart<'_>,
     text: &str,
     entities: &[TextEntity],
@@ -139,11 +139,11 @@ pub(super) fn rich_part_line(
 /// Which text of a rich message this is: a block, and within it a list item
 /// or the header or body of a collapsible block.
 #[derive(Clone, Copy)]
-pub(super) struct RichPart<'a> {
+pub(in crate::ui) struct RichPart<'a> {
     /// The message's count of texts painted so far: their reading order.
-    pub(super) pieces: &'a Cell<u64>,
-    pub(super) block: usize,
-    pub(super) part: usize,
+    pub(in crate::ui) pieces: &'a Cell<u64>,
+    pub(in crate::ui) block: usize,
+    pub(in crate::ui) part: usize,
 }
 
 impl RichPart<'_> {
@@ -887,6 +887,9 @@ pub(in crate::ui) fn message_rich_block(
     loading_full: bool,
     // Settings → Appearance: message font size.
     font: Pixels,
+    // The article's drawn media (`article_media`); `None` shows the words
+    // its media blocks carry instead.
+    mut art: Option<crate::ui::article_media::ArticleArt>,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     let row_id = msg_key.1;
@@ -897,6 +900,12 @@ pub(in crate::ui) fn message_rich_block(
         .gap_2();
     let pieces = Cell::new(0);
     for (index, block) in rich.blocks.iter().enumerate() {
+        if let (RichBlock::WithMedia(block), Some(art)) = (block, art.as_mut()) {
+            stack = stack.child(crate::ui::article_media::media_block_element(
+                &pieces, index, block, art, msg_key, revealed, font, cx,
+            ));
+            continue;
+        }
         if let Some(child) = rich_block_element(
             &pieces, index, block, msg_key, chat_id, message_id, revealed, font, cx,
         ) {

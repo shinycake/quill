@@ -4,7 +4,7 @@
 
 use super::windows::List;
 use super::{InlineVideos, Key, Slot, State};
-use quill::ids::ChatId;
+use quill::ids::{ChatId, FileId};
 use std::collections::HashMap;
 
 /// A clip asked to play by a click, whatever the autoplay settings.
@@ -75,6 +75,22 @@ impl InlineVideos {
     /// first), for sizes decoded elsewhere (`gif_clip`).
     pub(in crate::ui) fn scale(&self) -> f32 {
         self.with(|state| state.scale).unwrap_or(0.)
+    }
+
+    /// `key` stands for `file` from here on. An edit of an article may give
+    /// its place to another clip: the one that played there stops, and a
+    /// click on it asked nothing of the new one.
+    pub(in crate::ui) fn stand_for(&self, key: Key, file: FileId) {
+        let dropped = self.with(|state| {
+            let before = state.stands_for.insert(key, file);
+            if before.is_none_or(|before| before == file) {
+                return None;
+            }
+            state.on_demand.remove(&key);
+            state.unopenable.remove(&key);
+            state.players.remove(&key)
+        });
+        drop(dropped);
     }
 
     /// Ask for `key`'s clip to play (`demand`) once its row renders it

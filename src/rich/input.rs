@@ -156,7 +156,7 @@ fn page_block_caption(caption: &str) -> Value {
 /// input mapping (invisible, unsupported, or a media block without a local
 /// path — never a JSON `local.path`).
 pub fn input_page_block_json(block: &RichBlock) -> Option<Value> {
-    match block {
+    match block.text_block() {
         RichBlock::Paragraph { text, .. } => {
             // Editor paragraphs are built from markup text, not parsed
             // entities — rebuild the RichText from the markup here.
@@ -297,7 +297,10 @@ pub fn input_page_block_json(block: &RichBlock) -> Option<Value> {
         RichBlock::Divider => Some(json!({ "@type": "inputPageBlockDivider" })),
         // The editor never creates button rows (buttons are bot-side), and
         // invisible/unsupported blocks have no input mapping.
-        RichBlock::ButtonRow { .. } | RichBlock::Empty | RichBlock::Unsupported { .. } => None,
+        RichBlock::ButtonRow { .. }
+        | RichBlock::WithMedia(_)
+        | RichBlock::Empty
+        | RichBlock::Unsupported { .. } => None,
     }
 }
 
@@ -320,7 +323,7 @@ fn blocks_are_rtl(blocks: &[RichBlock]) -> bool {
 
 /// The texts of a block in reading order.
 fn block_texts(block: &RichBlock) -> Vec<&str> {
-    match block {
+    match block.text_block() {
         RichBlock::Paragraph { text, .. } | RichBlock::Heading { text, .. } => vec![text],
         RichBlock::List { items, .. } => items.iter().map(|item| item.text.as_str()).collect(),
         RichBlock::Collapsible { header, body, .. } => vec![header, body],
@@ -331,6 +334,7 @@ fn block_texts(block: &RichBlock) -> Vec<&str> {
         RichBlock::Table { rows } => rows.iter().flatten().map(String::as_str).collect(),
         RichBlock::ButtonRow { .. }
         | RichBlock::Divider
+        | RichBlock::WithMedia(_)
         | RichBlock::Empty
         | RichBlock::Unsupported { .. } => Vec::new(),
     }

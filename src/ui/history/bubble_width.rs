@@ -67,6 +67,16 @@ impl BubbleRoom {
         Self::new(HistoryWidth::WIDE, true, plain, &BubbleSizes::built_in())
     }
 
+    /// The room of a part of the bubble's content `taken` narrower than
+    /// the whole.
+    pub(in crate::ui) fn inset(self, taken: i32) -> Self {
+        let outer = (self.outer() - taken.max(0)).max(1);
+        Self {
+            room: outer,
+            ..self
+        }
+    }
+
     /// The bubble's outer width limit: `msgMaxWidth`, less in a narrow
     /// history.
     pub(in crate::ui) fn outer(self) -> i32 {

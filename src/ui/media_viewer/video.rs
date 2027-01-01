@@ -31,8 +31,7 @@ impl QuillApp {
             ViewerVideoStart::ParkDownload => {
                 if let Some(play_id) = item.play_file_id {
                     let target = PlayTarget::Viewer {
-                        chat: item.chat_id,
-                        message: item.message_id,
+                        item: item.key(),
                         window: self.windows.scope,
                     };
                     self.play_when_ready(play_id, target, cx);
@@ -97,7 +96,7 @@ impl QuillApp {
     pub(in crate::ui) fn viewer_may_repeat(&self, item: &MediaViewerItem) -> bool {
         item.kind == MediaViewerKind::Video
             && !item.loops()
-            && self.viewer.clip.video() == Some(item.message_id)
+            && self.viewer.clip.video() == Some(item.key())
     }
 
     /// Repeat video: whether the clip starts over at its end. The player
@@ -140,9 +139,7 @@ impl QuillApp {
             && Self::viewer_is_gif_file(item, path)
             && !crate::ui::video_player::plays_gif_files()
         {
-            self.viewer
-                .clip
-                .animate(item.message_id, path.to_path_buf());
+            self.viewer.clip.animate(item.key(), path.to_path_buf());
             cx.notify();
             return;
         }
@@ -306,7 +303,7 @@ impl QuillApp {
         let start = self
             .viewer
             .pending_seek
-            .take_if(|(key, _)| *key == quill::ids::ChatMessage::new(item.chat_id, item.message_id))
+            .take_if(|(key, _)| *key == item.key())
             .map(|(_, secs)| secs.max(0.0))
             .or_else(|| {
                 item.is_video_photo()
@@ -314,8 +311,7 @@ impl QuillApp {
             })
             .unwrap_or(0.0);
         // Repeat video, carried over a quality change.
-        let repeat = self.viewer.pending_repeat.take()
-            == Some(quill::ids::ChatMessage::new(item.chat_id, item.message_id));
+        let repeat = self.viewer.pending_repeat.take() == Some(item.key());
         player.set_looping(looping || repeat);
         if looping {
             player.set_volume(0.0);
@@ -329,7 +325,7 @@ impl QuillApp {
         player.play();
         self.viewer
             .clip
-            .play_with_stream(item.message_id, player, stream);
+            .play_with_stream(item.key(), player, stream);
         if !looping {
             self.create_viewer_sliders(duration, cx);
         }

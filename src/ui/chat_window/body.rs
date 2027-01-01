@@ -168,10 +168,12 @@ impl QuillApp {
                     .decorations(self.panel_painter()),
                 )
             })
-            // MED4: Instant View reader overlay (above the menu).
-            .when_some(self.instant_view_overlay(cx), |this, overlay| {
-                this.child(overlay)
-            })
+            // MED4: Instant View reader overlay (above the menu), out of the
+            // way of a viewer opened from it.
+            .children(
+                self.instant_view_overlay(window, cx)
+                    .filter(|_| !viewer_open),
+            )
             // Link menu and tooltip above the reader, whose links open them.
             .when_some(self.link_popup_overlay(cx), |this, overlay| {
                 this.child(overlay)

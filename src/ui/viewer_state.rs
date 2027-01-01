@@ -2,9 +2,9 @@
 #![deny(clippy::indexing_slicing)]
 
 use gpui_kit::*;
-use quill::ids::ChatMessage;
 use quill::media_viewer::MediaViewer;
 use quill::media_viewer::SwipeNav;
+use quill::media_viewer::ViewerItemKey;
 use quill::media_viewer::ViewerZoom;
 use quill::media_viewer::WheelNav;
 
@@ -64,12 +64,12 @@ pub(crate) struct ViewerUi {
     pub(super) album_pin: quill::album_pin::AlbumPins,
     /// A media-timestamp link opened this message's video; the viewer
     /// starts it at the given second once the clip is ready.
-    /// Keyed by chat and message: a bare id matched a later clip of
-    /// another chat with the same id.
-    pub(super) pending_seek: Option<(ChatMessage, f64)>,
-    /// Repeat video was on when a quality change closed this message's
+    /// Keyed by the item: a bare id matched a later clip of another chat
+    /// with the same id, or another clip of the same message.
+    pub(super) pending_seek: Option<(ViewerItemKey, f64)>,
+    /// Repeat video was on when a quality change closed this item's
     /// player; the next player of it loops again.
-    pub(super) pending_repeat: Option<ChatMessage>,
+    pub(super) pending_repeat: Option<ViewerItemKey>,
     /// Last mouse movement over the viewer (controls auto-hide clock).
     pub(super) last_activity: quill::clock::Instant,
     /// Toolbar, arrows and caption: up, or faded out after the idle wait.

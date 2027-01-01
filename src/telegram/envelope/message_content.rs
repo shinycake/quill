@@ -180,7 +180,7 @@ impl RichMessageContent {
     pub fn copy_text(&self) -> String {
         let mut parts: Vec<String> = Vec::new();
         for block in &self.blocks {
-            match block {
+            match block.text_block() {
                 RichBlock::Paragraph { text, .. } | RichBlock::Heading { text, .. } => {
                     parts.push(text.clone())
                 }
@@ -203,6 +203,7 @@ impl RichMessageContent {
                 RichBlock::Table { rows } => parts.extend(rows.iter().map(|row| row.join(" "))),
                 RichBlock::ButtonRow { .. }
                 | RichBlock::Divider
+                | RichBlock::WithMedia(_)
                 | RichBlock::Empty
                 | RichBlock::Unsupported { .. } => {}
             }
@@ -816,7 +817,7 @@ pub(crate) fn parse_message_rich_message(value: &Value) -> (MessageContent, Vec<
             is_full,
             quote_texts: crate::rich::rich_message_quote_texts(message).into(),
         }),
-        Vec::new(),
+        crate::rich::rich_message_files(message),
     )
 }
 

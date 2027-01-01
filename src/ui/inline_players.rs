@@ -36,6 +36,7 @@
 
 mod budget;
 mod demand;
+mod page;
 mod revive;
 mod sound;
 mod stage;
@@ -47,11 +48,11 @@ use super::video_player::{PlayState, Purpose, VideoPlayer};
 #[cfg(target_os = "macos")]
 #[cfg(feature = "demo-capture")]
 pub(super) use budget::INLINE_DECODE_BUDGET;
-use budget::{Decoding, admits};
+use budget::{Decoding, fitting};
 pub(super) use demand::Demand;
 use gpui_kit::*;
 use quill::clock::Instant;
-use quill::ids::ChatId;
+use quill::ids::{ChatId, FileId, MessageId};
 use stage::{Audio, Presence};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -71,6 +72,9 @@ pub(super) type Key = (i64, i64);
 pub(super) enum Panel {
     InlineResults,
     Gifs,
+    /// The Instant View reader, which lies over the history and is drawn
+    /// by passes of its own.
+    Page,
 }
 
 impl Panel {
@@ -78,13 +82,23 @@ impl Panel {
         match self {
             Self::InlineResults => i64::MIN,
             Self::Gifs => i64::MIN + 1,
+            Self::Page => i64::MIN + 2,
         }
     }
 
     fn of(chat: i64) -> Option<Self> {
-        [Self::InlineResults, Self::Gifs]
+        [Self::InlineResults, Self::Gifs, Self::Page]
             .into_iter()
             .find(|panel| panel.chat() == chat)
+    }
+}
+
+/// The key of the clip of `message` in `chat`: an Instant View page's clip
+/// is the reader's, whatever chat it is read over.
+pub(super) fn clip_key(chat: ChatId, message: MessageId) -> Key {
+    match quill::rich::item_of_id(message) {
+        Some((quill::rich::ArticleOwner::Page(_), _)) => (Panel::Page.chat(), message.0),
+        _ => (chat.0, message.0),
     }
 }
 
@@ -234,13 +248,12 @@ fn run(commands: Vec<(VideoPlayer, Command)>) {
 #[derive(Clone)]
 struct Source {
     path: PathBuf,
-    max_edge: u32,
+    /// Where it is drawn, which says how large to decode it.
+    tile: InlineTile,
     /// Decoded picture memory a player of it holds (`Slot::bytes`) when
     /// Quill decodes it.
     decoded_bytes: usize,
     decoding: Decoding,
-    /// The media's size as its message gives it.
-    media: Option<(u32, u32)>,
     /// The message's duration, shown until the file's own is known.
     duration: Option<f64>,
 }
@@ -351,6 +364,12 @@ struct State {
     /// Clips asked for by a click (autoplay off, data saver, or not
     /// downloaded yet).
     on_demand: HashMap<Key, demand::OnDemand>,
+    /// The file each clip of an article had when it was last drawn
+    /// ([`InlineVideos::stand_for`]).
+    stands_for: HashMap<Key, FileId>,
+    /// The clips of the page each window reads that are in view there
+    /// (`page`).
+    page_in_view: HashSet<(Option<ChatId>, Key)>,
     /// The windows whose presentation is watched (from their first frame
     /// until they close).
     watched: HashMap<Option<ChatId>, Subscription>,
@@ -631,6 +650,7 @@ impl InlineVideos {
         let dropped = self.with(|state| {
             state.on_demand.clear();
             state.unopenable.clear();
+            state.stands_for.clear();
             std::mem::take(&mut state.players)
         });
         drop(dropped);
@@ -744,14 +764,9 @@ impl InlineVideos {
                 state.pass(window, List::of(key)),
             )
         })?;
-        let max_edge = tile.decode_edge(scale);
-        let queued = quill::video_decode::OpenOptions::inline(max_edge).video_frames;
-        let decoded_bytes = tile.decode_bytes(max_edge, queued);
         let decoding = Decoding::of_new_clips();
+        let (max_edge, decoded_bytes) = fitting(tile, scale, held, decoding)?;
         let bytes = decoding.bytes(decoded_bytes);
-        if !admits(held, bytes) {
-            return None;
-        }
         let path = path()?;
         if self.with(|state| state.note_unopenable(key, &path, window, pass)) == Some(true) {
             return None;
@@ -762,8 +777,7 @@ impl InlineVideos {
             return None;
         };
         self.with(|state| state.unopenable.remove(&key));
-        let media = tile.media_size();
-        if let Some(size) = media {
+        if let Some(size) = tile.media_size() {
             player.expect_size(size);
         }
         player.set_volume(0.0);
@@ -792,10 +806,9 @@ impl InlineVideos {
                     player,
                     source: Source {
                         path,
-                        max_edge,
+                        tile,
                         decoded_bytes,
                         decoding,
-                        media,
                         duration,
                     },
                     bytes,
@@ -823,6 +836,14 @@ impl InlineVideos {
     #[cfg(feature = "demo-capture")]
     pub(super) fn player(&self, key: Key) -> Option<VideoPlayer> {
         self.with(|state| state.players.get(&key).map(|slot| slot.player.clone()))
+            .flatten()
+    }
+
+    /// The file the slot plays, for tests.
+    #[cfg(test)]
+    #[cfg(feature = "demo-capture")]
+    pub(super) fn source(&self, key: Key) -> Option<PathBuf> {
+        self.with(|state| state.players.get(&key).map(|slot| slot.source.path.clone()))
             .flatten()
     }
 

@@ -13,7 +13,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::app::QuillApp;
-use super::playback_state::ChatMessage;
+use super::playback_state::{ChatMessage, Heard};
 use super::shell::{DialogKind, QuillShell};
 use super::*;
 use crate::ui::dismiss_layer::DismissLayer;
@@ -29,6 +29,7 @@ use quill::composer::{ComposerReplyTo, ComposerSnapshot};
 use quill::ids::{ChatId, MessageId};
 use quill::lang::{keys, tr, tr_with};
 use quill::link_policy::{OpenDecision, open_decision};
+use quill::media_viewer::{collect_media_items, timed_viewer_item};
 use quill::telegram::envelope::{ChatKind, MessageContent, MessageSender};
 use quill::text::LinkTarget;
 use std::ops::Range;
@@ -345,7 +346,7 @@ impl QuillApp {
                 let secs = clamp_seek(seconds, duration);
                 self.playback
                     .positions
-                    .insert(ChatMessage::new(chat_id, target_id), secs);
+                    .insert(Heard::Message(ChatMessage::new(chat_id, target_id)), secs);
                 if self.playback.active.voice() == Some(target_id)
                     && self.playback.active.chat().is_none_or(|c| c == chat_id)
                 {
@@ -366,7 +367,7 @@ impl QuillApp {
                 let secs = clamp_seek(seconds, duration);
                 self.playback
                     .positions
-                    .insert(ChatMessage::new(chat_id, target_id), secs);
+                    .insert(Heard::Message(ChatMessage::new(chat_id, target_id)), secs);
                 if self.playback.active.audio() == Some(target_id)
                     && self.playback.active.chat().is_none_or(|c| c == chat_id)
                 {
@@ -382,8 +383,14 @@ impl QuillApp {
                 }
             }
             (MessageContent::Video(video), SeekTarget::Video) => {
-                let key = ChatMessage::new(chat_id, target_id);
-                self.viewer.pending_seek = Some((key, clamp_seek(seconds, video.duration)));
+                let secs = clamp_seek(seconds, video.duration);
+                // The item the viewer opens: a timed video's is its own.
+                self.viewer.pending_seek = timed_viewer_item(target)
+                    .or_else(|| {
+                        let items = collect_media_items(std::slice::from_ref(target));
+                        items.into_iter().next()
+                    })
+                    .map(|item| (item.key(), secs));
                 self.open_media_viewer(chat_id, target_id, cx);
             }
             (_, SeekTarget::Web(url)) => self.open_link(&url, cx),

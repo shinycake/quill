@@ -151,6 +151,8 @@ pub enum MessagesPayload {
     /// partially-received message in history with the full blocks.
     RichMessage {
         rich: RichMessageContent,
+        /// The files of its media blocks.
+        files: Vec<ParsedFile>,
     },
     /// MED4: `webPageInstantView` (TDLib 1.8.67, `schema/td_api.tl:4377`)
     /// — the `getWebPageInstantView` answer. `blocks` are the same
@@ -158,6 +160,8 @@ pub enum MessagesPayload {
     /// block parser/renderer verbatim.
     WebPageInstantView {
         rich: RichMessageContent,
+        /// The files of its media blocks.
+        files: Vec<ParsedFile>,
     },
     /// MED4b: `linkPreview` (TDLib 1.8.67, `schema/td_api.tl:4570`) — the
     /// `getLinkPreview` answer for the composer prefetch. `None` when the

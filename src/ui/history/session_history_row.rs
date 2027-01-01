@@ -36,6 +36,8 @@ pub(in crate::ui) fn session_history_row(
     inline: Option<super::super::inline_video::InlineFrame>,
     // A widget message's card (`QuillApp::widget_bubble`).
     widget: Option<crate::ui::widget_bubble::WidgetCard>,
+    // A rich message's drawn media (`QuillApp::message_article_art`).
+    article: Option<crate::ui::article_media::ArticleArt>,
     revealed: &crate::ui::message_text::revealed::Revealed,
     // Phase B4: whether the row's chat is a secret chat — selects the
     // "Self-destruct" vs "Auto-delete" service-row wording.
@@ -207,7 +209,8 @@ pub(in crate::ui) fn session_history_row(
     let caption_w = parts.caption_width(cx, message, &look, time, now_ms);
     // A spoiler stays covered until clicked; once revealed, it renders as
     // the plain media it is.
-    let reveal_key = super::super::spoiler_fx::media_key(message.chat_id, message.id);
+    let reveal_key =
+        super::super::spoiler_fx::media_key(message.chat_id, message.id, &message.content);
     let media_revealed = revealed.spoiler_shown(&reveal_key);
     // Media corners follow the bubble (Telegram Desktop `BubbleRounding`): a
     // picture that leads the bubble takes its radius on the edges that are
@@ -243,6 +246,10 @@ pub(in crate::ui) fn session_history_row(
         .then(|| quill::media_spoiler::unveiled(covered_content))
         .flatten();
     let content = unveiled.as_ref().unwrap_or(covered_content);
+    let fit = super::super::message_media::MediaFit::Bubble {
+        caption_width: caption_w,
+        width_max: media_max,
+    };
     let (frame_w, frame_h) = single_media_frame(content, caption_w, media_max).unwrap_or_default();
     let is_secret = session.is_some_and(|s| {
         s.chats.get(&message.chat_id.0).is_some_and(|chat| {
@@ -290,8 +297,7 @@ pub(in crate::ui) fn session_history_row(
                 None,
                 Some((message.chat_id, message.id)),
                 corners,
-                caption_w,
-                media_max,
+                fit,
                 upload,
                 cx,
             ))
@@ -401,8 +407,7 @@ pub(in crate::ui) fn session_history_row(
             None,
             Some((message.chat_id, message.id)),
             corners,
-            caption_w,
-            media_max,
+            fit,
             upload,
             cx,
         )),
@@ -416,8 +421,7 @@ pub(in crate::ui) fn session_history_row(
             None,
             Some((message.chat_id, message.id)),
             corners,
-            caption_w,
-            media_max,
+            fit,
             upload,
             cx,
         )),
@@ -471,6 +475,7 @@ pub(in crate::ui) fn session_history_row(
                 })
                 .then_some((message.chat_id, message.id)),
             map_tile_path(session, &location.location, files, media_roots),
+            None,
             cx,
         )),
         MessageContent::Venue(venue) => Some(venue_row(
@@ -903,6 +908,7 @@ pub(in crate::ui) fn session_history_row(
             session.is_some_and(|s| s.full_rich_loading(message.chat_id, message.id)),
             // Settings → Appearance: message font size.
             look.font,
+            article,
             cx,
         )),
         _ => None,

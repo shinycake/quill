@@ -238,7 +238,7 @@ impl<S: JsonSender> ConnectDriver<S> {
         // partial message's blocks in history after apply.
         let full_rich_answer: Option<(ChatId, MessageId, RichMessageContent)> =
             match &owned.envelope.payload {
-                EnvelopePayload::Messages(MessagesPayload::RichMessage { rich }) => owned
+                EnvelopePayload::Messages(MessagesPayload::RichMessage { rich, .. }) => owned
                     .envelope
                     .extra
                     .and_then(|id| self.session.requests.purpose(id))
@@ -305,7 +305,7 @@ impl<S: JsonSender> ConnectDriver<S> {
         // The UI serializes the blocks back to editor markup; the note
         // records which method answered.
         let ai_rich_answer: Option<AiAnswer> = match &owned.envelope.payload {
-            EnvelopePayload::Messages(MessagesPayload::RichMessage { rich }) => owned
+            EnvelopePayload::Messages(MessagesPayload::RichMessage { rich, .. }) => owned
                 .envelope
                 .extra
                 .and_then(|id| self.session.requests.get(id))

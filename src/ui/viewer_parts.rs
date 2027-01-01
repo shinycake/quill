@@ -8,7 +8,7 @@ use super::video_player::VideoPlayer;
 use super::viewer_state::DeferredOpen;
 use gpui_kit::*;
 use quill::clock::Instant;
-use quill::ids::MessageId;
+use quill::media_viewer::ViewerItemKey;
 use quill::media_viewer::ViewerOrientation;
 use quill::media_viewer::controls_fade_ms;
 use quill::video_stream::StreamBuffer;
@@ -37,7 +37,7 @@ pub(super) enum ViewerClip {
     None,
     /// The clip of `item` plays (or is paused) in the viewer.
     Playing {
-        item: MessageId,
+        item: ViewerItemKey,
         player: VideoPlayer,
         /// Progressive stream driving `player`, if opened before full download.
         stream: Option<ActiveVideoStream>,
@@ -53,7 +53,7 @@ pub(super) enum ViewerClip {
     },
     /// A `.gif` file the player can't decode (AVPlayer does not read GIF
     /// and the FFmpeg shim is missing): it animates as an image instead.
-    Gif { item: MessageId, path: PathBuf },
+    Gif { item: ViewerItemKey, path: PathBuf },
     /// The clip could not be opened: the line its controls show. Each
     /// window's viewer has its own, so one clip's error is never drawn over
     /// another window's working clip.
@@ -79,7 +79,7 @@ impl ViewerClip {
     }
 
     /// The item whose clip plays or animates.
-    pub(super) fn video(&self) -> Option<MessageId> {
+    pub(super) fn video(&self) -> Option<ViewerItemKey> {
         match self {
             Self::Playing { item, .. } | Self::Gif { item, .. } => Some(*item),
             Self::None | Self::Failed { .. } => None,
@@ -105,7 +105,7 @@ impl ViewerClip {
     /// progressive stream.
     pub(super) fn play_with_stream(
         &mut self,
-        item: MessageId,
+        item: ViewerItemKey,
         player: VideoPlayer,
         stream: Option<ActiveVideoStream>,
     ) {
@@ -126,7 +126,7 @@ impl ViewerClip {
         }
     }
 
-    pub(super) fn animate(&mut self, item: MessageId, path: PathBuf) {
+    pub(super) fn animate(&mut self, item: ViewerItemKey, path: PathBuf) {
         *self = Self::Gif { item, path };
     }
 

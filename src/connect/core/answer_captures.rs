@@ -11,7 +11,7 @@ impl<S: JsonSender> ConnectDriver<S> {
         envelope: &Envelope,
     ) -> Option<(Option<ChatId>, String, RichMessageContent)> {
         match &envelope.payload {
-            EnvelopePayload::Messages(MessagesPayload::WebPageInstantView { rich }) => envelope
+            EnvelopePayload::Messages(MessagesPayload::WebPageInstantView { rich, .. }) => envelope
                 .extra
                 .and_then(|id| {
                     let pending = self.session.requests.get(id)?;

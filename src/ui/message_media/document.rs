@@ -411,8 +411,11 @@ pub(in crate::ui) fn download_display_name(session: &Session, file_id: i32) -> S
     if let Some(name) = session.sync.download_names.get(&file_id) {
         return name.clone();
     }
-    for message in session.all_loaded_messages() {
-        if let quill::telegram::envelope::MessageContent::Document(doc) = &message.content
+    let contents = session
+        .all_loaded_messages()
+        .flat_map(|message| quill::rich::with_article_items(&message.content));
+    for content in contents {
+        if let quill::telegram::envelope::MessageContent::Document(doc) = content
             && doc.file_id.0 == file_id
         {
             return if doc.file_name.is_empty() {

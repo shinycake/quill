@@ -9,22 +9,39 @@ use quill::lang::{keys, tr, tr_with};
 const MAP_TILE_WIDTH: f32 = quill::state::MAP_THUMB_WIDTH as f32;
 const MAP_TILE_HEIGHT: f32 = quill::state::MAP_THUMB_HEIGHT as f32;
 
+/// A map across a wide card is no taller than this; it is cropped around
+/// its pin there.
+const WIDE_TILE_HEIGHT: f32 = 360.;
+/// A card's padding and border on both sides, at the default text size.
+const CARD_CHROME: f32 = 26.;
+
 /// The downloaded `getMapThumbnailFile` tile with a pin at its centre;
 /// a click opens the place in the browser's map.
 fn map_tile(
     id: (&'static str, u64),
     path: PathBuf,
     url: String,
+    // The width of the card it lies in and fills, where that is set.
+    card: Option<Pixels>,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
-    let (width, height) = (px(MAP_TILE_WIDTH), px(MAP_TILE_HEIGHT));
+    let shape = MAP_TILE_WIDTH / MAP_TILE_HEIGHT;
+    let (width, height) = card.map_or((px(MAP_TILE_WIDTH), px(MAP_TILE_HEIGHT)), |card| {
+        let inside = card - px(CARD_CHROME);
+        (inside, inside / shape)
+    });
     div()
         .id(id)
+        .debug_selector(move || format!("{}-{}", id.0, id.1))
         .relative()
-        .w(width)
-        // A narrow bubble shrinks the tile, keeping its shape.
-        .max_w_full()
-        .aspect_ratio(MAP_TILE_WIDTH / MAP_TILE_HEIGHT)
+        // A narrow bubble shrinks the tile, keeping its shape. A card of a
+        // set width gives the shape its real width to start from: one
+        // measured from the full width would keep the full height.
+        .map(|this| match card {
+            Some(_) if height > px(WIDE_TILE_HEIGHT) => this.w_full().h(px(WIDE_TILE_HEIGHT)),
+            Some(_) => this.w_full().aspect_ratio(shape),
+            None => this.w(width).max_w_full().aspect_ratio(shape),
+        })
         .overflow_hidden()
         .rounded_md()
         .bg(fill_muted())
@@ -80,10 +97,12 @@ pub(in crate::ui) fn location_row(
     // the "Stop sharing" button ends.
     stop: Option<(ChatId, MessageId)>,
     tile: Option<PathBuf>,
+    // The card's own width, where what holds it has one (an article).
+    width: Option<Pixels>,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     let url = location.open_street_map_url();
-    let tile = tile.map(|path| map_tile(("location-map", row_id), path, url.clone(), cx));
+    let tile = tile.map(|path| map_tile(("location-map", row_id), path, url.clone(), width, cx));
     let header = if live.is_some() {
         tr(keys::Q_MISC_LIVE_LOCATION)
     } else {
@@ -91,6 +110,8 @@ pub(in crate::ui) fn location_row(
     };
     let mut body = div()
         .id(("location-row", row_id))
+        .debug_selector(move || format!("location-row-{row_id}"))
+        .when_some(width, |this, width| this.w(width))
         .flex()
         .flex_col()
         .gap_1()
@@ -144,6 +165,7 @@ pub(in crate::ui) fn location_row(
     body.child(
         div()
             .id(("location-open-map", row_id))
+            .debug_selector(move || format!("location-open-map-{row_id}"))
             .text_sm()
             .text_color(accent())
             .role(gpui_kit::Role::Button)
@@ -170,7 +192,7 @@ pub(in crate::ui) fn venue_row(
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     let url = venue.location.open_street_map_url();
-    let tile = tile.map(|path| map_tile(("venue-map", row_id), path, url.clone(), cx));
+    let tile = tile.map(|path| map_tile(("venue-map", row_id), path, url.clone(), None, cx));
     let title = if venue.title.is_empty() {
         tr(keys::Q_MISC_VENUE).to_string()
     } else {

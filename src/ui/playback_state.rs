@@ -7,6 +7,7 @@ use gpui_kit::component::slider::SliderState;
 use gpui_kit::*;
 use quill::clock::Instant;
 use quill::ids::ChatId;
+use quill::ids::FileId;
 use quill::ids::MessageId;
 use std::collections::HashMap;
 
@@ -27,6 +28,14 @@ pub(crate) struct SeekHover {
 
 pub(crate) use quill::ids::ChatMessage;
 
+/// What a position is remembered for: a message, or the file of an item of
+/// an article, which an edit may move.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Heard {
+    Message(ChatMessage),
+    Item(ChatId, FileId),
+}
+
 /// The active track: none, a voice note or a music file, with everything
 /// that is about it. Ending the track drops all of it together.
 #[derive(Default)]
@@ -40,6 +49,9 @@ pub(super) enum ActiveTrack {
 /// What is about the track on the engine.
 pub(super) struct Track {
     pub(super) id: MessageId,
+    /// The file it plays, when it is an item of an article: `id` is where
+    /// that file is now (`check_playing_track`).
+    pub(super) item: Option<FileId>,
     /// The chat the track belongs to (may differ from the open chat).
     pub(super) chat: Option<ChatId>,
     /// The list it was started from: Previous and Next stay there.
@@ -61,6 +73,7 @@ impl Track {
     pub(super) fn new(id: MessageId) -> Self {
         Self {
             id,
+            item: None,
             chat: None,
             source: Default::default(),
             meta: None,
@@ -212,9 +225,9 @@ pub(crate) struct PlaybackUi {
     pub(super) playlist: super::playlist_manage::PlaylistFlow,
     /// The playback progress tick task, while one runs.
     pub(super) tick: PlaybackTick,
-    /// Last known position per chat message, so rows keep their seek bar fill (and
+    /// Last known position per message, so rows keep their seek bar fill (and
     /// resume from it) after pause/stop.
-    pub(super) positions: HashMap<ChatMessage, f64>,
+    pub(super) positions: HashMap<Heard, f64>,
     /// History row whose `image/gif` file is looping (`inline_playback`),
     /// with the window and chat it plays in, and its pictures once decoded.
     pub(super) animation: GifPlayback,
@@ -250,6 +263,8 @@ pub(crate) struct PlayingGif {
     /// The window whose row plays it (`None`: the main window).
     pub(super) window: Option<ChatId>,
     pub(super) message: ChatMessage,
+    /// The file: an edit may give an article's item, and its id, another.
+    pub(super) file: FileId,
 }
 
 /// The decode of a GIF running off the UI thread. The stage that holds it

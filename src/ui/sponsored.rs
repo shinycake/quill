@@ -158,6 +158,10 @@ pub(super) fn sponsored_message_row(
         );
     // The sponsored row has no sender photo column.
     let room = crate::ui::history::bubble_width::BubbleRoom::of(&look, false);
+    let fit = super::message_media::MediaFit::Bubble {
+        caption_width: 0,
+        width_max: room.media(false),
+    };
     let content: Option<AnyElement> = match &message.content {
         MessageContent::Text(text) => Some(message_text_block(
             (chat_id.0, row_id),
@@ -189,8 +193,7 @@ pub(super) fn sponsored_message_row(
                     Some((chat_id, message.message_id)),
                     None,
                     MediaCorners::small(),
-                    0,
-                    room.media(false),
+                    fit,
                     None,
                     cx,
                 ))
@@ -211,8 +214,7 @@ pub(super) fn sponsored_message_row(
                     Some((chat_id, message.message_id)),
                     None,
                     MediaCorners::small(),
-                    0,
-                    room.media(false),
+                    fit,
                     None,
                     cx,
                 ))
@@ -231,8 +233,7 @@ pub(super) fn sponsored_message_row(
                     Some((chat_id, message.message_id)),
                     None,
                     MediaCorners::small(),
-                    0,
-                    room.media(false),
+                    fit,
                     None,
                     cx,
                 ))

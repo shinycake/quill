@@ -60,7 +60,7 @@ impl QuillApp {
                 let drawn = chrome.drawn(messages);
                 let messages: &[HistoryMessage] = &drawn;
                 for message in messages {
-                    self.tick_media_spoiler(message, cx);
+                    self.tick_media_spoiler(message.chat_id, message.id, &message.content, cx);
                 }
                 let refs: Vec<&HistoryMessage> = messages.iter().collect();
                 let saved = refs.first().and_then(|first| {
@@ -191,7 +191,7 @@ impl QuillApp {
                 );
                 let chrome = saved.as_ref().map_or(&inputs.chrome, |(chrome, _)| chrome);
                 let inline = self
-                    .inline_frame(message, Some(chrome), cx)
+                    .inline_frame(message, Some(chrome), None, cx)
                     .map(|frame| self.with_speed_pill(frame, cx));
                 let drawn = inputs.chrome.drawn(std::slice::from_ref(message));
                 let message = drawn.first().unwrap_or(message);
@@ -207,7 +207,7 @@ impl QuillApp {
                 {
                     self.request_animation_tick(gif.fps(), cx);
                 }
-                self.tick_media_spoiler(message, cx);
+                self.tick_media_spoiler(message.chat_id, message.id, &message.content, cx);
                 let sender_status = self.sender_status_element(
                     chrome.sender.as_ref(),
                     quill::ids::ChatMessage::new(message.chat_id, message.id),
@@ -228,6 +228,7 @@ impl QuillApp {
                     && chrome.via_bot.is_none();
                 let widget = self.widget_bubble(message, room.widget(led) as f32, cx);
                 let reveal = self.stream_text_reveal(message, room, &look, cx);
+                let article = self.message_article_art(message, room, &look, can_preview, cx);
                 let row = session_history_row(
                     message,
                     files,
@@ -279,6 +280,7 @@ impl QuillApp {
                     self.message_custom_emoji_frames(message, cx),
                     inline,
                     widget,
+                    article,
                     &self.message_ui.revealed,
                     inputs.is_secret,
                     inputs.fact_check_expanded,
@@ -593,7 +595,7 @@ impl QuillApp {
         matches!(
             super::spoiler_fx::media_cover(
                 &message.content,
-                super::spoiler_fx::media_key(message.chat_id, message.id),
+                super::spoiler_fx::media_key(message.chat_id, message.id, &message.content),
                 &self.message_ui.revealed,
             ),
             Some(super::spoiler_fx::MediaCover::Covered)
@@ -603,13 +605,15 @@ impl QuillApp {
     /// A covered media spoiler's dust shimmers (lib_ui draws its frames
     /// every 33 ms): outside an animation layer (`anim_layer`), and while
     /// a reveal fades the cover, the specks are redrawn with the history.
-    fn tick_media_spoiler(&self, message: &HistoryMessage, cx: &mut Context<Self>) {
-        let key = super::spoiler_fx::media_key(message.chat_id, message.id);
-        let redraw = match super::spoiler_fx::media_cover(
-            &message.content,
-            key,
-            &self.message_ui.revealed,
-        ) {
+    pub(in crate::ui) fn tick_media_spoiler(
+        &self,
+        chat: ChatId,
+        id: MessageId,
+        content: &MessageContent,
+        cx: &mut Context<Self>,
+    ) {
+        let key = super::spoiler_fx::media_key(chat, id, content);
+        let redraw = match super::spoiler_fx::media_cover(content, key, &self.message_ui.revealed) {
             Some(super::spoiler_fx::MediaCover::Fading(_)) => true,
             Some(super::spoiler_fx::MediaCover::Covered) => {
                 super::anim_layer::current().is_none() && !super::spoiler_fx::still()

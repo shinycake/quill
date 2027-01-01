@@ -106,6 +106,7 @@ impl RichDraft {
                 | RichBlock::Photo { .. }
                 | RichBlock::Video { .. }
                 | RichBlock::Document { .. }
+                | RichBlock::WithMedia(_)
                 | RichBlock::ButtonRow { .. }
                 | RichBlock::Unsupported { .. } => return None,
                 block => summary_lines(block, &mut lines),
@@ -133,7 +134,7 @@ fn summary_lines(block: &RichBlock, lines: &mut Vec<String>) {
             lines.push(line.to_string());
         }
     };
-    match block {
+    match block.text_block() {
         RichBlock::Paragraph { text, .. } | RichBlock::Heading { text, .. } => push(text.clone()),
         RichBlock::List { ordered, items } => {
             for (index, item) in items.iter().enumerate() {
@@ -176,14 +177,18 @@ fn summary_lines(block: &RichBlock, lines: &mut Vec<String>) {
                 push(button.text.clone());
             }
         }
-        RichBlock::Divider | RichBlock::Empty | RichBlock::Unsupported { .. } => {}
+        RichBlock::Divider
+        | RichBlock::WithMedia(_)
+        | RichBlock::Empty
+        | RichBlock::Unsupported { .. } => {}
     }
 }
 
 /// A parsed `pageBlock*` as the editor holds it: its text with its entities
-/// written as markup.
+/// written as markup, and its media left out (the editor has no received
+/// media).
 fn editor_block(block: &RichBlock) -> RichBlock {
-    match block {
+    match block.text_block() {
         RichBlock::Paragraph {
             text,
             entities,

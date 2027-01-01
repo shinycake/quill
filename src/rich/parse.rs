@@ -25,6 +25,20 @@ fn block_caption(value: &Value) -> String {
     .0
 }
 
+/// A media block's caption, then its credit on a line of its own (tdesktop
+/// `ParseCaption`).
+pub(super) fn caption_and_credit(value: &Value) -> (String, Vec<TextEntity>) {
+    let mut lines = JoinedLines::default();
+    for field in ["text", "credit"] {
+        let node = value.get("caption").and_then(|c| c.get(field));
+        let (text, entities, _) = rich_text_to_parts(node.unwrap_or(&Value::Null));
+        if !text.is_empty() {
+            lines.push(&text, entities);
+        }
+    }
+    (lines.text, lines.entities)
+}
+
 #[derive(Default)]
 struct RichWalk {
     text: String,
@@ -181,10 +195,13 @@ struct JoinedLines {
     /// How many lines were pushed; a line follows a newline unless it is
     /// the first.
     lines: usize,
+    /// Media after the text so far (`part` 0).
+    media: Vec<PlacedMedia>,
 }
 
 impl JoinedLines {
-    fn push(&mut self, text: &str, entities: Vec<TextEntity>) {
+    /// Adds a line and returns where it starts.
+    fn push(&mut self, text: &str, entities: Vec<TextEntity>) -> usize {
         if self.lines > 0 {
             self.text.push('\n');
         }
@@ -197,26 +214,90 @@ impl JoinedLines {
                 utf8_end: entity.utf8_end + shift,
                 ..entity
             }));
+        shift
+    }
+
+    /// `media` at byte `at` of this text.
+    fn place(&mut self, at: usize, media: ArticleMedia) {
+        self.media.push(PlacedMedia { part: 0, at, media });
     }
 
     fn push_block(&mut self, block: RichBlock) {
+        let (block, placed) = match block {
+            RichBlock::WithMedia(block) => (block.text, block.placed),
+            block => (block, Vec::new()),
+        };
         match block {
             RichBlock::Paragraph { text, entities, .. }
-            | RichBlock::Heading { text, entities, .. } => self.push(&text, entities),
+            | RichBlock::Heading { text, entities, .. } => {
+                let start = self.push(&text, entities);
+                for placed in placed {
+                    self.place(start + placed.at, placed.media);
+                }
+            }
             RichBlock::Collapsible {
                 header,
                 header_entities,
                 ..
-            } => self.push(&header, header_entities),
+            } => {
+                self.push(&header, header_entities);
+                // Of a collapsible block inside another only the header's
+                // text shows; the media of its body follows that.
+                for placed in placed {
+                    self.place(self.text.len(), placed.media);
+                }
+            }
             RichBlock::List { items, .. } => {
                 let mut lines = JoinedLines::default();
-                for item in items {
-                    lines.push(&item.text, item.entities);
+                let mut placed = placed.into_iter().peekable();
+                for (index, item) in items.into_iter().enumerate() {
+                    let start = lines.push(&item.text, item.entities);
+                    while let Some(placed) = placed.next_if(|placed| placed.part == index) {
+                        lines.place(start + placed.at, placed.media);
+                    }
                 }
-                self.push(&lines.text, lines.entities);
+                let start = self.push(&lines.text, lines.entities);
+                for placed in lines.media {
+                    self.place(start + placed.at, placed.media);
+                }
             }
-            _ => {}
+            // Left without its media by TDLib: its caption still shows.
+            RichBlock::Photo { caption, .. }
+            | RichBlock::Video { caption, .. }
+            | RichBlock::Document { caption, .. }
+                if placed.is_empty() && !caption.is_empty() =>
+            {
+                self.place(
+                    self.text.len(),
+                    ArticleMedia {
+                        show: ArticleShow::Missing,
+                        caption,
+                        caption_entities: Vec::new(),
+                    },
+                );
+            }
+            RichBlock::Photo { .. }
+            | RichBlock::Video { .. }
+            | RichBlock::Document { .. }
+            | RichBlock::Table { .. }
+            | RichBlock::ButtonRow { .. }
+            | RichBlock::Divider
+            | RichBlock::WithMedia(_)
+            | RichBlock::Empty
+            | RichBlock::Unsupported { .. } => {
+                for placed in placed {
+                    self.place(self.text.len(), placed.media);
+                }
+            }
         }
+    }
+}
+
+/// `text`, with `placed` beside it when there is any.
+fn with_media(text: RichBlock, placed: Vec<PlacedMedia>) -> RichBlock {
+    match placed.is_empty() {
+        true => text,
+        false => RichBlock::WithMedia(Box::new(MediaBlock { text, placed })),
     }
 }
 
@@ -229,7 +310,10 @@ fn join_blocks(blocks: &Value) -> JoinedLines {
 }
 
 /// The part of `entities` inside `range`, relative to its start.
-fn entities_within(entities: &[TextEntity], range: std::ops::Range<usize>) -> Vec<TextEntity> {
+pub(super) fn entities_within(
+    entities: &[TextEntity],
+    range: std::ops::Range<usize>,
+) -> Vec<TextEntity> {
     entities
         .iter()
         .filter_map(|entity| {
@@ -259,37 +343,70 @@ fn quoted(lines: JoinedLines) -> RichBlock {
         out.push(&format!("{MARK}{line}"), entities);
         start = end + 1;
     }
-    RichBlock::Paragraph {
-        text: out.text,
-        entities: out.entities,
-        buttons: Vec::new(),
-    }
+    // Every line up to the media's moved it by one mark. Media that opens a
+    // line (a list's item, a nested quote) goes before that line's mark.
+    let placed = lines
+        .media
+        .into_iter()
+        .map(|placed| PlacedMedia {
+            at: lines.text.get(..placed.at).map_or(0, |before| {
+                let opens = before.is_empty() || before.ends_with('\n');
+                let marks = before.split('\n').count() - usize::from(opens);
+                placed.at + MARK.len() * marks
+            }),
+            ..placed
+        })
+        .collect();
+    with_media(
+        RichBlock::Paragraph {
+            text: out.text,
+            entities: out.entities,
+            buttons: Vec::new(),
+        },
+        placed,
+    )
 }
 
 /// An expandable quote: its first line is the header, the rest the body.
 /// `pageBlockExpandableBlockQuote`: since TDLib 1.8.71 it holds `blocks`
 /// like `pageBlockBlockQuote`; its first line stays the header.
 fn expandable_quote(value: &Value) -> RichBlock {
-    let JoinedLines { text, entities, .. } =
-        join_blocks(value.get("blocks").unwrap_or(&Value::Null));
+    let JoinedLines {
+        text,
+        entities,
+        media,
+        ..
+    } = join_blocks(value.get("blocks").unwrap_or(&Value::Null));
     let (header, body, body_at) = match text.split_once('\n') {
         Some((header, body)) => (header, body, header.len() + 1),
         None => (text.as_str(), "", text.len()),
     };
     let header_entities = entities_within(&entities, 0..header.len());
     let body_entities = entities_within(&entities, body_at..text.len());
-    RichBlock::Collapsible {
-        header: if header.is_empty() { "Quote" } else { header }.to_string(),
-        header_entities,
-        body: body.to_string(),
-        body_entities,
-        open: false,
-    }
+    // Media around the header opens the body.
+    let placed = media
+        .into_iter()
+        .map(|placed| PlacedMedia {
+            part: 1,
+            at: placed.at.saturating_sub(body_at),
+            ..placed
+        })
+        .collect();
+    with_media(
+        RichBlock::Collapsible {
+            header: if header.is_empty() { "Quote" } else { header }.to_string(),
+            header_entities,
+            body: body.to_string(),
+            body_entities,
+            open: false,
+        },
+        placed,
+    )
 }
 
-fn list_item(item: &Value) -> RichListItem {
+fn list_item(item: &Value) -> (RichListItem, Vec<PlacedMedia>) {
     let lines = join_blocks(item.get("blocks").unwrap_or(&Value::Null));
-    RichListItem {
+    let parsed = RichListItem {
         label: field_str(item, "label"),
         text: lines.text,
         entities: lines.entities,
@@ -302,11 +419,43 @@ fn list_item(item: &Value) -> RichListItem {
                     .and_then(Value::as_bool)
                     .unwrap_or(false)
             }),
-    }
+    };
+    (parsed, lines.media)
 }
 
 /// Parse one incoming `pageBlock*` object.
 pub fn parse_page_block(value: &Value) -> RichBlock {
+    let text = parse_text_block(value);
+    let Some(media) = article::block_media(value) else {
+        return text;
+    };
+    // With neither media nor words the block is as it was before.
+    let empty = media
+        .iter()
+        .all(|media| media.show == ArticleShow::Missing && media.caption.is_empty());
+    let shown = match &text {
+        // These three show their own caption (and the file's name).
+        RichBlock::Photo { .. } | RichBlock::Video { .. } | RichBlock::Document { .. } => {
+            media.iter().any(|media| media.show != ArticleShow::Missing)
+        }
+        _ => !empty,
+    };
+    if !shown {
+        return text;
+    }
+    let placed = media
+        .into_iter()
+        .map(|media| PlacedMedia {
+            part: 0,
+            at: 0,
+            media,
+        })
+        .collect();
+    with_media(text, placed)
+}
+
+/// [`parse_page_block`] before a media block's own media is added.
+fn parse_text_block(value: &Value) -> RichBlock {
     match block_type(value) {
         "pageBlockTitle" => heading(1, value, "title"),
         "pageBlockSubtitle" => heading(2, value, "subtitle"),
@@ -362,11 +511,19 @@ pub fn parse_page_block(value: &Value) -> RichBlock {
         "pageBlockList" => {
             let items = value.get("items").and_then(Value::as_array);
             let items = items.map(Vec::as_slice).unwrap_or_default();
-            RichBlock::List {
-                // Schema `pageBlockListItem`: `type` is empty for unordered lists.
-                ordered: items.iter().any(|item| !field_str(item, "type").is_empty()),
-                items: items.iter().map(list_item).collect(),
-            }
+            // Schema `pageBlockListItem`: `type` is empty for unordered lists.
+            let ordered = items.iter().any(|item| !field_str(item, "type").is_empty());
+            let (items, media): (Vec<_>, Vec<_>) = items.iter().map(list_item).unzip();
+            let placed = media
+                .into_iter()
+                .enumerate()
+                .flat_map(|(part, media)| {
+                    media
+                        .into_iter()
+                        .map(move |placed| PlacedMedia { part, ..placed })
+                })
+                .collect();
+            with_media(RichBlock::List { ordered, items }, placed)
         }
         "pageBlockBlockQuote" => quoted(join_blocks(value.get("blocks").unwrap_or(&Value::Null))),
         "pageBlockExpandableBlockQuote" => expandable_quote(value),
@@ -375,17 +532,27 @@ pub fn parse_page_block(value: &Value) -> RichBlock {
             let (header, header_entities, _) =
                 rich_text_to_parts(value.get("header").unwrap_or(&Value::Null));
             let body = join_blocks(value.get("blocks").unwrap_or(&Value::Null));
-            RichBlock::Collapsible {
-                header,
-                header_entities,
-                body: body.text,
-                body_entities: body.entities,
-                open: value
-                    .get("is_open")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(true),
-            }
+            let placed = body
+                .media
+                .into_iter()
+                .map(|placed| PlacedMedia { part: 1, ..placed })
+                .collect();
+            with_media(
+                RichBlock::Collapsible {
+                    header,
+                    header_entities,
+                    body: body.text,
+                    body_entities: body.entities,
+                    open: value
+                        .get("is_open")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(true),
+                },
+                placed,
+            )
         }
+        // A cover is the block it wraps (tdesktop `AppendBlock`).
+        "pageBlockCover" => parse_page_block(value.get("cover").unwrap_or(&Value::Null)),
         "pageBlockDocument" => {
             let document = value.get("document").unwrap_or(&Value::Null);
             RichBlock::Document {
@@ -447,11 +614,12 @@ pub fn parse_page_block(value: &Value) -> RichBlock {
 /// Known simplification (DECISIONS.md): `is_rtl` is ignored — Hebrew/Arabic
 /// rich messages render LTR.
 pub fn parse_rich_message(value: &Value) -> (Vec<RichBlock>, bool) {
-    let blocks = value
+    let mut blocks: Vec<RichBlock> = value
         .get("blocks")
         .and_then(Value::as_array)
         .map(|blocks| blocks.iter().map(parse_page_block).collect())
         .unwrap_or_default();
+    article::number_items(&mut blocks);
     let is_full = value
         .get("is_full")
         .and_then(Value::as_bool)

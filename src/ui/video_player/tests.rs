@@ -659,6 +659,14 @@ mod on_demand;
 #[cfg(feature = "demo-capture")]
 mod press_to_play;
 
+/// The clips of an article, in its message and in the Instant View reader.
+#[cfg(feature = "demo-capture")]
+mod article_clips;
+
+/// Stepping between the items of one message in the viewer.
+#[cfg(feature = "demo-capture")]
+mod viewer_items;
+
 #[cfg(feature = "demo-capture")]
 mod viewer_repeat;
 

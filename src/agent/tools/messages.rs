@@ -183,7 +183,7 @@ fn rich_text(message: &Value) -> String {
     let (blocks, _) = crate::rich::parse_rich_message(message);
     let mut lines = Vec::new();
     for block in &blocks {
-        match block {
+        match block.text_block() {
             crate::rich::RichBlock::List { items, .. } => {
                 lines.extend(items.iter().map(|item| item.text.as_str()));
             }

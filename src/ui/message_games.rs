@@ -59,8 +59,10 @@ pub(super) fn game_card(
             None,
             None,
             MediaCorners::small(),
-            0,
-            width_max,
+            super::message_media::MediaFit::Bubble {
+                caption_width: 0,
+                width_max,
+            },
             None,
             cx,
         )));

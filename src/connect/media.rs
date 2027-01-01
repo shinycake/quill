@@ -515,30 +515,8 @@ impl<S: JsonSender> ConnectDriver<S> {
                     .all_loaded_messages()
                     .find(|message| {
                         message.id.0 > 0
-                            && match &message.content {
-                                crate::telegram::envelope::MessageContent::Photo(photo) => {
-                                    photo.sizes.iter().any(|size| size.file_id == file_id)
-                                }
-                                crate::telegram::envelope::MessageContent::Video(media) => {
-                                    media.file_id == file_id
-                                }
-                                crate::telegram::envelope::MessageContent::Animation(media) => {
-                                    media.file_id == file_id
-                                }
-                                crate::telegram::envelope::MessageContent::Document(media) => {
-                                    media.file_id == file_id
-                                }
-                                crate::telegram::envelope::MessageContent::Audio(media) => {
-                                    media.file_id == file_id
-                                }
-                                crate::telegram::envelope::MessageContent::VoiceNote(media) => {
-                                    media.file_id == file_id
-                                }
-                                crate::telegram::envelope::MessageContent::VideoNote(media) => {
-                                    media.file_id == file_id
-                                }
-                                _ => false,
-                            }
+                            && crate::rich::with_article_items(&message.content)
+                                .any(|content| crate::state::carries_file(content, file_id))
                     })
                     .map(|message| (message.chat_id, message.id.0))
             });

@@ -29,12 +29,15 @@ impl QuillApp {
         };
         let picture = self
             .session()
-            .and_then(|s| s.loaded_message(chat_id, message_id))
-            .is_some_and(|message| match &message.content {
+            .and_then(|s| s.content_of_id(chat_id, message_id))
+            .is_some_and(|content| match content {
                 MessageContent::Document(doc) => picture_opens_in_app(&path, doc),
                 _ => false,
             });
-        if picture && self.open_file_viewer(chat_id, message_id, cx) {
+        if picture
+            && (self.open_article_viewer(chat_id, message_id, cx)
+                || self.open_file_viewer(chat_id, message_id, cx))
+        {
             return;
         }
         self.open_file_guarded(path, cx);

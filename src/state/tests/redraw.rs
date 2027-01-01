@@ -894,3 +894,40 @@ fn avatar_completion_and_file_eviction_redraw_now_while_repeat_needs_nothing() {
     // Untracked incomplete file needs nothing.
     assert_eq!(need(&session, &file(99, false)), RedrawNeed::Nothing);
 }
+
+/// The pictures and files of an article on screen are its row's media.
+#[test]
+fn an_articles_downloads_show_live_progress_while_its_row_is_on_screen() {
+    let mut session = two_chats();
+    let (_, sink) = super::common::session();
+    let seq = AtomicU64::new(100);
+    let file_of = |id: i32| {
+        format!(
+            r#"{{"@type":"file","id":{id},"size":1,"expected_size":1,"local":{{"@type":"localFile","path":"","is_downloading_completed":false,"is_downloading_active":false}},"remote":{{"@type":"remoteFile","id":"x"}}}}"#
+        )
+    };
+    let photo = format!(
+        r#"{{"@type":"pageBlockPhoto","caption":null,"url":"","has_spoiler":false,"photo":{{"@type":"photo","has_stickers":false,"minithumbnail":null,"sizes":[{{"@type":"photoSize","type":"y","width":9,"height":9,"progressive_sizes":[],"photo":{}}}]}}}}"#,
+        file_of(5)
+    );
+    let quoted = format!(
+        r#"{{"@type":"pageBlockBlockQuote","credit":null,"blocks":[{{"@type":"pageBlockDocument","caption":null,"document":{{"@type":"document","file_name":"d.bin","mime_type":"application/octet-stream","document":{}}}}}]}}"#,
+        file_of(6)
+    );
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        &format!(
+            r#"{{"@type":"updateNewMessage","message":{{"id":21,"chat_id":11,"is_outgoing":false,"content":{{"@type":"messageRichMessage","message":{{"@type":"richMessage","is_rtl":false,"is_full":true,"blocks":[{photo},{quoted}]}}}}}}}}"#
+        ),
+    );
+    for id in [5, 6] {
+        session.begin_download(crate::ids::FileId(id));
+        session.media.downloads.note_open_chat(id, ChatId(11));
+        session.note_rows_on_screen(Some(&[MessageId(21)]));
+        assert_eq!(need(&session, &file(id, false)), RedrawNeed::Conversation);
+        session.note_rows_on_screen(Some(&[]));
+        assert_eq!(need(&session, &file(id, false)), RedrawNeed::Later);
+    }
+}

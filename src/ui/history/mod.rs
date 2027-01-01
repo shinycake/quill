@@ -347,7 +347,7 @@ pub(super) fn album_history_row(
             super::forward_drag_source::drag_for_media(session, message),
             super::spoiler_fx::media_cover(
                 &message.content,
-                super::spoiler_fx::media_key(message.chat_id, message.id),
+                super::spoiler_fx::media_key(message.chat_id, message.id, &message.content),
                 revealed,
             ),
             Some(select.tile(message.id)),

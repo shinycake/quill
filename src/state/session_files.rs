@@ -486,6 +486,17 @@ impl Session {
         }
     }
 
+    /// [`Self::for_each_view_media_message`] by content, each article's
+    /// items after it, and the items of the Instant View page open here.
+    fn for_each_view_media_content(&self, mut visit: impl FnMut(&MessageContent)) {
+        self.for_each_view_media_message(|message| {
+            crate::rich::with_article_items(&message.content).for_each(&mut visit);
+        });
+        if let Some(page) = &self.messages.instant_view {
+            crate::rich::article_items(&page.rich.blocks).for_each(|item| visit(&item.content));
+        }
+    }
+
     /// Photo thumbs in the open view that are not secret/spoiler and still need a download.
     pub fn thumb_file_ids_to_download(&self) -> Vec<FileId> {
         let mut ids = Vec::new();
@@ -501,7 +512,9 @@ impl Session {
                     }
                 }
             }
-            match &message.content {
+        });
+        self.for_each_view_media_content(|content| {
+            match content {
                 MessageContent::Photo(photo) => {
                     if photo.is_secret || photo.has_spoiler {
                         return;
@@ -747,8 +760,8 @@ impl Session {
             return Vec::new();
         }
         let mut ids = Vec::new();
-        self.for_each_view_media_message(|message| {
-            if let Some((kind, file_id)) = auto_download_target(&message.content)
+        self.for_each_view_media_content(|content| {
+            if let Some((kind, file_id)) = auto_download_target(content)
                 && self.auto_download_file_allowed(chat_id, kind, file_id)
                 && self.should_download(file_id)
             {

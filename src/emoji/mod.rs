@@ -412,7 +412,7 @@ fn visit_content_custom_emoji_ids(
         MessageContent::Game(game) => visit_entities_custom_emoji(&game.text.entities, visit),
         MessageContent::RichMessage(rich) => {
             for block in &rich.blocks {
-                match block {
+                match block.text_block() {
                     RichBlock::Paragraph { entities, .. } | RichBlock::Heading { entities, .. } => {
                         visit_entities_custom_emoji(entities, visit)?;
                     }
@@ -435,6 +435,7 @@ fn visit_content_custom_emoji_ids(
                     | RichBlock::Table { .. }
                     | RichBlock::ButtonRow { .. }
                     | RichBlock::Divider
+                    | RichBlock::WithMedia(_)
                     | RichBlock::Empty
                     | RichBlock::Unsupported { .. } => {}
                 }
