@@ -263,6 +263,8 @@ impl QuillApp {
             let active = window.is_window_active() || super::frame_clock::assume_active();
             if active {
                 quill::wake::poke_on_activation();
+                let main = this.windows.main();
+                this.in_window_scope(main, cx, |this, cx| this.recheck_mic_access(cx));
             }
             // The gate counts the chat windows too: one may be in front.
             this.frame.main_active.set(active);

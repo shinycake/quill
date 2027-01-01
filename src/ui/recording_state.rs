@@ -9,7 +9,7 @@ use std::sync::Arc;
 use quill::ids::ChatId;
 use quill::playback::PlaybackClock;
 use quill::video::VideoNoteCapture;
-use quill::voice::VoiceCapture;
+use quill::voice::{MicFault, VoiceCapture};
 
 use super::app::QuillApp;
 use super::dictation::live::LiveText;
@@ -77,6 +77,16 @@ pub(crate) enum CaptureFor {
     StoryEditor,
 }
 
+impl CaptureFor {
+    /// It was asked for at a chat's message field, where its trouble shows.
+    pub(super) fn is_at_field(self) -> bool {
+        match self {
+            Self::Message => true,
+            Self::StoryReply | Self::StoryEditor => false,
+        }
+    }
+}
+
 /// A recording in progress. Its window and purpose travel with it: taking
 /// or dropping the capture takes them too, so a finished recording leaves
 /// nothing behind for the next one to inherit. Built only by
@@ -136,7 +146,8 @@ enum Delivery {
 }
 
 /// Opens the microphone; what it hears also goes to the tap.
-pub(super) type OpenVoice = dyn Fn(Option<AudioTap>) -> Result<VoiceCapture, String> + Send + Sync;
+pub(super) type OpenVoice =
+    dyn Fn(Option<AudioTap>) -> Result<VoiceCapture, MicFault> + Send + Sync;
 
 pub(crate) struct RecordingUi {
     stage: RecordStage,

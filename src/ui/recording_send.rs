@@ -20,7 +20,7 @@ use quill::ids::{ChatId, RequestId};
 use quill::lang::{keys, tr};
 use quill::telegram::SendReply;
 use quill::video::{VideoNoteCapture, VideoNoteDraft};
-use quill::voice::{VoiceCapture, VoiceDraft};
+use quill::voice::{MicFault, VoiceCapture, VoiceDraft};
 
 /// Where a recording goes, fixed when Send is tapped.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -620,7 +620,7 @@ impl QuillApp {
 
     fn hold_started_voice(
         &mut self,
-        result: Result<VoiceCapture, String>,
+        result: Result<VoiceCapture, MicFault>,
         live: Option<super::dictation::live::LiveText>,
         start: StartId,
         purpose: CaptureFor,
@@ -648,7 +648,7 @@ impl QuillApp {
                 cx.background_spawn(async move { capture.discard() })
                     .detach();
             }
-            Err(err) if wanted => self.set_note(StatusNote::error(err)),
+            Err(fault) if wanted => self.tell_mic_fault(purpose, fault, cx),
             Err(_) => {}
         }
         cx.notify();

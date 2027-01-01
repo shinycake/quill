@@ -12,7 +12,9 @@ use cpal::{ErrorKind, FromSample, I24, SampleFormat, SizedSample, Stream, Stream
 
 use crate::cpal_stream::{MicThread, StreamErrors, downmix_into};
 use crate::lang::{keys, tr, tr_with};
+use crate::locks::LockExt;
 use crate::resample::Resampler;
+use crate::voice::MicFault;
 
 /// An open, running input stream on its own thread. Dropping it stops the
 /// microphone, on that thread.
@@ -29,30 +31,44 @@ enum MicCommand {
 
 /// Open the default input device and send mono 48 kHz chunks to `out`.
 /// Waits for the device, so call it off the UI thread.
-pub fn open_default(out: Sender<Vec<f32>>) -> Result<MicStream, String> {
+pub fn open_default(out: Sender<Vec<f32>>) -> Result<MicStream, MicFault> {
     let error = Arc::new(Mutex::new(None));
     let stream_error = error.clone();
+    // The thread answers in words; why it failed comes beside them.
+    let fault = Arc::new(Mutex::new(None));
+    let reason = fault.clone();
     let device = MicThread::open(
         "quill-voice-mic",
-        move || open_stream(out, stream_error),
+        move || {
+            open_stream(out, stream_error).map_err(|err| {
+                let text = err.to_string();
+                *reason.lock_or_recover() = Some(err);
+                text
+            })
+        },
         |stream: &mut Stream, command| {
             let _ = match command {
                 MicCommand::Pause => stream.pause(),
                 MicCommand::Play => stream.play(),
             };
         },
-    )?;
+    )
+    .map_err(|text| {
+        let fault = fault.lock_or_recover().take();
+        fault.unwrap_or(MicFault::Other(text))
+    })?;
     Ok(MicStream { device, error })
 }
 
-fn open_stream(out: Sender<Vec<f32>>, error: Arc<Mutex<Option<String>>>) -> Result<Stream, String> {
+fn open_stream(
+    out: Sender<Vec<f32>>,
+    error: Arc<Mutex<Option<String>>>,
+) -> Result<Stream, MicFault> {
     let host = cpal::default_host();
-    let device = host
-        .default_input_device()
-        .ok_or_else(|| "No microphone found.".to_string())?;
+    let device = host.default_input_device().ok_or(MicFault::NoDevice)?;
     let supported = device
         .default_input_config()
-        .map_err(|err| friendly_error(&err))?;
+        .map_err(|err| mic_fault(&err))?;
     let channels = usize::from(supported.channels()).max(1);
     let rate = supported.sample_rate();
     let format = supported.sample_format();
@@ -77,9 +93,11 @@ fn open_stream(out: Sender<Vec<f32>>, error: Arc<Mutex<Option<String>>>) -> Resu
         SampleFormat::U16 => build::<u16>(&device, config, channels, rate, out, on_error),
         SampleFormat::I24 => build::<I24>(&device, config, channels, rate, out, on_error),
         SampleFormat::I32 => build::<i32>(&device, config, channels, rate, out, on_error),
-        other => Err(format!("Unsupported microphone format ({other:?}).")),
+        other => Err(MicFault::Other(format!(
+            "Unsupported microphone format ({other:?})."
+        ))),
     }?;
-    stream.play().map_err(|err| friendly_error(&err))?;
+    stream.play().map_err(|err| mic_fault(&err))?;
     Ok(stream)
 }
 
@@ -103,7 +121,7 @@ fn build<T>(
     rate: u32,
     out: Sender<Vec<f32>>,
     on_error: impl FnMut(cpal::Error) + Send + 'static,
-) -> Result<Stream, String>
+) -> Result<Stream, MicFault>
 where
     T: SizedSample,
     f32: FromSample<T>,
@@ -122,7 +140,19 @@ where
             on_error,
             None,
         )
-        .map_err(|err| friendly_error(&err))
+        .map_err(|err| mic_fault(&err))
+}
+
+/// Why the microphone did not open, from the system's error.
+pub(crate) fn mic_fault(err: &cpal::Error) -> MicFault {
+    if is_permission_error(err) {
+        return MicFault::NoAccess(permission_hint(&err.to_string()));
+    }
+    match err.kind() {
+        ErrorKind::DeviceBusy => MicFault::HeldElsewhere,
+        ErrorKind::DeviceNotAvailable => MicFault::NoDevice,
+        _ => MicFault::Other(friendly_error(err)),
+    }
 }
 
 /// Whether `err` is the OS refusing microphone access: cpal's
@@ -144,7 +174,10 @@ pub(crate) fn friendly_error(err: &cpal::Error) -> String {
 
 fn reads_as_permission(raw: &str) -> bool {
     let lower = raw.to_ascii_lowercase();
-    lower.contains("access") && lower.contains("denied")
+    // Windows words the refusal in its own language; `E_ACCESSDENIED`, what
+    // WASAPI returns while the privacy switch is off, is the same in all.
+    lower.contains("0x80070005")
+        || lower.contains("access") && lower.contains("denied")
         || lower.contains("permission")
         || lower.contains("not authorized")
 }
@@ -195,6 +228,21 @@ mod tests {
         assert!(friendly_error(&err).starts_with("Quill can't use the microphone"));
         let bare = cpal::Error::new(ErrorKind::PermissionDenied);
         assert!(friendly_error(&bare).starts_with("Quill can't use the microphone"));
+    }
+
+    #[test]
+    fn each_fault_is_told_apart() {
+        let of = |kind, text: &str| mic_fault(&cpal::Error::with_message(kind, text));
+        assert!(matches!(
+            of(ErrorKind::BackendError, "Accesso negato. (0x80070005)"),
+            MicFault::NoAccess(_)
+        ));
+        assert_eq!(of(ErrorKind::DeviceBusy, "x"), MicFault::HeldElsewhere);
+        assert_eq!(of(ErrorKind::DeviceNotAvailable, "x"), MicFault::NoDevice);
+        assert!(matches!(
+            of(ErrorKind::BackendError, "odd"),
+            MicFault::Other(_)
+        ));
     }
 
     #[test]

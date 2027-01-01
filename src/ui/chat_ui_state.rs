@@ -130,6 +130,8 @@ pub(crate) struct ChatUi {
     /// The list of the emoji packs a message of this chat uses, by set id
     /// (`ui/emoji_packs_box.rs`), while it is open.
     pub(super) emoji_packs: Option<Vec<i64>>,
+    /// Why this chat could not use the microphone (`ui/mic_notice.rs`).
+    pub(super) mic_notice: Option<super::mic_notice::MicNotice>,
     /// Messages of this chat whose fact-check block is expanded (tdesktop
     /// `Factcheck::expanded`, held by the view's own message element): each
     /// window has its own, and a chat change starts them collapsed.

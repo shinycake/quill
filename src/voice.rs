@@ -366,6 +366,35 @@ impl Live {
     }
 }
 
+/// Why the microphone did not open. A missing permission, a missing device
+/// and a busy one need different words and a different way on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MicFault {
+    /// The system does not let Quill use it.
+    NoAccess(String),
+    NoDevice,
+    /// Another program holds it.
+    HeldElsewhere,
+    Other(String),
+}
+
+impl std::fmt::Display for MicFault {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use crate::lang::{keys, tr};
+        f.write_str(match self {
+            Self::NoAccess(text) | Self::Other(text) => text,
+            Self::NoDevice => tr(keys::Q_DICTATION_MIC_MISSING),
+            Self::HeldElsewhere => tr(keys::Q_DICTATION_MIC_BUSY),
+        })
+    }
+}
+
+impl From<String> for MicFault {
+    fn from(text: String) -> Self {
+        Self::Other(text)
+    }
+}
+
 /// Seconds without a single sample before the microphone counts as dead
 /// (a refused permission can deliver nothing instead of an error).
 #[cfg(all(feature = "ui", not(target_arch = "wasm32")))]
@@ -398,7 +427,7 @@ impl VoiceCapture {
     /// Start recording the default microphone. `tap` is handed a copy of
     /// what is encoded (`crate::dictation`).
     #[cfg(all(feature = "ui", not(target_arch = "wasm32")))]
-    pub fn start(mut tap: Option<AudioTap>) -> Result<Self, String> {
+    pub fn start(mut tap: Option<AudioTap>) -> Result<Self, MicFault> {
         use std::io::BufWriter;
         use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -468,7 +497,7 @@ impl VoiceCapture {
             Err(err) => {
                 drop(mic);
                 let _ = fs::remove_file(&path);
-                return Err(err.to_string());
+                return Err(err.to_string().into());
             }
         };
         Ok(Self {
@@ -486,8 +515,10 @@ impl VoiceCapture {
     }
 
     #[cfg(any(not(feature = "ui"), target_arch = "wasm32"))]
-    pub fn start(_tap: Option<AudioTap>) -> Result<Self, String> {
-        Err("Recording needs the full Quill build.".into())
+    pub fn start(_tap: Option<AudioTap>) -> Result<Self, MicFault> {
+        Err(MicFault::Other(
+            "Recording needs the full Quill build.".into(),
+        ))
     }
 
     /// Screenshot / fixture bar. Does not open a microphone.

@@ -37,3 +37,9 @@
 "qll_dictation_list_loading" = "Loading the languages…";
 "qll_dictation_list_failed" = "The languages could not be loaded.";
 "qll_dictation_not_offered" = "Telegram doesn't offer dictation to this account.";
+"qll_dictation_mic_missing" = "No microphone is connected.";
+"qll_dictation_mic_busy" = "Another program is using the microphone.";
+"qll_dictation_mic_refused_linux" = "Quill can't use the microphone. Allow it in your desktop's sound or privacy settings; a Flatpak also needs the audio permission.";
+"qll_dictation_mic_restart_macos" = "Quill still can't use the microphone. If you have just allowed it, quit Quill and open it again.";
+"qll_dictation_mic_settings_failed" = "The system settings could not be opened.";
+"qll_dictation_mic_given" = "Quill can use the microphone now.";

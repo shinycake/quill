@@ -125,13 +125,13 @@ fn closing_the_story_reply_cancels_a_start_on_its_way_up(cx: &mut TestAppContext
 fn a_microphone_that_will_not_open_says_why(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_chat(cx);
     app.act(&mut vcx, |app, _| {
-        app.recording.open_voice = Arc::new(|_| Err("No microphone found.".to_string()));
+        app.recording.open_voice = Arc::new(|_| Err("It will not open.".to_string().into()));
     });
     start(&app, CaptureFor::Message, &mut vcx);
     vcx.run_until_parked();
     app.peek(&vcx, |app, _| {
         assert!(!app.recording_busy());
-        assert_eq!(app.connection.status_note(), "No microphone found.");
+        assert_eq!(app.connection.status_note(), "It will not open.");
     });
 }
 
@@ -139,14 +139,14 @@ fn a_microphone_that_will_not_open_says_why(cx: &mut TestAppContext) {
 fn a_cancelled_start_that_failed_says_nothing(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_chat(cx);
     app.act(&mut vcx, |app, _| {
-        app.recording.open_voice = Arc::new(|_| Err("No microphone found.".to_string()));
+        app.recording.open_voice = Arc::new(|_| Err("It will not open.".to_string().into()));
     });
     start(&app, CaptureFor::Message, &mut vcx);
     app.act(&mut vcx, |app, cx| app.cancel_recording_here(cx));
     vcx.run_until_parked();
     app.peek(&vcx, |app, _| {
         assert!(!app.recording_busy());
-        assert_ne!(app.connection.status_note(), "No microphone found.");
+        assert_ne!(app.connection.status_note(), "It will not open.");
     });
 }
 

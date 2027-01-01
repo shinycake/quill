@@ -345,6 +345,7 @@ impl QuillApp {
             .flex()
             .flex_col()
             .gap_2()
+            .children(self.mic_notice_bar(cx))
             .when(self.recording_here(), |this| {
                 this.children(self.live_text_panel(cx))
                     .child(self.record_bar(cx))

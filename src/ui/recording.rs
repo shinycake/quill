@@ -126,7 +126,7 @@ impl QuillApp {
         if refused || self.refused_by_slow_mode(cx) {
             return;
         }
-        self.with_capture_access(false, Self::begin_voice_capture, cx);
+        self.with_field_microphone(Self::begin_voice_capture, cx);
     }
 
     fn begin_voice_capture(&mut self, cx: &mut Context<Self>) {

@@ -36,3 +36,9 @@
 "qll_dictation_list_loading" = "正在加载语言…";
 "qll_dictation_list_failed" = "无法加载语言列表。";
 "qll_dictation_not_offered" = "Telegram 未向此账号提供听写功能。";
+"qll_dictation_mic_missing" = "未连接麦克风。";
+"qll_dictation_mic_busy" = "麦克风正被其他程序使用。";
+"qll_dictation_mic_refused_linux" = "Quill 无法使用麦克风。请在桌面的声音或隐私设置中允许；Flatpak 还需要音频权限。";
+"qll_dictation_mic_restart_macos" = "Quill 仍无法使用麦克风。如果您刚刚允许，请退出并重新打开 Quill。";
+"qll_dictation_mic_settings_failed" = "无法打开系统设置。";
+"qll_dictation_mic_given" = "Quill 现在可以使用麦克风了。";
