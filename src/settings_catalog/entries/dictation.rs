@@ -17,4 +17,11 @@ pub(super) const ENTRIES: &[Entry] = &[
         "offline",
         "on device",
     ]),
+    Entry::new("dictation.voice", P, keys::DICTATION_VOICE_TITLE).keywords(&[
+        "voice to text",
+        "cloud",
+        "premium",
+        "on device",
+        "transcript",
+    ]),
 ];

@@ -111,6 +111,11 @@ impl QuillApp {
             translate: self.translate_revision(),
             today,
         };
+        let messages = || {
+            let mut messages = messages();
+            self.apply_device_transcripts(&mut messages);
+            messages
+        };
         let input = match self.history.rows_key.as_ref() {
             Some(old) if *old == key => RowsInput::Keep,
             Some(old) if key.differs_only_in_messages(old) => self
@@ -165,6 +170,7 @@ impl QuillApp {
         if let Some(chat_id) = translated {
             self.apply_chat_translation(chat_id, &mut changed);
         }
+        self.apply_device_transcripts(&mut changed);
         let rows = &self.history.rows;
         changed
             .into_iter()

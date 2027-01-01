@@ -145,7 +145,7 @@ impl Rig {
         })
     }
 
-    fn file(&mut self, id: i32, done: bool, path: &str) {
+    pub(super) fn file(&mut self, id: i32, done: bool, path: &str) {
         self.live.take(
             json!({"@type": "updateFile", "file": {"@type": "file", "id": id,
             "size": 1000, "expected_size": 1000,

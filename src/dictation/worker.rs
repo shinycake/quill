@@ -66,6 +66,8 @@ enum Feed {
     Open,
     /// The stretch ended: recognize what is left of it.
     Ended,
+    /// As `Ended`, but something more urgent is heard first.
+    Held,
     /// The recording is gone.
     Closed,
 }
@@ -267,6 +269,34 @@ impl Recognizer {
         });
     }
 
+    /// Hear `samples` from their start to their end, whatever their length:
+    /// speech that was recorded before. `held` as [`Self::hold`] has it.
+    pub fn hear_all(&self, samples: Vec<i16>, held: bool) {
+        self.change(|inputs| {
+            inputs.samples = samples;
+            inputs.feed = if held { Feed::Held } else { Feed::Ended };
+        });
+    }
+
+    /// Rest where it is, or go on: speech that is being spoken comes before
+    /// speech that was recorded. What was recognized stays.
+    pub fn hold(&self, held: bool) {
+        if self.is_held() == held {
+            return;
+        }
+        self.change(|inputs| {
+            inputs.feed = match inputs.feed {
+                Feed::Ended if held => Feed::Held,
+                Feed::Held if !held => Feed::Ended,
+                other => other,
+            };
+        });
+    }
+
+    pub fn is_held(&self) -> bool {
+        self.shared.inputs.lock_or_recover().feed == Feed::Held
+    }
+
     /// The recording goes on with a new stretch. The caller keeps the words
     /// of the one before.
     pub fn next_stretch(&self) {
@@ -312,6 +342,8 @@ impl Drop for Recognizer {
             inputs.feed = Feed::Closed;
             inputs.samples = Vec::new();
         });
+        // A transcription may wait for this one to end.
+        crate::wake::DICTATION.poke();
     }
 }
 
@@ -435,6 +467,13 @@ impl Shared {
             }
             if inputs.revision != seen {
                 return Next::Changed(Plan::of(&inputs));
+            }
+            if inputs.feed == Feed::Held {
+                if idle != Idle::Wait {
+                    return Next::Closed;
+                }
+                inputs = self.wait(inputs);
+                continue;
             }
             let fresh = inputs.samples.get(cursor..).unwrap_or_default();
             if !fresh.is_empty() {

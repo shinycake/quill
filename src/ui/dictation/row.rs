@@ -132,8 +132,10 @@ impl QuillApp {
         };
         let (account, output) = (words.account, &words.output);
         let missing = output.missing.as_ref();
-        let offer = missing.and_then(|base| self.missing_language_offer(account, base, cx));
-        let button = self.language_button(LanguageOf::Words, account, &output.language, cx);
+        let offer = missing.and_then(|base| {
+            self.missing_language_offer(LanguageOf::Words, account, base, None, cx)
+        });
+        let button = self.language_button(LanguageOf::Words, account, &output.language, None, cx);
         offer.into_iter().chain([button]).collect()
     }
 

@@ -10,6 +10,7 @@ mod folder_saves;
 mod purpose;
 mod speech;
 mod state;
+mod transcripts;
 
 pub use purpose::*;
 pub use speech::SpeechList;

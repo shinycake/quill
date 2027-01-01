@@ -16,6 +16,7 @@ mod engine_build;
 mod opus;
 mod output;
 mod output_open;
+mod speech;
 mod tempo;
 
 use std::cell::RefCell;
@@ -35,6 +36,7 @@ use rodio::{Decoder, Source};
 use super::call_tones;
 pub(super) use engine::{AudioEngine, EngineView, Simulation};
 pub(super) use output::{Hold, Outlet, OutputPlayer, SharedOutput};
+pub(super) use speech::{MAX_SPEECH_SECONDS, speech_samples};
 use tempo::{SharedSpeed, Tempo};
 
 /// Which decoder reads a file.

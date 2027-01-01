@@ -87,7 +87,7 @@ fn recognize(name: &str) -> Output {
         loop {
             let seen = DICTATION.epoch();
             let output = recognizer.output();
-            if output.stage != Stage::Listening {
+            if !matches!(output.stage, Stage::Listening | Stage::CatchingUp) {
                 return output;
             }
             DICTATION.wait_since(seen).await;

@@ -434,6 +434,9 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
+        if self.press_device_transcript(chat_id, message_id, cx) {
+            return;
+        }
         // A note that has its transcript: the press closes or reopens it.
         let transcribed = self
             .window_session()

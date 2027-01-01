@@ -483,6 +483,8 @@ impl QuillApp {
 
     fn speech_models_changed(&mut self, cx: &mut Context<Self>) {
         self.live_text_library_changed(cx);
+        // A message may wait for the language that came.
+        self.pump_transcripts(cx);
         cx.notify();
     }
 }

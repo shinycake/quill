@@ -1,6 +1,4 @@
-//! Settings, Dictation (tdesktop `settings_dictation.cpp`), without its
-//! "Voice message transcription" choice: Quill transcribes received voice
-//! messages on the server only.
+//! Settings, Dictation (tdesktop `settings_dictation.cpp`).
 #![deny(clippy::indexing_slicing)]
 
 use super::models::{RowProgress, Trouble};
@@ -11,6 +9,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::progress::ProgressCircle;
+use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -136,9 +135,63 @@ impl QuillApp {
             .child(about)
             .child(group(None, [live_text]))
             .child(self.setting_spot(&["dictation.languages"], languages, cx))
+            .child(self.dictation_voice_way(cx))
             .children(self.dictation_delete_all(cx))
             .child(facts)
             .into_any_element()
+    }
+
+    /// Who turns received voice messages into text. Where this device may
+    /// not, the server does and there is nothing to choose.
+    fn dictation_voice_way(&self, cx: &mut Context<Self>) -> AnyElement {
+        let session = self.window_session();
+        let offered = session.is_some_and(|session| session.media.speech.allowed());
+        let cloud = session.is_none_or(|session| !self.hears_on_device(session));
+        let choice = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .w_full()
+            .px_3()
+            .py_2()
+            .child(
+                RadioGroup::vertical("dictation-voice-way")
+                    .disabled(!offered)
+                    .selected_index(Some(usize::from(cloud)))
+                    .child(
+                        Radio::new("dictation-voice-device")
+                            .label(tr(keys::DICTATION_VOICE_ON_DEVICE)),
+                    )
+                    .child(
+                        Radio::new("dictation-voice-cloud").label(tr(keys::DICTATION_VOICE_CLOUD)),
+                    )
+                    .on_click(cx.listener(|this, &at: &usize, _, cx| {
+                        this.choose_voice_way(at == 1, cx);
+                    })),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(tr(keys::DICTATION_VOICE_ABOUT)),
+            )
+            .into_any_element();
+        let choice = group(Some(tr(keys::DICTATION_VOICE_TITLE)), [choice]);
+        self.setting_spot(&["dictation.voice"], choice, cx)
+    }
+
+    /// The server's way is a part of Premium: without it the choice shows
+    /// what Premium gives and stays as it is.
+    pub(super) fn choose_voice_way(&mut self, cloud: bool, cx: &mut Context<Self>) {
+        let premium = self
+            .window_session()
+            .is_some_and(|session| session.my_is_premium());
+        if cloud && !premium {
+            self.open_premium_at(quill::premium_hub::PremiumFeature::VoiceRecognition, cx);
+            return;
+        }
+        self.change_dictation_prefs(|prefs| prefs.voice_cloud = cloud, cx);
+        self.pump_transcripts(cx);
     }
 
     fn dictation_language_rows(

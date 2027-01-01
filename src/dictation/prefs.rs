@@ -23,6 +23,9 @@ const SPOKEN_CHATS: usize = 300;
 pub struct DictationPrefs {
     /// "Transcribe while recording".
     pub live_text: bool,
+    /// Received voice messages are transcribed by Telegram where the account
+    /// has Premium (tdesktop `speech.voice_cloud`).
+    pub voice_cloud: bool,
     /// The chosen variant of a language that has several (`uz`: `uz-Cyrl`).
     pub variants: BTreeMap<String, String>,
     /// Languages the person added in Settings.
@@ -35,6 +38,7 @@ impl Default for DictationPrefs {
     fn default() -> Self {
         Self {
             live_text: true,
+            voice_cloud: true,
             variants: BTreeMap::new(),
             added: Vec::new(),
             removed: Vec::new(),

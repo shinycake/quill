@@ -35,6 +35,7 @@ preferences.dictation.delete | "Delete all languages" is asked about; it deletes
 preferences.dictation.start | starts the recognition thread of a recording
 preferences.dictation.keyboards | the languages of the system's keyboards, the same for every account
 preferences.dictation.ask_keyboards | asks the system for its keyboards
+preferences.dictation.hearing * | received voice messages in line to be turned into text; each holds its `AccountId`, and the text goes to that account's session
 preferences.dictation.spoken * | what the account that dictated last spoke where, with that account's key: another account's is read from its own folder first
 preferences.keybinding_focus | the focus handle of the recording field
 preferences.keybinding | the rebinding capture in Settings and whether the keymap was installed, once per process

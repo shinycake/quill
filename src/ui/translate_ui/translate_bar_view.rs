@@ -350,8 +350,8 @@ impl QuillApp {
         }
     }
 
-    /// The revision the history rows' cache must include: translations
-    /// and summaries (both only grow, so their sum changes with either).
+    /// The revision the history rows' cache must include: translations,
+    /// summaries and transcripts (all only grow, so their sum changes with either).
     pub(in crate::ui) fn translate_revision(&self) -> u64 {
         self.window_session().map_or(0, |s| {
             s.messages
@@ -359,6 +359,7 @@ impl QuillApp {
                 .revision
                 .wrapping_add(s.messages.summaries.revision)
                 .wrapping_add(s.messages.ai_compose.transcript_revision)
+                .wrapping_add(s.media.transcripts.revision)
         })
     }
 

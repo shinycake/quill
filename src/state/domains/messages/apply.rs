@@ -579,6 +579,10 @@ impl Session {
                     self.messages
                         .ai_compose
                         .forget_transcript_fixes(chat_id, &message_ids);
+                    for id in &message_ids {
+                        let message = crate::ids::ChatMessage::new(chat_id, *id);
+                        self.media.transcripts.forget(message);
+                    }
                 }
                 let record_tombstone = self.histories.contains_key(&chat_id.0)
                     || self.users_state.chat_photo_history.contains_key(&chat_id.0);

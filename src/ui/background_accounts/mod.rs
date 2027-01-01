@@ -904,6 +904,7 @@ impl QuillApp {
         // A photo a background account's notification waits for may have landed.
         self.settle_preview_waits(cx);
         self.poll_speech_downloads(cx);
+        self.pump_transcripts(cx);
         self.sync_background_calls(cx);
         self.restart_due(now, cx);
         let changes = poll::PollChanges {

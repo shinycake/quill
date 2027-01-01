@@ -472,9 +472,16 @@ impl Session {
             self.forget_message_translations(chat_id, message_id);
             self.forget_message_summary(chat_id, message_id);
         }
+        let device = match &content {
+            MessageContent::VoiceNote(note) => {
+                let message = crate::ids::ChatMessage::new(chat_id, message_id);
+                self.media.transcripts.text(message, note.file_id)
+            }
+            _ => None,
+        };
         self.messages
             .ai_compose
-            .forget_transcript_fix_if_text_changed(chat_id, message_id, &content);
+            .forget_transcript_fix_if_text_changed(chat_id, message_id, &content, device);
         let loaded = self.edit_loaded_message(chat_id, message_id, |message| {
             message.content = content.clone();
         });

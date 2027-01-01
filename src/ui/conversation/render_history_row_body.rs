@@ -279,6 +279,7 @@ impl QuillApp {
                     self.message_custom_emoji_frames(message, cx),
                     inline,
                     widget,
+                    self.device_transcript_row(message, cx),
                     &self.message_ui.revealed,
                     inputs.is_secret,
                     inputs.fact_check_expanded,

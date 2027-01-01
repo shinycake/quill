@@ -5,6 +5,11 @@
 #![deny(clippy::indexing_slicing)]
 
 mod demo;
+mod hearing;
+mod hearing_demo;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod hearing_tests;
 mod languages;
 pub(super) mod live;
 mod models;
@@ -14,12 +19,17 @@ mod row;
 pub(super) mod setup;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
+mod speech_field_tests;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
 pub(super) mod tests;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 mod words_tests;
 
 pub(super) mod words;
+
+pub(super) use hearing::{DeviceRow, TranscriptView as DeviceTranscriptView};
 
 use super::app::QuillApp;
 use gpui_kit::{Context, Task};
@@ -50,6 +60,8 @@ pub(crate) struct DictationUi {
     ask_keyboards: fn() -> Vec<String>,
     /// What the account that dictated last spoke where.
     spoken: Option<languages::SpokenBy>,
+    /// Received voice messages that are turned into text.
+    hearing: hearing::Hearing,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,6 +85,7 @@ impl DictationUi {
             keyboards: Vec::new(),
             ask_keyboards: quill::dictation::keyboards::languages,
             spoken: None,
+            hearing: hearing::Hearing::default(),
             jobs: Jobs::default(),
             delete: DeleteAsk::Hidden,
             start: Arc::new(|choice, library| {

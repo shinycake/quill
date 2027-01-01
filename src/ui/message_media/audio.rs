@@ -5,11 +5,13 @@ use super::document::disc_colors;
 use super::file_look;
 use super::scrubber::waveform_canvas;
 use super::*;
+use crate::ui::dictation::{DeviceRow, DeviceTranscriptView};
 use crate::ui::history::time_corner::{CornerRoom, spacer};
 use crate::ui::playback_state::SeekSite;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::spinner::Spinner;
 use quill::ai_compose::AiBoxError;
+use quill::dictation::transcript::NoText;
 use quill::lang::{keys, tr, tr_with};
 use quill::state::{TranscriptFixStage, TranscriptView};
 
@@ -33,6 +35,8 @@ pub(in crate::ui) fn transcription_row(
     inline_button: bool,
     // The transcript was closed again.
     closed: bool,
+    // This device recognizes it, not the server.
+    device: Option<&DeviceRow>,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     let row = message_id.0 as u64;
@@ -301,27 +305,48 @@ pub(in crate::ui) fn transcription_row(
         }
         // A column, so a long error wraps inside the bubble instead of
         // running past its edge.
-        Some(SpeechRecognition::Error { message }) => div()
-            .w_full()
-            .min_w_0()
-            .flex()
-            .flex_col()
-            .items_start()
-            .gap_1()
-            .text_xs()
-            .child(div().w_full().opacity(0.7).child(tr_with(
-                keys::Q_AV_TRANSCRIPTION_FAILED,
-                &[("message", &message.to_string())],
-            )))
-            .child(
-                inline_link(("transcribe-retry", row), tr(keys::Q_AV_RETRY), accent).on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        this.request_transcription(chat_id, message_id, cx);
-                    }),
-                ),
-            )
-            .into_any_element(),
+        Some(SpeechRecognition::Error { message }) => {
+            let failed = device.and_then(|row| match row.so_far {
+                DeviceTranscriptView::Failed(why) => Some(why),
+                DeviceTranscriptView::Still | DeviceTranscriptView::Working => None,
+            });
+            div()
+                .w_full()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap_1()
+                .text_xs()
+                .child(div().w_full().opacity(0.7).child(match failed {
+                    Some(why) => no_text_note(why).to_owned(),
+                    None => tr_with(
+                        keys::Q_AV_TRANSCRIPTION_FAILED,
+                        &[("message", &message.to_string())],
+                    ),
+                }))
+                .when(failed.is_none_or(NoText::may_retry), |this| {
+                    this.child(
+                        inline_link(("transcribe-retry", row), tr(keys::Q_AV_RETRY), accent)
+                            .debug_selector(move || format!("transcribe-retry-{row}"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.request_transcription(chat_id, message_id, cx);
+                            })),
+                    )
+                })
+                .into_any_element()
+        }
     }
+}
+
+/// Why this device made no text of a voice message.
+fn no_text_note(why: NoText) -> &'static str {
+    tr(match why {
+        NoText::TooLong => keys::AUDIO_TRANSCRIBE_LONG,
+        NoText::NoWords => keys::Q_DICTATION_NOTHING,
+        NoText::NoFile => keys::Q_AV_VOICE_NOT_DOWNLOADED,
+        NoText::Broken => keys::Q_AV_VOICE_NOT_TRANSCRIBED,
+    })
 }
 
 /// Telegram Desktop's transcribe button (`historyTranscribeSize`,
@@ -335,23 +360,29 @@ pub(in crate::ui) fn transcribe_button_width() -> i32 {
     (TRANSCRIBE_SIZE.0 + TRANSCRIBE_SKIP) as i32
 }
 
-/// Offers `recognizeSpeech` for a voice note; spins while TDLib works.
+/// Offers the text of a voice note; spins while it is made.
+#[allow(clippy::too_many_arguments)]
 fn transcribe_button(
     chat_id: ChatId,
     message_id: MessageId,
     pending: bool,
     // The note has its text: whether it is hidden now.
     text_hidden: Option<bool>,
+    device: Option<&DeviceRow>,
     outgoing: bool,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     // What the press does, for the tooltip and the screen reader.
+    let stops = device.is_some_and(|row| row.so_far == DeviceTranscriptView::Working);
     let label = tr(match text_hidden {
+        None if stops => keys::Q_AV_STOP_TRANSCRIBING,
         None => keys::Q_AV_TRANSCRIBE,
         Some(true) => keys::Q_AV_SHOW_TRANSCRIPT,
         Some(false) => keys::Q_AV_HIDE_TRANSCRIPT,
     });
     let hint = match text_hidden {
+        None if stops => label,
+        None if device.is_some() => tr(keys::Q_AV_TRANSCRIBE_ON_DEVICE),
         None => tr(keys::Q_AV_SEND_SPEECH_RECOGNITION_REQUEST_TO),
         Some(_) => label,
     };
@@ -384,14 +415,16 @@ fn transcribe_button(
             )
         })
         .when(!pending, |this| {
+            this.child(
+                Icon::new(gpui_kit::assets::IconName::Captions)
+                    .size(px(16.))
+                    .text_color(accent),
+            )
+        })
+        .when(!pending || stops, |this| {
             this.tab_index(0)
                 .cursor_pointer()
                 .hover(|style| style.opacity(0.8))
-                .child(
-                    Icon::new(gpui_kit::assets::IconName::Captions)
-                        .size(px(16.))
-                        .text_color(accent),
-                )
                 .tooltip(move |window, cx| {
                     gpui_kit::component::tooltip::Tooltip::new(hint).build(window, cx)
                 })
@@ -443,10 +476,12 @@ pub(in crate::ui) fn voice_note_row(
     chat_id: ChatId,
     message_id: MessageId,
     outgoing: bool,
-    is_secret: bool,
+    // No transcription is offered for it.
+    untranscribed: bool,
     note: &quill::telegram::envelope::VoiceNoteContent,
     transcript_fix: Option<&TranscriptFixStage>,
     transcript_closed: bool,
+    device: Option<DeviceRow>,
     files: &quill::state::FileMap,
     downloading: &quill::state::DownloadIntents,
     seek: &SeekBarView,
@@ -517,8 +552,11 @@ pub(in crate::ui) fn voice_note_row(
         FontWeight::NORMAL,
         0,
     );
-    // The button stays on a transcribed note: it closes the text.
-    let offer = !is_secret && !matches!(note.transcription, Some(SpeechRecognition::Error { .. }));
+    // The button stays on a transcribed note: it closes the text. Telegram
+    // Desktop has none in a secret chat and on a message that destroys
+    // itself, whoever would do it.
+    let offer =
+        !untranscribed && !matches!(note.transcription, Some(SpeechRecognition::Error { .. }));
     let pending = matches!(note.transcription, Some(SpeechRecognition::Pending { .. }));
     let width = crate::ui::history::bubble_width::voice_row_width(
         status_width,
@@ -620,6 +658,7 @@ pub(in crate::ui) fn voice_note_row(
                         pending,
                         matches!(note.transcription, Some(SpeechRecognition::Text { .. }))
                             .then_some(transcript_closed),
+                        device.as_ref(),
                         outgoing,
                         cx,
                     );
@@ -644,12 +683,14 @@ pub(in crate::ui) fn voice_note_row(
             message_id,
             &note.transcription,
             transcript_fix,
-            is_secret,
+            untranscribed,
             accent,
             true,
             transcript_closed,
+            device.as_ref(),
             cx,
         ))
+        .children(device.and_then(|row| row.language))
         .into_any_element()
 }
 

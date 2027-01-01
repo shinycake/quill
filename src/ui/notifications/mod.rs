@@ -561,6 +561,7 @@ impl QuillApp {
         // Locked, a model that arrived waits to be unpacked: nothing records.
         if !self.lock_waits() {
             progressed |= self.poll_speech_downloads(cx);
+            progressed |= self.pump_transcripts(cx);
         }
         self.finish_successful_sends(cx);
         if progressed || send_failed || self.polled_chrome() != shown_before {

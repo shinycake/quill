@@ -335,6 +335,8 @@ impl AiComposeState {
         chat_id: ChatId,
         message_id: MessageId,
         content: &MessageContent,
+        // What this device heard in it.
+        device: Option<&str>,
     ) {
         let key = ChatMessage::new(chat_id, message_id);
         let Some(existing) = self.transcript_fixes.get(&key) else {
@@ -345,10 +347,13 @@ impl AiComposeState {
             MessageContent::VideoNote(note) => note.transcription.as_ref(),
             _ => None,
         };
-        let keep = matches!(
-            transcription,
-            Some(SpeechRecognition::Text { text }) if text == existing.original()
-        );
+        let text = match transcription {
+            Some(SpeechRecognition::Text { text }) => Some(text.as_str()),
+            Some(SpeechRecognition::Pending { .. } | SpeechRecognition::Error { .. }) | None => {
+                device
+            }
+        };
+        let keep = text == Some(existing.original());
         if !keep {
             self.transcript_fixes.remove(&key);
             self.transcript_revision = self.transcript_revision.wrapping_add(1);
@@ -507,7 +512,7 @@ mod tests {
             caption: String::new(),
             caption_entities: Vec::new(),
         });
-        state.forget_transcript_fix_if_text_changed(chat, msg, &changed);
+        state.forget_transcript_fix_if_text_changed(chat, msg, &changed, None);
         assert!(state.transcript_fix(chat, msg).is_none());
     }
 }

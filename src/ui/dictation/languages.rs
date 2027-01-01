@@ -8,12 +8,13 @@ use crate::ui::app::QuillApp;
 use gpui_kit::component::button::*;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::*;
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use quill::dictation::catalog::{LanguageRow, RowState, installed_bases, rows};
 use quill::dictation::language::base_of;
 use quill::dictation::prefs::{Mine, Spoken, Why, mine, starting_choice};
 use quill::dictation::worker::Choice;
-use quill::ids::{AccountId, AccountKey, ChatId};
+use quill::ids::{AccountId, AccountKey, ChatId, ChatMessage};
 use quill::lang::{keys, tr, tr_with};
 use quill::settings::AccountPaths;
 use quill::settings_catalog::Page;
@@ -31,6 +32,8 @@ pub(super) enum LanguageOf {
     Words,
     /// The voice message being recorded.
     Recording,
+    /// A voice message that was transcribed here.
+    Message(ChatMessage),
 }
 
 /// An entry of the menu: a language, or one variant of it.
@@ -38,6 +41,15 @@ struct MenuEntry {
     code: String,
     name: String,
     base: String,
+}
+
+/// A quiet button in a bubble, whose color the theme's own may not show on.
+fn on_bubble(ink: Hsla, cx: &App) -> ButtonCustomVariant {
+    ButtonCustomVariant::new(cx)
+        .color(gpui_kit::transparent_black())
+        .foreground(ink)
+        .hover(ink.opacity(0.14))
+        .active(ink.opacity(0.2))
 }
 
 fn spoken_paths(account: &AccountKey) -> Option<AccountPaths> {
@@ -131,7 +143,7 @@ impl QuillApp {
     }
 
     /// What the account `account` spoke, read from its folder once.
-    fn spoken_by(&mut self, account: AccountId) -> Option<&mut Spoken> {
+    pub(super) fn spoken_by(&mut self, account: AccountId) -> Option<&mut Spoken> {
         let key = self.account(account)?.account.clone();
         let slot = &mut self.preferences.dictation.spoken;
         if slot.as_ref().is_none_or(|held| held.account != key) {
@@ -144,6 +156,15 @@ impl QuillApp {
             });
         }
         slot.as_mut().map(|held| &mut held.spoken)
+    }
+
+    /// The language last dictated in `chat`, once [`Self::spoken_by`] read
+    /// the account's.
+    pub(super) fn spoken_in(&self, account: AccountId, chat: ChatId) -> Option<String> {
+        let key = &self.account(account)?.account;
+        let held = self.preferences.dictation.spoken.as_ref();
+        let held = held.filter(|held| held.account == *key)?;
+        held.spoken.in_chat(chat.0).map(str::to_owned)
     }
 
     /// The language that was surely heard or picked starts the next
@@ -173,20 +194,35 @@ impl QuillApp {
         of: LanguageOf,
         account: AccountId,
         base: &str,
+        // The bubble's own color, where it stands in one.
+        ink: Option<Hsla>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let variants = &self.preferences.dictation.prefs.variants;
         let mut entries: Vec<MenuEntry> = Vec::new();
-        for (one, row) in self.dictation_language_rows_of(account) {
+        let mine = self.dictation_language_rows_of(account);
+        let mut offered: Vec<LanguageRow> = mine.into_iter().map(|(_, row)| row).collect();
+        if let LanguageOf::Message(message) = of {
+            // Someone else speaks: also what was downloaded for another.
+            let installed = self.preferences.dictation.installed();
+            let all = rows(self.speech_catalog(account), installed);
+            let heard = self.heard_languages(account, message.chat);
+            let more = all.into_iter().filter(|row| heard.contains(&row.base));
+            let more: Vec<LanguageRow> = more
+                .filter(|row| !offered.iter().any(|one| one.base == row.base))
+                .collect();
+            offered.extend(more);
+        }
+        for row in offered {
             let varied = row.codes.len() > 1;
             let codes = if varied {
                 row.codes
             } else {
-                vec![one.base.clone()]
+                vec![row.base.clone()]
             };
             entries.extend(codes.into_iter().map(|code| MenuEntry {
                 name: language_label(&code, varied),
-                base: one.base.clone(),
+                base: row.base.clone(),
                 code,
             }));
         }
@@ -213,11 +249,15 @@ impl QuillApp {
         let label = tr_with(keys::Q_DICTATION_LANGUAGE, &[("language", &name)]);
         let app = self.scoped_app(cx);
         Button::new(match of {
-            LanguageOf::Words => "dictation-language",
-            LanguageOf::Recording => "live-text-language",
+            LanguageOf::Words => SharedString::from("dictation-language"),
+            LanguageOf::Recording => "live-text-language".into(),
+            LanguageOf::Message(at) => format!("transcript-language-{}", at.message.0).into(),
         })
         .label(name)
-        .ghost()
+        .map(|button| match ink {
+            Some(ink) => button.custom(on_bubble(ink, cx)),
+            None => button.ghost(),
+        })
         .xsmall()
         .dropdown_caret(true)
         .tooltip(tr(keys::Q_DICTATION_CHANGE_LANGUAGE))
@@ -278,6 +318,10 @@ impl QuillApp {
                 let live = self.recording.live_text();
                 live.map(|live| (live.account(), live.recognizer()))
             }
+            LanguageOf::Message(message) => {
+                self.pick_transcript_language(message, &base, cx);
+                return;
+            }
         };
         let Some((account, recognizer)) = account else {
             return;
@@ -312,8 +356,10 @@ impl QuillApp {
     /// it is. The dictation goes on meanwhile with what there is.
     pub(super) fn missing_language_offer(
         &self,
+        of: LanguageOf,
         account: AccountId,
         base: &str,
+        ink: Option<Hsla>,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let installed = self.preferences.dictation.installed();
@@ -345,13 +391,28 @@ impl QuillApp {
             ),
         };
         let base = base.to_owned();
+        let id = match of {
+            LanguageOf::Words | LanguageOf::Recording => {
+                SharedString::from("dictation-get-language")
+            }
+            LanguageOf::Message(at) => format!("transcript-get-language-{}", at.message.0).into(),
+        };
         Some(
-            Button::new("dictation-get-language")
+            Button::new(id)
                 .label(fetching)
-                .link()
+                .map(|button| match ink {
+                    Some(ink) => button.custom(on_bubble(ink, cx)),
+                    None => button.link(),
+                })
                 .xsmall()
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.get_dictation_language(account, &base, cx);
+                .on_click(cx.listener(move |this, _, _, cx| match of {
+                    LanguageOf::Words | LanguageOf::Recording => {
+                        this.get_dictation_language(account, &base, cx);
+                    }
+                    // Heard in it once it is there.
+                    LanguageOf::Message(message) => {
+                        this.pick_transcript_language(message, &base, cx);
+                    }
                 }))
                 .into_any_element(),
         )

@@ -211,6 +211,26 @@ fn audio_after_a_pause_is_not_heard_and_the_next_stretch_starts_empty() {
 }
 
 #[test]
+fn speech_recorded_before_is_heard_whole_and_rests_while_held() {
+    let rig = Rig::new(Fake::default(), picked("en"), library(&["en"]));
+    // Longer than a dictation may be.
+    let steps = MAX_SAMPLES / STEP + 2;
+    rig.recognizer.hear_all(vec![1; STEP * steps], true);
+    assert!(rig.recognizer.is_held());
+    assert_eq!(rig.work().words.text(), "", "someone is speaking");
+    rig.recognizer.hold(false);
+    // Dictation began meanwhile, and ended.
+    rig.during(3, |recognizer| recognizer.hold(true));
+    let resting = rig.work();
+    assert_eq!(resting.words.text(), "en1 en2 en3", "what was heard stays");
+    assert_eq!(resting.stage, Stage::CatchingUp);
+    rig.recognizer.hold(false);
+    let output = rig.work();
+    assert_eq!(output.stage, Stage::Settled);
+    assert_eq!(output.words.text(), format!("en:{steps}."));
+}
+
+#[test]
 fn a_late_result_of_the_stretch_before_changes_nothing() {
     let mut rig = Rig::new(Fake::default(), picked("en"), library(&["en"]));
     rig.speak(2);

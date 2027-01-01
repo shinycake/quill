@@ -202,9 +202,12 @@ impl QuillApp {
         let Some(account) = self.recording.live_text().map(|live| live.account()) else {
             return Vec::new();
         };
-        let button = self.language_button(LanguageOf::Recording, account, &shown.language, cx);
+        let button =
+            self.language_button(LanguageOf::Recording, account, &shown.language, None, cx);
         let missing = shown.missing.as_ref();
-        let offer = missing.and_then(|base| self.missing_language_offer(account, base, cx));
+        let offer = missing.and_then(|base| {
+            self.missing_language_offer(LanguageOf::Recording, account, base, None, cx)
+        });
         std::iter::once(button).chain(offer).collect()
     }
 

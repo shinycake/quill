@@ -22,7 +22,10 @@ impl Rig {
     }
 
     pub(in crate::ui) fn hear_in(&mut self, text: &str, language: &str, stage: Stage) {
-        let output = Output::of(text, language, KnownBy::Speech, stage);
+        self.hear_output(Output::of(text, language, KnownBy::Speech, stage));
+    }
+
+    pub(super) fn hear_output(&mut self, output: Output) {
         self.act(|app, _, _| {
             let words = app.words().expect("a dictation");
             words.recognizer.say(output);

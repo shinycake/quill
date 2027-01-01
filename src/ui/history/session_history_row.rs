@@ -36,6 +36,8 @@ pub(in crate::ui) fn session_history_row(
     inline: Option<super::super::inline_video::InlineFrame>,
     // A widget message's card (`QuillApp::widget_bubble`).
     widget: Option<crate::ui::widget_bubble::WidgetCard>,
+    // A voice message this device turns into text, not the server.
+    device_transcript: Option<crate::ui::dictation::DeviceRow>,
     revealed: &crate::ui::message_text::revealed::Revealed,
     // Phase B4: whether the row's chat is a secret chat — selects the
     // "Self-destruct" vs "Auto-delete" service-row wording.
@@ -361,10 +363,11 @@ pub(in crate::ui) fn session_history_row(
                 message.chat_id,
                 message.id,
                 message.is_outgoing,
-                is_secret,
+                is_secret || message.self_destruct.is_some(),
                 note,
                 transcript_fix,
                 transcript_closed,
+                device_transcript,
                 files,
                 downloading,
                 seek_bar,

@@ -17,6 +17,7 @@ pub mod mic;
 pub mod names;
 pub mod prefs;
 pub mod store;
+pub mod transcript;
 pub mod words;
 pub mod worker;
 
