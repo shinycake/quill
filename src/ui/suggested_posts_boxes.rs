@@ -207,6 +207,7 @@ impl QuillApp {
                 chat_id,
                 message_id,
             } => {
+                let demo = self.in_demo();
                 self.screen.connection.set_note_for(
                     &self.screen.windows,
                     match self.clients.of_window_mut(self.screen.windows.in_place) {
@@ -224,7 +225,8 @@ impl QuillApp {
                             Ok(_) => StatusNote::silent(tr(keys::Q_MONEY_SENDING_THE_OFFER)),
                             Err(_) => StatusNote::error(tr(keys::Q_MONEY_COULDNT_SEND_THE_OFFER)),
                         },
-                        None => StatusNote::silent(tr(keys::Q_MONEY_OFFER_SENT_DEMO)),
+                        None if demo => StatusNote::silent(tr(keys::Q_MONEY_OFFER_SENT_DEMO)),
+                        None => StatusNote::error(tr(keys::Q_MONEY_COULDNT_SEND_THE_OFFER)),
                     },
                 );
                 cx.notify();

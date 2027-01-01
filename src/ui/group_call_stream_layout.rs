@@ -472,7 +472,12 @@ impl QuillApp {
             // The live PiP (`calls::live_pip`); the window's own pin on
             // top stays where it is.
             pip: Some(Rc::new(move |window, cx| {
-                let _ = pip_view.update(cx, |this, cx| this.open_stream_pip(window, cx));
+                // The stream window acts for the main window's account.
+                let _ = pip_view.update(cx, |this, cx| {
+                    this.in_window_scope(this.windows.main(), cx, |this, cx| {
+                        this.open_stream_pip(window, cx)
+                    })
+                });
             })),
             volume_hover: None,
             hover: Some(Rc::new(move |inside, window, cx| {

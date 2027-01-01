@@ -8,8 +8,10 @@ use crate::ui::shell::QuillShell;
 use crate::ui::subsection_tabs::Tab;
 use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
-use gpui_kit::test::TestWindowExt;
-use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
+use gpui_kit::test::{TestQueryExt as _, TestWindowExt};
+use gpui_kit::{
+    AppContext, Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, px, size,
+};
 use quill::composer::ComposerReplyTo;
 use quill::ids::{ChatId, MessageId, TopicId};
 use quill::lang::{keys, tr};
@@ -208,4 +210,30 @@ fn the_channel_hides_its_direct_messages_button_once_they_are_off(cx: &mut TestA
         vcx.update(|window, _| window.try_find("channel-direct-messages").is_none()),
         "the button follows the channel's direct messages chat"
     );
+}
+
+/// The kit builds a right-click menu once the press is over: it offers what
+/// the window the tab is in may do.
+#[gpui_kit::test]
+fn a_right_click_on_a_persons_tab_opens_its_menu(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open_demo(cx, Viewer::AdminInAll);
+    let vcx = &mut vcx;
+    app.peek(vcx, |app, _| {
+        let actions = direct_menu_actions(
+            app.main_session().expect("demo session"),
+            ChatId(DIRECT),
+            MAYA,
+        );
+        assert!(actions.contains(&DirectAction::Delete));
+    });
+    let at = vcx
+        .debug_bounds("subsection-Direct(501)")
+        .expect("the person's tab")
+        .center();
+    let (right, none) = (MouseButton::Right, Modifiers::none());
+    vcx.simulate_mouse_down(at, right, none);
+    vcx.simulate_mouse_up(at, right, none);
+    frames(vcx);
+    let delete = tr(keys::PROFILE_DELETE_CONVERSATION);
+    assert!(vcx.update(|window, _| window.try_find_by_label(delete).is_some()));
 }

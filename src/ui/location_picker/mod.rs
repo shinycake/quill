@@ -249,7 +249,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
         then: fn(&mut Self, GeoOutcome, &mut Context<Self>),
     ) -> Task<()> {
-        if self.window_client().is_none() {
+        if self.in_demo() {
             let outcome = demo::locate_outcome();
             return self.spawn_scoped(cx, async move |this, cx| {
                 if let Some(outcome) = outcome {
@@ -267,7 +267,7 @@ impl QuillApp {
     pub(in crate::ui) fn location_picker_locate_again(&mut self, cx: &mut Context<Self>) {
         if self.window_client().is_some() {
             self.locate_for_picker(cx);
-        } else {
+        } else if self.in_demo() {
             demo::locate_again(self);
             self.sync_location_picker(cx);
         }
@@ -291,7 +291,7 @@ impl QuillApp {
     pub(in crate::ui) fn sync_location_picker(&mut self, cx: &mut Context<Self>) {
         if let Some(live) = self.window_client_mut() {
             let _ = live.driver.pump_location_picker();
-        } else {
+        } else if self.in_demo() {
             demo::pump(self);
         }
         let job = self

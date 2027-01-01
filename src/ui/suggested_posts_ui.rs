@@ -341,13 +341,11 @@ impl QuillApp {
             cx.notify();
             return true;
         }
-        let sent = match self.window_client_mut() {
-            Some(live) => live
-                .driver
+        let sent = self.sent_by_window(|live| {
+            live.driver
                 .send_suggested_change(chat_id, message_id, text, is_media, terms)
-                .is_ok(),
-            None => true,
-        };
+                .is_ok()
+        });
         if sent {
             // The bar stays up until the send answers; a refusal keeps the
             // terms to send again.

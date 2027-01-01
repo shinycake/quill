@@ -174,6 +174,9 @@ a pointer event, a key press or a key release. Everything GPUI runs later
 (`cx.defer`, a subscription, an observer, a timer) starts with none.
 `check-window-scope.py` flags a closure of that kind that asks for
 `window_*`; one that is right says why with `// window-client: <why>`.
+It follows functions that are given the app, and it flags a closure kept in
+an `Rc`, `Box` or `Arc` too. To ask "is this the demo?", use `in_demo()`: no
+client can also mean that no window is in place.
 
 A test acts as the main window with `app.act(..)`, `act_in(..)` and
 `peek(..)` (`src/ui/test_act.rs`), and `two_accounts_rig_tests::Two` is the window over

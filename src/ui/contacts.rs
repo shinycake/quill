@@ -607,7 +607,7 @@ impl QuillApp {
                     )));
                 }
             }
-        } else {
+        } else if self.in_demo() {
             // Demo: no driver — just close.
             self.dialogs.add_contact_dialog = None;
             self.set_note(StatusNote::silent(tr(keys::Q_PEOPLE_CONTACT_ADD_REQUESTED)));

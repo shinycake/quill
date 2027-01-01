@@ -150,7 +150,7 @@ impl QuillApp {
                     )));
                 }
             }
-        } else {
+        } else if self.in_demo() {
             self.admin.permissions_dialog = None;
             if let Some(session) = self.window_demo_mut() {
                 session.apply_permissions_save_locally(chat_id, save);

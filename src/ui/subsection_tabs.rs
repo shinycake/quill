@@ -337,6 +337,7 @@ impl QuillApp {
         };
         let element = div()
             .id(tab_element_id("subsection-tab", tab))
+            .debug_selector(move || format!("subsection-{tab:?}"))
             .relative()
             .flex()
             .flex_none()
@@ -421,6 +422,7 @@ impl QuillApp {
         };
         let element = div()
             .id(tab_element_id("subsection-vtab", tab))
+            .debug_selector(move || format!("subsection-{tab:?}"))
             .relative()
             .flex()
             .flex_col()
@@ -528,6 +530,7 @@ impl QuillApp {
         let owner = cx.entity().downgrade();
         let extras = self.topic_extras(chat_id, topic);
         element
+            // window-client: only the items' clicks act, each in a press of its own.
             .context_menu(move |menu, _, _| {
                 let extras_owner = owner.clone();
                 let act = |action: TopicMenuAction| {

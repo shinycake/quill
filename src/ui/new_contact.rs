@@ -87,7 +87,7 @@ impl QuillApp {
         };
         match sent {
             Ok(request) => {
-                let demo = self.window_client().is_none();
+                let demo = self.in_demo();
                 if let Some(dialog) = self.screen.dialogs.add_contact_dialog.as_mut()
                     && (request.is_some() || demo)
                 {

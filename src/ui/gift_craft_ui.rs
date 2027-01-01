@@ -241,7 +241,7 @@ impl QuillApp {
     /// "Craft Another Gift" / "Craft New Gift": empty slots and fresh
     /// lists, then "Select Gifts" for the first one.
     pub(super) fn craft_again(&mut self, cx: &mut Context<Self>) {
-        let demo = self.window_client().is_none();
+        let demo = self.in_demo();
         if let Some(craft) = self.craft_mut() {
             let used: Vec<String> = craft
                 .slots
@@ -272,7 +272,7 @@ impl QuillApp {
         if started.elapsed().as_secs_f32() < FORGE_SECONDS {
             return;
         }
-        let demo = self.window_client().is_none();
+        let demo = self.in_demo();
         let Some(craft) = self.craft_mut() else {
             self.gift_market.craft.end_forge();
             self.after_craft_pop();

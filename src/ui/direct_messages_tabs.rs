@@ -262,16 +262,19 @@ impl QuillApp {
             None => element,
         };
         element
-            .context_menu(move |menu, _, cx| {
+            .context_menu(move |menu, window, cx| {
+                // The kit builds the menu after the press, with no window
+                // in place: what it offers is asked as the window it is in.
                 let actions = owner
-                    .upgrade()
-                    .and_then(|app| {
-                        Some(direct_menu_actions(
-                            app.read(cx).window_session()?,
-                            chat_id,
-                            topic_id,
-                        ))
+                    .update(cx, |app, cx| {
+                        app.in_window_of(window, cx, |app, _, _| {
+                            let session = app.window_session()?;
+                            Some(direct_menu_actions(session, chat_id, topic_id))
+                        })
+                        .flatten()
                     })
+                    .ok()
+                    .flatten()
                     .unwrap_or_default();
                 actions.into_iter().fold(menu, |menu, action| {
                     let owner = owner.clone();

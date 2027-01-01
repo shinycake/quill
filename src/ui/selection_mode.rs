@@ -417,9 +417,7 @@ impl QuillApp {
         if missing.is_empty() {
             return;
         }
-        let sent = self
-            .window_client_mut()
-            .is_none_or(|live| live.driver.ensure_media_files(&missing).is_ok());
+        let sent = self.sent_by_window(|live| live.driver.ensure_media_files(&missing).is_ok());
         self.set_note(match missing.len() {
             _ if !sent => StatusNote::error(tr(keys::Q_OPS_REQUEST_NOT_SENT)),
             1 => StatusNote::silent(tr(keys::Q_CHAT_DOWNLOADING_1_FILE)),

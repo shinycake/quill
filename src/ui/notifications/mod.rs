@@ -227,7 +227,7 @@ impl QuillApp {
     pub(super) fn spawn_poll_loop(&mut self, cx: &mut Context<Self>) {
         // screen-scope: the poll loop drains whichever client is on screen; the
         // `connect` field owns it, so replacing the client ends it.
-        // window-scope: `poll_live` puts the main window's state in place itself.
+        // window-scope: `poll_pass` puts the main window's state in place itself.
         let task = cx.spawn(async move |this, cx| {
             let executor = cx.background_executor().clone();
             let hold = backlog_hold(&executor);

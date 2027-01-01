@@ -60,7 +60,7 @@ impl QuillApp {
         });
         let emoji = (!chosen).then_some("❤");
         // It flies once the request went out (in the demo, at once).
-        let mut sent = self.window_client().is_none();
+        let mut sent = self.in_demo();
         if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
@@ -175,7 +175,7 @@ impl QuillApp {
         let Some(item) = self.stories.viewer.current().cloned() else {
             return;
         };
-        let mut sent = self.window_client().is_none();
+        let mut sent = self.in_demo();
         if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
@@ -269,7 +269,7 @@ impl QuillApp {
             self.open_premium_at(quill::premium_hub::PremiumFeature::UniqueReactions, cx);
             return;
         }
-        let mut sent = self.window_client().is_none();
+        let mut sent = self.in_demo();
         if let Some(live) = self.clients.of_window_mut(self.screen.windows.in_place) {
             self.screen.connection.set_note_for(
                 &self.screen.windows,

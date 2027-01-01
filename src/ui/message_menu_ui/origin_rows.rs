@@ -180,6 +180,7 @@ impl QuillApp {
             .window_session()
             .and_then(|s| s.users_state.replies_block.as_ref())
             .map(|block| block.name.clone());
+        let demo = self.in_demo();
         match self.window_client_mut() {
             Some(live) => {
                 if live.driver.submit_replies_block().is_err() {
@@ -188,6 +189,7 @@ impl QuillApp {
                     )));
                 }
             }
+            None if !demo => {}
             None => {
                 self.close_replies_block(cx);
                 if let Some(name) = name {

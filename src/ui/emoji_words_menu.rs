@@ -104,13 +104,11 @@ impl QuillApp {
             return;
         }
         let normalized = normalize_query(&action.word);
-        let sent = match self.window_client_mut() {
-            Some(live) => live
-                .driver
+        let sent = self.sent_by_window(|live| {
+            live.driver
                 .lookup_emoji_keywords(std::iter::once(normalized.as_str()))
-                .is_ok(),
-            None => true,
-        };
+                .is_ok()
+        });
         if !sent {
             // Not signed in, or the request could not go: say so now.
             self.set_note(StatusNote::info(tr(keys::Q_CHAT_EMOJI_WORD_LOOKUP_FAILED)));

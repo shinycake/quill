@@ -60,6 +60,7 @@ impl QuillApp {
     fn ask_scheduled_list(&mut self) -> ScheduledLoad {
         self.chat_ui.hide_schedule_popup();
         self.forget_scheduled_load();
+        let demo = self.in_demo();
         match self.window_client_mut() {
             Some(live) => match live
                 .driver
@@ -76,7 +77,10 @@ impl QuillApp {
                 ),
             },
             // The demo holds its list already.
-            None => ScheduledLoad::Ready,
+            None if demo => ScheduledLoad::Ready,
+            None => ScheduledLoad::Failed(
+                tr(keys::Q_CHAT_COULD_NOT_LOAD_SCHEDULED_MESSAGES).to_string(),
+            ),
         }
     }
 

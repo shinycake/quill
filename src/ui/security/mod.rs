@@ -661,13 +661,11 @@ impl QuillApp {
         };
         // The form stays until the driver took the request: one it refused
         // (not connected, shutting down) keeps what was typed and says so.
-        let sent = match self.window_client_mut() {
-            Some(live) => live
-                .driver
+        let sent = self.sent_by_window(|live| {
+            live.driver
                 .set_two_step_password(request.current, request.new, request.hint, request.email)
-                .is_ok(),
-            None => true,
-        };
+                .is_ok()
+        });
         current.zeroize();
         new.zeroize();
         if !sent {
@@ -725,10 +723,8 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        let sent = match self.window_client_mut() {
-            Some(live) => live.driver.set_recovery_email(&current, &email).is_ok(),
-            None => true,
-        };
+        let sent =
+            self.sent_by_window(|live| live.driver.set_recovery_email(&current, &email).is_ok());
         current.zeroize();
         if !sent {
             self.twofa

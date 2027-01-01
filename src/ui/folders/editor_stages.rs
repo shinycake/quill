@@ -24,6 +24,7 @@ impl QuillApp {
         else {
             return;
         };
+        let demo = self.in_demo();
         match self.window_client_mut() {
             Some(live) => match live.driver.create_chat_folder(&spec) {
                 Ok(request) => {
@@ -34,6 +35,7 @@ impl QuillApp {
                     &err,
                 ))),
             },
+            None if !demo => {}
             None => {
                 self.apply_demo_folder_save(None, spec.clone());
                 self.set_note(StatusNote::silent(tr_with(

@@ -62,8 +62,11 @@ impl QuillApp {
             .collect();
         highlights.sort_by_key(|(range, _)| range.start);
         let app = cx.entity().downgrade();
+        let drawn_in = self.windows.in_place;
         let open = Rc::new(move |cx: &mut App| {
-            let _ = app.update(cx, |this, cx| this.open_cocoon_link(link, cx));
+            let _ = app.update(cx, |this, cx| {
+                this.in_window_scope(drawn_in, cx, |this, cx| this.open_cocoon_link(link, cx))
+            });
         });
         InteractiveText::new(id, StyledText::new(marked.text).with_highlights(highlights))
             .on_click(marked.link.into_iter().collect(), move |_, _, cx| open(cx))

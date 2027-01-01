@@ -251,7 +251,7 @@ impl QuillApp {
                         keys::Q_MEDIA_COULD_NOT_UPDATE_THE_CHECKLIST,
                     ))),
                 }
-            } else {
+            } else if self.in_demo() {
                 self.apply_demo_checklist_edit(chat_id, message_id, &edit_draft);
                 self.chat_ui.checklist_dialog = None;
                 self.set_note(StatusNote::info(tr(keys::Q_MEDIA_CHECKLIST_UPDATED_DEMO)));
@@ -295,7 +295,7 @@ impl QuillApp {
                         self.set_note(StatusNote::error(tr(keys::Q_MEDIA_COULD_NOT_ADD_THE_TASKS)))
                     }
                 }
-            } else {
+            } else if self.in_demo() {
                 self.apply_demo_checklist_tasks(chat_id, message_id, &draft.tasks);
                 self.chat_ui.checklist_dialog = None;
                 self.set_note(StatusNote::silent(tr(keys::Q_MEDIA_TASKS_ADDED_DEMO)));

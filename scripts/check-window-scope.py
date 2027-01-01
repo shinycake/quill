@@ -62,10 +62,13 @@ the `on_screen_fields!` declaration in src/ui/on_screen.rs.
 The client rule (src/ui/clients.rs): what GPUI runs later, an action
 chosen in a menu, a hover and a popover's callback start with no window in
 place, and `window_session()` / `window_client()` are empty then. A closure
-of that kind that reaches them, directly or through a `QuillApp` method,
-names its window first (`in_window_scope`, `in_window_of`,
+of that kind that reaches them, directly, through a `QuillApp` method or
+through a function it hands the app or its handle to, names its window first (`in_window_scope`, `in_window_of`,
 `window_listener`, ...), asks for `main_*` when it means the main window's
-account, or says what puts a window in place with
+account, or says what puts a window in place. So does a closure kept in an
+`Rc`, `Box` or `Arc` that gets the app itself (`.update(..)`): whoever holds
+it may call it at any time. One that is handed the app runs as its caller.
+The marker is
 
     // window-client: <why>
 
@@ -160,8 +163,25 @@ RUNS_AT_REST = re.compile(
     r"|\.(?:spawn_in|defer_in|on_focus_in|on_focus_out|on_focus|on_blur|when_os_answers"
     # A menu's action goes out after its press; a hover also changes when a
     # frame moves what is under the pointer.
-    r"|on_action|capture_action|on_hover|on_open_change))\s*\("
+    r"|on_action|capture_action|on_hover|on_open_change"
+    # The kit builds a right-click menu after the press, and tells of a tab
+    # focused or a resize ended after the frame.
+    r"|context_menu|on_focus_tab|on_resize|on_window_should_close))\s*\("
 )
+# A closure kept for later, and how one gets the app when it is called.
+KEPT_CLOSURE = re.compile(r"\b(?:Rc|Box|Arc)::new\s*\((?=\s*(?:move\s+)?\|)")
+GETS_THE_APP = re.compile(r"\.(?:update|update_in|read_with)\s*\(")
+ITEM_CLICK = re.compile(r"\.on_click\s*\(")
+FN = re.compile(r"\bfn\s+([a-z_0-9]+)\s*(?:<[^{;]*?>)?\s*\(")
+APP_PARAM = re.compile(r"\b(\w+)\s*:\s*&(?:\'\w+\s+)?(?:mut\s+)?(?:\w+::)*QuillApp\b")
+SELF_PARAM = re.compile(r"\s*(?:&\s*(?:'\w+\s+)?)?(?:mut\s+)?self\b")
+ARG_BREAK = re.compile(r"[,()\[\]{}]")
+APP_ENTITY_PARAM = re.compile(r":\s*&?(?:\w+::)*(?:Weak)?Entity<(?:\w+::)*QuillApp>")
+APP_HANDLE = re.compile(r"\w*(?:app|owner|weak|view|entity|this)\w*(?:\.clone\(\))?")
+CALLED = re.compile(r"\b([a-z_0-9]+)\s*\(")
+# Not the `//` of a URL.
+COMMENT = re.compile(r"(?<!:)//[^\n]*")
+TEST_MOD = re.compile(r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*mod \w+ \{")
 CLIENT_MARKER = re.compile(r"//\s*window-client:\s*\S")
 # What puts a window in place for the closure it takes.
 NAMES_A_WINDOW = re.compile(
@@ -264,6 +284,20 @@ def without_calls(body: str, call: re.Pattern) -> str:
         args = call_args(body, m.end())
         out = out[: m.end()] + " " * len(args) + out[m.end() + len(args) :]
     return out
+
+
+def without_comments(text: str) -> str:
+    """The text with `//` comments blanked, so none counts as code."""
+    return COMMENT.sub(lambda m: " " * len(m.group(0)), text)
+
+
+def without_tests(text: str) -> str:
+    """The text with its inline test modules blanked, line for line."""
+    for m in reversed(list(TEST_MOD.finditer(text))):
+        block = block_after(text, m.end() - 1)
+        at = m.end() - 1
+        text = text[:at] + re.sub(r"[^\n]", " ", block) + text[at + len(block) :]
+    return text
 
 
 def without_scoped_calls(body: str) -> str:
@@ -383,33 +417,108 @@ def flat(text: str) -> str:
     return re.sub(r"\s+\.", ".", text)
 
 
-def clients_at_rest(root: pathlib.Path, texts: dict[pathlib.Path, str]) -> list[str]:
-    """A closure GPUI calls later (a defer, a subscription, an observer)
-    runs with no window in place, so the window accessors are empty there.
-    One that reaches them names its window first."""
+def top_args(args: str) -> list[str]:
+    """`args` (up to the closing parenthesis) cut at its own commas."""
+    parts, depth, start = [], 0, 0
+    for m in ARG_BREAK.finditer(args):
+        c = m.group(0)
+        if c == "," and depth == 0:
+            parts.append(args[start : m.start()])
+            start = m.end()
+        elif c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+    last = args[start:].removesuffix(")")
+    return parts + [last] if last.strip() else parts
+
+
+def app_fns(text: str) -> list[tuple[str, str]]:
+    """(name, body) of every function that is given the app, a free one or
+    another type's method, as `name(app@N)` for its Nth argument. The body
+    starts with a closure head naming that parameter, so `receivers` knows
+    it. One given a handle to the app, `name(handle@N)`, updates it itself."""
+    found = []
+    for m in FN.finditer(text):
+        args = call_args(text, m.end())
+        params = [p for p in top_args(args) if not SELF_PARAM.match(p)]
+        for at, param in enumerate(params):
+            if APP_ENTITY_PARAM.search(param):
+                body = without_calls(block_after(text, m.end() + len(args)), ITEM_CLICK)
+                found.append((f"{m.group(1)}(handle@{at})", flat(body)))
+            app = APP_PARAM.search(param)
+            if app:
+                body = block_after(text, m.end() + len(args))
+                found.append((f"{m.group(1)}(app@{at})", f"|{app.group(1)}, _|" + flat(body)))
+    return found
+
+
+def window_reach(texts: dict[pathlib.Path, str]):
+    """`hits(body)`: the window accessors a body asks for with no window
+    named, itself or through what it calls: a `QuillApp` method, or a
+    function it hands the app to (`name(app)`)."""
     named = lambda body: without_calls(body, NAMES_A_WINDOW)
     bodies: dict[str, list[str]] = {}
     for text in texts.values():
         for name, body in methods(text, APP_IMPL):
             bodies.setdefault(name, []).append(named(body))
-    reaches = closure_of(
-        bodies, lambda b: bool(WINDOW_CLIENT.search(b)), lambda b: calls_on(b, receivers(b))
-    )
+        for name, body in app_fns(text):
+            bodies.setdefault(name, []).append(named(body))
+    takes_app = {name.split("(")[0] for name in bodies if "(" in name}
+
+    def calls(body: str) -> list[str]:
+        recv = receivers(body)
+        handed = []
+        for m in CALLED.finditer(body):
+            if m.group(1) not in takes_app:
+                continue
+            for at, arg in enumerate(top_args(call_args(body, m.end()))):
+                arg = arg.strip().removeprefix("&mut ").removeprefix("&").strip()
+                if arg in recv:
+                    handed.append(f"{m.group(1)}(app@{at})")
+                if arg != "this" and APP_HANDLE.fullmatch(arg):
+                    handed.append(f"{m.group(1)}(handle@{at})")
+        return calls_on(body, recv) + [name for name in handed if name in bodies]
+
+    reaches = closure_of(bodies, lambda b: bool(WINDOW_CLIENT.search(b)), calls)
+
+    def hits(body: str) -> list[str]:
+        body = flat(named(body))
+        direct = sorted({m.group(0).rstrip("(") for m in WINDOW_CLIENT.finditer(body)})
+        return direct + sorted({c for c in calls(body) if c in reaches})
+
+    return hits
+
+
+def clients_at_rest(root: pathlib.Path, texts: dict[pathlib.Path, str]) -> list[str]:
+    """What runs later with no window in place, where the window accessors
+    are empty: a closure GPUI or the kit calls later, and one kept in an
+    `Rc`, `Box` or `Arc` that gets the app itself, since whoever holds it
+    may call it at any time. One that reaches the accessors names its window
+    first."""
+    texts = {path: without_tests(without_comments(text)) for path, text in texts.items()}
+    hits = window_reach(texts)
     failures = []
     for path, text in texts.items():
+        found = []
         for m in RUNS_AT_REST.finditer(text):
-            body = flat(closure_part(named(call_args(text, m.end()))))
-            direct = sorted({x.group(0).rstrip("(") for x in WINDOW_CLIENT.finditer(body)})
-            via = sorted({c for c in calls_on(body, receivers(body)) if c in reaches})
-            if not direct and not via:
-                continue
-            line = text.count("\n", 0, m.start()) + 1
-            lines = text.split("\n")
-            if any(CLIENT_MARKER.search(l) for l in lines[max(0, line - 4) : line]):
-                continue
-            what = ", ".join((direct + via)[:4])
-            failures.append(f"{path.relative_to(root.parent.parent)}:{line}: {what}")
-    return failures
+            args = without_calls(call_args(text, m.end()), NAMES_A_WINDOW)
+            if "context_menu" in m.group(0):
+                # Only a builder written here runs later, and the clicks on
+                # its items are input again.
+                args = without_calls(args, ITEM_CLICK) if CLOSURE_START.search(args) else ""
+            found.append((m.start(), hits(closure_part(args))))
+        for m in KEPT_CLOSURE.finditer(text):
+            closure = without_calls(call_args(text, m.end()), NAMES_A_WINDOW)
+            closure = without_calls(closure, ITEM_CLICK)
+            gets = [closure_part(call_args(closure, g.end())) for g in GETS_THE_APP.finditer(closure)]
+            found.append((m.start(), [hit for part in gets for hit in hits(part)]))
+        lines = (root / path.relative_to(root)).read_text().split("\n") if found else []
+        for at, what in found:
+            line = text.count("\n", 0, at) + 1
+            if what and not any(CLIENT_MARKER.search(l) for l in lines[max(0, line - 4) : line]):
+                failures.append((path, line, ", ".join(dict.fromkeys(what[:4]))))
+    return [f"{p.relative_to(root.parent.parent)}:{line}: {what}" for p, line, what in sorted(set(failures))]
 
 
 @functools.cache

@@ -264,13 +264,20 @@ pub(super) fn install(demo: bool, window: &mut Window, cx: &mut Context<QuillApp
                 return;
             }
             let task_state = state.clone();
+            // screen-scope: the bar shows whichever account is on screen when the
+            // timer fires.
             let task = cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(SYNC_THROTTLE).await;
                 // The finished stage (this task's own handle) is dropped at
                 // the end, not while it runs.
                 let _finished = task_state.sync.take();
                 let _ = handle.update(cx, |_, window, cx| {
-                    let _ = this.update(cx, |app, cx| sync(app, window, cx, &task_state));
+                    let _ = this.update(cx, |app, cx| {
+                        // The timer has no window; the bar is the main one's.
+                        app.in_window_scope(app.windows.main(), cx, |app, cx| {
+                            sync(app, window, cx, &task_state);
+                        });
+                    });
                 });
             });
             state.sync.set(SyncStage::Scheduled { _task: task });
@@ -307,10 +314,7 @@ pub(super) fn install(demo: bool, window: &mut Window, cx: &mut Context<QuillApp
 fn follow_composer(app: &mut QuillApp, cx: &mut Context<QuillApp>, state: &SyncState) {
     // screen-scope: only schedules a sync, which reads the screen's state
     // when it runs
-    let Some(composer) = app.in_window_scope(app.windows.main(), cx, |app, _| app.composer.clone())
-    else {
-        return;
-    };
+    let composer = app.composer.clone();
     let followed = state.follow.take();
     let same = matches!(&followed, Follow::Composer { id, .. } if *id == composer.entity_id());
     let schedule = SYNC_SCHEDULER.with(|slot| slot.try_borrow().ok().and_then(|s| s.clone()));
@@ -326,7 +330,8 @@ fn follow_composer(app: &mut QuillApp, cx: &mut Context<QuillApp>, state: &SyncS
     });
 }
 
-/// Mirror the app into the Touch Bar.
+/// Mirror the app into the Touch Bar. Runs as the main window: what the
+/// chat in it accepts is asked of that window's session.
 fn sync(app: &mut QuillApp, window: &mut Window, cx: &mut Context<QuillApp>, state: &SyncState) {
     let Some(mtm) = MainThreadMarker::new() else {
         return;

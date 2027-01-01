@@ -83,7 +83,7 @@ impl QuillApp {
             }
             match held {
                 // The offline demos have nobody to ask (and nowhere to save).
-                Some(member) if self.window_client().is_none() => {
+                Some(member) if self.in_demo() => {
                     if let Some(dialog) = self.admin.restrict_dialog.as_mut() {
                         dialog.start = RestrictStart::Ready(member.status());
                     }

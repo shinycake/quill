@@ -671,6 +671,10 @@ mod pip;
 #[cfg(feature = "demo-capture")]
 mod entity_leaks_tests;
 
+/// Picture-in-Picture of a clip still downloading.
+#[cfg(feature = "demo-capture")]
+mod pip_stream;
+
 /// Picture-in-Picture's lifetime: history paging, deletion, lock,
 /// accounts, albums, reopening from the chat.
 #[cfg(feature = "demo-capture")]

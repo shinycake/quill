@@ -59,12 +59,25 @@ client on screen", whoever asked. Now each place says which account it means
   the main window's next draw or poll, so whatever ran next found it by
   luck. `rest_after_input` ends the scope with the update that handled the
   input. Deferred closures, subscriptions and observers name their window.
-- **Key releases count as input.** GPUI completes a keyboard click when the
-  key comes up, and the keystroke interceptor sees only the press. The root
-  `WindowScope` (`Part::Surface`) hears every release first. It also scopes
+- **Key releases and a late `Confirm` count as input.** GPUI completes a
+  keyboard click when the key comes up, and the keystroke interceptor sees
+  only the press. A box takes an Enter its focused control left alone as a
+  `Confirm` that the kit sends after the press. The root `WindowScope`
+  (`Part::Surface`) hears both first. It also scopes
   the kit's layers (boxes, menus), which are drawn beside the window's view.
 - **Paging looks again as the window it drew.** `scroll_load::after_layout`
   takes the app and defers under the window in place.
+- **Right-click menus are built late.** The kit builds one after the press,
+  so a builder that reads the app asks as the window the menu is in
+  (`in_window_of`).
+- **A closure kept in a struct names its window**, since whoever holds it may
+  call it at any time: the Picture-in-Picture hooks, the viewer's controls.
+- **"No client" is not "the demo".** At rest there is neither, so what a demo
+  does at once asks `in_demo()`, and `sent_by_window` says whether a request
+  went out. Otherwise a send with no window would have counted as sent.
+- **The main window's own key goes in place.** `set_window_scope` stores
+  `windows.main()` for it: a copy made before the client came still names the
+  placeholder account.
 - **The agent driver fails closed.** With no window in place every box would
   look closed to it, so `driver_surface` answers "blocked".
 - **A recording** tells the account of the window it was made in that it

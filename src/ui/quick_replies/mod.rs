@@ -302,7 +302,7 @@ impl QuillApp {
         }
         // The answer of this request, not the dialog's last error: a request
         // that left flight with no answer was not accepted either.
-        let accepted = self.window_client_mut().is_none_or(|live| {
+        let accepted = self.sent_by_window(|live| {
             live.driver.session.acks.take(request) == Some(quill::state::Answer::Done)
         });
         match stage {

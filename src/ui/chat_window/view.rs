@@ -12,12 +12,14 @@ use super::super::window_actions::WindowActions;
 use super::cover::WindowPlace;
 use super::slot::{SharedSlot, WindowSlot, scope_probe};
 use super::window_key::{InPlace, WindowKey};
+use gpui_kit::base::actions::Confirm;
 use gpui_kit::component::{Root, StyledExt, TitleBar};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 use quill::ids::ChatId;
+use std::any::TypeId;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -577,18 +579,24 @@ impl Element for WindowScope {
         window: &mut Window,
         cx: &mut App,
     ) {
-        // First on the window's root, before any handler: a button pressed
-        // with the keyboard is clicked when the key comes up, which the
-        // keystroke interceptor does not see.
+        // First on the window's root, before any handler: input the keystroke
+        // interceptor does not see. A button pressed with the keyboard is
+        // clicked when the key comes up, and a box takes an Enter its focused
+        // control left alone as a `Confirm` the kit sends after the press.
         if self.part == Part::Surface {
             let (app, key) = (self.app.clone(), self.target);
-            window.on_key_event(move |_: &KeyUpEvent, phase, _, cx| {
+            let heard = move |phase: DispatchPhase, cx: &mut App| {
                 if phase == DispatchPhase::Capture {
                     let _ = app.update(cx, |app, cx| {
                         app.note_window_press(key);
                         QuillApp::rest_after_input(cx);
                     });
                 }
+            };
+            let released = heard.clone();
+            window.on_key_event(move |_: &KeyUpEvent, phase, _, cx| released(phase, cx));
+            window.on_action(TypeId::of::<Confirm>(), move |_, phase, _, cx| {
+                heard(phase, cx);
             });
         }
         let mut child = std::mem::replace(&mut self.child, Empty.into_any_element());

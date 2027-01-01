@@ -151,7 +151,7 @@ impl QuillApp {
     ) {
         let cached = self
             .window_session()
-            .filter(|_| self.window_client().is_none())
+            .filter(|_| self.in_demo())
             .and_then(|session| session.groups.admin_rights.get(&(chat_id.0, user_id)))
             .and_then(|fetch| match fetch {
                 AdminRightsFetch::Loaded(rights) => Some(*rights),

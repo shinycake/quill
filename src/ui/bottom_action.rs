@@ -257,7 +257,7 @@ impl QuillApp {
         };
         if self.window_client().is_some() {
             self.press_bot_start(chat_id, bot_id, parameter, cx);
-        } else {
+        } else if self.in_demo() {
             self.set_note(StatusNote::silent(tr(keys::Q_MEDIA_BOT_STARTED_DEMO)));
         }
     }

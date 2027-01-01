@@ -9,7 +9,9 @@ use crate::ui::app::QuillApp;
 use crate::ui::chat_window::{InPlace, WindowKey};
 use crate::ui::composer_sends::SendOnce;
 use crate::ui::test_act::ActAsMain as _;
-use gpui_kit::{AnyWindowHandle, Context, TestAppContext, Window};
+use gpui_kit::base::actions::Confirm;
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{AnyWindowHandle, Context, Modifiers, TestAppContext, VisualTestContext, Window};
 use quill::composer::{DraftContent, DraftTopic};
 use quill::ids::{AccountId, ChatId, MessageId};
 use quill::state::ReactionChoice;
@@ -176,12 +178,7 @@ impl Two {
     /// Every act in a chat window of `account` goes to its client, and none
     /// to the other's.
     fn acts_reach_only(&mut self, account: AccountId) {
-        let other = self.app.peek(&self.vcx, |app, _| {
-            app.every_account()
-                .map(|session| session.id)
-                .find(|id| *id != account)
-                .expect("the account in the background")
-        });
+        let other = self.other_account(account);
         let (key, handle) = self.chat_window();
         assert_eq!(key.account, account);
         let app = self.app.clone();
@@ -207,6 +204,142 @@ impl Two {
             );
         }
     }
+}
+
+/// How a person sends what they typed.
+#[derive(Clone, Copy, Debug)]
+enum By {
+    EnterKey,
+    SendButton,
+}
+
+impl Two {
+    /// The chat in the main window, with its history loaded.
+    fn chat_in_main(&mut self) {
+        self.app.act_in(&mut self.vcx, |app, window, cx| {
+            app.select_listed_chat(CHAT, window, cx);
+        });
+        frames(&mut self.vcx);
+        self.answer_history();
+    }
+
+    fn other_account(&self, account: AccountId) -> AccountId {
+        self.app.peek(&self.vcx, |app, _| {
+            app.every_account()
+                .map(|session| session.id)
+                .find(|id| *id != account)
+                .expect("the account in the background")
+        })
+    }
+
+    /// What was sent by pressing keys and clicking in `handle`, checked
+    /// against both accounts: one message each time, through `account`.
+    fn input_reaches_only(&mut self, handle: AnyWindowHandle, account: AccountId) {
+        let other = self.other_account(account);
+        let app = self.app.clone();
+        for by in [By::EnterKey, By::SendButton] {
+            let before = (self.sent(account).len(), self.sent(other).len());
+            let mut window = VisualTestContext::from_window(handle, &self.vcx);
+            window.update(|window, cx| {
+                window.activate_window();
+                app.update(cx, |app, cx| {
+                    app.in_window_of(window, cx, |app, window, cx| {
+                        app.composer.update(cx, |field, cx| field.focus(window, cx));
+                    });
+                });
+            });
+            frames(&mut window);
+            window.simulate_input("hello");
+            frames(&mut window);
+            match by {
+                By::EnterKey => window.simulate_keystrokes("enter"),
+                By::SendButton => {
+                    let at =
+                        window.update(|window, _| window.find("composer-send").bounds().center());
+                    window.simulate_click(at, Modifiers::none());
+                }
+            }
+            frames(&mut window);
+            app.read_with(&window, |app, _| {
+                assert_eq!(app.windows.in_place, InPlace::Rest, "the input let go");
+            });
+            let sent = self.types_since(account, before.0);
+            let messages = sent.iter().filter(|name| *name == "sendMessage").count();
+            assert_eq!(messages, 1, "{by:?} sent {sent:?}");
+            assert_eq!(
+                self.types_since(other, before.1),
+                Vec::<String>::new(),
+                "{by:?} reached the other account"
+            );
+        }
+    }
+}
+
+/// Real keys and clicks, in the main window and in a chat's own window, for
+/// each account in turn.
+#[gpui_kit::test]
+fn keys_and_clicks_send_only_through_the_windows_account(cx: &mut TestAppContext) {
+    let mut two = Two::new(cx, 1100., same_chat);
+    for turn in 0..2 {
+        if turn == 1 {
+            let second = two.second.clone();
+            two.app.act_in(&mut two.vcx, |app, window, cx| {
+                app.switch_account(&second, "Second", window, cx)
+            });
+            frames(&mut two.vcx);
+        }
+        let account = two.main_account();
+        two.chat_in_main();
+        let main = two.vcx.update(|window, _| window.window_handle());
+        two.input_reaches_only(main, account);
+        let (key, chat_window) = two.chat_window();
+        assert_eq!(key.account, account);
+        two.input_reaches_only(chat_window, account);
+    }
+}
+
+/// Enter on a control that does nothing with it confirms its box, and the
+/// kit sends that on once the key press is over.
+#[gpui_kit::test]
+fn a_box_confirmed_after_its_key_press_acts_for_its_window(cx: &mut TestAppContext) {
+    let mut two = Two::new(cx, 1100., same_chat);
+    let account = two.main_account();
+    let other = two.other_account(account);
+    let (key, handle) = two.chat_window();
+    let app = two.app.clone();
+    let mut window = VisualTestContext::from_window(handle, &two.vcx);
+    window.update(|window, cx| {
+        window.activate_window();
+        app.update(cx, |app, cx| {
+            app.in_window_scope(key, cx, |app, cx| {
+                app.confirm_delete_ids(CHAT, vec![MESSAGE], true, window, cx);
+            });
+        });
+    });
+    frames(&mut window);
+    let before = (two.sent(account).len(), two.sent(other).len());
+    window.dispatch_action(Confirm { secondary: false });
+    frames(&mut window);
+    let sent = two.types_since(account, before.0);
+    assert!(sent.iter().any(|name| name == "deleteMessages"), "{sent:?}");
+    assert_eq!(two.types_since(other, before.1), Vec::<String>::new());
+}
+
+/// A key copied before the client filled the main window still names the
+/// account that stood in for nobody: what is in place is the window's own.
+#[gpui_kit::test]
+fn the_main_windows_key_in_place_names_its_account(cx: &mut TestAppContext) {
+    let mut two = Two::new(cx, 1100., same_chat);
+    let account = two.main_account();
+    two.app.update(&mut two.vcx, |app, _| {
+        let mut early = app.windows.main();
+        early.account = AccountId::next();
+        assert!(app.set_window_scope(early));
+        assert_eq!(app.windows.here().account, account);
+        assert!(app.set_window_scope(early), "again, with it in place");
+        assert_eq!(app.windows.here().account, account);
+        app.set_window_scope(InPlace::Rest);
+    });
 }
 
 /// The folder of an account that left is used again by the next one. The

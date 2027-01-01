@@ -411,9 +411,8 @@ fn close_pip_window(link: PipLink, cx: &mut App) {
 }
 
 /// What the window tells the app (each deferred by the window). `scope`
-/// is the window whose viewer opened it (`None`: the main window): its
-/// link sits in that window's slot, and "back to the viewer" reopens
-/// that window's viewer.
+/// is the window whose viewer opened it: its link sits in that window's
+/// slot, and "back to the viewer" reopens that window's viewer.
 fn pip_hooks(app: WeakEntity<QuillApp>, scope: WindowKey) -> PipHooks {
     let closed = app.clone();
     let enlarge = app.clone();
@@ -421,7 +420,9 @@ fn pip_hooks(app: WeakEntity<QuillApp>, scope: WindowKey) -> PipHooks {
         closed: Rc::new(move |cx| {
             let _ = closed.update(cx, |app, cx| {
                 // A link whose view is gone; a newer window keeps its own.
-                app.check_video_pip(cx);
+                // As the main window, not as `scope`: that one may have
+                // closed, and a stream still downloading stops all the same.
+                app.in_window_scope(app.windows.main(), cx, |app, cx| app.check_video_pip(cx))
             });
         }),
         enlarge: Rc::new(move |cx| {

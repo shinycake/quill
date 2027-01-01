@@ -202,6 +202,22 @@ impl QuillApp {
         self.clients.main_session_mut()
     }
 
+    /// Whether a demo's session stands in for the client, so what TDLib
+    /// would answer happens at once. No client alone does not say so: with
+    /// no window in place there is none either.
+    pub(super) fn in_demo(&self) -> bool {
+        self.main_client().is_none() && self.main_demo().is_some()
+    }
+
+    /// Whether `ask` went out through the client of the window in place. A
+    /// demo has nobody to ask and takes it as sent; with no window in place
+    /// nothing was.
+    #[track_caller]
+    pub(super) fn sent_by_window(&mut self, ask: impl FnOnce(&mut LiveConnect) -> bool) -> bool {
+        let demo = self.in_demo();
+        self.window_client_mut().map_or(demo, ask)
+    }
+
     /// The demo's session, where it stands in for the main window's client.
     pub(super) fn main_demo(&self) -> Option<&Session> {
         self.clients.main_demo()

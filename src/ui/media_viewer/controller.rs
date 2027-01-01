@@ -82,15 +82,17 @@ impl QuillApp {
         let narrow = place.home.w < PANEL_WIDTH.as_f32();
         let quality = self.viewer_quality_picker(item, row_id, narrow, cx);
         let view = cx.entity().downgrade();
+        let shown_in = self.windows.in_place;
         let handler = |run: fn(&mut QuillApp, &mut Window, &mut Context<QuillApp>)| {
             let view = view.clone();
             Rc::new(move |window: &mut Window, cx: &mut App| {
-                let _ = view.update(cx, |this, cx| run(this, window, cx));
+                let _ = view.update(cx, |this, cx| {
+                    this.in_window_scope(shown_in, cx, |this, cx| run(this, window, cx))
+                });
             }) as crate::ui::video_player::controls::Handler
         };
         let repeat = repeat_on.map(|on| (on, handler(|this, _, cx| this.toggle_viewer_repeat(cx))));
         let hover_view = view.clone();
-        let shown_in = self.windows.in_place;
         let actions = ControllerActions {
             toggle_play: handler(|this, _, cx| this.toggle_viewer_video(cx)),
             toggle_mute: handler(|this, _, cx| this.toggle_playback_mute(cx)),
@@ -173,12 +175,19 @@ impl QuillApp {
             .player()
             .is_some_and(|player| player.state() == PlayState::Failed);
         let view = cx.entity().downgrade();
+        // A press runs later, maybe with no window's state in place: it acts
+        // for the viewer of the window drawing it.
+        let scope = self.windows.here();
         let state = if let Some(error) = self.viewer.clip.error().cloned().filter(|_| local) {
             let open_view = view.clone();
             PictureState::Failed {
                 detail: error.into(),
                 open: Some(Rc::new(move |_, cx| {
-                    let _ = open_view.update(cx, |this, cx| this.open_viewer_clip_externally(cx));
+                    let _ = open_view.update(cx, |this, cx| {
+                        this.in_window_scope(scope, cx, |this, cx| {
+                            this.open_viewer_clip_externally(cx)
+                        })
+                    });
                 })),
             }
         } else if failed {
@@ -187,16 +196,17 @@ impl QuillApp {
             PictureState::Failed {
                 detail: "couldn't play this video".into(),
                 open: Some(Rc::new(move |_, cx| {
-                    let _ = open_view.update(cx, |this, cx| this.open_viewer_clip_externally(cx));
+                    let _ = open_view.update(cx, |this, cx| {
+                        this.in_window_scope(scope, cx, |this, cx| {
+                            this.open_viewer_clip_externally(cx)
+                        })
+                    });
                 })),
             }
         } else if !local {
             let play_id = item.play_file_id?;
             let message_id = item.message_id;
             let chat_id = item.chat_id;
-            // The press runs later, with no window's state in place: it
-            // parks the clip for the viewer of the window drawing it.
-            let scope = self.windows.here();
             if file_is_downloading(play_id, files, downloading) {
                 let progress = files
                     .get(&play_id.0)
@@ -205,7 +215,9 @@ impl QuillApp {
                     progress,
                     on_cancel: Rc::new(move |_, cx| {
                         let _ = view.update(cx, |this, cx| {
-                            this.cancel_media_download(play_id, cx);
+                            this.in_window_scope(scope, cx, |this, cx| {
+                                this.cancel_media_download(play_id, cx);
+                            });
                         });
                     }),
                 }

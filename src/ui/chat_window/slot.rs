@@ -286,8 +286,17 @@ impl QuillApp {
     /// what its code asks for next has no window to act in. Returns
     /// whether `target`'s state is in place.
     pub(in crate::ui) fn set_window_scope(&mut self, target: impl Into<InPlace>) -> bool {
-        let target = target.into();
+        let target = match target.into() {
+            // A copy of the main window's key made before a client filled the
+            // screen still names the placeholder account: keys are equal by
+            // place alone, so the one kept in place is the window's own.
+            InPlace::Window(window) if window == self.windows.main() => {
+                InPlace::Window(self.windows.main())
+            }
+            target => target,
+        };
         if self.windows.in_place == target {
+            self.windows.in_place = target;
             return true;
         }
         if self.windows.in_window() {

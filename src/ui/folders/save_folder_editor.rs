@@ -88,11 +88,13 @@ impl QuillApp {
             self.show_folder_limit(kind, cx);
             return;
         }
+        let demo = self.in_demo();
         let result = match self.window_client_mut() {
             Some(live) => match folder_id {
                 Some(id) => live.driver.edit_chat_folder(id, &spec).map(Some),
                 None => live.driver.create_chat_folder(&spec).map(Some),
             },
+            None if !demo => return,
             None => {
                 // Screenshot demo: apply locally so the manage dialog shows
                 // the change without live Telegram.
@@ -209,11 +211,13 @@ impl QuillApp {
         } else {
             Vec::new()
         };
+        let demo = self.in_demo();
         let result = match self.window_client_mut() {
             Some(live) => live
                 .driver
                 .delete_chat_folder(confirm.folder_id, &leave)
                 .map(Some),
+            None if !demo => return,
             None => {
                 self.apply_demo_folder_delete(confirm.folder_id);
                 Ok(None)
@@ -233,8 +237,7 @@ impl QuillApp {
         // The tab follows the folder's end: the live app leaves it when
         // `updateChatFolders` no longer lists the folder (the poll), so a
         // delete that failed keeps the folder and its tab.
-        if self.window_client().is_none() && self.chat_list.view.folder() == Some(confirm.folder_id)
-        {
+        if self.in_demo() && self.chat_list.view.folder() == Some(confirm.folder_id) {
             self.set_chat_list_view(self.chat_list.view.filter(), None);
         }
         cx.notify();
@@ -299,8 +302,10 @@ impl QuillApp {
         order: &quill::folder_order::FolderOrder,
         cx: &mut Context<Self>,
     ) {
+        let demo = self.in_demo();
         let result = match self.window_client_mut() {
             Some(live) => live.driver.reorder_chat_folders(order).map(|_| ()),
+            None if !demo => return,
             None => {
                 self.apply_demo_folder_reorder(order);
                 Ok(())
@@ -320,8 +325,10 @@ impl QuillApp {
             .window_session()
             .map(|s| !s.chat_list.are_folder_tags_enabled)
             .unwrap_or(true);
+        let demo = self.in_demo();
         let result = match self.window_client_mut() {
             Some(live) => live.driver.toggle_chat_folder_tags(enabled).map(|_| ()),
+            None if !demo => return,
             None => {
                 if let Some(session) = self.window_demo_mut() {
                     session.chat_list.are_folder_tags_enabled = enabled;
@@ -396,11 +403,13 @@ impl QuillApp {
         folder_id: i32,
         cx: &mut Context<Self>,
     ) {
+        let demo = self.in_demo();
         let result = match self.window_client_mut() {
             Some(live) => live
                 .driver
                 .add_chat_to_folder(chat_id, folder_id)
                 .map(|_| ()),
+            None if !demo => return,
             None => Ok(()),
         };
         let toast = self.membership_toast(chat_id, folder_id, true);
@@ -418,8 +427,10 @@ impl QuillApp {
         folder_id: i32,
         cx: &mut Context<Self>,
     ) {
+        let demo = self.in_demo();
         let result = match self.window_client_mut() {
             Some(live) => live.driver.remove_chat_from_folder(chat_id, folder_id),
+            None if !demo => return,
             None => Ok(()),
         };
         let toast = self.membership_toast(chat_id, folder_id, false);

@@ -133,7 +133,8 @@ impl QuillApp {
     /// `testmode`: with one signed-out account, add one in the other
     /// environment and switch to it (tdesktop `Domain::addActivated`).
     fn switch_test_environment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.window_client().is_none() {
+        // A demo's sign-in screen holds no session to know it by.
+        if self.main_client().is_none() {
             self.demo_switch_test_environment(cx);
             return;
         }

@@ -127,13 +127,16 @@ impl QuillApp {
             volume_open: self.stories.live.volume_pill.open(now),
             fullscreen: false,
         };
+        let shown_in = self.windows.in_place;
         let actions = LiveActions {
             toggle_mute: Rc::new(move |_, cx| {
                 let _ = view.update(cx, |this, cx| this.toggle_live_story_sound(cx));
             }),
             fullscreen: None,
             pip: Some(Rc::new(move |window, cx| {
-                let _ = pip_view.update(cx, |this, cx| this.open_story_pip(window, cx));
+                let _ = pip_view.update(cx, |this, cx| {
+                    this.in_window_scope(shown_in, cx, |this, cx| this.open_story_pip(window, cx))
+                });
             })),
             hover: None,
             volume_hover,
@@ -178,6 +181,7 @@ impl QuillApp {
             });
             self.stories.live.overlay.arm(due, timer);
         }
+        let shown_in = self.windows.in_place;
         let leave = cx.entity().downgrade();
         let retry = cx.entity().downgrade();
         let parts = LiveOverlayParts {
@@ -185,10 +189,14 @@ impl QuillApp {
             wide: true,
             // tdesktop closes the viewer when the stream is over.
             on_leave: Some(Rc::new(move |_, cx| {
-                let _ = leave.update(cx, |this, cx| this.close_story_viewer(cx));
+                let _ = leave.update(cx, |this, cx| {
+                    this.in_window_scope(shown_in, cx, |this, cx| this.close_story_viewer(cx))
+                });
             })),
             on_retry: Some(Rc::new(move |_, cx| {
-                let _ = retry.update(cx, |this, cx| this.retry_live_story(cx));
+                let _ = retry.update(cx, |this, cx| {
+                    this.in_window_scope(shown_in, cx, |this, cx| this.retry_live_story(cx))
+                });
             })),
             detail: None,
         };

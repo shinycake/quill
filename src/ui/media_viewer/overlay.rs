@@ -430,6 +430,7 @@ impl QuillApp {
                     // The media itself never closes the viewer.
                     .occlude()
                     // Right-click menu (tdesktop's viewer context menu).
+                    // window-client: only the items' clicks act, each in a press of its own.
                     .context_menu(move |menu, _, _| {
                         let item = |label: &'static str,
                                     run: fn(&mut QuillApp, &mut Window, &mut Context<QuillApp>)| {

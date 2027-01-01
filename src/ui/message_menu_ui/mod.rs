@@ -446,8 +446,7 @@ impl QuillApp {
             // Start the download so a second try finds the file; a refused
             // send says so instead of promising one.
             let asked = self
-                .window_client_mut()
-                .is_none_or(|live| live.driver.ensure_media_files(&[target.file_id]).is_ok());
+                .sent_by_window(|live| live.driver.ensure_media_files(&[target.file_id]).is_ok());
             self.set_note(if asked {
                 StatusNote::silent(tr(keys::Q_CHAT_DOWNLOADING_CHOOSE_SAVE_AS_AGAIN))
             } else {
@@ -556,7 +555,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_SAVE_THE_SOUND)),
                 },
             );
-        } else {
+        } else if self.in_demo() {
             self.set_note(StatusNote::silent(tr(keys::Q_CHAT_SOUND_ADDED)));
         }
         cx.notify();

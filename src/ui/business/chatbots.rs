@@ -143,8 +143,7 @@ impl QuillApp {
     /// What TDLib reported for the connected bot (`Some(None)`: none), or
     /// `None` while it has not.
     fn reported_bot(&self) -> Option<Option<ConnectedBot>> {
-        self.server_bot()
-            .or_else(|| self.window_client().is_none().then_some(None))
+        self.server_bot().or_else(|| self.in_demo().then_some(None))
     }
 
     /// Frame upkeep of the open Chatbots screen: while its draft waits for

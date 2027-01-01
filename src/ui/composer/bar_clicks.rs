@@ -17,22 +17,25 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> BarClicks {
         let owner = cx.entity().downgrade();
+        let drawn_in = self.windows.in_place;
         BarClicks {
             kind,
             run: Rc::new(move |action, window, cx| {
-                let _ = owner.update(cx, |this, cx| match action {
-                    BarAction::JumpToMessage => {
-                        if let Some(message_id) = jump_to {
-                            this.jump_to_replied_message(message_id, cx);
+                let _ = owner.update(cx, |this, cx| {
+                    this.in_window_scope(drawn_in, cx, |this, cx| match action {
+                        BarAction::JumpToMessage => {
+                            if let Some(message_id) = jump_to {
+                                this.jump_to_replied_message(message_id, cx);
+                            }
                         }
-                    }
-                    BarAction::PickQuote => {
-                        this.apply_reply_option(ReplyOption::UpdateQuote, window, cx);
-                    }
-                    BarAction::ReplyElsewhere => {
-                        this.apply_reply_option(ReplyOption::ReplyInAnotherChat, window, cx);
-                    }
-                    BarAction::Nothing => {}
+                        BarAction::PickQuote => {
+                            this.apply_reply_option(ReplyOption::UpdateQuote, window, cx);
+                        }
+                        BarAction::ReplyElsewhere => {
+                            this.apply_reply_option(ReplyOption::ReplyInAnotherChat, window, cx);
+                        }
+                        BarAction::Nothing => {}
+                    })
                 });
             }),
         }
