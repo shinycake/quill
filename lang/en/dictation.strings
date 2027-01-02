@@ -68,3 +68,4 @@
 "lng_dictation_voice_about" = "Cloud-based transcription (Premium only) is more accurate and supports more languages.";
 "qll_dictation_about" = "Press the dictation button and speak: your words appear in the message field.";
 "qll_dictation_not_sent" = "Your message was not sent. The text is in {chat}, in the message field.";
+"qll_dictation_included" = "Included with {language}";

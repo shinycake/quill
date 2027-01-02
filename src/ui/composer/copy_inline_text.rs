@@ -210,6 +210,11 @@ impl QuillApp {
         if self.refused_while_deleting(cx) {
             return;
         }
+        // A Send or Save that waits for a dictation's last words had its own
+        // target. A Save that did not go keeps its edit.
+        if !self.send_waiting_words_in(window, cx) && self.chat_ui.is_editing() {
+            return;
+        }
         if self.chat_ui.is_editing() {
             let parked = self.park_waiting_save();
             self.clear_edit(window, cx);
@@ -217,8 +222,6 @@ impl QuillApp {
                 self.set_note(StatusNote::silent(tr(keys::Q_CHAT_SAVING_EDIT)));
             }
         }
-        // A Send that waits for a dictation's last words had its own target.
-        self.send_waiting_words_in(window, cx);
         self.chat_ui.set_reply(Some(reply));
         self.note_open_draft(true, cx);
         self.composer
@@ -293,7 +296,10 @@ impl QuillApp {
         }
         // A Send that waits for a dictation's last words is the field's as it
         // is now; what was dictated or rewritten there is not the edit's.
-        self.send_waiting_words_in(window, cx);
+        if !self.send_waiting_words_in(window, cx) && self.chat_ui.is_editing() {
+            // A Save that did not go: this edit is not given up for another.
+            return;
+        }
         self.leave_field_pieces();
         // The rich editor holds markup, which an edit cannot go through: it
         // closes as its ✕ does, keeping a rich draft for after the edit.
@@ -335,13 +341,6 @@ impl QuillApp {
         // The `/` menu is off while a message is edited.
         self.sync_command_menu(cx);
         cx.notify();
-    }
-
-    /// The field is about to hold another text: a dictation into the one
-    /// before, the Send that waited for it and AI's rewrite of it end.
-    fn leave_field_pieces(&mut self) {
-        self.chat_ui.words = None;
-        self.chat_ui.touched = None;
     }
 
     /// Leave edit mode, returning the edit and the stashed draft and reply.

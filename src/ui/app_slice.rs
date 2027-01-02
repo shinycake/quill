@@ -705,6 +705,13 @@ impl QuillApp {
             .min_h_0()
             .child(parts.slice.clone().cached(full()))
             .child(parts.painter.clone().live());
+        // The slice is built once its box is laid out, and its row goes by
+        // the width: noted just before it, in the same frame.
+        let width = slices.composer_width.clone();
+        let width = canvas(
+            move |bounds, _, _| width.set(bounds.size.width),
+            |_, _, _, _| {},
+        );
         let mut composer = div()
             .id("conversation-composer")
             .debug_selector(|| "conversation-composer-row".into())
@@ -713,6 +720,8 @@ impl QuillApp {
             .flex_none()
             .w_full()
             .h(height)
+            .relative()
+            .child(width.absolute().size_full())
             .child(composer.clone().cached(full()));
         if let Some(tag) = &chat {
             history = history.a11y_tag(tag.clone());
@@ -880,10 +889,6 @@ impl QuillApp {
                     .child(MeasureHeight {
                         height: self.slices.window.composer_height.clone(),
                         redraw,
-                        width: Some((
-                            self.slices.window.composer_width.clone(),
-                            self.slices.scope.get(),
-                        )),
                         child: div()
                             .flex_none()
                             .flex()

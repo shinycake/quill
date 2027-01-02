@@ -56,14 +56,10 @@ impl Transcript {
     }
 
     /// What is reported from now on comes from a new session, which knows
-    /// none of the words so far: they are final.
+    /// none of the words so far: they are final, also those left open.
     pub fn seal(&mut self) {
+        self.last.append(&mut self.open);
         self.sealed = self.last.len();
-    }
-
-    /// No word may still change.
-    pub fn is_settled(&self) -> bool {
-        self.open.is_empty()
     }
 
     pub fn is_empty(&self) -> bool {

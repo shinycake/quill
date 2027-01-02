@@ -67,6 +67,11 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) -> Option<SendReply> {
+        // A sticker, a poll or a file takes the reply: a Send that waits for a
+        // dictation's last words had it first.
+        if self.chat_ui.has_reply() {
+            self.send_waiting_words(cx);
+        }
         self.reply_for_send(cx)
             .and_then(|reply| reply.send_target(chat_id))
     }

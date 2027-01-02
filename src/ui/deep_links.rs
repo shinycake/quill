@@ -464,7 +464,10 @@ impl QuillApp {
             );
             return;
         }
+        let waited = self.send_is_waiting() && self.open_chat_id() == Some(chat_id);
         let (text, reply, now_ms) = self.leaving_draft_parts(cx);
+        // A Send of this very chat that could not go: its text stays.
+        let kept = waited && !text.text().trim().is_empty();
         // Jump to the linked message / post once the chat is open.
         let jump_to = match action {
             DeepLinkAction::OpenUsername {
@@ -568,12 +571,14 @@ impl QuillApp {
         let started = self.take_inline_start(chat_id, cx)
             || self.take_premium_auto_start(chat_id, action, flow, cx);
         if !started
+            && !kept
             && let DeepLinkAction::OpenUsername {
                 start_param: Some(param),
                 ..
             } = action
         {
             let prefill = format!("/start {param}");
+            self.leave_field_pieces();
             self.composer
                 .update(cx, |input, cx| input.set_value(&prefill, window, cx));
         }

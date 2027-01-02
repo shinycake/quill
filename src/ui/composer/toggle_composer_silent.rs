@@ -550,6 +550,9 @@ impl QuillApp {
                         .is_some_and(|live| live.driver.session.my_is_premium());
                     if premium {
                         // The editor works on block markup: show it raw.
+                        // Dictated words are not where they were in it.
+                        this.send_waiting_words_in(window, cx);
+                        this.leave_field_pieces();
                         let markup = this.composer_markup(cx);
                         this.chat_ui.rich.set_editor(true);
                         this.set_composer_markup(&markup, window, cx);

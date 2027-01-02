@@ -40,3 +40,4 @@
 "qll_dictation_enhance_about" = "Corregge le parole fraintese. Il testo viene inviato all'IA di Telegram.";
 "qll_dictation_about" = "Premi il pulsante di dettatura e parla: le parole compaiono nel campo del messaggio.";
 "qll_dictation_not_sent" = "Il messaggio non è stato inviato. Il testo è in {chat}, nel campo del messaggio.";
+"qll_dictation_included" = "Inclusa con {language}";

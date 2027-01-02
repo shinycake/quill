@@ -735,15 +735,15 @@ impl Worker<'_> {
                 Next::Audio(pcm) => {
                     let heard = session.push(&pcm);
                     cursor += pcm.len();
-                    if !heard.is_empty() {
+                    if self.deliver(plan.stretch, heard) {
                         spoke = cursor;
                     }
-                    self.deliver(plan.stretch, heard);
+                    // The old session is not asked for its last words: what
+                    // it had not reported began in the last moment, and the
+                    // new one hears that whole. Words it left open stay.
                     if cursor - spoke >= QUIET
-                        && self.is_settled(plan.stretch)
                         && let Some(fresh) = model.listen(code)
                     {
-                        self.deliver(plan.stretch, session.finish());
                         self.shared
                             .publish(plan.stretch, |output| output.words.seal());
                         session = fresh;
@@ -778,20 +778,20 @@ impl Worker<'_> {
         });
     }
 
-    fn is_settled(&self, stretch: Stretch) -> bool {
-        let output = self.shared.output.lock_or_recover();
-        output.stretch == stretch && output.words.is_settled()
-    }
-
-    fn deliver(&self, stretch: Stretch, heard: Vec<Heard>) {
+    /// Whether the words are others now.
+    fn deliver(&self, stretch: Stretch, heard: Vec<Heard>) -> bool {
         if heard.is_empty() {
-            return;
+            return false;
         }
+        let mut moved = false;
         self.shared.publish(stretch, |output| {
+            let before = output.words.clone();
             for heard in heard {
                 output.words.apply(heard);
             }
+            moved = output.words != before;
         });
+        moved
     }
 
     /// The language model, if the speech decides the language at all.
@@ -880,6 +880,8 @@ impl Worker<'_> {
 
 fn guess(ear: &dyn Identifier, speech: &[f32], candidates: &[String]) -> Option<Guess> {
     ear.pick(speech, candidates)
+        // A damaged model may be sure of nothing at all.
+        .filter(|(_, probability)| probability.is_finite())
         .map(|(code, probability)| Guess {
             base: base_of(&code),
             probability,

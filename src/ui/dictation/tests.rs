@@ -10,7 +10,7 @@ use crate::ui::recording_state::CaptureFor;
 use crate::ui::task_rig_tests::{GROUP, Live, frames};
 use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::TestAppContext;
-use quill::dictation::catalog::{Installed, Kind};
+use quill::dictation::catalog::{Installed, Kind, LanguageRow, RowState};
 use quill::dictation::mic::FieldMic;
 use quill::dictation::worker::{Choice, KnownBy, Output, Recognizer, Stage};
 use quill::ids::ChatId;
@@ -614,6 +614,33 @@ fn the_keyboard_picks_the_variant_until_the_person_does(cx: &mut TestAppContext)
         prefs.variants.insert("no".into(), "no-Bokm\u{e5}l".into());
     });
     assert_eq!(code(&mut rig), "no-Bokm\u{e5}l", "the choice counts");
+}
+
+#[test]
+fn a_language_in_the_file_of_another_says_so() {
+    let row = |base: &str, id: &str, size| LanguageRow {
+        base: base.into(),
+        codes: vec![base.into()],
+        id: id.into(),
+        size,
+        state: RowState::NotInstalled,
+    };
+    let rows = [
+        row("en", "en-ru-uk", 31_900_000),
+        row("ar", "ar", 29_800_000),
+        row("ru", "en-ru-uk", 31_900_000),
+        row("uk", "en-ru-uk", 31_900_000),
+    ];
+    let said = |left_out: &[&str]| {
+        rows.each_ref().map(|row| {
+            QuillApp::language_size(row, &rows, |one| !left_out.contains(&one.base.as_str()))
+        })
+    };
+    let (en, ar) = ("30.4 MB", "28.4 MB");
+    let with_en = "Included with English";
+    assert_eq!(said(&[]), [en, ar, with_en, with_en]);
+    let with_ru = format!("Included with {}", super::language_label("ru", false));
+    assert_eq!(said(&["en"]), [en, ar, en, &with_ru], "its own size again");
 }
 
 #[gpui_kit::test]

@@ -140,3 +140,43 @@ fn in_the_background_the_rows_follow_a_growing_field_at_once(cx: &mut TestAppCon
     frames(&mut rig.live.vcx);
     assert_eq!(glide(&mut rig), 0, "nothing ticks there");
 }
+
+#[gpui_kit::test]
+fn the_field_keeps_the_room_the_notes_promise(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    let text = "Hey! Running ten minutes late, see you at the cafe near the station.";
+    rig.act(|app, _, cx| {
+        app.set_appearance(cx, |appearance| appearance.layout = LayoutStyle::Classic);
+    });
+    rig.holds(text);
+    // The size the field was squeezed at, and some around it.
+    for width in [760., 640., 700., 800., 900., 1000.] {
+        rig.live.vcx.simulate_resize(size(px(width), px(720.)));
+        frames(&mut rig.live.vcx);
+        let field = rig.bounds("composer-field").expect("the field");
+        assert!(field.size.width >= px(220.), "{width}: {field:?}");
+        if width == 760. {
+            assert!(rig.bounds("composer-buttons-row").is_some());
+            assert!(field.size.width >= px(400.), "a line of its own: {field:?}");
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn arabic_starts_at_the_right_while_it_comes(cx: &mut TestAppContext) {
+    use quill::dictation::worker::{KnownBy, Output, Stage};
+    let mut rig = rig(cx);
+    rig.record();
+    let mut at = Vec::new();
+    for text in ["see", "\u{645}\u{631}\u{62d}\u{628}\u{627}"] {
+        rig.act(|app, _, _| {
+            let live = app.recording.live_text().expect("a live text");
+            let words = Output::of(text, "ar", KnownBy::Speech, Stage::Listening);
+            live.recognizer().say(words);
+        });
+        frames(&mut rig.live.vcx);
+        let rtl = rig.look(|app| app.live_text_shown().map(|one| one.rtl()));
+        at.push(rtl);
+    }
+    assert_eq!(at, [Some(false), Some(true)]);
+}

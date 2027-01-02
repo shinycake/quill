@@ -161,6 +161,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         if take_text {
+            self.leave_field_pieces();
             self.chat_ui.set_reply(None);
             self.composer
                 .update(cx, |input, cx| input.set_value("", window, cx));
@@ -229,6 +230,8 @@ impl QuillApp {
         if self.send_story_reply_voice_recording(cx) || self.voice_refused_for_text(cx) {
             return;
         }
+        // A Send that waits for a dictation's last words is no caption.
+        self.send_waiting_words_in(window, cx);
         // An edit half done is not the recording's caption: it stays in the
         // field (the recording takes the composer only when composing).
         let editing = self.chat_ui.is_editing();
@@ -398,6 +401,8 @@ impl QuillApp {
         if self.story_reply_video_recording(window, cx) || self.finish_story_round(cx) {
             return;
         }
+        // A Send that waits for a dictation's last words has the reply first.
+        self.send_waiting_words_in(window, cx);
         // Read before the capture is taken, which ends the recording.
         let shown = self.recording_shown();
         let Some(target) = self.begin_recording_send("", cx) else {

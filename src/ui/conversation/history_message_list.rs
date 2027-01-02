@@ -593,15 +593,24 @@ impl QuillApp {
                     // bottom-right corner, where tdesktop puts it
                     // (`historyToDownPosition`), under the "@" / heart stack,
                     // not over the middle of the last message.
-                    .wrap_jump_button(move |button| {
-                        div()
-                            .w_full()
-                            .flex()
-                            .justify_end()
-                            .pr(insets.right + px(16.))
-                            .pb(insets.bottom)
-                            .child(super::anim_layer::occluder(button))
-                            .into_any_element()
+                    .wrap_jump_button({
+                        let probe = self.history.row_hover.jump_probe();
+                        move |button| {
+                            div()
+                                .w_full()
+                                .flex()
+                                .justify_end()
+                                .pr(insets.right + px(16.))
+                                .pb(insets.bottom)
+                                .child(
+                                    div()
+                                        .debug_selector(|| "history-jump".into())
+                                        .relative()
+                                        .child(probe)
+                                        .child(super::anim_layer::occluder(button)),
+                                )
+                                .into_any_element()
+                        }
                     })
                     .size_full()
                     .min_h_0(),

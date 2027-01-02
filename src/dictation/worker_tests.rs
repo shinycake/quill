@@ -15,6 +15,9 @@ struct Fake {
     damaged: Option<&'static str>,
     /// Nobody speaks after this push of the first session.
     quiet_after: Option<usize>,
+    /// What was said before that is never confirmed, and is reported again
+    /// with every push.
+    never_settles: bool,
     sessions: AtomicUsize,
     during: Mutex<Option<During>>,
 }
@@ -73,6 +76,9 @@ impl Session for FakeSession {
             let first = self.fake.sessions.load(Ordering::SeqCst) == 1;
             return match self.pushes.cmp(&last) {
                 _ if !first => Vec::new(),
+                _ if self.fake.never_settles => {
+                    vec![Heard::Partial(vec![Word::new("hel", false)])]
+                }
                 std::cmp::Ordering::Less => vec![Heard::Partial(vec![Word::new("hel", false)])],
                 std::cmp::Ordering::Equal => vec![Heard::Commit(vec![Word::new("Hello.", false)])],
                 std::cmp::Ordering::Greater => Vec::new(),
@@ -219,17 +225,35 @@ fn a_long_silence_is_not_kept_by_the_library() {
     let output = rig.work();
     assert_eq!(output.stage, Stage::Settled);
     assert_eq!(rig.fake.sessions.load(Ordering::SeqCst), 6);
+    // What a session ends with names how often it was given audio: only the
+    // last one is asked, so nothing half heard stands in between.
     let text = output.words.text();
-    assert!(text.starts_with("Hello."), "{text}");
-    // What a session ended with names how often it was given audio.
-    let longest = text
-        .split("en:")
-        .filter_map(|part| part.trim().trim_end_matches('.').parse::<usize>().ok())
-        .max();
+    let pushes = text
+        .strip_prefix("Hello. en:")
+        .and_then(|rest| rest.trim_end_matches('.').parse::<usize>().ok());
     assert!(
-        longest.is_some_and(|pushes| pushes * STEP <= QUIET + 4 * STEP),
+        pushes.is_some_and(|pushes| pushes * STEP <= QUIET + 4 * STEP),
         "{text}"
     );
+}
+
+#[test]
+fn a_word_left_open_stays_and_does_not_keep_the_silence() {
+    let fake = Fake {
+        quiet_after: Some(3),
+        never_settles: true,
+        ..Fake::default()
+    };
+    let mut rig = Rig::new(fake, picked("en"), library(&["en"]));
+    rig.speak(130 * SAMPLE_RATE as usize / STEP);
+    let output = rig.work();
+    assert_eq!(rig.fake.sessions.load(Ordering::SeqCst), 3);
+    assert_eq!(
+        output.words.text(),
+        "hel",
+        "it was heard, and is there once"
+    );
+    assert_eq!(output.words.settled(), 1, "and no longer changes");
 }
 
 #[test]

@@ -7,7 +7,7 @@
 //! waits on the disk: call it off the UI thread.
 #![deny(clippy::indexing_slicing)]
 
-use super::catalog::{Installed, Kind, MAX_FILE_SIZE, Offer};
+use super::catalog::{Installed, Kind, Offer};
 use super::engine::sha256_of;
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -117,7 +117,7 @@ pub fn install_from(
     let name = file_name(offer);
     let path = folder.join(&name);
     let part = path.with_extension(PART);
-    let unpacked = unpack(&mut input, &part).inspect_err(|_| {
+    let unpacked = unpack(&mut input, &part, offer.kind.max_size()).inspect_err(|_| {
         let _ = fs::remove_file(&part);
     })?;
     let sha256 = sha256_of(&mut fs::File::open(&part)?)?;
@@ -156,18 +156,18 @@ fn file_name(offer: &Offer) -> String {
 }
 
 /// Write what `input` holds (gzipped, as Telegram serves it, or plain) to
-/// `to` and flush it to the disk; its length.
-fn unpack(input: &mut BufReader<impl Read>, to: &Path) -> Result<u64, StoreError> {
+/// `to`, no more than `most`, and flush it to the disk; its length.
+fn unpack(input: &mut BufReader<impl Read>, to: &Path, most: u64) -> Result<u64, StoreError> {
     let gzipped = io::BufRead::fill_buf(input)?.starts_with(&[0x1f, 0x8b]);
     let mut output = BufWriter::new(fs::File::create(to)?);
     // One byte past the limit tells a file at the limit from a bomb.
     let written = if gzipped {
-        let mut unpacked = flate2::bufread::MultiGzDecoder::new(input).take(MAX_FILE_SIZE + 1);
+        let mut unpacked = flate2::bufread::MultiGzDecoder::new(input).take(most + 1);
         copy(&mut unpacked, &mut output)?
     } else {
-        copy(&mut input.take(MAX_FILE_SIZE + 1), &mut output)?
+        copy(&mut input.take(most + 1), &mut output)?
     };
-    if written == 0 || written > MAX_FILE_SIZE {
+    if written == 0 || written > most {
         return Err(StoreError::Damaged);
     }
     let file = output.into_inner().map_err(|error| error.into_error())?;

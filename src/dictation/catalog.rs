@@ -17,10 +17,13 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 /// Larger files than this, packed or not, are no speech models: the largest
-/// published one has 40 MB. What a damaged file makes the library allocate is
-/// a small multiple of the file's size, so this bounds it too (tdesktop's
-/// `kMaxDocumentSize` is four times as much).
-pub const MAX_FILE_SIZE: u64 = 128 * 1024 * 1024;
+/// published one (zh) has 50 MB unpacked. What a smaller one makes the library
+/// allocate is limited apart (`model_file`). tdesktop's `kMaxDocumentSize` is
+/// four times as much.
+const MAX_SPEECH_FILE: u64 = 128 * 1024 * 1024;
+/// The helpers have 4.4 MB at most; their weights grow up to eightfold in
+/// memory.
+const MAX_HELPER_FILE: u64 = 16 * 1024 * 1024;
 const MAX_CODES: usize = 256;
 const MAX_CODE_LEN: usize = 64;
 
@@ -51,6 +54,16 @@ pub enum Kind {
     /// Tells the languages apart.
     Language,
     Paragraphs,
+}
+
+impl Kind {
+    /// The largest file of this kind that is taken, packed or unpacked.
+    pub fn max_size(self) -> u64 {
+        match self {
+            Self::Speech => MAX_SPEECH_FILE,
+            Self::Voice | Self::Language | Self::Paragraphs => MAX_HELPER_FILE,
+        }
+    }
 }
 
 /// A file Telegram offers.
@@ -132,7 +145,7 @@ fn safe_code(code: &str) -> bool {
 
 fn offer(file: &ParsedFile, kind: Kind, codes: Vec<String>, version: i32) -> Option<Offer> {
     let size = u64::try_from(file.size.max(file.expected_size)).ok()?;
-    let usable = !file.remote_unique_id.is_empty() && (1..=MAX_FILE_SIZE).contains(&size);
+    let usable = !file.remote_unique_id.is_empty() && (1..=kind.max_size()).contains(&size);
     usable.then(|| Offer {
         id: file.remote_unique_id.clone(),
         file: file.id,

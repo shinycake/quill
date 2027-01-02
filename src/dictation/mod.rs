@@ -14,6 +14,7 @@ pub mod field;
 pub mod keyboards;
 pub mod language;
 pub mod mic;
+pub mod model_file;
 pub mod names;
 pub mod prefs;
 pub mod store;

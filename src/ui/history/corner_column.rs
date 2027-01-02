@@ -159,15 +159,28 @@ impl CornerElement {
             .reaction
             .then(|| crate::ui::hover_reaction::resting_box(bubble, safe, self.on == Side::Left))
             .flatten();
-        place(
-            self.buttons.len(),
-            Beside {
-                bubble: area(bubble),
-                safe: area(safe),
-                side: self.on,
-                reaction: reaction.map(area),
-            },
-        )
+        let within = |safe: Bounds<Pixels>| {
+            place(
+                self.buttons.len(),
+                Beside {
+                    bubble: area(bubble),
+                    safe: area(safe),
+                    side: self.on,
+                    reaction: reaction.map(area),
+                },
+            )
+        };
+        let placed = within(safe)?;
+        // Under the button to the latest message none could be pressed: they
+        // stand above it.
+        let jump = self.place.hover.as_ref().and_then(RowHover::jump_button);
+        match jump.filter(|jump| jump.intersects(&bounds(placed.area))) {
+            Some(jump) => {
+                let corner = point(safe.right(), jump.top());
+                within(Bounds::from_corners(safe.origin, corner)).or(Some(placed))
+            }
+            None => Some(placed),
+        }
     }
 }
 

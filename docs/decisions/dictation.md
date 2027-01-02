@@ -60,26 +60,41 @@ weights) were refused or ran without a panic.
 
 ### Its security report (issue 176)
 
-Checked on 2 January 2027 for the way Quill uses it. The report itself could
-not be read from here; these are the points it was said to make.
+A static review by an outsider, which nobody has confirmed. Compared on
+2 January 2027 with what Quill calls. Limits are on Quill's side; the library's
+sources are unmodified.
 
 | Point | For Quill |
 | --- | --- |
-| Context phrases | Never passed: every session is made with `Default::default()`. |
-| A long silent recording or message | Needed a limit on our side. The library lets go of audio only once somebody spoke, so silence grew by 64 KB a second: 48 MB over the loaded model after ten minutes, 305 MB after 82 (peak 371 MB). The worker now starts a new session after a minute without a word, hearing the last two seconds again: 18 MB over the loaded model after 82 minutes (peak 76 MB). |
-| Time in silence | Zeros, faint noise, or one sentence and then silence all take about 1/40 of their length, as fast at the end as at the beginning: 15 s for ten minutes, 119 s for 82. The longest step for 0.32 s of sound was 0.1 s in silence, 0.35 s at a sentence. |
-| A very long received message | 82 minutes at most, 157 MB of samples in Quill (16 bits each). Unbroken speech takes 1/2.3 of its length on one core (120 s in 52 s) and the recognizer does not grow with it (14 MB over the loaded model), so the longest message takes about 36 minutes. One is heard at a time, and it can be cancelled. |
-| Memory a damaged model asks for | Every tensor must lie in the file, and every setting has a range that is checked: 2^31 or -1 as context and 2^20 heads are refused. The largest context and chunk that pass take 28 MB more than the real ones. What is left grows with the file, at most eightfold (4-bit weights read as floats), so Quill takes no file over 128 MB, packed or unpacked (the largest published one has 40 MB). |
-| A language model with a zero dimension | Refused by Quill before the library sees it (`has_dimensions`). |
-| The C API | Not compiled in (`c-api` is off). |
+| 1. `tinylid_log_mel` writes past its buffer | In the C API, which is not compiled in (`c-api` is off). |
+| 2. A panic ends the host | The library's `panic = "abort"` is a dependency's profile, which Cargo ignores. Its thread unwinds and the recognition ends, not Quill. |
+| 3. A language model with a zero dimension | Refused before the library sees it (`has_dimensions`). An answer that is no number is no answer. |
+| 4. Memory for a tensor before its size is checked | Speech models are read from the file, the three helpers from bytes. Either way a tensor must lie inside the file, whose real length and SHA-256 are checked before; a speech model has at most 128 MB, a helper 16 MB. |
+| 5. The joiner's rows copied for every language | `model_file` adds them up from the header and refuses more than 64 million weights (256 MB as floats). The largest published model (nl-sv-no-da-is-af) has 13 million. |
+| 6. Context phrases | Never passed: every session is made with `Default::default()`. |
+| 7. Silence is kept | It was: 64 KB a second, 305 MB over the loaded model after 82 minutes (peak 371 MB). After a minute without a new word the worker starts a new session, which hears the last two seconds again: 18 MB after 82 minutes (peak 76 MB). It was not decoded again in one go: speech after 30 silent minutes took no longer than after one. |
+| 8. `Transcription::push` has no backpressure | Not used. Quill gives a `Session` 0.32 s at a time and keeps the audio itself: ten minutes of a recording (19 MB), 82 of a received message (157 MB). |
+| 9. Lifetimes in the C API | Not compiled in. |
+| Samples that are no numbers | Cannot occur: all audio is 16-bit integers until it is handed over. |
+| Weights that are no numbers | Refused in speech models (`model_file` reads every float and scale). |
+| The stream's own state | `left_context` times the layers' inputs, at most 64 million numbers; 11 million in the largest. At most 512 frames of context and 128 of a chunk; published ones have 128 and 32. |
+| Every language's letters compared with every other's | At most 64 languages (12 in the largest) and 256 KB of text settings (10 KB). |
+| The paragraph model grows eightfold | 128 MB at the limit of a helper's file. |
+| Beam width, number of threads | The defaults, and no pool. |
+| Web downloads | Not part of Quill. |
 
-Measured with the library and the models alone (release build, an Intel Xeon at
-2.3 GHz). Live recording and dictation end after ten minutes as before.
+A speech model may hold 150 million weights (600 MB as floats; the largest has
+76 million), so with the joiner's copies and the stream's state the worst file
+that passes needs about 1.1 GB. The numbers of published models are from the
+tensor tables of all 37 in tinyasr's list (2 January 2027).
 
-**Not covered:** running out of memory, a stack overflow, and a memory fault or
-an illegal instruction in the vector kernels. Each of them ends the process, as
-it would in any other library linked into it. Only a helper process would
-contain them.
+Zeros, faint noise, or one sentence and then silence take about 1/40 of their
+length, as fast at the end as at the beginning: 15 s for ten minutes, 119 s for
+82. Unbroken speech takes 1/2.3 of its length on one core (120 s in 52 s) and
+the recognizer does not grow with it (14 MB over the loaded model), so the
+longest received message takes about 36 minutes. One is heard at a time, and it
+can be cancelled. Measured with the library and the models alone (release build,
+an Intel Xeon at 2.3 GHz).
 
 ### Processors
 
@@ -111,17 +126,24 @@ undo step per dictation, in the draft like any text.
 - **A Send that waits** (`src/ui/dictation/leaving.rs`). When the chat, topic,
   account or window is left, or an edit, another reply target or another draft
   takes the field, what is visible goes at that moment to where it was meant,
-  once. A Save saves its own message, or is called back by closing the edit. An
+  once. A Save saves its own message, or is called back by closing the edit.
+  Whatever sets the field's text, its reply, edit or suggestion asks
+  `send_waiting_words_in` first and then `leave_field_pieces`, which ends a
+  dictation and AI's rewrite; where the Send did not go, the field keeps it. An
   automatic AI style is not waited for: the text goes as it is written. What
   cannot go without a question or a wait (slow mode, a paid message, files
   beside the text, no rights) stays in that chat's draft, and a note names the
   chat. So does the rare case of a chat that is replaced by the reducer itself
   (the answer to "Message" on a person never written to).
 - **In a narrow window** the field gets a line of its own, with all its buttons
-  under it, once less than 220 points would be left beside them. This depends
-  on the window and the chat, never on the text, so the first letter moves
-  nothing. The place kept free for the AI button goes while the dictation row,
-  which has the same tools, is shown.
+  under it, once less than 220 points would be left beside them, gaps counted.
+  This depends on the window and the chat, never on the text, so the first
+  letter moves nothing. In a group with attach, emoji, format, AI, dictation and
+  Send that is, in Classic, below 490 points of window and from 620 to 780
+  (beside the chat list), or 690 to 850 with the folders at the left; in
+  Floating, whose row ends at its own card, only below 490. The place kept free
+  for the AI button goes while the dictation row, which has the same tools, is
+  shown.
 - **Spelling marks** come once words settled. **The AI button's hint** stands
   above the field and its buttons.
 - **In the background** Floating's rows follow a growing field at once: their

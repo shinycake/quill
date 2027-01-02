@@ -109,6 +109,27 @@ impl QuillApp {
             .collect()
     }
 
+    /// What the row of a language says for its size: languages of one file
+    /// are downloaded once, so the later ones say which `counted` row before
+    /// them brings theirs.
+    pub(super) fn language_size<'a>(
+        row: &LanguageRow,
+        rows: impl IntoIterator<Item = &'a LanguageRow>,
+        counted: impl Fn(&LanguageRow) -> bool,
+    ) -> String {
+        let with = rows
+            .into_iter()
+            .take_while(|one| one.base != row.base)
+            .find(|one| one.id == row.id && counted(one));
+        match with {
+            Some(with) => tr_with(
+                keys::Q_DICTATION_INCLUDED,
+                &[("language", &language_label(&with.base, false))],
+            ),
+            None => quill::spell_catalog::format_size(row.size),
+        }
+    }
+
     /// What a dictation in the chat in place starts with; `None` when none
     /// of the person's languages is there.
     pub(super) fn dictation_choice(&mut self, account: AccountId) -> Option<Choice> {

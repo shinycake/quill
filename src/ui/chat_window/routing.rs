@@ -321,6 +321,16 @@ impl QuillApp {
 
     /// Plain text into the composer, replacing what is there.
     fn set_composer_plain(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        // Where a Send that waits for a dictation's last words does not go,
+        // its text stays, and this follows it.
+        let here = self.windows.here();
+        let went = self.as_asked_by(here, |this| this.send_waiting_words_in(window, cx));
+        let kept = (!went).then(|| self.composer.read(cx).value().to_string());
+        let text = match kept {
+            Some(kept) => format!("{kept}\n{text}"),
+            None => text.to_owned(),
+        };
+        self.leave_field_pieces();
         self.composer_ui.echo.drop_revert();
         self.composer
             .update(cx, |input, cx| input.set_value(text, window, cx));

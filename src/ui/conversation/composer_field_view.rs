@@ -29,6 +29,7 @@ impl QuillApp {
         self.sync_spellcheck_decorations(cx);
         div()
             .id("composer-field")
+            .debug_selector(|| "composer-field".into())
             .relative()
             .flex_1()
             .min_w_0()

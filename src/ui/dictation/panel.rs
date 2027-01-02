@@ -166,7 +166,16 @@ impl QuillApp {
                 .when(!has_text || shown.mode == Mode::Polishing, |this| {
                     this.text_color(cx.theme().muted_foreground)
                 })
-                .child(div().flex_none().w_full().child(text))
+                .child(
+                    div()
+                        .debug_selector(|| "live-text-line".into())
+                        .flex_none()
+                        .w_full()
+                        // From the edge its direction begins at, as in the
+                        // field it goes into while paused.
+                        .when(shown.rtl(), |line| line.text_right())
+                        .child(text),
+                )
                 .into_any_element();
         };
         surface

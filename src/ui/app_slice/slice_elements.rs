@@ -95,8 +95,6 @@ impl Element for SliceScope {
 pub(super) struct MeasureHeight {
     pub(super) height: Rc<Cell<Pixels>>,
     pub(super) redraw: Vec<EntityId>,
-    /// Where its width goes too, and the slice that is built for it.
-    pub(super) width: Option<(Rc<Cell<Pixels>>, Option<EntityId>)>,
     pub(super) child: AnyElement,
 }
 
@@ -132,12 +130,6 @@ impl Element for MeasureHeight {
         cx: &mut App,
     ) -> Self::PrepaintState {
         let height = bounds.size.height.ceil();
-        if let Some((width, slice)) = &self.width
-            && width.replace(bounds.size.width) != bounds.size.width
-            && let Some(slice) = *slice
-        {
-            cx.defer(move |cx| cx.notify(slice));
-        }
         if self.height.replace(height) != height {
             // After this frame: a view notified while the window draws marks
             // no new frame, and a window in the background gets none by

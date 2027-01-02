@@ -304,7 +304,12 @@ impl QuillApp {
                 }
                 Some(chat_id) => self.select_chat_with(chat_id, true, window, cx),
                 None => {
-                    let _ = live.driver.start_thread_in_open_chat();
+                    // A Send that waits for a dictation's last words was
+                    // pressed in the chat.
+                    self.send_waiting_words(cx);
+                    if let Some(live) = self.window_client_mut() {
+                        let _ = live.driver.start_thread_in_open_chat();
+                    }
                     // The thread's own draft (`messageThreadInfo.draft_message`)
                     // replaces the chat's text the composer still shows.
                     self.restore_open_draft(window, cx);
@@ -379,7 +384,11 @@ impl QuillApp {
 
     /// The post was deleted: leave as tdesktop does. A comment typed for
     /// it has nowhere to go, so it is copied and the person told.
-    fn leave_deleted_thread(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::ui) fn leave_deleted_thread(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         // A recording in the thread ends first; this runs again after it.
         if self.leaves_recording(MoveTo::Elsewhere) {
             return;
@@ -389,6 +398,9 @@ impl QuillApp {
             tr(keys::Q_OPS_POST_DELETED)
         } else {
             cx.write_to_clipboard(ClipboardItem::new_string(typed));
+            // A Send that waits for a dictation's last words has nowhere to
+            // go either.
+            self.leave_field_pieces();
             // Emptied so that leaving saves no draft to the dead thread.
             self.composer
                 .update(cx, |input, cx| input.set_value("", window, cx));

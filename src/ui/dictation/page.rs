@@ -202,8 +202,10 @@ impl QuillApp {
         let catalog = account.and_then(|account| self.speech_catalog(account));
         let mut out: Vec<AnyElement> = Vec::new();
         if let Some(account) = account {
-            for (one, row) in self.dictation_language_rows_of(account) {
-                out.push(self.dictation_language_row(account, &one, &row, cx));
+            let mine = self.dictation_language_rows_of(account);
+            for (one, row) in &mine {
+                let size = Self::language_size(row, mine.iter().map(|(_, row)| row), |_| true);
+                out.push(self.dictation_language_row(account, one, row, &size, cx));
             }
             out.push(self.dictation_add_language(account, cx));
         }
@@ -311,6 +313,7 @@ impl QuillApp {
         account: AccountId,
         one: &Mine,
         row: &LanguageRow,
+        size: &str,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let base = row.base.clone();
@@ -330,7 +333,6 @@ impl QuillApp {
         });
         let fetching = self.speech_fetching(&row.id);
         let muted = cx.theme().muted_foreground;
-        let size = quill::spell_catalog::format_size(row.size);
         let (note, trouble) = match fetching {
             RowProgress::Broken(trouble) => (trouble_text(trouble).to_owned(), true),
             RowProgress::Still | RowProgress::Downloaded(_) => (format!("{why} · {size}"), false),

@@ -92,6 +92,13 @@ pub(super) struct Shown {
     pub(super) missing: Option<String>,
 }
 
+impl Shown {
+    /// The text starts at the right.
+    pub(super) fn rtl(&self) -> bool {
+        quill::text::is_rtl_text(&self.text)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Mode {
     Speaking,

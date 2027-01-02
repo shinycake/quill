@@ -150,6 +150,17 @@ mod real {
         })
     }
 
+    /// Before the library allocates what the file asks for.
+    fn within_limits(file: &CheckedFile) -> Result<(), LoadError> {
+        let opened = std::fs::File::open(&file.path)
+            .map_err(|_| LoadError::Unreadable(file.path.clone()))?;
+        let reader = std::io::BufReader::with_capacity(64 * 1024, opened);
+        super::super::model_file::check(reader, file.size).map_err(|reason| {
+            log::warn!("dictation: a speech model was refused: {reason}");
+            LoadError::Damaged(file.path.clone())
+        })
+    }
+
     fn read(file: &CheckedFile) -> Result<Vec<u8>, LoadError> {
         check(file)?;
         std::fs::read(&file.path).map_err(|_| LoadError::Unreadable(file.path.clone()))
@@ -159,6 +170,7 @@ mod real {
         fn load(&self, files: &ModelFiles) -> Result<Box<dyn Model>, LoadError> {
             check(&files.voice)?;
             check(&files.speech)?;
+            within_limits(&files.speech)?;
             let mut models = tinyasr::Models::load_file(&files.speech.path, &files.voice.path)
                 .map_err(|reason| {
                     log::warn!("dictation: a speech model was refused: {reason}");
@@ -248,7 +260,8 @@ mod real {
     }
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
 mod tests {
     use super::*;
 

@@ -15,8 +15,6 @@ use quill::style::EmojiPlace;
 
 /// The field keeps at least this much beside its buttons.
 const FIELD_MIN: f32 = 220.;
-/// The composer block's `px_3`, both sides.
-const SIDES: f32 = 24.;
 
 /// What the row is built from.
 #[derive(Clone, Copy)]
@@ -28,11 +26,12 @@ pub(super) struct FieldRow {
     pub(super) polls_allowed: Option<bool>,
 }
 
-/// Whether the field takes its own line: it has `width` with its `buttons`,
-/// each `button` wide, of which `added` came with dictation and AI writing.
-/// Without those the row stays as it always was.
-fn stacks(width: f32, buttons: usize, added: usize, button: f32) -> bool {
-    added > 0 && width > 0. && width - SIDES - buttons as f32 * button < FIELD_MIN
+/// Whether the field takes its own line: it has `room` with its `buttons`,
+/// each of which takes `button` with the gap beside it, and `added` of which
+/// came with dictation and AI writing. Without those the row stays as it
+/// always was.
+fn stacks(room: f32, buttons: usize, added: usize, button: f32) -> bool {
+    added > 0 && room > 0. && room - buttons as f32 * button < FIELD_MIN
 }
 
 impl QuillApp {
@@ -98,8 +97,10 @@ impl QuillApp {
         } else {
             usize::from(self.ai_tools_here()) + usize::from(self.dictation_offered_here())
         };
-        let width = f32::from(self.slices.window.composer_width.get());
-        let stacked = !rich && !boxed && stacks(width, usual + added, added, button.width);
+        let room =
+            f32::from(self.slices.window.composer_width.get()) - 2. * shape.composer_side_padding;
+        let each = button.width + shape.composer_gap;
+        let stacked = !rich && !boxed && stacks(room, usual + added, added, each);
         if !boxed {
             after.extend(self.ai_compose_button(cx));
             after.extend(self.dictation_button(cx));
@@ -162,10 +163,13 @@ mod tests {
     #[test]
     fn the_field_takes_its_own_line_only_where_the_new_buttons_squeeze_it() {
         // 400 points: attach, emoji, format, AI, dictation, Send.
-        assert!(stacks(400., 6, 2, 40.));
-        assert!(stacks(400., 5, 1, 40.), "with one of them too");
-        assert!(!stacks(400., 4, 0, 40.), "as before without them");
-        assert!(!stacks(600., 6, 2, 40.));
+        assert!(stacks(376., 6, 2, 40.));
+        assert!(stacks(376., 5, 1, 40.), "with one of them too");
+        assert!(!stacks(376., 4, 0, 40.), "as before without them");
+        assert!(!stacks(576., 6, 2, 40.));
+        // 36 wide with 4 between them: the gaps count.
+        assert!(stacks(459., 6, 2, 36. + 4.));
+        assert!(!stacks(460., 6, 2, 36. + 4.));
         assert!(!stacks(0., 6, 2, 40.), "not laid out yet");
     }
 }

@@ -99,6 +99,10 @@ impl QuillApp {
             return (content, reply);
         }
         let reply = self.draft_reply(self.chat_ui.reply(), chat_id);
+        let here = Some((chat_id, self.open_draft_topic(chat_id)));
+        if self.composer_ui.draft_load.holds_sent(here) {
+            return (DraftContent::Text(String::new()), reply);
+        }
         let markup = self.composer_markup(cx);
         let content = if self.chat_ui.rich.editor_open() {
             let blocks = self.composer_ui.rich_draft.parsed.parse(&markup);
@@ -159,6 +163,9 @@ impl QuillApp {
         let open = self
             .open_chat_id()
             .map(|chat| (chat, self.open_draft_topic(chat)));
+        if self.composer_ui.draft_load.holds_sent(open) {
+            self.set_composer_markup("", window, cx);
+        }
         if self.composer_ui.draft_load.take_restore(open) {
             self.restore_open_draft(window, cx);
         }
@@ -190,8 +197,9 @@ impl QuillApp {
             let draft = session.draft_for(chat_id, topic).cloned();
             let held = session.draft_is_dirty(chat_id, topic)
                 || !session.accepts_composer_draft(chat_id, topic);
-            // The rich editor holds what the user is writing.
-            let held = held || self.chat_ui.rich.editor_open();
+            // The rich editor holds what the user is writing, and so does
+            // the field while they dictate.
+            let held = held || self.chat_ui.rich.editor_open() || self.is_dictating_on();
             (topic, draft, held)
         }) else {
             return;
@@ -224,7 +232,10 @@ impl QuillApp {
         // A Send that waited for the last words of a dictation goes first;
         // what it clears is its own text, not this draft.
         if self.send_is_waiting() {
-            self.send_waiting_words_in(window, cx);
+            if !self.send_waiting_words_in(window, cx) {
+                // It did not go: the field keeps it, as the person was told.
+                return;
+            }
             if let Some(session) = self.window_session_mut() {
                 session.store_composer_draft(chat_id, topic, draft.clone());
             }
@@ -354,6 +365,7 @@ impl QuillApp {
         if draft.as_ref().is_some_and(|draft| draft.rich().is_some()) {
             self.chat_ui.rich.set_editor(false);
         }
+        self.leave_field_pieces();
         self.set_composer_markup(&text, window, cx);
         // `set_value` emits no Change: re-check the restored draft.
         let text = self.composer.read(cx).value();

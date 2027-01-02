@@ -109,6 +109,7 @@ impl QuillApp {
         if self.composer_markup(cx) != text {
             return;
         }
+        self.leave_field_pieces();
         self.composer
             .update(cx, |input, cx| input.set_value("", window, cx));
         self.chat_ui.set_reply(None);

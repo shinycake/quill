@@ -164,6 +164,8 @@ impl QuillApp {
     /// The toggle pressed: the bar goes up with empty terms, in the
     /// reply's place (tdesktop clears the reply; the box doesn't open).
     pub(super) fn toggle_suggest_post(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
+        // A Send that waits for a dictation's last words is no suggestion.
+        self.send_waiting_words(cx);
         self.chat_ui.set_reply(None);
         self.set_suggest_bar(chat_id, Some(SuggestBar::new(SuggestTerms::default())), cx);
     }
@@ -267,12 +269,20 @@ impl QuillApp {
 
     /// The bar's close: drops the suggestion; an "Edit Message" also
     /// drops the text it put in the field.
-    fn cancel_suggest_bar(&mut self, chat_id: ChatId, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::ui) fn cancel_suggest_bar(
+        &mut self,
+        chat_id: ChatId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let editing = self
             .window_session()
             .and_then(|session| session.suggest_bar(chat_id))
             .is_some_and(|bar| bar.edit_of().is_some());
         if editing {
+            // Cancelled: what was dictated into it, a Send that waits for the
+            // last words and AI's rewrite go with the text.
+            self.leave_field_pieces();
             self.composer
                 .update(cx, |input, cx| input.set_value("", window, cx));
         }
@@ -297,6 +307,12 @@ impl QuillApp {
         }) else {
             return;
         };
+        // A Send that waits for a dictation's last words is the message that
+        // stands here now, with its reply.
+        if !self.send_waiting_words_in(window, cx) {
+            return;
+        }
+        self.leave_field_pieces();
         self.chat_ui.set_reply(None);
         self.composer
             .update(cx, |input, cx| input.set_value(text, window, cx));

@@ -5,7 +5,7 @@
 //! is told.
 #![deny(clippy::indexing_slicing)]
 
-use super::words::{Dictation, Ear, Then};
+use super::words::{Dictation, Ear, Then, WordsShown};
 use crate::ui::app::{PaneMode, QuillApp};
 use crate::ui::composer_sends::{RewritePolicy, SendOnce};
 use crate::ui::send_prep::SendOrigin;
@@ -33,6 +33,19 @@ impl QuillApp {
     /// A Send is waiting for the last words of this field.
     pub(in crate::ui) fn send_is_waiting(&self) -> bool {
         self.words().and_then(Dictation::waiting_send).is_some()
+    }
+
+    /// Somebody dictates here, and no Send has ended that.
+    pub(in crate::ui) fn is_dictating_on(&self) -> bool {
+        self.dictating_here()
+            || self.words_shown() == Some(WordsShown::Finishing) && !self.send_is_waiting()
+    }
+
+    /// The field is about to hold another text: a dictation into the one
+    /// before, the Send that waited for it and AI's rewrite of it end.
+    pub(in crate::ui) fn leave_field_pieces(&mut self) {
+        self.chat_ui.words = None;
+        self.chat_ui.touched = None;
     }
 
     /// Take the waiting Send; the dictation ends with it. An automatic AI
@@ -72,21 +85,30 @@ impl QuillApp {
 
     /// An edit, another reply target or another draft takes the field: the
     /// waiting Send goes first, on its ordinary way, which says itself what
-    /// stops it.
+    /// stops it. `false` when one waited and did not go: its text is still in
+    /// the field, and what would replace it stays away.
     pub(in crate::ui) fn send_waiting_words_in(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> bool {
         let current = self.chat_ui_is_current();
         let Some(once) = self.take_waiting_send(cx) else {
-            return;
+            return true;
         };
         if !current || self.send_would_ask() {
             self.tell_words_kept(self.chat_ui.made_for(), cx);
-            return;
+            return false;
         }
+        let (editing, before) = (self.chat_ui.is_editing(), self.composer_markup(cx));
         self.submit_from_send_button(once, window, cx);
+        if editing {
+            // Saved, or saved as soon as its file is read.
+            return !self.chat_ui.is_editing()
+                || self.chat_ui.edit_sending().is_some()
+                || self.chat_ui.save_waits_for().is_some();
+        }
+        before.trim().is_empty() || self.composer_markup(cx) != before
     }
 
     /// The chat changed without a goodbye (its answer arrived, or it is
@@ -185,8 +207,9 @@ impl QuillApp {
         self.clear_suggest_bar_after_send(chat);
         self.forget_local_draft(chat);
         // A field that stays where it is (only a story was left, or the
-        // disk was full) shows its draft again, which is none.
-        self.request_draft_restore();
+        // disk was full) is emptied with the next frame.
+        let slot = Some((chat, self.open_draft_topic(chat)));
+        self.composer_ui.draft_load.request_restore_after_send(slot);
         true
     }
 

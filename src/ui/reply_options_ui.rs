@@ -245,6 +245,8 @@ impl QuillApp {
             return;
         }
         self.show_reply_panel(ReplyPanel::None, window, cx);
+        // A Send that waits for a dictation's last words goes with its reply.
+        self.send_waiting_words_in(window, cx);
         // The reply leaves this composer and rides with the open to the
         // window that shows `dest`.
         self.chat_ui.set_reply(None);

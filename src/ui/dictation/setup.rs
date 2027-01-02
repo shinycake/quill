@@ -110,7 +110,12 @@ impl QuillApp {
         let lines: Vec<AnyElement> = rows
             .iter()
             .filter(|row| row.state == RowState::NotInstalled)
-            .map(|row| self.setup_line(setup, row, cx))
+            .map(|row| {
+                let size = Self::language_size(row, &rows, |one| {
+                    one.state != RowState::NotInstalled || !setup.left_out.contains(&one.base)
+                });
+                self.setup_line(setup, row, size, cx)
+            })
             .collect();
         let size: u64 = files.iter().map(|(_, size)| size).sum();
         let none = files.is_empty();
@@ -182,10 +187,15 @@ impl QuillApp {
         )
     }
 
-    fn setup_line(&self, setup: &Setup, row: &LanguageRow, cx: &mut Context<Self>) -> AnyElement {
+    fn setup_line(
+        &self,
+        setup: &Setup,
+        row: &LanguageRow,
+        size: String,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let base = row.base.clone();
         let name = language_label(&base, false);
-        let size = quill::spell_catalog::format_size(row.size);
         let (note, trouble) = match self.speech_fetching(&row.id) {
             RowProgress::Still => (size, false),
             RowProgress::Downloaded(ready) => {
