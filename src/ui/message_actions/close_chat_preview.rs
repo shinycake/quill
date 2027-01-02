@@ -896,6 +896,8 @@ impl QuillApp {
         // A stash left over from another chat (the open chat changed
         // since the gated press) never survives an ungated insert.
         self.chat_ui.bot_alert = crate::ui::inline_mode::BotAlert::None;
+        // A Send that waits for a dictation's last words was pressed before this.
+        self.send_waiting_words_in(window, cx);
         let next = quill::composer::insert_switch_inline_text(&self.composer_markup(cx), query);
         self.set_composer_markup(&next, window, cx);
         self.sync_command_menu(cx);
@@ -922,6 +924,8 @@ impl QuillApp {
         };
         self.screen.inline_bot.confirm();
         if !query.is_empty() {
+            // A Send that waits for a dictation's last words was pressed before this.
+            self.send_waiting_words_in(window, cx);
             let next =
                 quill::composer::insert_switch_inline_text(&self.composer_markup(cx), &query);
             self.set_composer_markup(&next, window, cx);

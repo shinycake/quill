@@ -325,15 +325,16 @@ impl QuillApp {
         // its text stays, and this follows it.
         let here = self.windows.here();
         let went = self.as_asked_by(here, |this| this.send_waiting_words_in(window, cx));
-        let kept = (!went).then(|| self.composer.read(cx).value().to_string());
-        let text = match kept {
-            Some(kept) => format!("{kept}\n{text}"),
-            None => text.to_owned(),
-        };
         self.leave_field_pieces();
         self.composer_ui.echo.drop_revert();
-        self.composer
-            .update(cx, |input, cx| input.set_value(text, window, cx));
+        if went {
+            self.composer
+                .update(cx, |input, cx| input.set_value(text, window, cx));
+        } else {
+            // Added to the field, whose own text keeps its formatting.
+            let end = self.composer.read(cx).value().len();
+            self.replace_composer_text(end..end, &format!("\n{text}"), window, cx);
+        }
         cx.notify();
     }
 

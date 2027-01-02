@@ -5,6 +5,9 @@ use crate::dictation::engine::{CheckedFile, Session};
 use crate::dictation::words::Word;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+/// Pushes after which the stand-in makes its words final: 32 s.
+const CUT: usize = 100;
+
 /// Hears one word per 320 ms, named after its language and place, and can
 /// act on the recognition while it is at work.
 #[derive(Default)]
@@ -18,6 +21,8 @@ struct Fake {
     /// What was said before that is never confirmed, and is reported again
     /// with every push.
     never_settles: bool,
+    /// It goes on writing and makes nothing final.
+    never_cuts: bool,
     sessions: AtomicUsize,
     during: Mutex<Option<During>>,
 }
@@ -84,10 +89,21 @@ impl Session for FakeSession {
                 std::cmp::Ordering::Greater => Vec::new(),
             };
         }
-        let words = (1..=self.pushes)
+        // As the library does, it makes what is long enough final.
+        let settles = !self.fake.never_cuts && self.pushes.is_multiple_of(CUT);
+        let first = if self.fake.never_cuts {
+            1
+        } else {
+            (self.pushes - 1) / CUT * CUT + 1
+        };
+        let words = (first..=self.pushes)
             .map(|at| Word::new(format!("{}{at}", self.code), false))
             .collect();
-        vec![Heard::Partial(words)]
+        vec![if settles {
+            Heard::Commit(words)
+        } else {
+            Heard::Partial(words)
+        }]
     }
 
     fn finish(&mut self) -> Vec<Heard> {
@@ -238,6 +254,25 @@ fn a_long_silence_is_not_kept_by_the_library() {
 }
 
 #[test]
+fn speech_nothing_becomes_final_of_is_cut_by_the_worker() {
+    let fake = Fake {
+        never_cuts: true,
+        ..Fake::default()
+    };
+    let mut rig = Rig::new(fake, picked("en"), library(&["en"]));
+    let cut = LONGEST_OPEN.div_ceil(STEP);
+    rig.speak(2 * cut + 1);
+    let output = rig.work();
+    assert_eq!(rig.fake.sessions.load(Ordering::SeqCst), 3);
+    assert_eq!(
+        output.words.settled(),
+        2 * cut,
+        "every word once, and final"
+    );
+    assert!(output.words.text().ends_with(&format!("en{cut} en1")));
+}
+
+#[test]
 fn a_word_left_open_stays_and_does_not_keep_the_silence() {
     let fake = Fake {
         quiet_after: Some(3),
@@ -291,7 +326,8 @@ fn speech_recorded_before_is_heard_whole_and_rests_while_held() {
     rig.recognizer.hold(false);
     let output = rig.work();
     assert_eq!(output.stage, Stage::Settled);
-    assert_eq!(output.words.text(), format!("en:{steps}."));
+    let text = output.words.text();
+    assert!(text.ends_with(&format!(" en:{steps}.")), "{text}");
 }
 
 #[test]

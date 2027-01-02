@@ -92,6 +92,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        self.drop_sent_leftover(window, cx);
         let current = self.chat_ui_is_current();
         let Some(once) = self.take_waiting_send(cx) else {
             return true;
@@ -101,7 +102,9 @@ impl QuillApp {
             return false;
         }
         let (editing, before) = (self.chat_ui.is_editing(), self.composer_markup(cx));
-        self.submit_from_send_button(once, window, cx);
+        // Whoever brings the other text: the Send was pressed in this window.
+        let here = self.windows.here();
+        self.as_asked_by(here, |this| this.submit_from_send_button(once, window, cx));
         if editing {
             // Saved, or saved as soon as its file is read.
             return !self.chat_ui.is_editing()

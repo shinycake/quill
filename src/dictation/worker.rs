@@ -35,6 +35,11 @@ const BEHIND: usize = 2 * SAMPLE_RATE as usize;
 /// The library keeps all audio it hears while nobody speaks. After this much
 /// without a word it starts anew, and nothing is lost.
 const QUIET: usize = 60 * SAMPLE_RATE as usize;
+/// Nothing became final for this long: the library cuts speech well before, at
+/// a sentence's end or after 20 s, but one it finds no cut in is decoded again
+/// as a whole every time, with a table that grows with its square. The worker
+/// then makes the cut.
+pub(super) const LONGEST_OPEN: usize = 90 * SAMPLE_RATE as usize;
 /// It then hears the last moment again: a word may just have begun.
 const ONCE_MORE: usize = 2 * SAMPLE_RATE as usize;
 /// The language is told from the first 30 s of speech; a minute of audio
@@ -531,6 +536,16 @@ enum Ear {
     Done,
 }
 
+/// What a push brought.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Told {
+    Nothing,
+    /// Words that may still change.
+    Open,
+    /// Also final ones.
+    Final,
+}
+
 /// What a session ended with.
 enum Turn {
     /// Recognize the stretch again in the language now current.
@@ -717,6 +732,8 @@ impl Worker<'_> {
         let mut cursor = plan.from;
         // Where the last word was reported.
         let mut spoke = cursor;
+        // Where the last final word was.
+        let mut settled = cursor;
         loop {
             match self.shared.next(cursor, plan.revision, self.idle) {
                 Next::Closed => return Turn::Closed,
@@ -735,20 +752,26 @@ impl Worker<'_> {
                 Next::Audio(pcm) => {
                     let heard = session.push(&pcm);
                     cursor += pcm.len();
-                    if self.deliver(plan.stretch, heard) {
-                        spoke = cursor;
+                    match self.deliver(plan.stretch, heard) {
+                        Told::Nothing => {}
+                        Told::Open => spoke = cursor,
+                        Told::Final => (spoke, settled) = (cursor, cursor),
                     }
                     // The old session is not asked for its last words: what
                     // it had not reported began in the last moment, and the
                     // new one hears that whole. Words it left open stay.
-                    if cursor - spoke >= QUIET
+                    let quiet = cursor - spoke >= QUIET;
+                    if (quiet || cursor - settled >= LONGEST_OPEN)
                         && let Some(fresh) = model.listen(code)
                     {
                         self.shared
                             .publish(plan.stretch, |output| output.words.seal());
                         session = fresh;
-                        cursor -= ONCE_MORE;
-                        spoke = cursor;
+                        // Within speech the last moment has its words.
+                        if quiet {
+                            cursor -= ONCE_MORE;
+                        }
+                        (spoke, settled) = (cursor, cursor);
                     }
                     if !self.shared.behind(cursor) {
                         self.caught_up(plan.stretch);
@@ -778,20 +801,25 @@ impl Worker<'_> {
         });
     }
 
-    /// Whether the words are others now.
-    fn deliver(&self, stretch: Stretch, heard: Vec<Heard>) -> bool {
+    fn deliver(&self, stretch: Stretch, heard: Vec<Heard>) -> Told {
         if heard.is_empty() {
-            return false;
+            return Told::Nothing;
         }
-        let mut moved = false;
+        let mut told = Told::Nothing;
         self.shared.publish(stretch, |output| {
             let before = output.words.clone();
             for heard in heard {
                 output.words.apply(heard);
             }
-            moved = output.words != before;
+            told = if output.words.settled() != before.settled() {
+                Told::Final
+            } else if output.words != before {
+                Told::Open
+            } else {
+                Told::Nothing
+            };
         });
-        moved
+        told
     }
 
     /// The language model, if the speech decides the language at all.

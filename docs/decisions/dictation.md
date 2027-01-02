@@ -83,10 +83,28 @@ sources are unmodified.
 | Beam width, number of threads | The defaults, and no pool. |
 | Web downloads | Not part of Quill. |
 
-A speech model may hold 150 million weights (600 MB as floats; the largest has
-76 million), so with the joiner's copies and the stream's state the worst file
-that passes needs about 1.1 GB. The numbers of published models are from the
-tensor tables of all 37 in tinyasr's list (2 January 2027).
+What the worst file that passes could make the library hold, as computed from
+these limits and its sources (a file like that was not made):
+
+| Part | Limit | Largest published | At the limit |
+| --- | --- | --- | --- |
+| Weights, all as floats | 150 million | 76 million (zh) | 600 MB |
+| The joiner's rows, copied | 64 million | 13 million (nl-sv-no-da-is-af) | 256 MB |
+| A stream's state | 64 million | 11 million (en-es-it-pt) | 256 MB |
+| The attention table: heads times the square of the frames decoded at once | 6 heads at full rate, 4,500 frames | 4 heads, some 1,200 frames | 490 MB |
+| Rows a layer works on, several at a time | 3,072 numbers a frame | 2,048 (zh) | 55 MB each, some 500 MB |
+
+Together about 2.1 GB. Loading itself holds three copies of one tensor, which
+has at most 16 million weights (7.4 million in zh) and is over before the rest
+begins. A row takes in at most 12,288 numbers (7,936 in zh). The two tensors
+with a row for every word piece may have 65,536 rows (14,368 in zh); nothing
+works on all of them for every frame. The numbers of published models are from
+the tensor tables of all 37 in tinyasr's list (2 January 2027).
+
+4,500 frames are 90 seconds. The library cuts what it decodes again at the end
+of a sentence or after 20 seconds, but not where a model keeps rewriting one
+word. After 90 seconds without a final word the worker makes the cut: the words
+so far are final and a new session goes on.
 
 Zeros, faint noise, or one sentence and then silence take about 1/40 of their
 length, as fast at the end as at the beginning: 15 s for ten minutes, 119 s for

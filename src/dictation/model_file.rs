@@ -4,8 +4,10 @@
 //! The library checks every shape against the file, so a damaged file is an
 //! error and no crash, but some of its tables grow faster than the file: the
 //! joiner's output rows are copied once per language, 4-bit weights may
-//! become floats, and a stream keeps `left_context` rows for every layer.
-//! Each has a limit here, with room above every published model.
+//! become floats, and a stream keeps `left_context` rows for every layer. The
+//! buffers it works in are as wide as a layer's rows and as long as the speech
+//! decoded at once, or its square for every attention head. Each has a limit
+//! here, with room above every published model.
 #![deny(clippy::indexing_slicing)]
 
 use std::io::{Read, Seek};
@@ -19,6 +21,22 @@ const MAX_COPIED: u64 = 64_000_000;
 /// Numbers a stream remembers of the audio before: at most 11 million
 /// (en-es-it-pt).
 const MAX_STATE: u64 = 64_000_000;
+/// Rows of a tensor, except the two with one for every word piece: 2,048 in
+/// the largest (zh, `decoder.lstm.weight_ih_l0`). A layer answers each frame,
+/// and up to 4,500 frames at once (`worker::LONGEST_OPEN`), with a row of as
+/// many numbers.
+const MAX_ROWS: u64 = 3_072;
+/// What a row takes in: 7,936 in the largest (zh).
+const MAX_COLUMNS: u64 = 12_288;
+/// Weights of one tensor, of which loading holds up to three copies: 7.4
+/// million in the largest (zh).
+const MAX_TENSOR: u64 = 16_000_000;
+/// Attention heads where the encoder runs at full rate, 50 frames a second;
+/// half the rate has a quarter of the table, so four times as many. Published
+/// models have 4, and 8 at an eighth of the rate.
+const MAX_HEADS: u64 = 6;
+/// Stacks of layers the library reads, at most.
+const STACKS: usize = 16;
 /// 12 in the largest (ar). The library compares every language's letters
 /// with every other's.
 const MAX_LANGUAGES: u64 = 64;
@@ -134,6 +152,9 @@ struct Settings {
     own: Option<u64>,
     left: Option<u64>,
     chunk: Option<u64>,
+    /// For every stack.
+    heads: [Option<u64>; STACKS],
+    slower: [Option<u64>; STACKS],
 }
 
 impl Settings {
@@ -144,10 +165,33 @@ impl Settings {
             "lang_size" => &mut self.own,
             "left_context" => &mut self.left,
             "chunk" => &mut self.chunk,
-            _ => return,
+            _ => {
+                let Some((kind, stack)) = name.rsplit_once('.') else {
+                    return;
+                };
+                let all = match kind {
+                    "num_heads" => &mut self.heads,
+                    "downsampling_factor" => &mut self.slower,
+                    _ => return,
+                };
+                let at = stack.parse::<usize>().ok();
+                let Some(to) = at.and_then(|at| all.get_mut(at)) else {
+                    return;
+                };
+                to
+            }
         };
         // A negative one is refused below as a missing one is.
         *to = u64::try_from(value).ok();
+    }
+
+    /// Whether every stack's attention is within [`MAX_HEADS`]. What is
+    /// missing the library refuses itself.
+    fn heads_fit(&self) -> bool {
+        self.heads.iter().zip(&self.slower).all(|(heads, slower)| {
+            let slower = slower.unwrap_or(1).clamp(1, 64);
+            heads.is_none_or(|heads| heads <= MAX_HEADS * slower * slower)
+        })
     }
 }
 
@@ -176,6 +220,9 @@ pub fn check(file: impl Read + Seek, length: u64) -> Result<(), Refused> {
     limited(settings.chunk, MAX_CHUNK)?;
     let shared = limited(settings.shared, u64::from(MAX_ENTRIES))?;
     let own = limited(settings.own, u64::from(MAX_ENTRIES))?;
+    if !settings.heads_fit() {
+        return Err(LARGE);
+    }
     if texts {
         let mut total = 0;
         for _ in 0..file.count()? {
@@ -203,6 +250,19 @@ pub fn check(file: impl Read + Seek, length: u64) -> Result<(), Refused> {
             .skip(1)
             .try_fold(1_u64, |all, one| all.checked_mul(*one))
             .ok_or(LARGE)?;
+        let pieces = rank < 2
+            || matches!(
+                name.as_str(),
+                "joiner.output_linear.weight" | "decoder.embedding.weight"
+            );
+        let most = if pieces {
+            u64::from(MAX_ENTRIES)
+        } else {
+            MAX_ROWS
+        };
+        if first > most || each > MAX_COLUMNS {
+            return Err(LARGE);
+        }
         let held = if integer {
             weights_of_integers(&mut file, first, each)?
         } else {
@@ -218,7 +278,7 @@ pub fn check(file: impl Read + Seek, length: u64) -> Result<(), Refused> {
         if name.ends_with("in_proj.weight") {
             kept = kept.saturating_add(first);
         }
-        if weights > MAX_WEIGHTS || kept.saturating_mul(left) > MAX_STATE {
+        if held > MAX_TENSOR || weights > MAX_WEIGHTS || kept.saturating_mul(left) > MAX_STATE {
             return Err(LARGE);
         }
     }
@@ -260,12 +320,13 @@ mod tests {
     use super::*;
     use std::io::Cursor;
 
-    /// A model file of one 4-bit joiner and one layer's input.
+    /// A model file of one 4-bit joiner and some layers' inputs.
     struct File {
         settings: Vec<(&'static str, i32)>,
         text: Vec<(String, String)>,
         joiner: [u32; 2],
         layer: [u32; 2],
+        layers: u32,
         bias: f32,
         scale: u16,
         pieces: u32,
@@ -280,10 +341,15 @@ mod tests {
                     ("lang_size", 8),
                     ("left_context", 128),
                     ("chunk", 16),
+                    ("num_heads.0", 4),
+                    ("downsampling_factor.0", 1),
+                    ("num_heads.1", 8),
+                    ("downsampling_factor.1", 8),
                 ],
                 text: vec![("lang.0".into(), "en".into())],
                 joiner: [48, 16],
                 layer: [8, 16],
+                layers: 1,
                 bias: 1.0,
                 scale: 0x3c00,
                 pieces: 0,
@@ -317,12 +383,12 @@ mod tests {
                 text(&mut file, name);
                 text(&mut file, value);
             }
-            file.extend(3_u32.to_le_bytes());
-            for (name, [rows, each]) in [
-                ("joiner.output_linear.weight", self.joiner),
-                ("layers.0.in_proj.weight", self.layer),
-            ] {
-                text(&mut file, name);
+            file.extend((2 + self.layers).to_le_bytes());
+            let layers =
+                (0..self.layers).map(|at| (format!("layers.{at}.in_proj.weight"), self.layer));
+            let joiner = ("joiner.output_linear.weight".to_owned(), self.joiner);
+            for (name, [rows, each]) in std::iter::once(joiner).chain(layers) {
+                text(&mut file, &name);
                 file.extend([1, 2]);
                 file.extend(rows.to_le_bytes());
                 file.extend(each.to_le_bytes());
@@ -379,11 +445,40 @@ mod tests {
     #[test]
     fn a_stream_remembers_only_so_much() {
         let file = File {
-            layer: [200_000, 4],
+            layer: [3_000, 4],
+            layers: 60,
             ..File::default()
         };
         assert_eq!(file.check(), Ok(()));
         assert_eq!(file.with("left_context", 512).check(), Err(LARGE));
+    }
+
+    #[test]
+    fn the_rows_a_layer_works_on_are_limited_without_any_context() {
+        let wide = |layer| {
+            let file = File {
+                layer,
+                ..File::default()
+            };
+            file.with("left_context", 0).check()
+        };
+        assert_eq!(wide([2_048, 512]), Ok(()), "as the largest published");
+        assert_eq!(wide([16_000_000, 1]), Err(LARGE), "4 GB for 64 frames");
+        assert_eq!(wide([3_073, 4]), Err(LARGE));
+        assert_eq!(wide([4, 12_289]), Err(LARGE));
+        assert_eq!(
+            wide([3_000, 12_000]),
+            Err(LARGE),
+            "one tensor of 36 million"
+        );
+    }
+
+    #[test]
+    fn attention_is_limited_by_the_rate_it_runs_at() {
+        let heads = |name, count| File::default().with(name, count).check();
+        assert_eq!(heads("num_heads.0", 6), Ok(()));
+        assert_eq!(heads("num_heads.0", 7), Err(LARGE));
+        assert_eq!(heads("num_heads.1", 64), Ok(()), "at an eighth of it");
     }
 
     #[test]

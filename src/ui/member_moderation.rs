@@ -352,7 +352,12 @@ impl QuillApp {
     }
 
     /// "Mention": `@username` (or a text mention) goes into the composer.
-    fn mention_member(&mut self, user_id: i64, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::ui) fn mention_member(
+        &mut self,
+        user_id: i64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some((username, name)) = self
             .window_session()
             .and_then(|s| s.user(user_id))
@@ -364,6 +369,8 @@ impl QuillApp {
             cx.notify();
             return;
         };
+        // A Send that waits for a dictation's last words was pressed before this.
+        self.send_waiting_words_in(window, cx);
         let draft = self.composer_markup(cx);
         let next = append_mention(&draft, &mention_text(user_id, &username, &name));
         self.set_composer_markup(&next, window, cx);

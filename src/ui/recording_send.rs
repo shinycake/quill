@@ -230,12 +230,13 @@ impl QuillApp {
         if self.send_story_reply_voice_recording(cx) || self.voice_refused_for_text(cx) {
             return;
         }
-        // A Send that waits for a dictation's last words is no caption.
-        self.send_waiting_words_in(window, cx);
+        // A Send that waits for a dictation's last words is no caption. Where
+        // it does not go, its text stays in the field, as the person is told.
+        let went = self.send_waiting_words_in(window, cx);
         // An edit half done is not the recording's caption: it stays in the
         // field (the recording takes the composer only when composing).
-        let editing = self.chat_ui.is_editing();
-        let caption = if editing {
+        let alone = self.chat_ui.is_editing() || !went;
+        let caption = if alone {
             String::new()
         } else {
             self.composer_markup(cx)
@@ -249,14 +250,15 @@ impl QuillApp {
         let Some(capture) = self.take_voice_capture() else {
             return;
         };
-        // The draft an edit set aside is still the user's: no clear for it.
-        let target = if editing || !shown {
+        // The draft an edit set aside is still the user's, and so is a text
+        // that stays: no clear for it.
+        let target = if alone || !shown {
             target
         } else {
             self.reserve_draft_clear_for(target)
         };
         if shown {
-            self.consume_composer_for_send(&target, !editing, window, cx);
+            self.consume_composer_for_send(&target, !alone, window, cx);
         }
         let finish = capture.close_microphone();
         self.sync_voice_action();
@@ -402,7 +404,8 @@ impl QuillApp {
             return;
         }
         // A Send that waits for a dictation's last words has the reply first.
-        self.send_waiting_words_in(window, cx);
+        // Where it does not go, its text is still the draft.
+        let went = self.send_waiting_words_in(window, cx);
         // Read before the capture is taken, which ends the recording.
         let shown = self.recording_shown();
         let Some(target) = self.begin_recording_send("", cx) else {
@@ -411,7 +414,7 @@ impl QuillApp {
         let Some(capture) = self.recording.take_video() else {
             return;
         };
-        let target = if self.chat_ui.is_editing() || !shown {
+        let target = if self.chat_ui.is_editing() || !shown || !went {
             target
         } else {
             self.reserve_draft_clear_for(target)

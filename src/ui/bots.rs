@@ -846,6 +846,8 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // A Send that waits for a dictation's last words was pressed before this.
+        self.send_waiting_words_in(window, cx);
         let next = quill::composer::insert_bot_command_text(&self.composer_markup(cx), command);
         self.set_composer_markup(&next, window, cx);
         self.composer.update(cx, |input, cx| {

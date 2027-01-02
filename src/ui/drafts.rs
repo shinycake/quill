@@ -163,11 +163,28 @@ impl QuillApp {
         let open = self
             .open_chat_id()
             .map(|chat| (chat, self.open_draft_topic(chat)));
-        if self.composer_ui.draft_load.holds_sent(open) {
+        let leftover = self.composer_ui.draft_load.holds_sent(open);
+        let restore = self.composer_ui.draft_load.take_restore(open);
+        if leftover {
             self.set_composer_markup("", window, cx);
         }
-        if self.composer_ui.draft_load.take_restore(open) {
+        if restore {
             self.restore_open_draft(window, cx);
+        }
+    }
+
+    /// A Send without the window left its text in the field: empty it now,
+    /// before something else goes in, instead of with the next frame.
+    pub(in crate::ui) fn drop_sent_leftover(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let open = self
+            .open_chat_id()
+            .map(|chat| (chat, self.open_draft_topic(chat)));
+        if self.composer_ui.draft_load.holds_sent(open) {
+            self.set_composer_markup("", window, cx);
         }
     }
 

@@ -277,6 +277,7 @@ impl QuillApp {
         }
         let content = doc_content(&ComposerDoc::from_formatted(formatted));
         self.composer_ui.echo.drop_revert();
+        self.composer_ui.draft_load.field_filled();
         self.composer
             .update(cx, |input, cx| input.set_value(content, window, cx));
     }
@@ -294,6 +295,7 @@ impl QuillApp {
             doc_content(&ComposerDoc::from_markup(markup))
         };
         self.composer_ui.echo.drop_revert();
+        self.composer_ui.draft_load.field_filled();
         self.composer
             .update(cx, |input, cx| input.set_value(content, window, cx));
     }

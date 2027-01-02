@@ -321,6 +321,20 @@ impl DraftLoad {
         }
     }
 
+    /// The field gets another text: what was sent is no longer in it, and
+    /// the next frame has nothing to empty.
+    pub(super) fn field_filled(&mut self) {
+        if let Self::Restoring {
+            before,
+            holds: FieldHolds::Leftover,
+            ..
+        } = self
+        {
+            let before = before.take();
+            self.set_shown(before);
+        }
+    }
+
     /// The field still holds what `open` sent.
     pub(super) fn holds_sent(&self, open: Option<(ChatId, DraftTopic)>) -> bool {
         matches!(self, Self::Restoring { slot, holds: FieldHolds::Leftover, .. } if *slot == open)

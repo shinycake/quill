@@ -419,7 +419,7 @@ impl QuillApp {
         });
     }
 
-    fn open_deep_link_chat_now(
+    pub(in crate::ui) fn open_deep_link_chat_now(
         &mut self,
         chat_id: ChatId,
         action: &DeepLinkAction,
@@ -579,6 +579,7 @@ impl QuillApp {
         {
             let prefill = format!("/start {param}");
             self.leave_field_pieces();
+            self.drop_sent_leftover(window, cx);
             self.composer
                 .update(cx, |input, cx| input.set_value(&prefill, window, cx));
         }

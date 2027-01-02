@@ -2,12 +2,15 @@
 //! or filled with something else: each way out.
 use super::tests::{Rig, english};
 use super::words::Then;
+use crate::ui::app::QuillApp;
 use crate::ui::on_screen::Farewell as _;
 use crate::ui::recording_state::RecordingUi;
 use crate::ui::task_rig_tests::{CHANNEL, FORUM, GROUP, frames};
-use gpui_kit::TestAppContext;
+use crate::ui::test_act::ActAsMain as _;
+use gpui_kit::{Context, TestAppContext, Window};
 use quill::composer::{ComposerEdit, ComposerReplyTo};
 use quill::ids::{ChatId, MessageId};
+use quill::state::DeepLinkAction;
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -593,4 +596,187 @@ fn a_voice_message_does_not_take_the_text_as_its_caption(cx: &mut TestAppContext
     rig.act(|app, window, cx| app.send_recording_here(window, cx));
     assert_eq!(rig.went().first(), sent(GROUP, "just text").first());
     rig.sends_no_more();
+}
+
+impl Rig {
+    /// Text may no longer be sent here; voice and video messages may.
+    fn no_text(&mut self) {
+        self.live
+            .take(json!({"@type": "updateChatPermissions", "chat_id": GROUP.0,
+            "permissions": {"@type": "chatPermissions", "can_send_basic_messages": false,
+                "can_send_voice_notes": true, "can_send_video_notes": true}}));
+    }
+
+    fn markup(&mut self) -> String {
+        let app = self.live.app.clone();
+        app.peek(&self.live.vcx, |app, cx| app.composer_markup(cx))
+    }
+
+    /// What the next frames make of the field.
+    fn stays(&mut self, text: &str) {
+        frames(&mut self.live.vcx);
+        assert_eq!(self.composer(), text);
+        self.sends_no_more();
+        assert_eq!(self.composer(), text);
+    }
+}
+
+#[gpui_kit::test]
+fn a_link_into_the_same_chat_keeps_what_it_brings(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    for start in [true, false] {
+        rig.set_field("", 0..0);
+        let before = rig.went().len();
+        rig.dictate();
+        rig.hear("from here");
+        rig.press("enter");
+        rig.act(|app, window, cx| {
+            let action = if start {
+                DeepLinkAction::OpenUsername {
+                    domain: "chat17".into(),
+                    start_param: Some("abc".into()),
+                    post: None,
+                    story_id: None,
+                }
+            } else {
+                DeepLinkAction::ShareDraft {
+                    text: "from a link".into(),
+                }
+            };
+            app.open_deep_link_chat_now(GROUP, &action, Default::default(), window, cx);
+        });
+        assert_eq!(rig.went().len(), before + 1, "it went first");
+        rig.stays(if start { "/start abc" } else { "from a link" });
+    }
+}
+
+#[gpui_kit::test]
+fn a_text_handed_over_leaves_the_formatting_of_what_stays(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    rig.act(|app, window, cx| app.set_composer_markup("**bold** ", window, cx));
+    rig.act(|app, window, cx| {
+        app.composer.update(cx, |input, cx| {
+            let end = input.value().len();
+            input.set_selected_range(end..end, cx);
+            input.focus(window, cx);
+        });
+    });
+    rig.dictate();
+    rig.hear("and more");
+    rig.press("enter");
+    rig.slow_mode();
+    let before = rig.markup();
+    assert!(before.contains("**bold**"), "{before}");
+    rig.act(|app, window, cx| {
+        app.chat_ui.compose_after_open = Some("*shared*".into());
+        app.apply_compose_after_open(window, cx);
+    });
+    assert!(rig.markup().starts_with(&before), "{}", rig.markup());
+    rig.stays("bold and more\n*shared*");
+    assert!(rig.went().is_empty());
+}
+
+#[gpui_kit::test]
+fn a_recording_goes_without_the_text_that_stays(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    rig.say_and_send("just text");
+    rig.record();
+    rig.no_text();
+    let caption = rig.act(|app, window, cx| {
+        app.send_recording_here(window, cx);
+        app.composer_markup(cx)
+    });
+    assert_eq!(caption, "just text", "the recording left it");
+    rig.look(|app| assert!(!app.recording_active(), "and is on its way"));
+    rig.sends_no_more();
+    assert!(
+        rig.went().iter().all(|(_, _, text)| text != "just text"),
+        "{:?}",
+        rig.went()
+    );
+    assert_eq!(rig.composer(), "just text");
+}
+
+/// What a person, a bot or a menu adds to the field of a waiting Send.
+type Add = fn(&mut QuillApp, &mut Window, &mut Context<QuillApp>);
+
+const ADDITIONS: [(Add, &str); 3] = [
+    (
+        |app, window, cx| app.insert_switch_inline_query("@gif cats", window, cx),
+        "@gif cats",
+    ),
+    (
+        |app, window, cx| app.insert_bot_command("help", window, cx),
+        "/help",
+    ),
+    (
+        |app, window, cx| app.mention_member(81, window, cx),
+        "@alice_a",
+    ),
+];
+
+#[gpui_kit::test]
+fn what_is_added_while_a_send_waits_is_the_next_message(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    for (round, (add, text)) in ADDITIONS.into_iter().enumerate() {
+        rig.set_field("", 0..0);
+        rig.dictate();
+        rig.hear("from here");
+        rig.press("enter");
+        rig.act(add);
+        let went = rig.went();
+        assert_eq!(went.len(), round + 1);
+        assert_eq!(went[round].2, "from here", "{text} is not in it");
+        rig.sends_no_more();
+        assert_eq!(rig.composer().trim(), text);
+    }
+}
+
+#[gpui_kit::test]
+fn what_is_added_joins_a_text_that_could_not_go(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    rig.slow_mode();
+    for (add, text) in ADDITIONS {
+        rig.set_field("", 0..0);
+        rig.dictate();
+        rig.hear("wait for me");
+        rig.act(|app, _, cx| {
+            app.finish_dictation(Then::Send(Default::default()), cx);
+            assert!(app.send_is_waiting());
+        });
+        rig.act(add);
+        let field = rig.composer();
+        assert!(
+            field.contains("wait for me") && field.contains(text),
+            "{field}"
+        );
+        rig.sends_no_more();
+        assert_eq!(rig.composer(), field);
+    }
+    assert!(rig.went().is_empty());
+}
+
+#[gpui_kit::test]
+fn what_fills_the_field_after_a_send_without_the_window_stays(cx: &mut TestAppContext) {
+    let fills: [Add; 3] = [
+        |app, window, cx| app.prefill_link_draft("the next", window, cx),
+        |app, window, cx| {
+            app.chat_ui.compose_after_open = Some("the next".into());
+            app.apply_compose_after_open(window, cx);
+        },
+        |app, window, cx| app.set_composer_markup("the next", window, cx),
+    ];
+    let mut rig = rig(cx);
+    for (round, fill) in fills.into_iter().enumerate() {
+        rig.set_field("", 0..0);
+        rig.dictate();
+        rig.hear("from here");
+        rig.press("enter");
+        rig.act(|app, window, cx| {
+            assert!(app.send_waiting_words(cx), "it went");
+            fill(app, window, cx);
+        });
+        assert_eq!(rig.went().len(), round + 1);
+        rig.stays("the next");
+    }
 }
