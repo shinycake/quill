@@ -1,6 +1,9 @@
 [workspace]
 members = [".", "third_party/gpui-base", "crates/text-conformance", "crates/quill-calls-sys", "crates/webview-protocol", "crates/webview-host", "crates/panic-guard", "crates/flag-font", "crates/quill-wasm-demo"]
 resolver = "2"
+# A path dependency inside the workspace would become a member and take its
+# lints; this one is kept as its authors wrote it.
+exclude = ["third_party/tinyasr"]
 
 # Never crash (docs/contributing/panic-safety.md, phases A and B). Test code is
 # exempt through clippy.toml. The vendored third_party crates are not members
@@ -207,6 +210,9 @@ optional = true
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 libloading = "0.9"
 libc = "0.2"
+# On-device dictation (docs/decisions/dictation.md): tinyasr at ded454fb,
+# vendored because its repository carries a gigabyte of models.
+tinyasr = { path = "third_party/tinyasr" }
 quill-calls-sys = { path = "crates/quill-calls-sys" }
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
@@ -351,6 +357,11 @@ trim-paths = "object"
 debug = "line-tables-only"
 
 [profile.dev.package."*"]
+debug = false
+
+# Unoptimized, speech recognition is some fifty times slower than speech.
+[profile.dev.package.tinyasr]
+opt-level = 3
 debug = false
 
 [profile.debugging]

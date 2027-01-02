@@ -101,6 +101,7 @@ impl QuillApp {
         if let Some(chat_id) = translated {
             self.apply_chat_translation(chat_id, &mut changed);
         }
+        self.apply_device_transcripts(&mut changed);
         messages.extend(changed);
         messages.sort_by_key(|message| message.id.0);
         messages.extend(tail_messages);

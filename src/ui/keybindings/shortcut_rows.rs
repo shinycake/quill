@@ -181,6 +181,12 @@ pub fn shortcut_rows() -> Vec<ShortcutRow> {
             tr(keys::Q_PREFS_SEARCH),
             CancelSearch,
         ),
+        row(
+            primary!("shift-j"),
+            tr(keys::Q_DICTATION_START),
+            tr(keys::Q_PREFS_COMPOSER),
+            Dictate,
+        ),
         // Parity slice 5: the handlers no-op (and let the keystroke reach
         // text inputs) unless the media viewer is open.
         row(

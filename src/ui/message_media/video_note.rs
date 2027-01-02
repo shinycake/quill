@@ -213,6 +213,8 @@ pub(in crate::ui) fn video_note_attachment(
             cx.theme().primary,
             false,
             transcript_closed,
+            // Telegram Desktop hears voice messages only.
+            None,
             cx,
         ))
         .when(

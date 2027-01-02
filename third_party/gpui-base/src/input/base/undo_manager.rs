@@ -18,6 +18,9 @@ pub(crate) enum EditIntent {
     Backspace,
     DeleteForward,
     Atomic,
+    /// Words written by dictation, by the step they undo as (Quill patch,
+    /// `dictated.rs`).
+    Dictated(u64),
 }
 
 #[derive(Debug)]
@@ -223,6 +226,21 @@ impl UndoManager {
         }
 
         self.redo_transactions.clear();
+        // QUILL: the writes of one dictation step are one entry, until an
+        // edit made by hand stands between them.
+        if let EditIntent::Dictated(_) = intent
+            && let Some(previous) = self
+                .undo_transactions
+                .last_mut()
+                .filter(|previous| previous.intent == intent)
+        {
+            for change in changes {
+                previous.absorb(change);
+            }
+            previous.last_batch_len = 1;
+            self.coalescing_boundary = true;
+            return;
+        }
         let group_interval_elapsed = self.group_interval.is_some_and(|interval| {
             self.last_changed_at
                 .is_some_and(|last_changed_at| last_changed_at.elapsed() > interval)
@@ -277,7 +295,7 @@ impl UndoManager {
             auto_closed_pairs_before: None,
             auto_closed_pairs_after: None,
         });
-        self.coalescing_boundary = intent == EditIntent::Atomic;
+        self.coalescing_boundary = matches!(intent, EditIntent::Atomic | EditIntent::Dictated(_));
     }
 
     /// Record the cursors around the transaction being built, or around the
@@ -452,6 +470,28 @@ impl UndoManager {
 }
 
 impl UndoTransaction {
+    /// Add `change`: into the last one where it only rewrites text that one
+    /// wrote, so a long dictation stays a few changes.
+    fn absorb(&mut self, change: Change) {
+        if let Some(last) = self.changes.last_mut()
+            && last.token_delta.is_none()
+            && change.token_delta.is_none()
+            && last.new_range.start <= change.old_range.start
+            && change.old_range.end <= last.new_range.end
+        {
+            let at = change.old_range.start - last.new_range.start
+                ..change.old_range.end - last.new_range.start;
+            if last.new_text.get(at.clone()).is_some() {
+                last.new_text.replace_range(at, &change.new_text);
+                last.new_range.end = last.new_range.start + last.new_text.len();
+                last.spans =
+                    super::text_spans::SpanSnapshot::merge(last.spans.take(), change.spans);
+                return;
+            }
+        }
+        self.changes.push(change);
+    }
+
     /// The changes contributed by the most recent batch, which are the ones a
     /// following batch has to be adjacent to.
     fn trailing_batch(&self) -> &[Change] {
@@ -541,7 +581,7 @@ fn is_adjacent(intent: EditIntent, previous: &Change, current: &Change) -> bool 
                 && current.new_text.is_empty()
                 && current.old_range.start == previous.old_range.start
         }
-        EditIntent::Atomic => false,
+        EditIntent::Atomic | EditIntent::Dictated(_) => false,
     }
 }
 

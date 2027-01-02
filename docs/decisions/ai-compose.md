@@ -50,3 +50,14 @@
 - Share hands the link to Quill's share chooser (puts it in the chosen chat's composer); tdesktop
   sends it directly.
 - The apply hotkey works in the main window only.
+
+## Found more easily (January 2027)
+- The button shows with any text, not from three lines on as in tdesktop: with the rule, people
+  did not know it was there. Its menu holds Fix, the styles, Translate and the compose box; the
+  same entries are in the field's context menu and in the Send button's.
+- An entry rewrites the field, or only the selection, in place, as one undo step. Restore gives the
+  original back while that text is unchanged. Changing that very text meanwhile voids the answer;
+  typing elsewhere in the field does not.
+- "AI tools" in Settings, and "Hide AI tools" in the menu, take away every AI writing entry,
+  transcript clean-up and post summaries; while it is off the driver sends none of these requests.
+  Translating messages is another function of Telegram's and stays.

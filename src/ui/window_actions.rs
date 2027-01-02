@@ -277,8 +277,10 @@ pub(super) trait WindowActions: InteractiveElement + Sized {
             });
             true
         });
-        let el = on::<_, MinimizeWindow>(el, o, scope, |_, _, window, _| {
+        let el = on::<_, MinimizeWindow>(el, o, scope, |app, _, window, cx| {
             if !guard::refuse_hard_if_injecting(HardSurface::Window) {
+                // Nobody sees any more that it listens.
+                app.stop_dictation(cx);
                 window.minimize_window();
             }
             true
@@ -432,6 +434,10 @@ fn composer_actions<E: InteractiveElement>(el: E, o: &WeakEntity<QuillApp>, scop
     });
     let el = on::<_, ComposerEditCodeLanguage>(el, o, scope, |app, _, window, cx| {
         app.open_code_language_dialog(window, cx);
+        true
+    });
+    let el = on::<_, super::actions::RewriteWithAi>(el, o, scope, |app, _, window, cx| {
+        app.open_ai_compose(window, cx);
         true
     });
     on::<_, ComposerPastePlain>(el, o, scope, |app, _, window, cx| {

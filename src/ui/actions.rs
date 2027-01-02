@@ -139,7 +139,11 @@ actions!(
         ShowScheduledMessages,
         ToggleLinkPreview,
         RecordRoundMessage,
+        /// Dictate into the message field, or stop: Cmd/Ctrl+Shift+J.
+        Dictate,
         AiComposeApply,
+        /// "Rewrite with AI" in the message field's own menu.
+        RewriteWithAi,
         ArchiveOpenChat,
         ShowAdminLog,
         /// Cmd/Ctrl+Shift+T: bring back the chat window closed last.

@@ -99,6 +99,10 @@ impl QuillApp {
             return (content, reply);
         }
         let reply = self.draft_reply(self.chat_ui.reply(), chat_id);
+        let here = Some((chat_id, self.open_draft_topic(chat_id)));
+        if self.composer_ui.draft_load.holds_sent(here) {
+            return (DraftContent::Text(String::new()), reply);
+        }
         let markup = self.composer_markup(cx);
         let content = if self.chat_ui.rich.editor_open() {
             let blocks = self.composer_ui.rich_draft.parsed.parse(&markup);
@@ -111,15 +115,18 @@ impl QuillApp {
         (content, reply)
     }
 
+    /// What a move to another chat saves for the slot being left. Call it
+    /// before the switch.
     pub(super) fn leaving_draft_parts(
-        &self,
-        cx: &Context<Self>,
+        &mut self,
+        cx: &mut Context<Self>,
     ) -> (DraftContent, Option<SendReply>, u64) {
+        let sent = self.send_waiting_words(cx);
         let now_ms = quill::clock::SystemTime::now()
             .duration_since(quill::clock::UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
-        let Some(chat_id) = self.open_chat_id() else {
+        let Some(chat_id) = self.open_chat_id().filter(|_| !sent) else {
             return (DraftContent::Text(String::new()), None, now_ms);
         };
         let (content, reply) = self.composer_draft_parts(chat_id, cx);
@@ -130,6 +137,9 @@ impl QuillApp {
     /// thread. Call it before the switch: the slot is read from the state
     /// as it is now (tdesktop `saveCurrentDraftToCloud` on leaving).
     pub(super) fn flush_leaving_draft(&mut self, cx: &mut Context<Self>) {
+        if self.send_waiting_words(cx) {
+            return;
+        }
         let Some(chat_id) = self.open_chat_id() else {
             return;
         };
@@ -153,8 +163,28 @@ impl QuillApp {
         let open = self
             .open_chat_id()
             .map(|chat| (chat, self.open_draft_topic(chat)));
-        if self.composer_ui.draft_load.take_restore(open) {
+        let leftover = self.composer_ui.draft_load.holds_sent(open);
+        let restore = self.composer_ui.draft_load.take_restore(open);
+        if leftover {
+            self.set_composer_markup("", window, cx);
+        }
+        if restore {
             self.restore_open_draft(window, cx);
+        }
+    }
+
+    /// A Send without the window left its text in the field: empty it now,
+    /// before something else goes in, instead of with the next frame.
+    pub(in crate::ui) fn drop_sent_leftover(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let open = self
+            .open_chat_id()
+            .map(|chat| (chat, self.open_draft_topic(chat)));
+        if self.composer_ui.draft_load.holds_sent(open) {
+            self.set_composer_markup("", window, cx);
         }
     }
 
@@ -184,8 +214,9 @@ impl QuillApp {
             let draft = session.draft_for(chat_id, topic).cloned();
             let held = session.draft_is_dirty(chat_id, topic)
                 || !session.accepts_composer_draft(chat_id, topic);
-            // The rich editor holds what the user is writing.
-            let held = held || self.chat_ui.rich.editor_open();
+            // The rich editor holds what the user is writing, and so does
+            // the field while they dictate.
+            let held = held || self.chat_ui.rich.editor_open() || self.is_dictating_on();
             (topic, draft, held)
         }) else {
             return;
@@ -214,6 +245,17 @@ impl QuillApp {
         };
         if !take {
             return;
+        }
+        // A Send that waited for the last words of a dictation goes first;
+        // what it clears is its own text, not this draft.
+        if self.send_is_waiting() {
+            if !self.send_waiting_words_in(window, cx) {
+                // It did not go: the field keeps it, as the person was told.
+                return;
+            }
+            if let Some(session) = self.window_session_mut() {
+                session.store_composer_draft(chat_id, topic, draft.clone());
+            }
         }
         // A draft that makes the message the field shows, in another
         // spelling (TDLib's, or the server's with trailing spaces cut),
@@ -340,6 +382,7 @@ impl QuillApp {
         if draft.as_ref().is_some_and(|draft| draft.rich().is_some()) {
             self.chat_ui.rich.set_editor(false);
         }
+        self.leave_field_pieces();
         self.set_composer_markup(&text, window, cx);
         // `set_value` emits no Change: re-check the restored draft.
         let text = self.composer.read(cx).value();

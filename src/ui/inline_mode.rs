@@ -479,6 +479,9 @@ impl QuillApp {
         // composer must never show a stale `@bot query` after the round
         // trip.
         let typed = self.composer_markup(cx);
+        // The field holds a question to the bot, which was answered: nothing
+        // of it is sent any more.
+        self.leave_field_pieces();
         self.composer.update(cx, |input, cx| {
             input.set_value(String::new(), window, cx);
         });

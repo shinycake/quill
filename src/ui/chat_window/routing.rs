@@ -219,7 +219,19 @@ impl QuillApp {
     fn land_chat_open(&mut self, open: ChatOpen, cx: &mut Context<Self>) {
         self.select_conversation_ui(open.chat_id, open.topic, cx);
         if let Some(reply) = open.reply {
-            self.chat_ui.set_reply(Some(reply));
+            if self.send_is_waiting() {
+                // It had its own target, and goes first.
+                let here = self.windows.here();
+                self.in_own_window(cx, move |this, window, cx| {
+                    this.as_asked_by(here, |this| {
+                        this.send_waiting_words_in(window, cx);
+                    });
+                    this.chat_ui.set_reply(Some(reply));
+                    cx.notify();
+                });
+            } else {
+                self.chat_ui.set_reply(Some(reply));
+            }
         }
         if let Some(message_id) = open.open_at {
             self.jump_to_message_from_outside(message_id, cx);
@@ -309,9 +321,20 @@ impl QuillApp {
 
     /// Plain text into the composer, replacing what is there.
     fn set_composer_plain(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        // Where a Send that waits for a dictation's last words does not go,
+        // its text stays, and this follows it.
+        let here = self.windows.here();
+        let went = self.as_asked_by(here, |this| this.send_waiting_words_in(window, cx));
+        self.leave_field_pieces();
         self.composer_ui.echo.drop_revert();
-        self.composer
-            .update(cx, |input, cx| input.set_value(text, window, cx));
+        if went {
+            self.composer
+                .update(cx, |input, cx| input.set_value(text, window, cx));
+        } else {
+            // Added to the field, whose own text keeps its formatting.
+            let end = self.composer.read(cx).value().len();
+            self.replace_composer_text(end..end, &format!("\n{text}"), window, cx);
+        }
         cx.notify();
     }
 

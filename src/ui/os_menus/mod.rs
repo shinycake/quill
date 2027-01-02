@@ -327,7 +327,10 @@ pub(crate) fn dock_menu_items(entries: &[DockEntry]) -> Vec<MenuItem> {
 /// (screenshots, tests) leave the OS menus alone.
 pub(crate) fn install(demo: bool, window: &mut Window, cx: &mut Context<QuillApp>) {
     #[cfg(target_os = "macos")]
-    super::touch_bar::install(demo, window, cx);
+    {
+        super::touch_bar::install(demo, window, cx);
+        register_hide(cx.entity().downgrade(), App::hide, cx);
+    }
     if demo {
         return;
     }
@@ -339,6 +342,17 @@ pub(crate) fn install(demo: bool, window: &mut Window, cx: &mut Context<QuillApp
     )]);
     #[cfg(target_os = "macos")]
     spawn_menu_sync(window, cx);
+}
+
+/// "Hide Quill" (⌘H). Nobody sees any more that it listens, so a dictation
+/// in any window stops, as it does when its window is minimized.
+#[cfg(any(test, target_os = "macos"))]
+fn register_hide(app: WeakEntity<QuillApp>, hide: fn(&App), cx: &mut App) {
+    cx.on_action(move |_: &super::actions::HideApp, cx| {
+        // screen-scope: the microphone is the app's, whichever window has it.
+        let _ = app.update(cx, |this, cx| this.stop_dictation_anywhere(cx));
+        hide(cx);
+    });
 }
 
 /// Global handlers, so the items work from the Dock and the menu bar while

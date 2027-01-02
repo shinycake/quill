@@ -49,6 +49,12 @@ pub enum AiComposePurpose {
         chat_id: ChatId,
         message_id: MessageId,
     },
+    /// "Enhance" (`fixRecognizedTextWithAi`) or a style (`composeTextWithAi`)
+    /// for dictated text; settled into `dictation_answers` by `RequestId`.
+    PolishDictation,
+    /// Text in the message field, rewritten in place; settled into
+    /// `touch_answers` by `RequestId`.
+    TouchUp,
     /// `fixRecognizedRichMessageWithAi`; settled into `ai_answers` by `RequestId`.
     FixRecognizedRichMessage,
 }
@@ -133,6 +139,8 @@ impl<T> Replies<T> {
 }
 
 /// The box's answer: the result card, or the error for its toast.
+/// The dictated text rewritten, or why it was not.
+pub type DictationOutcome = Result<String, AiBoxError>;
 pub type AiBoxOutcome = Result<AiResult, AiBoxError>;
 
 /// The apply-in-place shortcut's answer: the text and entities that replace
@@ -254,6 +262,10 @@ pub struct AiComposeState {
     pub box_answers: Replies<AiBoxOutcome>,
     /// The apply-in-place shortcut's answers, by request.
     pub apply_answers: Replies<ApplyInPlaceOutcome>,
+    /// The answers for dictated text, by the request its recording waits for.
+    pub dictation_answers: Replies<DictationOutcome>,
+    /// The answers for text in the message field, by request.
+    pub touch_answers: Replies<ApplyInPlaceOutcome>,
     pub style_lookup: Option<StyleLookup>,
     pub example: Option<ExampleAnswer>,
     /// The Create and Save answers, by request; each editor takes the one
@@ -429,6 +441,9 @@ impl Session {
                         }),
                     );
                 }
+                (Some(AiComposePurpose::TouchUp), Some(request)) => {
+                    state.touch_answers.push(request, Ok((text, entities)));
+                }
                 (Some(AiComposePurpose::AutoRewrite { .. }), Some(request)) => {
                     state.auto_rewrite_answers.push(
                         request,
@@ -476,6 +491,12 @@ impl Session {
             Some(AiComposePurpose::ApplyInPlace) => {
                 state.apply_answers.push(request, Ok((text, entities)));
             }
+            Some(AiComposePurpose::TouchUp) => {
+                state.touch_answers.push(request, Ok((text, entities)));
+            }
+            Some(AiComposePurpose::PolishDictation) => {
+                state.dictation_answers.push(request, Ok(text));
+            }
             Some(AiComposePurpose::AutoRewrite { .. }) => {
                 state.auto_rewrite_answers.push(
                     request,
@@ -490,7 +511,11 @@ impl Session {
                 chat_id,
                 message_id,
             }) => {
-                state.finish_transcript_fix(chat_id, message_id, request, text, entities);
+                if crate::ai_compose::prefs::tools_on() {
+                    state.finish_transcript_fix(chat_id, message_id, request, text, entities);
+                } else {
+                    state.drop_transcript_fix(ChatMessage::new(chat_id, message_id));
+                }
             }
             _ => {}
         }
@@ -582,6 +607,16 @@ impl Session {
             AiComposePurpose::ApplyInPlace => {
                 if let Some(request) = request {
                     state.apply_answers.push(request, Err(box_err));
+                }
+            }
+            AiComposePurpose::TouchUp => {
+                if let Some(request) = request {
+                    state.touch_answers.push(request, Err(box_err));
+                }
+            }
+            AiComposePurpose::PolishDictation => {
+                if let Some(request) = request {
+                    state.dictation_answers.push(request, Err(box_err));
                 }
             }
             AiComposePurpose::CreateStyle | AiComposePurpose::EditStyle => {

@@ -87,10 +87,12 @@ impl QuillApp {
     }
 
     /// How many milliseconds the rows take to follow the composer's new
-    /// height (Web K's W12): 0, at once, in Classic and with reduced motion.
+    /// height (Web K's W12): 0, at once, in Classic and with reduced motion,
+    /// and while no window is active: nothing ticks then, and a glide begun
+    /// would leave the last message under the composer.
     pub(in crate::ui) fn composer_glide_ms(&self, cx: &App) -> u16 {
         match self.look() {
-            Look::Cards if !cx.reduce_motion() => {
+            Look::Cards if !cx.reduce_motion() && self.frame.window_active.get() => {
                 let usual = std::time::Duration::from_millis(COMPOSER_GLIDE_MS.into());
                 u16::try_from(crate::ui::motion::short(usual).as_millis()).unwrap_or(u16::MAX)
             }

@@ -467,20 +467,28 @@ fn primary_subtag(code: &str) -> String {
         .to_ascii_lowercase()
 }
 
-/// Whether the composer shows its AI button (tdesktop
-/// compose_ai_button_factory.cpp `HasEnoughLinesForAi`): styles are known,
-/// the field is at least three lines tall, the text fits the message length
-/// limit (UTF-16 units) and has something besides whitespace.
-pub fn ai_button_visible(
-    text: &str,
-    line_count: usize,
-    has_styles: bool,
-    text_length_max: usize,
-) -> bool {
-    has_styles
-        && line_count >= 3
-        && utf16_len(text) <= text_length_max
+/// Whether the composer shows its AI button: as soon as there is something
+/// other than blanks, and it fits the message length limit (UTF-16 units).
+/// tdesktop waits for three lines and for the styles (`HasEnoughLinesForAi`);
+/// then nobody finds the button, and Fix and Translate need no style
+/// (docs/decisions/ai-compose.md).
+pub fn ai_button_visible(text: &str, text_length_max: usize) -> bool {
+    utf16_len(text) <= text_length_max
         && text.chars().any(|c| !c.is_whitespace() && !c.is_control())
+}
+
+/// What the AI menu does to the text in the message field.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TouchUp {
+    /// Typed text: spelling and grammar (`fixTextWithAi`).
+    Fix,
+    /// Dictated text: what was misheard, and fillers
+    /// (`fixRecognizedTextWithAi`).
+    Enhance,
+    /// Into the language with this code.
+    Translate(String),
+    /// In the style of this name, in its own language.
+    Style(String),
 }
 
 #[cfg(test)]

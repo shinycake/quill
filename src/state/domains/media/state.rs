@@ -57,6 +57,10 @@ pub struct MediaState {
     /// Slice media-shared-gallery: per-chat shared-media gallery state
     /// (Media / Files / Music / Links / Voice / GIFs tabs).
     pub shared_media: SharedMediaState,
+    /// The on-device speech models offered to this account.
+    pub speech: SpeechList,
+    /// What voice messages say, recognized on this device.
+    pub transcripts: crate::dictation::transcript::Transcripts,
     /// Static map tiles of location / venue messages.
     pub map_thumbs: MapThumbs,
     /// Message counts per `searchMessagesFilter*` (index into
@@ -213,6 +217,8 @@ impl MediaState {
             avatar_claims: Default::default(),
             download_extras: DownloadExtras::default(),
             shared_media: SharedMediaState::default(),
+            speech: Default::default(),
+            transcripts: Default::default(),
             map_thumbs: MapThumbs::default(),
             chat_media_counts: HashMap::new(),
             playlists: HashMap::new(),

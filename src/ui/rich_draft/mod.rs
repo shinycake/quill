@@ -270,6 +270,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
+        self.leave_field_pieces();
         self.chat_ui.rich.set_editor(true);
         self.set_composer_markup(&rich.markup(), window, cx);
         let value = self.composer.read(cx).value();

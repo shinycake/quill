@@ -113,6 +113,7 @@ impl QuillApp {
     }
 
     pub(super) fn start_voice_recording(&mut self, cx: &mut Context<Self>) {
+        self.stop_dictation_anywhere(cx);
         if self.chat_ui.is_editing() || self.recording_busy() {
             return;
         }
@@ -122,10 +123,11 @@ impl QuillApp {
         if self.sticker_panel_open() {
             self.close_sticker_panel(cx);
         }
-        if self.deny_send(SendKind::VoiceMessages, cx) || self.refused_by_slow_mode(cx) {
+        let refused = !self.records_for_text_only() && self.deny_send(SendKind::VoiceMessages, cx);
+        if refused || self.refused_by_slow_mode(cx) {
             return;
         }
-        self.with_capture_access(false, Self::begin_voice_capture, cx);
+        self.with_field_microphone(Self::begin_voice_capture, cx);
     }
 
     fn begin_voice_capture(&mut self, cx: &mut Context<Self>) {
@@ -273,11 +275,13 @@ impl QuillApp {
         };
         if capture.is_paused() {
             capture.resume();
+            self.resume_live_text();
             self.stop_record_preview();
             self.begin_record_tick(cx);
             self.set_note(StatusNote::silent(tr(keys::Q_MISC_RECORDING_VOICE_NOTE)));
         } else {
             capture.pause();
+            self.pause_live_text();
             self.set_note(StatusNote::silent(tr(keys::Q_MISC_RECORDING_PAUSED)));
         }
         self.sync_voice_action();
@@ -401,6 +405,12 @@ impl QuillApp {
     pub(super) fn cancel_recording(&mut self, cx: &mut Context<Self>) {
         self.stop_record_preview();
         let by = self.recording_by();
+        if self.recording.opening_for(CaptureFor::Words) {
+            // Nothing was recorded: no word about it.
+            self.recording.cancel_start();
+            cx.notify();
+            return;
+        }
         let was_video = self.recording.video().is_some() || self.recording.opening_video();
         match self.recording.take() {
             Some(media) => cx.background_spawn(async move { media.discard() }).detach(),
@@ -424,6 +434,9 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
+        if self.press_device_transcript(chat_id, message_id, cx) {
+            return;
+        }
         // A note that has its transcript: the press closes or reopens it.
         let transcribed = self
             .window_session()

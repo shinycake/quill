@@ -1,4 +1,5 @@
 //! Parses TDLib objects for files, downloads, uploads and the shared-media gallery.
+use crate::dictation::catalog::{ListedModel, ListedModels};
 use crate::telegram::envelope::*;
 use serde_json::Value;
 
@@ -27,6 +28,9 @@ pub(crate) fn parse_media_payload(
                 file_id: json_i32(value.get("file_id"), 0),
             },
         )),
+        "speechRecognitionModels" => Ok(EnvelopePayload::Media(MediaPayload::SpeechModels(
+            Box::new(parse_speech_models(value)),
+        ))),
         "updateFile" => Ok(EnvelopePayload::Media(MediaPayload::UpdateFile(
             parse_file(value.get("file"))?,
         ))),
@@ -59,4 +63,36 @@ pub(crate) fn parse_media_payload(
         _ => return Ok(None),
     };
     payload.map(Some)
+}
+
+/// `speechRecognitionModels`. A model whose file does not parse is left out:
+/// the others still work.
+fn parse_speech_models(value: &Value) -> ListedModels {
+    let file = |document: Option<&Value>| parse_file(document?.get("document")).ok();
+    let models = value
+        .get("models")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|model| {
+            Some(ListedModel {
+                file: file(model.get("document"))?,
+                language_codes: model
+                    .get("language_codes")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect(),
+                version: json_i32(model.get("version"), i32::MAX),
+            })
+        })
+        .collect();
+    ListedModels {
+        models,
+        language_detection: file(value.get("language_detection_model")),
+        voice_activity: file(value.get("voice_activity_detection_model")),
+        paragraph_splitting: file(value.get("paragraph_splitting_model")),
+    }
 }

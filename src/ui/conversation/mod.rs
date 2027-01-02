@@ -577,6 +577,7 @@ pub(super) enum ConversationPart {
 }
 
 mod composer_field_view;
+mod composer_input_row;
 mod conversation_part1;
 mod header_view;
 mod history_message_list;

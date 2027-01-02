@@ -197,6 +197,9 @@ pub(super) static ESC_LAYERS: &[EscLayer] = &[
         |app| app.recording.discard_confirming() && app.recording_here(),
         |app, _, cx| app.keep_recording(cx)
     ),
+    // It stops listening; the words stay.
+    layer!("dictation", |app| app.dictating_here(), |app, _, cx| app
+        .stop_dictation(cx)),
     layer!("recording", |app| app.recording_here(), |app, _, cx| {
         if app.recording.locked() {
             app.set_note(StatusNote::silent(tr(

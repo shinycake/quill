@@ -305,6 +305,12 @@ impl QuillApp {
             Some(NoteClick::OpenSetting { page, target, .. }) => {
                 self.open_settings_at(page, target, cx)
             }
+            Some(NoteClick::AiToolsOn { style, .. }) => {
+                self.switch_ai_tools(true, cx);
+                if let Some(style) = style {
+                    self.open_ai_style_soon(style, cx);
+                }
+            }
             Some(NoteClick::Dismiss) | None => {}
         }
         cx.notify();
@@ -330,7 +336,9 @@ impl QuillApp {
 /// dismiss it.
 fn toast_action_label(click: &NoteClick) -> Option<&'static str> {
     match click {
-        NoteClick::OpenSetting { action_label, .. } => Some(action_label),
+        NoteClick::OpenSetting { action_label, .. } | NoteClick::AiToolsOn { action_label, .. } => {
+            Some(action_label)
+        }
         NoteClick::Dismiss | NoteClick::Reveal(_) | NoteClick::UndoEmojiStatus(_) => None,
     }
 }

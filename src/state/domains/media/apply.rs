@@ -34,6 +34,10 @@ impl Session {
                     self.apply_disk_paused_found(pending.id, found);
                 }
             }
+            MediaPayload::SpeechModels(listed) => self
+                .media
+                .speech
+                .answered(pending.map(|pending| pending.id), &listed),
             MediaPayload::UpdateFileRemovedFromDownloads { file_id } => {
                 self.apply_download_removed(file_id)
             }

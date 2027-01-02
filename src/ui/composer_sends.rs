@@ -934,6 +934,7 @@ impl QuillApp {
             quill::account_data::forget_after_helper(&root, account, helper_gone);
         }
         self.screen.recent_hashtags.forget(account);
+        self.forget_dictated_languages(account);
         self.delivery.forget_account(account);
         self.forget_widget_storage(account);
         self.composer_sends.prep.cancel_account(account);

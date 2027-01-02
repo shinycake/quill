@@ -147,6 +147,8 @@ pub(super) enum Inserted<'a> {
     /// at a span's end continues it over its leading letters and digits only
     /// (`breakTagOnNotLetter`), so a space or punctuation ends the span.
     Inherit,
+    /// Text inside a span joins it; text at its end never does (dictation).
+    Within,
     /// Exactly these spans, relative to the inserted text, and nothing else.
     Exactly(&'a [TextSpan]),
 }
@@ -169,7 +171,7 @@ pub(super) fn spans_after_edit(
     let shift = ins as isize - range.len() as isize;
     let extend = match tags {
         Inserted::Inherit => word_prefix_len(inserted),
-        Inserted::Exactly(_) => 0,
+        Inserted::Within | Inserted::Exactly(_) => 0,
     };
     let mut out = Vec::with_capacity(spans.len() + 1);
     for span in spans {
@@ -396,6 +398,8 @@ impl<M: InputModeKind> InputBaseState<M> {
                 .map(|tag| TextSpan::new(0..new_text.len(), tag.clone()))
                 .collect();
             Inserted::Exactly(&typed)
+        } else if self.keep_spans_closed {
+            Inserted::Within
         } else {
             Inserted::Inherit
         };
@@ -429,13 +433,15 @@ impl<M: InputModeKind> InputBaseState<M> {
         &self,
         visible: &Range<usize>,
     ) -> Vec<(Range<usize>, HighlightStyle)> {
+        let unsettled = self.unsettled_highlights(visible);
         let Some(styler) = self.span_styler.as_ref().filter(|_| self.spans_shown()) else {
-            return Vec::new();
+            return unsettled;
         };
         self.text_spans
             .iter()
             .filter(|span| span.range.start < visible.end && visible.start < span.range.end)
             .filter_map(|span| Some((span.range(), styler(span.tag())?.highlight)))
+            .chain(unsettled)
             .collect()
     }
 

@@ -15,6 +15,10 @@ pub(in crate::ui) struct RowHover {
     /// over the row or just off it, and the row stays hovered meanwhile.
     kept: Rc<Cell<Option<MessageId>>>,
     painted: Rc<Cell<Vec<(MessageId, Hitbox)>>>,
+    /// The button to the latest message, as this frame lays it out and as
+    /// the last one had it: it lies over the rows at the bottom.
+    jump_laid: Rc<Cell<Option<Bounds<Pixels>>>>,
+    jump: Rc<Cell<Option<Bounds<Pixels>>>>,
 }
 
 /// Whether a row has its corner buttons, and where they may go.
@@ -51,6 +55,19 @@ impl RowHover {
             hover: hovered.then(|| self.clone()),
             insets,
         }))
+    }
+
+    /// Around the button to the latest message, to know where it is.
+    pub(in crate::ui) fn jump_probe(&self) -> impl IntoElement + use<> {
+        let laid = self.jump_laid.clone();
+        canvas(move |bounds, _, _| laid.set(Some(bounds)), |_, _, _, _| {})
+            .absolute()
+            .inset_0()
+            .size_full()
+    }
+
+    pub(super) fn jump_button(&self) -> Option<Bounds<Pixels>> {
+        self.jump.get()
     }
 
     /// `part` of the window is `row`'s too: its buttons lie there, over
@@ -97,6 +114,7 @@ impl RowHover {
     }
 
     pub(in crate::ui) fn rows_painted(&self, window: &mut Window, cx: &mut App) {
+        self.jump.set(self.jump_laid.take());
         let rows = self.painted.take();
         let view = window.current_view();
         let under = row_under(&rows, window);

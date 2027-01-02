@@ -335,6 +335,8 @@ impl AiComposeState {
         chat_id: ChatId,
         message_id: MessageId,
         content: &MessageContent,
+        // What this device heard in it.
+        device: Option<&str>,
     ) {
         let key = ChatMessage::new(chat_id, message_id);
         let Some(existing) = self.transcript_fixes.get(&key) else {
@@ -345,10 +347,13 @@ impl AiComposeState {
             MessageContent::VideoNote(note) => note.transcription.as_ref(),
             _ => None,
         };
-        let keep = matches!(
-            transcription,
-            Some(SpeechRecognition::Text { text }) if text == existing.original()
-        );
+        let text = match transcription {
+            Some(SpeechRecognition::Text { text }) => Some(text.as_str()),
+            Some(SpeechRecognition::Pending { .. } | SpeechRecognition::Error { .. }) | None => {
+                device
+            }
+        };
+        let keep = text == Some(existing.original());
         if !keep {
             self.transcript_fixes.remove(&key);
             self.transcript_revision = self.transcript_revision.wrapping_add(1);
@@ -379,6 +384,22 @@ impl AiComposeState {
             .len()
             .saturating_sub(TRANSCRIPT_NOTICES_KEPT);
         self.transcript_notices.drain(..extra);
+    }
+}
+
+impl AiComposeState {
+    /// The clean-up of this transcript is not wanted any more.
+    pub(crate) fn drop_transcript_fix(&mut self, message: ChatMessage) {
+        self.transcript_fixes.remove(&message);
+        self.transcript_revision = self.transcript_revision.wrapping_add(1);
+    }
+
+    /// AI tools were switched: no clean-up on its way is waited for, and the
+    /// rows are drawn anew.
+    pub fn forget_asked_transcript_fixes(&mut self) {
+        self.transcript_fixes
+            .retain(|_, stage| !matches!(stage, TranscriptFixStage::Fixing { .. }));
+        self.transcript_revision = self.transcript_revision.wrapping_add(1);
     }
 }
 
@@ -507,7 +528,7 @@ mod tests {
             caption: String::new(),
             caption_entities: Vec::new(),
         });
-        state.forget_transcript_fix_if_text_changed(chat, msg, &changed);
+        state.forget_transcript_fix_if_text_changed(chat, msg, &changed, None);
         assert!(state.transcript_fix(chat, msg).is_none());
     }
 }

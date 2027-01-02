@@ -66,6 +66,9 @@ pub(in crate::ui) struct WindowSlices {
     /// is sized before its content renders, so the slot takes the measured
     /// height (a change redraws the slot next frame).
     pub(super) composer_height: Rc<Cell<Pixels>>,
+    /// The width of the composer's bar or card, noted in the frame that
+    /// builds it: how its row is arranged depends on it.
+    pub(in crate::ui) composer_width: Rc<Cell<Pixels>>,
     /// The header slice's height as laid out last time, as
     /// `composer_height` is the composer's.
     pub(super) top_height: Rc<Cell<Pixels>>,

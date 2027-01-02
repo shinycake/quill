@@ -210,6 +210,7 @@ impl QuillApp {
         if text.is_empty() {
             return;
         }
+        self.send_waiting_words_in(window, cx);
         let current = self.composer_markup(cx);
         let value = if current.trim().is_empty() {
             text.to_string()

@@ -32,7 +32,8 @@ enum ButtonLook {
 /// (`summary_language_code`), the message is on the server, and the chat
 /// is not secret.
 pub(in crate::ui) fn offers_summary(message: &HistoryMessage, session: Option<&Session>) -> bool {
-    message.extras.summary_language.is_some()
+    quill::ai_compose::prefs::tools_on()
+        && message.extras.summary_language.is_some()
         && !message.pending()
         && message.id.0 > 0
         && session.is_some_and(|session| {

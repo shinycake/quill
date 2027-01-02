@@ -298,7 +298,9 @@ impl QuillApp {
             return;
         }
         match prepared {
-            Ok(snaps) => self.deliver_live_send(origin, snaps, window, cx),
+            Ok(snaps) => {
+                self.deliver_live_send(origin, snaps, window, cx);
+            }
             Err(err) => {
                 // Nothing was taken from the composer: the draft stays.
                 self.note_for_send_origin(&origin, StatusNote::error(user_error(&err)));
@@ -324,14 +326,15 @@ impl QuillApp {
     /// in, one message at a time, and clear what Send took when they all
     /// went out. `window`: the window Send was tapped in, with its state in
     /// place; `None` once it closed or its account left the screen (the
-    /// stored draft and the tray are cleared then, not a composer).
+    /// stored draft and the tray are cleared then, not a composer). Whether
+    /// all of them went.
     pub(super) fn deliver_live_send(
         &mut self,
         origin: SendOrigin,
         snaps: Vec<ComposerSnapshot>,
         window: Option<&mut Window>,
         cx: &mut Context<Self>,
-    ) {
+    ) -> bool {
         let on_screen = self
             .main_session()
             .is_some_and(|session| session.account == origin.slot.account);
@@ -341,7 +344,7 @@ impl QuillApp {
                 StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_SEND_MESSAGE)),
             );
             cx.notify();
-            return;
+            return false;
         };
         let scheduling = first.send_options.scheduling;
         let mut sent = 0usize;
@@ -360,6 +363,7 @@ impl QuillApp {
             }
         }
         let total = snaps.len();
+        let all = sent == total;
         let is_open = window.is_some() && self.send_slot().as_ref() == Some(&origin.slot);
         let window = window.filter(|_| is_open);
         if sent > 0 {
@@ -379,7 +383,7 @@ impl QuillApp {
         // without one.
         if !on_screen {
             cx.notify();
-            return;
+            return all;
         }
         match failure {
             None => {
@@ -408,6 +412,7 @@ impl QuillApp {
             }
         }
         cx.notify();
+        all
     }
 
     /// The send went: clear what Send took. In the chat on screen that is

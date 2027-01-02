@@ -14,6 +14,7 @@ impl MediaPurpose {
             | Self::GetProfileAudios { .. }
             | Self::IsProfileAudio { .. }
             | Self::GetMapThumbnailFile
+            | Self::GetSpeechModels
             | Self::DeleteCachedFile => RequestKind::Lookup,
             Self::CancelDownloadFile
             | Self::ToggleDownloadIsPaused

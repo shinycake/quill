@@ -38,6 +38,12 @@ pub(crate) enum NoteClick {
         target: &'static str,
         action_label: &'static str,
     },
+    /// Turn "AI tools" back on, from a link labeled `action_label`; then
+    /// open the shared style `style`, if its link was what asked.
+    AiToolsOn {
+        action_label: &'static str,
+        style: Option<String>,
+    },
 }
 
 impl NoteClick {
@@ -113,7 +119,12 @@ impl StatusNote {
     pub(crate) fn toast_duration(&self) -> Duration {
         Duration::from_millis(match (self.kind, &self.click) {
             (NoteKind::Error, _) => 6000,
-            (_, NoteClick::UndoEmojiStatus(_) | NoteClick::OpenSetting { .. }) => 5000,
+            (
+                _,
+                NoteClick::UndoEmojiStatus(_)
+                | NoteClick::OpenSetting { .. }
+                | NoteClick::AiToolsOn { .. },
+            ) => 5000,
             (NoteKind::Info | NoteKind::Silent, _) => 3000,
         })
     }

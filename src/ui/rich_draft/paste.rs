@@ -198,11 +198,18 @@ impl QuillApp {
     }
 
     /// The field's text, as block markup, in the rich editor.
-    fn open_rich_editor_with_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::ui) fn open_rich_editor_with_field(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         // The editor would rewrite the message being edited as markup.
         if self.chat_ui.is_editing() {
             return;
         }
+        // The editor shows markup, where no dictated word is where it was.
+        self.send_waiting_words_in(window, cx);
+        self.leave_field_pieces();
         let markup = self.composer_markup(cx);
         self.chat_ui.rich.set_editor(true);
         self.set_composer_markup(&markup, window, cx);

@@ -178,3 +178,20 @@ fn window_menu_items_do_nothing_while_locked(cx: &mut TestAppContext) {
         assert!(app.dialogs.add_contact_dialog.is_none());
     });
 }
+
+#[gpui_kit::test]
+fn hiding_the_app_stops_listening(cx: &mut TestAppContext) {
+    use crate::ui::dictation::tests::{Rig, english};
+    let mut rig = Rig::new(cx, english());
+    rig.dictate();
+    rig.look(|app| assert!(app.dictating_here()));
+    let app = rig.live.app.downgrade();
+    rig.live
+        .vcx
+        .update(|_, cx| super::register_hide(app, |_| {}, cx));
+    rig.live.vcx.dispatch_action(crate::ui::actions::HideApp);
+    rig.look(|app| {
+        assert!(!app.dictating_here());
+        assert!(!app.recording_busy(), "the microphone is closed");
+    });
+}

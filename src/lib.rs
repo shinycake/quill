@@ -77,6 +77,7 @@ pub mod density;
 pub mod desktop_app_id;
 pub mod dev_cli;
 pub mod diagnostics;
+pub mod dictation;
 pub mod disk_guard;
 pub mod display_text;
 pub mod drop_modes;

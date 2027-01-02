@@ -27,6 +27,16 @@ delivery.avatar_decodes.waiting | the notifications waiting on the decode, each 
 delivery.notification_sounds * | the notification sound output device and player
 delivery.polled_redraw * | when the poll loop last redrew: timing, no ids
 delivery.windows * | Quill's notification windows; the queue is keyed by `(AccountKey, ChatId)` and each shown popup by its key
+preferences.dictation | dictation: its preferences, the speech models and their downloads, for the whole app
+preferences.dictation.prefs * | the dictation preferences file (`dictation_prefs.json`)
+preferences.dictation.shelf * | the speech models in the app's own folder, one set for every account
+preferences.dictation.jobs * | model downloads by file id; each job holds the `AccountId` it downloads through, so a switch does not lose it
+preferences.dictation.delete | "Delete all languages" is asked about; it deletes the app's models, not an account's
+preferences.dictation.start | starts the recognition thread of a recording
+preferences.dictation.keyboards | the languages of the system's keyboards, the same for every account
+preferences.dictation.ask_keyboards | asks the system for its keyboards
+preferences.dictation.hearing * | received voice messages in line to be turned into text; each holds its `AccountId`, and the text goes to that account's session
+preferences.dictation.spoken * | what the account that dictated last spoke where, with that account's key: another account's is read from its own folder first
 preferences.keybinding_focus | the focus handle of the recording field
 preferences.keybinding | the rebinding capture in Settings and whether the keymap was installed, once per process
 preferences.keybinding.capture | the action being recorded

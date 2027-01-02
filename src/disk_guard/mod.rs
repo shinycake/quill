@@ -12,8 +12,7 @@ pub use folders::database_size;
 mod linux;
 mod probe;
 
-use probe::read_volume_quick;
-pub use probe::{Volume, available_bytes, read_volume};
+pub use probe::{Volume, available_bytes, read_volume, read_volume_quick};
 
 /// One read of the data folders.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

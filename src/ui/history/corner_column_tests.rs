@@ -462,3 +462,87 @@ fn an_album_s_button_keeps_off_its_reaction_button(cx: &mut TestAppContext) {
         assert!(clear, "{album}: {more:?} on {reaction:?}");
     }
 }
+
+/// The history's end and the field's top, and the last painted row's bottom.
+fn end_of(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (Pixels, Pixels, Pixels) {
+    let (view, row) = app.peek(vcx, |app, _| {
+        let view = app.history.viewport.get().expect("a history").readable;
+        let rows = app.history.hit_rows.borrow();
+        let row = rows.iter().max_by_key(|(ix, _)| *ix).expect("a row").1;
+        (view.bottom(), row.bottom())
+    });
+    let field = vcx.debug_bounds("composer-input-row").expect("the field");
+    (view, field.top(), row)
+}
+
+/// The field's own line, and with it a taller composer, comes and goes with
+/// the window's width, its look and the chat. A history at its end stays
+/// there, clear of the field, from the first frame that is no longer changing.
+#[gpui_kit::test]
+fn the_last_message_stays_clear_of_the_field(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-corner-field");
+    let (app, mut vcx) = open(cx, 1200.);
+    let vcx = &mut vcx;
+    select(&app, vcx, A);
+    app.act(vcx, |app, cx| app.jump_to_latest_messages(cx));
+    frames(vcx);
+    let check = |vcx: &mut VisualTestContext, look: &str| {
+        vcx.update(|window, cx| window.render_frame(cx));
+        vcx.run_until_parked();
+        vcx.update(|window, cx| window.render_frame(cx));
+        let (view, field, row) = end_of(&app, vcx);
+        assert!(
+            row <= view && view <= field,
+            "{look}: {row:?} {view:?} {field:?}"
+        );
+    };
+    for layout in [LayoutStyle::Classic, LayoutStyle::Floating] {
+        app.act(vcx, |app, cx| {
+            app.set_appearance(cx, |prefs| prefs.layout = layout)
+        });
+        check(vcx, &format!("{layout:?}"));
+        for width in [380., 1200., 760., 500., 1500., 400.] {
+            vcx.simulate_resize(size(px(width), px(1100.)));
+            check(vcx, &format!("{layout:?} {width}"));
+        }
+    }
+    select(&app, vcx, CHANNEL);
+    select(&app, vcx, A);
+    app.act(vcx, |app, cx| app.jump_to_latest_messages(cx));
+    check(vcx, "opened again");
+}
+
+/// The round button to the latest message lies over the rows in the corner;
+/// no button of a message is under it.
+#[gpui_kit::test]
+fn the_buttons_keep_off_the_one_to_the_latest_message(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-corner-jump");
+    let (app, mut vcx) = open(cx, 380.);
+    let vcx = &mut vcx;
+    select(&app, vcx, A);
+    // The round button fades in.
+    vcx.executor().advance_clock(Duration::from_secs(1));
+    frames(vcx);
+    let mut met = 0;
+    // The rows pass the corner a little at a time.
+    for _ in 0..12 {
+        for (id, at) in rows(&app, vcx) {
+            point_at(vcx, at);
+            let Some(jump) = vcx.debug_bounds("history-jump") else {
+                continue;
+            };
+            met += 1;
+            for button in buttons(vcx, id) {
+                assert!(!button.intersects(&jump), "{id}: {button:?} {jump:?}");
+            }
+        }
+        app.act(vcx, |app, cx| {
+            app.history
+                .scroller
+                .update(cx, |state, cx| state.scroll_by(px(9.), cx));
+            cx.notify();
+        });
+        frames(vcx);
+    }
+    assert!(met > 0, "the button to the latest message shows");
+}

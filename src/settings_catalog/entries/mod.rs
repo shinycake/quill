@@ -10,6 +10,7 @@ mod chats;
 mod connection;
 mod data;
 mod devices;
+mod dictation;
 mod folders;
 mod language;
 mod notifications;
@@ -37,6 +38,7 @@ pub(super) fn of(page: Page) -> &'static [Entry] {
         Page::Calls => calls::ENTRIES,
         Page::Power => power::ENTRIES,
         Page::Language => language::ENTRIES,
+        Page::Dictation => dictation::ENTRIES,
         Page::Shortcuts => shortcuts::ENTRIES,
         Page::System => system::ENTRIES,
         Page::Telegram => telegram::ENTRIES,

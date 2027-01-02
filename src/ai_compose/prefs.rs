@@ -25,6 +25,9 @@ pub struct AiComposePrefs {
     /// (custom styles belong to one account, so the binding does too).
     /// Cleared when the server says the style is gone.
     pub bound_style_names: BTreeMap<String, String>,
+    /// "AI tools" is switched off. Kept as "off", so a file without it, or
+    /// one that cannot be read, leaves them on.
+    pub tools_off: bool,
     /// The app-wide binding older builds wrote; moved to the primary
     /// account when the file loads.
     #[serde(skip_serializing)]
@@ -107,6 +110,30 @@ pub fn update(edit: impl FnOnce(&mut AiComposePrefs)) {
     store(prefs);
 }
 
+/// Whether AI writing tools exist at all. Off, nothing of them is drawn and
+/// no Telegram AI function is called: every place asks here, and so does the
+/// code that sends the requests.
+pub fn tools_on() -> bool {
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some(on) = TOOLS_HERE.get() {
+        return on;
+    }
+    !current().tools_off
+}
+
+pub fn set_tools(on: bool) {
+    // Tests run side by side: one's switch is not another's.
+    #[cfg(any(test, feature = "test-support"))]
+    TOOLS_HERE.set(Some(on));
+    #[cfg(not(any(test, feature = "test-support")))]
+    update(|prefs| prefs.tools_off = !on);
+}
+
+#[cfg(any(test, feature = "test-support"))]
+thread_local! {
+    static TOOLS_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,6 +145,7 @@ mod tests {
             style_tooltip_hidden: false,
             bound_style_names: BTreeMap::from([("a".to_string(), "pirate".to_string())]),
             bound_style_name: None,
+            tools_off: false,
         };
         let text = serde_json::to_string(&prefs).unwrap();
         assert_eq!(
@@ -165,5 +193,24 @@ mod tests {
                 .unwrap()
                 .contains(r#""bound_style_name""#)
         );
+    }
+
+    #[test]
+    fn an_old_or_broken_file_leaves_the_tools_on() {
+        for json in ["{}", r#"{"tooltip_hidden": true}"#] {
+            let prefs: AiComposePrefs = serde_json::from_str(json).unwrap();
+            assert!(!prefs.tools_off);
+        }
+        assert!(
+            !AiComposePrefs::default().tools_off,
+            "what a broken file reads as"
+        );
+        let off = AiComposePrefs {
+            tools_off: true,
+            ..Default::default()
+        };
+        let kept: AiComposePrefs =
+            serde_json::from_str(&serde_json::to_string(&off).unwrap()).unwrap();
+        assert!(kept.tools_off, "it survives a restart");
     }
 }

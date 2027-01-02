@@ -82,6 +82,15 @@ pub(super) const ENTRIES: &[Entry] = &[
     Entry::new("chats.archived_stickers", P, keys::STICKERS_YOU_HAVE)
         .section(keys::Q_SETTINGS_CHATS_SEC_EMOJI)
         .keywords(&["sticker packs", "archived", "trending", "reorder"]),
+    Entry::new("chats.ai_tools", P, keys::Q_AI_TOOLS_SHOW)
+        .section(keys::Q_AI_TOOLS)
+        .keywords(&[
+            "ai",
+            "artificial intelligence",
+            "rewrite",
+            "enhance",
+            "summarize",
+        ]),
     Entry::new("chats.spellcheck", P, keys::Q_PREFS_CHECK_SPELLING)
         .section(keys::Q_PREFS_SPELLING)
         .keywords(&["typos", "autocorrect", "grammar"]),

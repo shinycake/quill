@@ -895,7 +895,7 @@ fn a_microphone_that_comes_up_after_its_window_closed_is_dropped(cx: &mut TestAp
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
     h.app.act(cx, |app, cx| {
-        app.recording.open_voice = std::sync::Arc::new(|| {
+        app.recording.open_voice = std::sync::Arc::new(|_| {
             let path = std::env::temp_dir().join("quill-window-recording-test.ogg");
             Ok(quill::voice::VoiceCapture::preview(path, 3, vec![4]))
         });

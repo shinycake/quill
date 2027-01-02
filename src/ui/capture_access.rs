@@ -5,6 +5,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::app::QuillApp;
+use super::mic_notice::MicNotice;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::*;
 use quill::lang::{keys, tr, tr_with};
@@ -65,10 +66,44 @@ fn access(_camera: bool) -> Access {
     Access::Granted
 }
 
+/// The system Quill runs on, as far as microphone access differs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(test), allow(dead_code, reason = "each system is its own"))]
+pub(super) enum System {
+    Mac,
+    Windows,
+    /// No settings page is known to be there.
+    Linux,
+}
+
+impl System {
+    fn current() -> Self {
+        if cfg!(target_os = "macos") {
+            Self::Mac
+        } else if cfg!(windows) {
+            Self::Windows
+        } else {
+            Self::Linux
+        }
+    }
+
+    /// The settings page with the microphone switch.
+    pub(super) fn microphone_page(self) -> Option<&'static str> {
+        match self {
+            Self::Mac => {
+                Some("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
+            }
+            Self::Windows => Some("ms-settings:privacy-microphone"),
+            Self::Linux => None,
+        }
+    }
+}
+
 /// The two OS questions behind a recording's start. The app's own value
 /// asks the OS; a test sets its own, to put a prompt on screen without one.
 #[derive(Clone)]
 pub(super) struct DeviceOs {
+    pub(super) system: System,
     pub(super) access: std::sync::Arc<dyn Fn(bool) -> Access + Send + Sync>,
     pub(super) request:
         std::sync::Arc<dyn Fn(bool, futures_channel::oneshot::Sender<bool>) + Send + Sync>,
@@ -77,6 +112,7 @@ pub(super) struct DeviceOs {
 impl Default for DeviceOs {
     fn default() -> Self {
         Self {
+            system: System::current(),
             access: std::sync::Arc::new(access),
             request: std::sync::Arc::new(request),
         }
@@ -139,6 +175,15 @@ fn denied_note(camera: bool) -> String {
     )
 }
 
+/// Where a refusal is said.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Refusal {
+    /// The status note.
+    Note,
+    /// At the message field, with the way to the settings (`mic_notice`).
+    Field,
+}
+
 /// What runs once access is granted: it carries what asked, so an answer
 /// to one prompt never starts another request's work.
 type AfterAccess = Box<dyn FnOnce(&mut QuillApp, &mut Context<QuillApp>)>;
@@ -153,8 +198,28 @@ impl QuillApp {
         start: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) {
+        // One owner of the microphone: a call or a recording takes it.
+        self.stop_dictation_anywhere(cx);
         let devices: &'static [bool] = if camera { &[true, false] } else { &[false] };
-        self.with_device_access(devices, Box::new(start), cx);
+        self.with_device_access(devices, Refusal::Note, Box::new(start), cx);
+    }
+
+    /// Run `start` once the microphone is allowed, for what is recorded at
+    /// the message field: in the conversation that was open at the press,
+    /// or not at all. A refusal is said there, with the way to change it.
+    pub(super) fn with_field_microphone(
+        &mut self,
+        start: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        self.chat_ui.mic_notice = None;
+        let conversation = self.open_conversation();
+        let start = move |this: &mut Self, cx: &mut Context<Self>| {
+            if this.open_conversation() == conversation {
+                start(this, cx);
+            }
+        };
+        self.with_device_access(&[false], Refusal::Field, Box::new(start), cx);
     }
 
     /// Run `start` once the camera is allowed (a call turning it on), or
@@ -164,13 +229,14 @@ impl QuillApp {
         start: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) {
-        self.with_device_access(&[true], Box::new(start), cx);
+        self.with_device_access(&[true], Refusal::Note, Box::new(start), cx);
     }
 
     /// `devices`: `true` for the camera, `false` for the microphone.
     fn with_device_access(
         &mut self,
         devices: &'static [bool],
+        refusal: Refusal,
         start: AfterAccess,
         cx: &mut Context<Self>,
     ) {
@@ -183,8 +249,7 @@ impl QuillApp {
             match (self.recording.device_os.access)(device) {
                 Access::Granted => {}
                 Access::Denied => {
-                    self.set_note(StatusNote::error(denied_note(device)));
-                    cx.notify();
+                    self.say_refused(device, refusal, cx);
                     return;
                 }
                 Access::Undetermined => {
@@ -210,6 +275,8 @@ impl QuillApp {
                     // ends whichever window asked; the recording starts in
                     // the window that asked, or not at all once it closed.
                     let asker = self.scoped_app(cx);
+                    // window-scope: what follows the answer runs through
+                    // `asker`, which puts that window's state in place.
                     let wait = self.spawn_screen(cx, async move |this, cx| {
                         // The prompt's answer wakes this; a prompt that went
                         // away without one counts as a refusal.
@@ -231,10 +298,9 @@ impl QuillApp {
                                 return;
                             }
                             if granted {
-                                this.with_device_access(devices, start, cx);
+                                this.with_device_access(devices, refusal, start, cx);
                             } else {
-                                this.set_note(StatusNote::error(denied_note(device)));
-                                cx.notify();
+                                this.say_refused(device, refusal, cx);
                             }
                         });
                     });
@@ -245,6 +311,16 @@ impl QuillApp {
             }
         }
         start(self, cx);
+    }
+
+    fn say_refused(&mut self, camera: bool, refusal: Refusal, cx: &mut Context<Self>) {
+        match refusal {
+            Refusal::Field if !camera => self.show_mic_notice(MicNotice::Refused, cx),
+            Refusal::Field | Refusal::Note => {
+                self.set_note(StatusNote::error(denied_note(camera)));
+                cx.notify();
+            }
+        }
     }
 
     /// The id of the call on screen, if any.

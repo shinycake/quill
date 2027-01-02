@@ -1,0 +1,34 @@
+[package]
+name = "tinyasr"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "On-device speech recognition with small models, no dependencies."
+# QUILL: our own line, naming the very commit this is a copy of.
+repository = "https://github.com/dkaraush/tinyasr/tree/ded454fb883c967cbb970a866170ada4b7f85fc9"
+# QUILL: never published from here.
+publish = false
+
+# QUILL: no `staticlib`; Quill links the Rust crate.
+[lib]
+
+[features]
+default = ["std"]
+std = []
+c-api = []
+
+[dependencies]
+
+# QUILL: no `[profile.release]`; the workspace's applies, and it unwinds.
+
+# QUILL: a field only the C API reads.
+[lints.rust]
+dead_code = "allow"
+
+# QUILL: the sources stay as published, so how they are written is not
+# linted (as in the other vendored crates); what is wrong still is.
+[lints.clippy]
+style = { level = "allow", priority = -1 }
+complexity = { level = "allow", priority = -1 }
+suspicious = { level = "allow", priority = -1 }
+perf = { level = "allow", priority = -1 }

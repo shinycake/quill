@@ -20,7 +20,7 @@ use quill::ids::{ChatId, RequestId};
 use quill::lang::{keys, tr};
 use quill::telegram::SendReply;
 use quill::video::{VideoNoteCapture, VideoNoteDraft};
-use quill::voice::{VoiceCapture, VoiceDraft};
+use quill::voice::{MicFault, VoiceCapture, VoiceDraft};
 
 /// Where a recording goes, fixed when Send is tapped.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -161,6 +161,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         if take_text {
+            self.leave_field_pieces();
             self.chat_ui.set_reply(None);
             self.composer
                 .update(cx, |input, cx| input.set_value("", window, cx));
@@ -226,13 +227,16 @@ impl QuillApp {
     /// The recording bar's Send for a voice message from the window whose
     /// state is in place.
     pub(super) fn send_voice_recording(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.send_story_reply_voice_recording(cx) {
+        if self.send_story_reply_voice_recording(cx) || self.voice_refused_for_text(cx) {
             return;
         }
+        // A Send that waits for a dictation's last words is no caption. Where
+        // it does not go, its text stays in the field, as the person is told.
+        let went = self.send_waiting_words_in(window, cx);
         // An edit half done is not the recording's caption: it stays in the
         // field (the recording takes the composer only when composing).
-        let editing = self.chat_ui.is_editing();
-        let caption = if editing {
+        let alone = self.chat_ui.is_editing() || !went;
+        let caption = if alone {
             String::new()
         } else {
             self.composer_markup(cx)
@@ -246,14 +250,15 @@ impl QuillApp {
         let Some(capture) = self.take_voice_capture() else {
             return;
         };
-        // The draft an edit set aside is still the user's: no clear for it.
-        let target = if editing || !shown {
+        // The draft an edit set aside is still the user's, and so is a text
+        // that stays: no clear for it.
+        let target = if alone || !shown {
             target
         } else {
             self.reserve_draft_clear_for(target)
         };
         if shown {
-            self.consume_composer_for_send(&target, !editing, window, cx);
+            self.consume_composer_for_send(&target, !alone, window, cx);
         }
         let finish = capture.close_microphone();
         self.sync_voice_action();
@@ -398,6 +403,9 @@ impl QuillApp {
         if self.story_reply_video_recording(window, cx) || self.finish_story_round(cx) {
             return;
         }
+        // A Send that waits for a dictation's last words has the reply first.
+        // Where it does not go, its text is still the draft.
+        let went = self.send_waiting_words_in(window, cx);
         // Read before the capture is taken, which ends the recording.
         let shown = self.recording_shown();
         let Some(target) = self.begin_recording_send("", cx) else {
@@ -406,7 +414,7 @@ impl QuillApp {
         let Some(capture) = self.recording.take_video() else {
             return;
         };
-        let target = if self.chat_ui.is_editing() || !shown {
+        let target = if self.chat_ui.is_editing() || !shown || !went {
             target
         } else {
             self.reserve_draft_clear_for(target)
@@ -572,7 +580,9 @@ impl QuillApp {
                         keys::Q_MISC_RECORDING_VIDEO_NOTE
                     }
                     CaptureFor::StoryReply => keys::Q_MEDIA_RECORDING_VIDEO_REPLY,
-                    CaptureFor::StoryEditor => keys::Q_MISC_RECORDING_VIDEO_NOTE,
+                    CaptureFor::StoryEditor | CaptureFor::Words => {
+                        keys::Q_MISC_RECORDING_VIDEO_NOTE
+                    }
                 };
                 self.set_note(StatusNote::silent(tr(note)));
             }
@@ -593,13 +603,16 @@ impl QuillApp {
         }
         let start = self.recording.next_start_id();
         let open = self.recording.open_voice.clone();
+        // Listening starts with the microphone: the first word counts.
+        let (live, tap) = self.begin_live_text(purpose, cx).unzip();
         // The microphone is opened from inside the task the stage holds: a
         // start cancelled before the task first runs opens nothing.
         let task = self.spawn_scoped(cx, async move |this, cx| {
-            let mut result = Some(cx.background_spawn(async move { open() }).await);
+            let mut live = live;
+            let mut result = Some(cx.background_spawn(async move { open(tap) }).await);
             let held = this.update(cx, |this, cx| {
                 if let Some(result) = result.take() {
-                    this.hold_started_voice(result, start, purpose, cx);
+                    this.hold_started_voice(result, live.take(), start, purpose, cx);
                 }
             });
             if held.is_err() {
@@ -617,7 +630,8 @@ impl QuillApp {
 
     fn hold_started_voice(
         &mut self,
-        result: Result<VoiceCapture, String>,
+        result: Result<VoiceCapture, MicFault>,
+        live: Option<super::dictation::live::LiveText>,
         start: StartId,
         purpose: CaptureFor,
         cx: &mut Context<Self>,
@@ -627,13 +641,14 @@ impl QuillApp {
         match result {
             Ok(capture) if wanted => {
                 self.hold_capture_from(CaptureMedia::Voice(capture), purpose, home);
+                self.hold_live_text(live, cx);
                 self.begin_record_tick(cx);
                 let note = match purpose {
                     CaptureFor::Message => {
                         self.sync_voice_action();
                         keys::Q_MISC_RECORDING_VOICE_NOTE
                     }
-                    CaptureFor::StoryReply | CaptureFor::StoryEditor => {
+                    CaptureFor::StoryReply | CaptureFor::StoryEditor | CaptureFor::Words => {
                         keys::Q_MEDIA_RECORDING_VOICE_REPLY
                     }
                 };
@@ -643,7 +658,7 @@ impl QuillApp {
                 cx.background_spawn(async move { capture.discard() })
                     .detach();
             }
-            Err(err) if wanted => self.set_note(StatusNote::error(err)),
+            Err(fault) if wanted => self.tell_mic_fault(purpose, fault, cx),
             Err(_) => {}
         }
         cx.notify();

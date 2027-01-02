@@ -249,6 +249,10 @@ pub static AGENT: Signal = Signal::new();
 /// show, a PIN to ask, the result).
 pub static PASSKEY: Signal = Signal::new();
 
+/// The recognition of a recording got further, or a speech model's file was
+/// unpacked (`crate::dictation`).
+pub static DICTATION: Signal = Signal::new();
+
 /// The main window came to the front (or the OS resumed): everything that
 /// sleeps on a long timeout re-checks now, since monotonic timers pause in
 /// system sleep and time-driven work (presence, auto-lock) may be overdue.

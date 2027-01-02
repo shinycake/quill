@@ -44,6 +44,8 @@ impl QuillApp {
             once.rewrite,
             crate::ui::composer_sends::RewritePolicy::Bypass
         ) || markup.trim().is_empty()
+            // The message goes as it was written.
+            || !quill::ai_compose::prefs::tools_on()
         {
             return false;
         }
@@ -118,6 +120,19 @@ impl QuillApp {
         else {
             return;
         };
+        if !quill::ai_compose::prefs::tools_on() {
+            // Switched off meanwhile: it goes now, once, as it was written.
+            self.chat_ui.ai_auto_rewrite = AutoRewriteStage::Idle;
+            if self.open_chat_id() == Some(chat_id) {
+                let once = SendOnce {
+                    rewrite: crate::ui::composer_sends::RewritePolicy::Bypass,
+                    ..once
+                };
+                self.submit_composer_agreed(original_markup, once, agreed, window, cx);
+            }
+            cx.notify();
+            return;
+        }
         let answer = session_mut(self).and_then(|session| {
             session
                 .messages

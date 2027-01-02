@@ -130,6 +130,16 @@ pub(crate) struct ChatUi {
     /// The list of the emoji packs a message of this chat uses, by set id
     /// (`ui/emoji_packs_box.rs`), while it is open.
     pub(super) emoji_packs: Option<Vec<i64>>,
+    /// What is dictated into the field (`ui/dictation/words.rs`).
+    pub(super) words: Option<Box<super::dictation::words::Dictation>>,
+    /// AI on the text in the field (`ui/ai_compose/touch_up.rs`).
+    pub(super) touched: Option<Box<super::ai_compose::TouchedUp>>,
+    /// The first step of dictation, while it is open.
+    pub(super) dictation_setup: Option<super::dictation::setup::Setup>,
+    /// Why this chat could not use the microphone (`ui/mic_notice.rs`).
+    pub(super) mic_notice: Option<super::mic_notice::MicNotice>,
+    /// Looks again when the window of a refusal comes to the front.
+    pub(super) mic_return: Option<gpui_kit::Subscription>,
     /// Messages of this chat whose fact-check block is expanded (tdesktop
     /// `Factcheck::expanded`, held by the view's own message element): each
     /// window has its own, and a chat change starts them collapsed.
@@ -761,6 +771,7 @@ impl QuillApp {
     /// starts with sound when the chat shows again nor holds the slot.
     fn replace_chat_ui(&mut self, next: ChatUi, cx: &mut Context<Self>) {
         let mut old = std::mem::replace(&mut *self.screen.chat_ui, next);
+        self.tell_unsent_words(old.words.as_deref(), old.chat, cx);
         // A drag begun over the old rows must not select in the new ones.
         self.message_ui.selection_drag.clear();
         // The reaction button goes with its chat, and so do its options.

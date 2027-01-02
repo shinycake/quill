@@ -1,2 +1,11 @@
 // 繁体中文 · zh-hant
-"qll_ai_compose_button" = "AI";
+"qll_ai_compose_menu_translate" = "翻譯為{language}";
+"qll_ai_compose_menu_other_language" = "翻譯為其他語言…";
+"qll_ai_compose_menu_all" = "所有選項…";
+"qll_ai_tools" = "AI 工具";
+"qll_ai_tools_show" = "顯示 AI 工具";
+"qll_ai_tools_about" = "改寫、修正、翻譯您輸入或聽寫的內容並調整風格，還能摘要長貼文。關閉後，不會向 Telegram 的 AI 傳送任何內容，即使聊天設定了自動風格也一樣。";
+"qll_ai_tools_hide" = "隱藏 AI 工具";
+"qll_ai_tools_hidden" = "AI 工具已隱藏。可在「設定 - 聊天」中恢復。";
+"qll_ai_tools_are_off" = "AI 工具已關閉。";
+"qll_ai_tools_turn_on" = "開啟";

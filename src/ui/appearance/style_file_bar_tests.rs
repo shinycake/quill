@@ -112,7 +112,8 @@ fn the_example_s_bars_are_drawn_on_both_bases(cx: &mut TestAppContext) {
         );
         assert_eq!(bounds(vcx, "pinned-bar-close").size.width, px(40.));
 
-        // Attach, the field, emoji, then the microphone.
+        // Attach, the field, emoji, the place of the AI button, then the
+        // microphone.
         let block = bounds(vcx, "composer-file-drop");
         let line = if base == "classic" { 1. } else { 0. };
         close(block.size.height, 46. + line);
@@ -124,7 +125,10 @@ fn the_example_s_bars_are_drawn_on_both_bases(cx: &mut TestAppContext) {
         }
         close(attach.left() - block.left(), 2.);
         close(block.right() - send.right(), 2.);
-        close(send.left() - emoji.left(), 44.);
+        let ai = vcx.debug_bounds("composer-ai-place").expect("its place");
+        close(ai.size.width, 44.);
+        close(ai.left() - emoji.left(), 42.);
+        close(send.left() - emoji.left(), 88.);
         assert!(!drawn(vcx, "composer-format-menu"));
 
         // The strip of folders.

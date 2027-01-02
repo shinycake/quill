@@ -33,6 +33,7 @@ pub enum Page {
     Calls,
     Power,
     Language,
+    Dictation,
     Shortcuts,
     System,
     Telegram,
@@ -42,7 +43,7 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Page; 19] = [
+    pub const ALL: [Page; 20] = [
         Page::Account,
         Page::Notifications,
         Page::Privacy,
@@ -56,6 +57,7 @@ impl Page {
         Page::Calls,
         Page::Power,
         Page::Language,
+        Page::Dictation,
         Page::Shortcuts,
         Page::System,
         Page::Telegram,
@@ -80,6 +82,7 @@ impl Page {
             Page::Calls => "calls",
             Page::Power => "power",
             Page::Language => "language",
+            Page::Dictation => "dictation",
             Page::Shortcuts => "shortcuts",
             Page::System => "system",
             Page::Telegram => "telegram",
@@ -109,6 +112,7 @@ impl Page {
             Page::Calls => keys::Q_SETTINGS_PAGE_CALLS,
             Page::Power => keys::Q_SETTINGS_PAGE_POWER,
             Page::Language => keys::Q_SETTINGS_PAGE_LANGUAGE,
+            Page::Dictation => keys::SETTINGS_DICTATION,
             Page::Shortcuts => keys::Q_SETTINGS_PAGE_SHORTCUTS,
             Page::System => keys::Q_SETTINGS_PAGE_SYSTEM,
             Page::Telegram => keys::Q_SETTINGS_PAGE_TELEGRAM,

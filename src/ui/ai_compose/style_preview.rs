@@ -11,6 +11,7 @@ use crate::ui::ai_compose_state::{AiStylePreview, PreviewStage};
 use crate::ui::app::QuillApp;
 use crate::ui::message_text::rich_text_line;
 use crate::ui::shell::{DialogKind, QuillShell, scrollable_dialog_content};
+use crate::ui::status_note::{NoteClick, StatusNote};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
 use gpui_kit::component::checkbox::Checkbox;
@@ -58,6 +59,16 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !quill::ai_compose::prefs::tools_on() {
+            self.set_note(StatusNote::info(tr(keys::Q_AI_TOOLS_ARE_OFF)).with_click(
+                NoteClick::AiToolsOn {
+                    action_label: tr(keys::Q_AI_TOOLS_TURN_ON),
+                    style: Some(name),
+                },
+            ));
+            cx.notify();
+            return;
+        }
         let sent = match self.window_client_mut() {
             Some(live) => live.driver.search_text_composition_style(&name).ok(),
             // A screenshot demo answers through its session, to a request of
@@ -78,6 +89,13 @@ impl QuillApp {
         });
         self.open_box(DialogKind::AiStylePreview);
         cx.notify();
+    }
+
+    /// [`Self::open_ai_style_preview`] from where there is no window at hand.
+    pub(in crate::ui) fn open_ai_style_soon(&mut self, name: String, cx: &mut Context<Self>) {
+        self.in_own_window(cx, move |this, window, cx| {
+            this.open_ai_style_preview(name, window, cx);
+        });
     }
 
     /// Add Style: sent once, the button waits for that request's answer.

@@ -266,7 +266,18 @@ pub(super) enum DraftLoad {
         before: Option<ShownDraft>,
         /// The slot that asked: the restore runs only while it is open.
         slot: Option<(ChatId, DraftTopic)>,
+        holds: FieldHolds,
     },
+}
+
+/// What the field holds until the restore fills it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FieldHolds {
+    /// A draft, of this slot or the one before.
+    Draft,
+    /// A text that went out without the window, which alone can empty the
+    /// field: it is no draft.
+    Leftover,
 }
 
 impl DraftLoad {
@@ -295,7 +306,38 @@ impl DraftLoad {
             Self::Restoring { before, .. } => before,
             Self::Unshown => None,
         };
-        *self = Self::Restoring { before, slot };
+        *self = Self::Restoring {
+            before,
+            slot,
+            holds: FieldHolds::Draft,
+        };
+    }
+
+    /// The same, for a field whose text was just sent.
+    pub(super) fn request_restore_after_send(&mut self, slot: Option<(ChatId, DraftTopic)>) {
+        self.request_restore(slot);
+        if let Self::Restoring { holds, .. } = self {
+            *holds = FieldHolds::Leftover;
+        }
+    }
+
+    /// The field gets another text: what was sent is no longer in it, and
+    /// the next frame has nothing to empty.
+    pub(super) fn field_filled(&mut self) {
+        if let Self::Restoring {
+            before,
+            holds: FieldHolds::Leftover,
+            ..
+        } = self
+        {
+            let before = before.take();
+            self.set_shown(before);
+        }
+    }
+
+    /// The field still holds what `open` sent.
+    pub(super) fn holds_sent(&self, open: Option<(ChatId, DraftTopic)>) -> bool {
+        matches!(self, Self::Restoring { slot, holds: FieldHolds::Leftover, .. } if *slot == open)
     }
 
     /// Run a requested restore once: the request is spent, what was shown
@@ -304,7 +346,7 @@ impl DraftLoad {
     /// gone).
     pub(super) fn take_restore(&mut self, open: Option<(ChatId, DraftTopic)>) -> bool {
         match std::mem::take(self) {
-            Self::Restoring { before, slot } => {
+            Self::Restoring { before, slot, .. } => {
                 self.set_shown(before);
                 slot == open
             }

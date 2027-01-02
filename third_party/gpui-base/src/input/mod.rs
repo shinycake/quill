@@ -31,6 +31,8 @@ mod cursor;
 mod decorations;
 #[path = "editor/diagnostics.rs"]
 mod diagnostics;
+#[path = "base/dictated.rs"]
+mod dictated;
 #[path = "editor/display_map/mod.rs"]
 mod display_map;
 mod editor;
@@ -49,6 +51,7 @@ mod input;
 mod text_spans;
 #[path = "base/token_presentation.rs"]
 mod token_presentation;
+pub use dictated::{DictatedWrite, UNSETTLED_TAG};
 pub use inline_tokens::{InlineToken, InlineTokenError, InlineTokenSpan, InputContent};
 pub use text_spans::{TextSpan, TextSpanStyle, TextSpanStyler};
 pub(crate) use token_presentation::InlineTokenPresentation;

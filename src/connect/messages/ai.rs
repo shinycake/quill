@@ -42,7 +42,7 @@ impl<S: JsonSender> ConnectDriver<S> {
     /// other four get the same refusal — sending draft text to a
     /// server-side AI model would break secret-chat privacy.
     pub(super) fn ai_compose_guard(&self, chat_id: ChatId) -> Result<(), ConnectSendError> {
-        if !self.chats_path_active() {
+        if !self.chats_path_active() || !crate::ai_compose::prefs::tools_on() {
             return Err(ConnectSendError::InvalidRequest);
         }
         let is_secret = self

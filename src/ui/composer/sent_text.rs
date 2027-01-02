@@ -236,6 +236,9 @@ impl QuillApp {
             // cancelling the edit puts it back in the field.
             return;
         }
+        // A Send that waits for a dictation's last words does not take the
+        // refused text along.
+        self.send_waiting_words_in(window, cx);
         // The refused text goes back in front of anything typed since, so
         // neither is lost.
         let typed = self.composer_markup(cx);

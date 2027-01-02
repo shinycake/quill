@@ -5,11 +5,13 @@ use super::document::disc_colors;
 use super::file_look;
 use super::scrubber::waveform_canvas;
 use super::*;
+use crate::ui::dictation::{DeviceRow, DeviceTranscriptView};
 use crate::ui::history::time_corner::{CornerRoom, spacer};
 use crate::ui::playback_state::SeekSite;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::spinner::Spinner;
 use quill::ai_compose::AiBoxError;
+use quill::dictation::transcript::NoText;
 use quill::lang::{keys, tr, tr_with};
 use quill::state::{TranscriptFixStage, TranscriptView};
 
@@ -33,9 +35,15 @@ pub(in crate::ui) fn transcription_row(
     inline_button: bool,
     // The transcript was closed again.
     closed: bool,
+    // This device recognizes it, not the server.
+    mut device: Option<&mut DeviceRow>,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     let row = message_id.0 as u64;
+    // What it was heard in stands beside what can be done with the text.
+    let language = (device.as_deref_mut())
+        .map(|row| std::mem::take(&mut row.language))
+        .unwrap_or_default();
     if closed && matches!(transcription, Some(SpeechRecognition::Text { .. })) {
         if inline_button {
             return div().into_any_element();
@@ -88,83 +96,56 @@ pub(in crate::ui) fn transcription_row(
             })
             .into_any_element(),
         Some(SpeechRecognition::Text { text }) => {
-            if is_secret {
-                return div()
-                    .text_sm()
-                    .child(format!("“{text}”"))
-                    .into_any_element();
+            if is_secret || !quill::ai_compose::prefs::tools_on() {
+                return transcript(transcript_text(text), None, language);
             }
             match transcript_fix {
                 None => {
                     let original = text.clone();
-                    div()
-                        .w_full()
+                    let clean_up = div()
+                        .id(("transcript-ai-fix", row))
+                        .debug_selector(move || format!("transcript-ai-fix-{row}"))
                         .min_w_0()
                         .flex()
-                        .flex_col()
-                        .items_start()
+                        .items_center()
                         .gap_1()
-                        .child(div().text_sm().child(format!("“{text}”")))
+                        .cursor_pointer()
+                        .role(gpui_kit::Role::Button)
+                        .aria_label(tr(keys::Q_AI_COMPOSE_SPEECH_CLEANUP))
+                        .tab_index(0)
+                        .text_xs()
+                        .font_medium()
+                        .text_color(accent)
+                        .hover(|style| style.underline())
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.request_transcript_ai_fix(
+                                chat_id,
+                                message_id,
+                                original.clone(),
+                                cx,
+                            );
+                        }))
                         .child(
-                            div()
-                                .id(("transcript-ai-fix", row))
-                                .debug_selector(move || format!("transcript-ai-fix-{row}"))
-                                .w_full()
-                                .min_w_0()
-                                .flex()
-                                .items_center()
-                                .gap_1()
-                                .cursor_pointer()
-                                .role(gpui_kit::Role::Button)
-                                .aria_label(tr(keys::Q_AI_COMPOSE_SPEECH_CLEANUP))
-                                .tab_index(0)
-                                .text_xs()
-                                .font_medium()
-                                .text_color(accent)
-                                .hover(|style| style.underline())
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.request_transcript_ai_fix(
-                                        chat_id,
-                                        message_id,
-                                        original.clone(),
-                                        cx,
-                                    );
-                                }))
-                                .child(
-                                    div().flex_none().child(
-                                        Icon::new(IconName::Sparkles)
-                                            .size(px(12.))
-                                            .text_color(accent),
-                                    ),
-                                )
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .child(tr(keys::Q_AI_COMPOSE_SPEECH_CLEANUP)),
-                                ),
+                            Icon::new(IconName::Sparkles)
+                                .size(px(12.))
+                                .text_color(accent),
                         )
-                        .into_any_element()
+                        .child(div().min_w_0().child(tr(keys::Q_AI_COMPOSE_SPEECH_CLEANUP)))
+                        .into_any_element();
+                    transcript(transcript_text(text), Some(clean_up), language)
                 }
-                Some(TranscriptFixStage::Fixing { original, .. }) => div()
-                    .w_full()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .items_start()
-                    .gap_1()
-                    .child(div().text_sm().child(format!("“{original}”")))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_1p5()
-                            .text_xs()
-                            .opacity(0.75)
-                            .child(Spinner::new().xsmall().color(accent))
-                            .child(tr(keys::Q_AI_COMPOSE_SPEECH_CLEANING)),
-                    )
-                    .into_any_element(),
+                Some(TranscriptFixStage::Fixing { original, .. }) => {
+                    let working = div()
+                        .flex()
+                        .items_center()
+                        .gap_1p5()
+                        .text_xs()
+                        .opacity(0.75)
+                        .child(Spinner::new().xsmall().color(accent))
+                        .child(tr(keys::Q_AI_COMPOSE_SPEECH_CLEANING))
+                        .into_any_element();
+                    transcript(transcript_text(original), Some(working), language)
+                }
                 Some(TranscriptFixStage::Fixed {
                     original,
                     cleaned,
@@ -174,10 +155,7 @@ pub(in crate::ui) fn transcription_row(
                     let body = match view {
                         TranscriptView::Cleaned => {
                             if entities.is_empty() {
-                                div()
-                                    .text_sm()
-                                    .child(format!("“{cleaned}”"))
-                                    .into_any_element()
+                                transcript_text(cleaned)
                             } else {
                                 let revealed =
                                     crate::ui::message_text::revealed::Revealed::default();
@@ -194,31 +172,19 @@ pub(in crate::ui) fn transcription_row(
                                 )
                             }
                         }
-                        TranscriptView::Original => div()
-                            .text_sm()
-                            .child(format!("“{original}”"))
-                            .into_any_element(),
+                        TranscriptView::Original => transcript_text(original),
                     };
                     let toggle_label = match view {
                         TranscriptView::Cleaned => tr(keys::Q_AI_COMPOSE_SPEECH_SHOW_ORIGINAL),
                         TranscriptView::Original => tr(keys::Q_AI_COMPOSE_SPEECH_SHOW_CLEANED),
                     };
-                    div()
-                        .w_full()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .items_start()
-                        .gap_1()
-                        .child(body)
-                        .child(
-                            inline_link(("transcript-ai-toggle", row), toggle_label, accent)
-                                .debug_selector(move || format!("transcript-ai-toggle-{row}"))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.toggle_transcript_ai_view(chat_id, message_id, cx);
-                                })),
-                        )
-                        .into_any_element()
+                    let toggle = inline_link(("transcript-ai-toggle", row), toggle_label, accent)
+                        .debug_selector(move || format!("transcript-ai-toggle-{row}"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.toggle_transcript_ai_view(chat_id, message_id, cx);
+                        }))
+                        .into_any_element();
+                    transcript(body, Some(toggle), language)
                 }
                 Some(TranscriptFixStage::Failed { original, error }) => {
                     let retry_text = original.clone();
@@ -286,42 +252,98 @@ pub(in crate::ui) fn transcription_row(
                                 )
                                 .into_any_element(),
                         };
-                    div()
-                        .w_full()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .items_start()
-                        .gap_1()
-                        .child(div().text_sm().child(format!("“{original}”")))
-                        .child(notice)
-                        .into_any_element()
+                    transcript(transcript_text(original), Some(notice), language)
                 }
             }
         }
         // A column, so a long error wraps inside the bubble instead of
         // running past its edge.
-        Some(SpeechRecognition::Error { message }) => div()
-            .w_full()
-            .min_w_0()
-            .flex()
-            .flex_col()
-            .items_start()
-            .gap_1()
-            .text_xs()
-            .child(div().w_full().opacity(0.7).child(tr_with(
-                keys::Q_AV_TRANSCRIPTION_FAILED,
-                &[("message", &message.to_string())],
-            )))
-            .child(
-                inline_link(("transcribe-retry", row), tr(keys::Q_AV_RETRY), accent).on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        this.request_transcription(chat_id, message_id, cx);
+        Some(SpeechRecognition::Error { message }) => {
+            let failed = device.as_deref().and_then(|row| match row.so_far {
+                DeviceTranscriptView::Failed(why) => Some(why),
+                DeviceTranscriptView::Still | DeviceTranscriptView::Working => None,
+            });
+            div()
+                .w_full()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap_1()
+                .text_xs()
+                .child(div().w_full().opacity(0.7).child(match failed {
+                    Some(why) => no_text_note(why).to_owned(),
+                    None => tr_with(
+                        keys::Q_AV_TRANSCRIPTION_FAILED,
+                        &[("message", &message.to_string())],
+                    ),
+                }))
+                .child(under_transcript(
+                    failed.is_none_or(NoText::may_retry).then(|| {
+                        inline_link(("transcribe-retry", row), tr(keys::Q_AV_RETRY), accent)
+                            .debug_selector(move || format!("transcribe-retry-{row}"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.request_transcription(chat_id, message_id, cx);
+                            }))
+                            .into_any_element()
                     }),
-                ),
-            )
-            .into_any_element(),
+                    language,
+                ))
+                .into_any_element()
+        }
     }
+}
+
+/// The words of a voice message, at the edge their direction begins at, as
+/// an ordinary message's text.
+fn transcript_text(text: &str) -> AnyElement {
+    div()
+        .w_full()
+        .min_w_0()
+        .text_sm()
+        .when(quill::text::is_rtl_text(text), |this| this.text_right())
+        .child(format!("“{text}”"))
+        .into_any_element()
+}
+
+fn transcript(
+    text: AnyElement,
+    action: Option<AnyElement>,
+    language: Vec<AnyElement>,
+) -> AnyElement {
+    div()
+        .w_full()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(text)
+        .child(under_transcript(action, language))
+        .into_any_element()
+}
+
+/// One row under a transcript, which wraps only when it must: what can be
+/// done with the text, and what it was heard in.
+fn under_transcript(action: Option<AnyElement>, language: Vec<AnyElement>) -> Div {
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap_x_1()
+        // A language alone stands under the text, past its button's padding.
+        .when(action.is_none(), |row| row.ml(px(-4.)))
+        .children(action)
+        .children(language)
+}
+
+/// Why this device made no text of a voice message.
+fn no_text_note(why: NoText) -> &'static str {
+    tr(match why {
+        NoText::TooLong => keys::AUDIO_TRANSCRIBE_LONG,
+        NoText::NoWords => keys::Q_DICTATION_NOTHING,
+        NoText::NoFile => keys::Q_AV_VOICE_NOT_DOWNLOADED,
+        NoText::Broken => keys::Q_AV_VOICE_NOT_TRANSCRIBED,
+    })
 }
 
 /// Telegram Desktop's transcribe button (`historyTranscribeSize`,
@@ -335,23 +357,29 @@ pub(in crate::ui) fn transcribe_button_width() -> i32 {
     (TRANSCRIBE_SIZE.0 + TRANSCRIBE_SKIP) as i32
 }
 
-/// Offers `recognizeSpeech` for a voice note; spins while TDLib works.
+/// Offers the text of a voice note; spins while it is made.
+#[allow(clippy::too_many_arguments)]
 fn transcribe_button(
     chat_id: ChatId,
     message_id: MessageId,
     pending: bool,
     // The note has its text: whether it is hidden now.
     text_hidden: Option<bool>,
+    device: Option<&DeviceRow>,
     outgoing: bool,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     // What the press does, for the tooltip and the screen reader.
+    let stops = device.is_some_and(|row| row.so_far == DeviceTranscriptView::Working);
     let label = tr(match text_hidden {
+        None if stops => keys::Q_AV_STOP_TRANSCRIBING,
         None => keys::Q_AV_TRANSCRIBE,
         Some(true) => keys::Q_AV_SHOW_TRANSCRIPT,
         Some(false) => keys::Q_AV_HIDE_TRANSCRIPT,
     });
     let hint = match text_hidden {
+        None if stops => label,
+        None if device.is_some() => tr(keys::Q_AV_TRANSCRIBE_ON_DEVICE),
         None => tr(keys::Q_AV_SEND_SPEECH_RECOGNITION_REQUEST_TO),
         Some(_) => label,
     };
@@ -384,14 +412,16 @@ fn transcribe_button(
             )
         })
         .when(!pending, |this| {
+            this.child(
+                Icon::new(gpui_kit::assets::IconName::Captions)
+                    .size(px(16.))
+                    .text_color(accent),
+            )
+        })
+        .when(!pending || stops, |this| {
             this.tab_index(0)
                 .cursor_pointer()
                 .hover(|style| style.opacity(0.8))
-                .child(
-                    Icon::new(gpui_kit::assets::IconName::Captions)
-                        .size(px(16.))
-                        .text_color(accent),
-                )
                 .tooltip(move |window, cx| {
                     gpui_kit::component::tooltip::Tooltip::new(hint).build(window, cx)
                 })
@@ -443,10 +473,12 @@ pub(in crate::ui) fn voice_note_row(
     chat_id: ChatId,
     message_id: MessageId,
     outgoing: bool,
-    is_secret: bool,
+    // No transcription is offered for it.
+    untranscribed: bool,
     note: &quill::telegram::envelope::VoiceNoteContent,
     transcript_fix: Option<&TranscriptFixStage>,
     transcript_closed: bool,
+    mut device: Option<DeviceRow>,
     files: &quill::state::FileMap,
     downloading: &quill::state::DownloadIntents,
     seek: &SeekBarView,
@@ -517,8 +549,11 @@ pub(in crate::ui) fn voice_note_row(
         FontWeight::NORMAL,
         0,
     );
-    // The button stays on a transcribed note: it closes the text.
-    let offer = !is_secret && !matches!(note.transcription, Some(SpeechRecognition::Error { .. }));
+    // The button stays on a transcribed note: it closes the text. Telegram
+    // Desktop has none in a secret chat and on a message that destroys
+    // itself, whoever would do it.
+    let offer =
+        !untranscribed && !matches!(note.transcription, Some(SpeechRecognition::Error { .. }));
     let pending = matches!(note.transcription, Some(SpeechRecognition::Pending { .. }));
     let width = crate::ui::history::bubble_width::voice_row_width(
         status_width,
@@ -620,6 +655,7 @@ pub(in crate::ui) fn voice_note_row(
                         pending,
                         matches!(note.transcription, Some(SpeechRecognition::Text { .. }))
                             .then_some(transcript_closed),
+                        device.as_ref(),
                         outgoing,
                         cx,
                     );
@@ -644,10 +680,11 @@ pub(in crate::ui) fn voice_note_row(
             message_id,
             &note.transcription,
             transcript_fix,
-            is_secret,
+            untranscribed,
             accent,
             true,
             transcript_closed,
+            device.as_mut(),
             cx,
         ))
         .into_any_element()

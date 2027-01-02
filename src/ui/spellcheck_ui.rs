@@ -403,6 +403,14 @@ impl QuillApp {
         // Cut / Copy / Paste / Paste as Plain Text / Select All, then the
         // Formatting submenu with its shortcuts (tdesktop's field menu).
         let menu = Self::unicode_control_menu(edit_menu_items(menu, has_selection, true));
+        let menu = if app.ai_tools_here() && !input.value().trim().is_empty() {
+            menu.separator().menu(
+                tr(keys::AI_COMPOSE_REWRITE_WITH_AI),
+                Box::new(crate::ui::actions::RewriteWithAi),
+            )
+        } else {
+            menu
+        };
         let in_code_block = if app.chat_ui.rich.editor_open() {
             quill::code_language::fence_at(&input.value(), caret).is_some()
         } else {
@@ -513,6 +521,8 @@ impl QuillApp {
             })
             .map(|span| span.range())
             .collect();
+        // Dictated words that may still change are marked once they settled.
+        let changing = input.unsettled();
         let style = HighlightStyle {
             underline: Some(UnderlineStyle {
                 color: Some(danger().into()),
@@ -527,7 +537,10 @@ impl QuillApp {
             .found
             .iter()
             .filter(|m| text.get(m.range()) == Some(m.word.as_str()))
-            .filter(|m| !skip.iter().any(|r| r.start < m.end && m.start < r.end))
+            .filter(|m| {
+                let mut out = skip.iter().chain(changing);
+                !out.any(|r| r.start < m.end && m.start < r.end)
+            })
             .map(|m| TextDecoration::new(m.range(), style))
             .collect()
     }

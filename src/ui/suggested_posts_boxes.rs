@@ -201,6 +201,11 @@ impl QuillApp {
                     (None, SuggestMode::New) => BarKind::New,
                     (None, SuggestMode::Change | SuggestMode::Publish) => return,
                 };
+                if old.is_none() {
+                    // A Send that waits for a dictation's last words was
+                    // pressed for an ordinary message.
+                    self.send_waiting_words(cx);
+                }
                 self.set_suggest_bar(chat_id, Some(SuggestBar { terms, kind }), cx);
             }
             SuggestTarget::Offer {

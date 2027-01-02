@@ -394,3 +394,8 @@
 "qll_av_the_voice_encoder_stopped" = "The voice encoder stopped.";
 "qll_av_video_message_speed" = "Video message speed {speed_label}";
 "qll_av_video_message_speed_tip" = "Change speed (right-click for more speeds)";
+"lng_audio_transcribe_long" = "This voice message is too long.";
+"qll_av_transcribe_on_device" = "Turn into text on this device";
+"qll_av_stop_transcribing" = "Stop transcribing";
+"qll_av_voice_not_downloaded" = "The voice message could not be downloaded.";
+"qll_av_voice_not_transcribed" = "This voice message could not be transcribed.";

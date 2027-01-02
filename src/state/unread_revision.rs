@@ -253,6 +253,7 @@ fn feeds_unread_media(payload: &MediaPayload) -> bool {
         MediaPayload::UpdateFileDownloads { .. }
         | MediaPayload::UpdateFileAddedToDownloads(..)
         | MediaPayload::FoundFileDownloads(..)
+        | MediaPayload::SpeechModels(..)
         | MediaPayload::UpdateFileRemovedFromDownloads { .. }
         | MediaPayload::UpdateFile(..)
         | MediaPayload::File(..)
