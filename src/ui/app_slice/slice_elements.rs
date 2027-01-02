@@ -131,9 +131,15 @@ impl Element for MeasureHeight {
     ) -> Self::PrepaintState {
         let height = bounds.size.height.ceil();
         if self.height.replace(height) != height {
-            for id in &self.redraw {
-                cx.notify(*id);
-            }
+            // After this frame: a view notified while the window draws marks
+            // no new frame, and a window in the background gets none by
+            // itself, so the taller composer stayed over the history.
+            let redraw = self.redraw.clone();
+            cx.defer(move |cx| {
+                for id in redraw {
+                    cx.notify(id);
+                }
+            });
         }
         self.child.prepaint(window, cx);
     }
