@@ -47,7 +47,7 @@ fn a_download_is_unpacked_and_found_again() {
     let installed = install(&folder, &offer, &from).unwrap();
     assert_eq!(fs::read(folder.join(&installed.name)).unwrap(), PAYLOAD);
     assert_eq!(installed.size, PAYLOAD.len() as u64);
-    assert_eq!(scan(&folder), [installed.clone()]);
+    assert_eq!(scan(&folder), std::slice::from_ref(&installed));
     // What the engine checks before it loads the file.
     let checked = crate::dictation::engine::CheckedFile {
         path: folder.join(&installed.name),
@@ -97,7 +97,7 @@ fn what_a_broken_off_install_left_is_cleared() {
     fs::write(folder.join("speech-3.json"), b"no model").unwrap();
     fs::write(folder.join("speech-4.model"), b"bad note").unwrap();
     fs::write(folder.join("speech-4.json"), b"{").unwrap();
-    assert_eq!(scan(&folder), [installed.clone()]);
+    assert_eq!(scan(&folder), std::slice::from_ref(&installed));
     let note = installed.name.replace(".model", ".json");
     assert_eq!(
         names(&folder),
@@ -122,7 +122,7 @@ fn a_full_disk_is_told_from_a_damaged_file() {
             Ok(())
         }
     }
-    assert_eq!(copy(&mut PAYLOAD, &mut Full), Err(StoreError::NoSpace));
+    assert_eq!(copy(&mut { PAYLOAD }, &mut Full), Err(StoreError::NoSpace));
     let (_, _, offer) = download(&gzip(PAYLOAD));
     assert!(has_room(None, &[&offer]), "unknown room is tried");
     assert!(!has_room(Some(SPARE), &[&offer]));

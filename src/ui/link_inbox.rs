@@ -353,8 +353,12 @@ pub fn attach_main_window(
     window.on_window_should_close(cx, {
         let view = view.downgrade();
         move |window, cx| {
-            view.update(cx, |this, cx| this.close_main_window(window, cx))
-                .unwrap_or(true)
+            view.update(cx, |this, cx| {
+                let main = this.windows.main();
+                this.in_window_scope(main, cx, |this, cx| this.close_main_window(window, cx))
+                    .unwrap_or(true)
+            })
+            .unwrap_or(true)
         }
     });
 }
@@ -543,16 +547,19 @@ impl super::QuillApp {
             CloseOutcome::Away(WindowAway::Hide) => {
                 hide_main_window(window, cx);
                 self.main_window_media_left();
+                self.stop_dictation(cx);
                 false
             }
             CloseOutcome::Away(WindowAway::Park) => {
                 begin_parking(cx);
                 self.main_window_media_left();
+                self.stop_dictation(cx);
                 true
             }
             CloseOutcome::Away(WindowAway::Minimize) => {
                 window.minimize_window();
                 self.main_window_media_left();
+                self.stop_dictation(cx);
                 false
             }
         }

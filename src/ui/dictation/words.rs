@@ -419,10 +419,10 @@ impl QuillApp {
             self.set_note(StatusNote::error(tr(keys::Q_DICTATION_BROKE)));
             self.stop_dictation(cx);
         }
-        if output.known != KnownBy::Start {
-            if let Some(chat) = self.open_chat_id() {
-                self.remember_dictation_language(account, chat, &output.language);
-            }
+        if output.known != KnownBy::Start
+            && let Some(chat) = self.open_chat_id()
+        {
+            self.remember_dictation_language(account, chat, &output.language);
         }
         cx.notify();
     }

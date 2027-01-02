@@ -158,6 +158,15 @@ impl QuillApp {
         slot.as_mut().map(|held| &mut held.spoken)
     }
 
+    /// `account` left: what was read of its languages goes too, or the next
+    /// one under its key would begin with them.
+    pub(in crate::ui) fn forget_dictated_languages(&mut self, account: &AccountKey) {
+        self.preferences
+            .dictation
+            .spoken
+            .take_if(|held| held.account == *account);
+    }
+
     /// The language last dictated in `chat`, once [`Self::spoken_by`] read
     /// the account's.
     pub(super) fn spoken_in(&self, account: AccountId, chat: ChatId) -> Option<String> {

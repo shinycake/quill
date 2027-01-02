@@ -11,8 +11,9 @@ repository are not copied. Commit `0b9d59e` added the files as published, so
 
 `rustfmt.toml` is new: it keeps `cargo fmt --all` off the sources. `Cargo.toml` no longer asks for a static library or sets a release
 profile (Cargo ignores a dependency's profile and warns about it), is marked
-`publish = false`, and allows the one unused field. The sources are
-unmodified.
+`publish = false`, allows the one unused field, and keeps clippy's style,
+complexity, suspicious and perf lints off the sources; its correctness lints
+apply. The sources are unmodified.
 
 ## Updating
 

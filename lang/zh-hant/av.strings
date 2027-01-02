@@ -288,7 +288,6 @@
 "qll_av_the_voice_encoder_stopped" = "語音編碼器停掉了。";
 "qll_av_video_message_speed" = "視訊訊息速度 {speed_label}";
 "qll_av_video_message_speed_tip" = "調整速度（按右鍵還有更多速度）";
-"lng_audio_transcribe_long" = "該語音訊息太長。";
 "qll_av_transcribe_on_device" = "在此裝置上轉成文字";
 "qll_av_stop_transcribing" = "停止轉成文字";
 "qll_av_voice_not_downloaded" = "無法下載這則語音訊息。";

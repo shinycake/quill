@@ -76,6 +76,27 @@ impl QuillApp {
         cx.notify();
     }
 
+    /// Once per frame of this window: a refusal it shows is checked again
+    /// whenever the window comes back to the front.
+    pub(super) fn mic_notice_upkeep(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.chat_ui.mic_notice.is_some_and(MicNotice::is_refusal) {
+            self.chat_ui.mic_return = None;
+            return;
+        }
+        if self.chat_ui.mic_return.is_some() {
+            return;
+        }
+        let here = self.windows.here();
+        self.chat_ui.mic_return = Some(cx.observe_window_activation(
+            window,
+            move |this, window, cx| {
+                if window.is_window_active() {
+                    this.in_window_scope(here, cx, |this, cx| this.recheck_mic_access(cx));
+                }
+            },
+        ));
+    }
+
     /// The window came to the front: the person may have given access in the
     /// system's settings.
     pub(super) fn recheck_mic_access(&mut self, cx: &mut Context<Self>) {

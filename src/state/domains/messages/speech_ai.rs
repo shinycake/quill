@@ -387,6 +387,22 @@ impl AiComposeState {
     }
 }
 
+impl AiComposeState {
+    /// The clean-up of this transcript is not wanted any more.
+    pub(crate) fn drop_transcript_fix(&mut self, message: ChatMessage) {
+        self.transcript_fixes.remove(&message);
+        self.transcript_revision = self.transcript_revision.wrapping_add(1);
+    }
+
+    /// AI tools were switched: no clean-up on its way is waited for, and the
+    /// rows are drawn anew.
+    pub fn forget_asked_transcript_fixes(&mut self) {
+        self.transcript_fixes
+            .retain(|_, stage| !matches!(stage, TranscriptFixStage::Fixing { .. }));
+        self.transcript_revision = self.transcript_revision.wrapping_add(1);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -514,21 +530,5 @@ mod tests {
         });
         state.forget_transcript_fix_if_text_changed(chat, msg, &changed, None);
         assert!(state.transcript_fix(chat, msg).is_none());
-    }
-}
-
-impl AiComposeState {
-    /// The clean-up of this transcript is not wanted any more.
-    pub(crate) fn drop_transcript_fix(&mut self, message: ChatMessage) {
-        self.transcript_fixes.remove(&message);
-        self.transcript_revision = self.transcript_revision.wrapping_add(1);
-    }
-
-    /// AI tools were switched: no clean-up on its way is waited for, and the
-    /// rows are drawn anew.
-    pub fn forget_asked_transcript_fixes(&mut self) {
-        self.transcript_fixes
-            .retain(|_, stage| !matches!(stage, TranscriptFixStage::Fixing { .. }));
-        self.transcript_revision = self.transcript_revision.wrapping_add(1);
     }
 }

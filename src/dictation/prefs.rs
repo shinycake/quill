@@ -89,6 +89,19 @@ impl Spoken {
         crate::settings::save_json_prefs(paths, SPOKEN_FILE, self);
     }
 
+    /// The account left: what it spoke goes. An empty list behind any write
+    /// still waiting, so nothing older lands after it.
+    pub fn forget(paths: &AccountPaths) {
+        if Self::is_kept(paths) {
+            Self::default().save(paths);
+        }
+    }
+
+    /// Whether anything is kept in `paths`.
+    pub fn is_kept(paths: &AccountPaths) -> bool {
+        Self::load(paths) != Self::default()
+    }
+
     /// `base` was surely spoken, or picked, in `chat`. `false` when that is
     /// nothing new.
     pub fn note(&mut self, chat: i64, base: &str) -> bool {

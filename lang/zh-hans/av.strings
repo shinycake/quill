@@ -288,7 +288,6 @@
 "qll_av_the_voice_encoder_stopped" = "语音编码器停了。";
 "qll_av_video_message_speed" = "视频消息速度 {speed_label}";
 "qll_av_video_message_speed_tip" = "改速度（右键看更多档）";
-"lng_audio_transcribe_long" = "语音消息过长";
 "qll_av_transcribe_on_device" = "在此设备上转成文字";
 "qll_av_stop_transcribing" = "停止转成文字";
 "qll_av_voice_not_downloaded" = "无法下载这条语音消息。";

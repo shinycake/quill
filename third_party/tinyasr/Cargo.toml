@@ -23,3 +23,11 @@ c-api = []
 # QUILL: a field only the C API reads.
 [lints.rust]
 dead_code = "allow"
+
+# QUILL: the sources stay as published, so how they are written is not
+# linted (as in the other vendored crates); what is wrong still is.
+[lints.clippy]
+style = { level = "allow", priority = -1 }
+complexity = { level = "allow", priority = -1 }
+suspicious = { level = "allow", priority = -1 }
+perf = { level = "allow", priority = -1 }

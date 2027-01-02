@@ -74,10 +74,6 @@ impl ChatWindowView {
                     // The battery probe rests while no window is in front.
                     quill::wake::BATTERY.poke();
                     quill::wake::STYLE_FILE.poke();
-                    let key = this.key;
-                    let _ = this.owner.update(cx, |app, cx| {
-                        app.in_window_scope(key, cx, |app, cx| app.recheck_mic_access(cx))
-                    });
                 }
                 glyph_sweep::window_activation(
                     window.window_handle().window_id(),

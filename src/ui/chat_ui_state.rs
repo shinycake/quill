@@ -138,6 +138,8 @@ pub(crate) struct ChatUi {
     pub(super) dictation_setup: Option<super::dictation::setup::Setup>,
     /// Why this chat could not use the microphone (`ui/mic_notice.rs`).
     pub(super) mic_notice: Option<super::mic_notice::MicNotice>,
+    /// Looks again when the window of a refusal comes to the front.
+    pub(super) mic_return: Option<gpui_kit::Subscription>,
     /// Messages of this chat whose fact-check block is expanded (tdesktop
     /// `Factcheck::expanded`, held by the view's own message element): each
     /// window has its own, and a chat change starts them collapsed.

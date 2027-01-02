@@ -3,17 +3,10 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::worker::AudioTap;
-use crate::clock::SystemTime;
 use crate::locks::LockExt;
 use crate::voice::MicFault;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
-
-/// Samples this far apart were not heard by a computer that was awake.
-const SLEPT: Duration = Duration::from_secs(5);
-/// A microphone that was let go can deliver nothing instead of an error.
-const SILENT: Duration = Duration::from_secs(3);
 
 /// Why the microphone stopped by itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,7 +44,14 @@ impl FieldMic {
     /// it off the UI thread.
     #[cfg(all(feature = "ui", not(target_arch = "wasm32")))]
     pub fn open(mut tap: AudioTap) -> Result<Self, MicFault> {
+        use crate::clock::SystemTime;
         use std::sync::mpsc::RecvTimeoutError;
+        use std::time::Duration;
+
+        /// Samples this far apart were not heard by a computer that was awake.
+        const SLEPT: Duration = Duration::from_secs(5);
+        /// A microphone that was let go can deliver nothing instead of an error.
+        const SILENT: Duration = Duration::from_secs(3);
 
         let heard = Arc::new(Heard::default());
         let (sender, receiver) = std::sync::mpsc::channel::<Vec<f32>>();

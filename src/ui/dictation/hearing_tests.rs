@@ -366,6 +366,22 @@ fn signing_out_ends_it(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_log_out_forgets_the_languages_spoken(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    let (account, key) = rig.look(|app| {
+        let session = app.main_session().expect("signed in");
+        (session.id, session.account.clone())
+    });
+    rig.act(|app, _, _| app.remember_dictation_language(account, GROUP, "uk"));
+    rig.act(|app, _, _| app.forget_account_sends(&key));
+    let spoken = rig.act(|app, _, _| {
+        app.spoken_by(account);
+        app.spoken_in(account, GROUP)
+    });
+    assert_eq!(spoken, None);
+}
+
+#[gpui_kit::test]
 fn the_servers_answer_is_never_written_over(cx: &mut TestAppContext) {
     let mut rig = rig(cx);
     rig.voices(&[FIRST]);

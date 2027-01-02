@@ -16,6 +16,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
+/// One at a time: a recognition thread wakes every window of the process,
+/// and a test's scheduler takes no wake-up from another test's thread.
+static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn checked(name: &str) -> CheckedFile {
     let folder = std::env::var_os("QUILL_SPEECH_MODELS").map_or_else(
         || Path::new(env!("CARGO_MANIFEST_DIR")).join("target/speech-models"),
@@ -80,6 +84,9 @@ fn said(name: &str) -> Vec<Output> {
 }
 
 fn dictated(cx: &mut TestAppContext, name: &str) -> (String, String) {
+    let _turn = TURN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let said = said(name);
     let last = said.last().cloned().expect("something was said");
     assert_eq!(last.stage, Stage::Settled);

@@ -63,8 +63,10 @@ fn speech(name: &str) -> Vec<f32> {
     let wav = std::fs::read(path.join(name)).unwrap();
     let data = wav.windows(4).position(|tag| tag == b"data").unwrap() + 8;
     let pcm: Vec<f32> = wav[data..]
-        .chunks_exact(2)
-        .map(|pair| f32::from(i16::from_le_bytes([pair[0], pair[1]])) / 32_768.0)
+        .as_chunks()
+        .0
+        .iter()
+        .map(|pair| f32::from(i16::from_le_bytes(*pair)) / 32_768.0)
         .collect();
     let mut out = Vec::new();
     crate::resample::Resampler::new(16_000, 48_000).process(&pcm, &mut out);

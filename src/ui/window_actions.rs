@@ -277,8 +277,10 @@ pub(super) trait WindowActions: InteractiveElement + Sized {
             });
             true
         });
-        let el = on::<_, MinimizeWindow>(el, o, scope, |_, _, window, _| {
+        let el = on::<_, MinimizeWindow>(el, o, scope, |app, _, window, cx| {
             if !guard::refuse_hard_if_injecting(HardSurface::Window) {
+                // Nobody sees any more that it listens.
+                app.stop_dictation(cx);
                 window.minimize_window();
             }
             true

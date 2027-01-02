@@ -2,6 +2,10 @@
 //! rule that could break.
 use super::*;
 
+fn part<'a>(text: &'a str, range: &std::ops::Range<usize>) -> &'a str {
+    text.get(range.clone()).expect("whole characters")
+}
+
 /// A message field with a caret, without a window.
 struct Field {
     text: String,
@@ -54,7 +58,7 @@ impl Field {
         self.unsettled = writing
             .unsettled
             .iter()
-            .map(|range| self.text[range.clone()].trim().to_owned())
+            .map(|range| part(&self.text, range).trim().to_owned())
             .collect();
         self
     }
@@ -248,13 +252,13 @@ fn the_dictated_part_holds_its_corrections_and_nothing_else() {
     it.hear("one two");
     it.type_in(" and a half").hear("one two three");
     let region = it.words.region(&it.text).expect("it has words");
-    assert_eq!(&it.text[region], "one two and a half three");
+    assert_eq!(part(&it.text, &region), "one two and a half three");
     // Words in two places: the last ones.
     let mut it = Field::new("A. B.|");
     it.hear("one").click(2).hear("one two");
     let region = it.words.region(&it.text).expect("it has words");
     assert_eq!(
-        (&it.text[region], it.text.as_str()),
+        (part(&it.text, &region), it.text.as_str()),
         ("two", "A. two B. one")
     );
 }
@@ -322,7 +326,7 @@ fn nothing_typed_is_ever_lost() {
 fn a_followed_piece_moves_with_the_text_around_it() {
     let text = "one two three";
     let (at, piece) = (4..7, |text: &str, one: &Followed| {
-        text[one.at.clone()].to_owned()
+        part(text, &one.at).to_owned()
     });
     for (new, caret, touched, want) in [
         ("ZZ one two three", 3, false, "two"),

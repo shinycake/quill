@@ -290,7 +290,6 @@
 "qll_av_the_voice_encoder_stopped" = "Кодировщик голоса остановлен.";
 "qll_av_video_message_speed" = "Скорость видеосообщения {speed_label}";
 "qll_av_video_message_speed_tip" = "Изменить скорость (правый клик — другие скорости)";
-"lng_audio_transcribe_long" = "Слишком длинное сообщение.";
 "qll_av_transcribe_on_device" = "Расшифровать на этом устройстве";
 "qll_av_stop_transcribing" = "Остановить расшифровку";
 "qll_av_voice_not_downloaded" = "Не удалось загрузить голосовое сообщение.";

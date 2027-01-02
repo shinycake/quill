@@ -264,6 +264,15 @@ fn another_chat_gets_nothing_and_the_words_stay_in_the_draft(cx: &mut TestAppCon
 }
 
 #[gpui_kit::test]
+fn another_program_in_front_does_not_stop_it(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    rig.dictate();
+    rig.live.vcx.deactivate_window();
+    frames(&mut rig.live.vcx);
+    assert_eq!(rig.state(), Some(WordsShown::Listening));
+}
+
+#[gpui_kit::test]
 fn escape_only_stops_it(cx: &mut TestAppContext) {
     let mut rig = rig(cx);
     rig.set_field("", 0..0);

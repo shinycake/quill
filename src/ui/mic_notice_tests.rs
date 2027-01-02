@@ -147,6 +147,22 @@ fn access_given_in_the_settings_is_noticed_on_the_way_back(cx: &mut TestAppConte
 }
 
 #[gpui_kit::test]
+fn a_refusal_looks_again_when_its_window_comes_to_the_front(cx: &mut TestAppContext) {
+    let (app, mut vcx, _, _) = rig(cx, System::Mac, Access::Denied);
+    press(&app, &mut vcx);
+    frames(&mut vcx);
+    vcx.deactivate_window();
+    app.act(&mut vcx, |app, _| {
+        app.recording.device_os.access = Arc::new(|_| Access::Granted);
+    });
+    frames(&mut vcx);
+    assert!(notice(&app, &vcx).is_some(), "still away");
+    vcx.update(|window, _| window.activate_window());
+    frames(&mut vcx);
+    assert_eq!(notice(&app, &vcx), None);
+}
+
+#[gpui_kit::test]
 fn a_missing_and_a_busy_microphone_are_not_a_refusal(cx: &mut TestAppContext) {
     for (fault, shown) in [
         (MicFault::NoDevice, MicNotice::Missing),

@@ -71,6 +71,7 @@ impl QuillApp {
             self.fetch_ai_style_icons();
         }
         self.ai_apply_in_place_upkeep(window, cx);
+        self.mic_notice_upkeep(window, cx);
         self.live_text_upkeep(window, cx);
         self.words_upkeep(window, cx);
         self.touch_up_upkeep(window, cx);

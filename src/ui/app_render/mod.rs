@@ -263,6 +263,8 @@ impl Render for QuillApp {
                         return;
                     }
                     this.dismiss_menu_bar_if_active(cx);
+                    // Nobody sees any more that it listens.
+                    this.stop_dictation(cx);
                     if quill::tray::minimize_hides_main_window(
                         this.run_in_background(),
                         quill::tray::tray_available(),
