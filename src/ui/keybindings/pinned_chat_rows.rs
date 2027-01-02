@@ -325,7 +325,6 @@ pub(in crate::ui) fn app_menus_with(
 pub fn setup_app_menus(cx: &mut App) {
     #[cfg(target_os = "macos")]
     {
-        cx.on_action(|_: &HideApp, cx| cx.hide());
         cx.on_action(|_: &HideOtherApps, cx| cx.hide_other_apps());
         cx.on_action(|_: &ShowAllApps, cx| cx.unhide_other_apps());
     }

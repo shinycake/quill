@@ -73,9 +73,9 @@ impl QuillApp {
             None,
             [
                 fact(
-                    IconName::Mic,
+                    IconName::Speech,
                     keys::SETTINGS_DICTATION,
-                    keys::DICTATION_ABOUT,
+                    keys::Q_DICTATION_ABOUT,
                     cx,
                 ),
                 fact(
@@ -315,7 +315,8 @@ impl QuillApp {
     ) -> AnyElement {
         let base = row.base.clone();
         let varied = row.codes.len() > 1;
-        let picked = self.preferences.dictation.prefs.variants.get(&base);
+        let variants = self.preferences.dictation.variants();
+        let picked = variants.get(&base);
         let code =
             quill::dictation::catalog::variant(&row.codes, &base, picked.map(String::as_str))
                 .unwrap_or(&base)

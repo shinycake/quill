@@ -9,7 +9,6 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
 use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu, PopupMenuItem};
 use gpui_kit::component::*;
-use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use quill::ai_compose::{ai_button_visible, prefs};
 use quill::clock::Instant;
@@ -52,10 +51,6 @@ impl QuillApp {
         let Some(session) = self.window_session() else {
             return false;
         };
-        // A dictation's "Enhance" opens the same menu: never both.
-        if self.words_shown().is_some() {
-            return false;
-        }
         let text = self.composer.read(cx).value();
         let max = usize::try_from(session.messages.message_text_length_max).unwrap_or(0);
         ai_button_visible(&text, max)
@@ -63,10 +58,15 @@ impl QuillApp {
 
     /// The AI button's place beside the dictation button. It is there while
     /// AI tools are, so the button appearing with the first letter moves
-    /// neither the text nor the caret.
+    /// neither the text nor the caret. A dictation's "Enhance" opens the same
+    /// menu: never both, and the field has the room meanwhile.
     pub(in crate::ui) fn ai_compose_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let since = &self.composer_ui.ai_button_since;
-        if !self.ai_tools_here() || self.recording_active() || self.shown_rich_draft().is_some() {
+        if !self.ai_tools_here()
+            || self.recording_active()
+            || self.shown_rich_draft().is_some()
+            || self.words_shown().is_some()
+        {
             since.set(None);
             return None;
         }
@@ -92,7 +92,6 @@ impl QuillApp {
             self.request_animation_tick(60, cx);
         }
         let sparkle = cx.theme().primary.opacity(sparkle_opacity(elapsed, still));
-        let hint = !prefs::current().tooltip_hidden;
         let menu = self.ai_menu(false, cx);
         let button = crate::ui::chrome::bars::field_button(Button::new("composer-ai"), sizes)
             .ghost()
@@ -117,16 +116,28 @@ impl QuillApp {
                             ))
                         }),
                 )
-                .when(hint, |wrap| wrap.child(Self::ai_hint(cx)))
                 .into_any_element(),
         )
     }
 
-    /// The one-time hint over the button: closed here or gone with the
-    /// first use, for good. It takes no keyboard.
-    fn ai_hint(cx: &mut Context<Self>) -> AnyElement {
+    /// The one-time hint, over the whole message field and its bars and
+    /// never over the text: closed here or gone with the first use, for
+    /// good. It takes no keyboard.
+    pub(in crate::ui) fn ai_hint(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if prefs::current().tooltip_hidden
+            || self.send_box_shown()
+            || !self.ai_tools_here()
+            || self.recording_active()
+            || self.shown_rich_draft().is_some()
+            || self.words_shown().is_some()
+            || !self.ai_compose_button_wanted(cx)
+        {
+            return None;
+        }
         let bubble = hint_bubble("", cx)
-            .mb_1()
+            .id("composer-ai-hint")
+            .debug_selector(|| "composer-ai-hint".into())
+            .occlude()
             .w(px(260.))
             .flex()
             .items_start()
@@ -144,21 +155,16 @@ impl QuillApp {
                         cx.notify();
                     })),
             );
-        // Its lower right corner stands on the button's upper right one.
-        div()
-            .absolute()
-            .top_0()
-            .right_0()
-            .child(
-                deferred(
-                    anchored()
-                        .anchor(Anchor::BottomRight)
-                        .snap_to_window_with_margin(px(8.))
-                        .child(bubble),
-                )
-                .with_priority(1),
-            )
-            .into_any_element()
+        // A gap between it and the line, or the card's edge, over the field.
+        Some(
+            div()
+                .absolute()
+                .right_3()
+                .bottom(relative(1.))
+                .pb_2()
+                .child(crate::ui::anim_layer::occluder(bubble))
+                .into_any_element(),
+        )
     }
 
     /// The attach button, with a rich draft's discard button above it.

@@ -4,6 +4,7 @@ use crate::ui::dictation::tests::{Rig, english};
 use crate::ui::dictation::words::WordsShown;
 use crate::ui::status_note::NoteClick;
 use crate::ui::task_rig_tests::{CHANNEL, GROUP, frames};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::TestAppContext;
 use quill::ai_compose::{TouchUp, prefs};
 use serde_json::{Value, json};
@@ -144,6 +145,59 @@ fn the_original_comes_back_and_a_second_style_starts_from_it(cx: &mut TestAppCon
     rig.act(|app, window, cx| app.restore_touched(window, cx));
     assert_eq!(rig.composer(), "yo");
     rig.look(|app| assert!(app.touch_shown().is_none()));
+}
+
+#[gpui_kit::test]
+fn typing_after_a_rewrite_is_typing(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    rig.write("yo");
+    rig.touch(style("formal"));
+    rig.rewritten("Good day @al");
+    let menu = |rig: &mut Rig| {
+        let app = rig.live.app.clone();
+        app.peek(&rig.live.vcx, |app, cx| app.mention_trigger(cx))
+    };
+    assert_eq!(menu(&mut rig), None, "nobody typed this one");
+    rig.type_in("i");
+    assert_eq!(menu(&mut rig).map(|(_, name)| name).as_deref(), Some("ali"));
+    rig.look(|app| assert!(app.touch_shown().is_some(), "the original can come back"));
+    rig.type_in(" **bold** ");
+    assert_eq!(
+        rig.composer(),
+        "Good day @ali bold ",
+        "the markers became a format"
+    );
+    rig.type_in("@bo");
+    assert_eq!(menu(&mut rig).map(|(_, name)| name).as_deref(), Some("bo"));
+}
+
+#[gpui_kit::test]
+fn an_edit_ends_what_the_field_held_before(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    rig.live.take(
+        json!({"@type": "updateNewMessage", "message": {"@type": "message",
+        "id": 1_048_576, "chat_id": GROUP.0, "is_outgoing": true, "date": 1,
+        "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+        "content": {"@type": "messageText",
+            "text": {"@type": "formattedText", "text": "Old text", "entities": []}}}}),
+    );
+    rig.write("yo");
+    rig.touch(style("formal"));
+    rig.rewritten("Good day");
+    rig.act(|app, window, cx| {
+        let edit = app
+            .main_session()
+            .and_then(|s| s.last_editable_message(GROUP));
+        app.begin_edit(edit.expect("editable"), window, cx);
+    });
+    assert_eq!(rig.composer(), "Old text");
+    rig.look(|app| assert_eq!(app.touch_shown(), None, "nothing to restore into"));
+    rig.touch(style("formal"));
+    rig.rewritten("New text");
+    rig.look(|app| assert!(app.touch_shown().is_some()));
+    rig.act(|app, window, cx| app.clear_edit(window, cx));
+    assert_eq!(rig.composer(), "Good day");
+    rig.look(|app| assert_eq!(app.touch_shown(), None));
 }
 
 #[gpui_kit::test]

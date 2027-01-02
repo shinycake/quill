@@ -29,7 +29,7 @@ fn page_icon(page: Page) -> IconName {
         Page::Calls => IconName::Phone,
         Page::Power => IconName::Gauge,
         Page::Language => IconName::Languages,
-        Page::Dictation => IconName::Mic,
+        Page::Dictation => IconName::Speech,
         Page::Shortcuts => IconName::Keyboard,
         Page::System => IconName::Settings,
         Page::Telegram => IconName::Star,

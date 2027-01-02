@@ -18,7 +18,7 @@ use gpui_base::input::DictatedWrite;
 use gpui_kit::*;
 use quill::ai_compose::TouchUp;
 use quill::dictation::field::FieldWords;
-use quill::dictation::mic::{FieldMic, MicEnd};
+use quill::dictation::mic::{FieldMic, MicEnd, MicState};
 use quill::dictation::worker::{AudioTap, Fault, KnownBy, MAX_SAMPLES, Output, Recognizer, Stage};
 use quill::ids::AccountId;
 use quill::lang::{keys, tr};
@@ -27,7 +27,7 @@ use quill::voice::MicFault;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-const RECORDER_RATE: u32 = quill::voice_opus::RATE;
+const RECORDER_RATE: u32 = quill::voice::CAPTURE_RATE;
 /// Nothing was said for this long: nobody is dictating any more.
 const QUIET: Duration = Duration::from_secs(30);
 /// How long the last words may take after the microphone closed.
@@ -59,6 +59,8 @@ pub(in crate::ui) struct Dictation {
 pub(super) enum Ear {
     Open {
         mic: FieldMic,
+        /// How the microphone was doing when last asked.
+        seen: MicState,
         /// Told the recorder that the microphone is taken.
         _lease: Arc<()>,
         /// Ends the dictation after a silence; every new word starts it anew.
@@ -329,6 +331,7 @@ impl QuillApp {
             words,
             stage: Ear::Open {
                 mic,
+                seen: MicState::Open,
                 _lease: lease,
                 _quiet: self.quiet_timer(cx),
                 _limit: limit,
@@ -372,9 +375,12 @@ impl QuillApp {
         let Some(words) = self.chat_ui.words.as_deref_mut() else {
             return;
         };
-        let ended = match &words.stage {
-            Ear::Open { mic, .. } => mic.ended(),
-            Ear::Finishing { .. } | Ear::Closed => None,
+        let (before, state) = match &mut words.stage {
+            Ear::Open { mic, seen, .. } => {
+                let state = mic.state();
+                (std::mem::replace(seen, state), state)
+            }
+            Ear::Finishing { .. } | Ear::Closed => (MicState::Open, MicState::Open),
         };
         let output = words.recognizer.output();
         let moved = output != words.output;
@@ -398,12 +404,18 @@ impl QuillApp {
         if moved {
             self.after_words_output(account, cx);
         }
-        if let Some(end) = ended {
-            self.stop_dictation(cx);
-            match end {
-                MicEnd::Lost => self.show_mic_notice(MicNotice::Missing, cx),
-                MicEnd::Slept => {}
+        match (before, state) {
+            (_, MicState::Ended(end)) => {
+                self.stop_dictation(cx);
+                match end {
+                    MicEnd::Lost => self.show_mic_notice(MicNotice::Missing, cx),
+                    MicEnd::Slept => {}
+                }
             }
+            (MicState::Open, MicState::Silent) => self.show_mic_notice(MicNotice::Missing, cx),
+            // It was only slow to begin.
+            (MicState::Silent, MicState::Open) => self.take_back_mic_missing(cx),
+            (MicState::Open | MicState::Silent | MicState::Ended(_), _) => {}
         }
         self.write_words_soon(cx);
     }
@@ -554,6 +566,9 @@ impl QuillApp {
             Ear::Open { .. } | Ear::Closed => Then::Rest,
         };
         let (nothing, account) = (words.region().is_none(), words.account);
+        // Nothing changes them any more, however it ended.
+        self.composer
+            .update(cx, |input, cx| input.settle_dictated(cx));
         self.update_speech_models(account, cx);
         cx.notify();
         match then {

@@ -16,9 +16,11 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// Larger files than this are no speech models (tdesktop
-/// `kMaxDocumentSize`).
-pub const MAX_FILE_SIZE: u64 = 512 * 1024 * 1024;
+/// Larger files than this, packed or not, are no speech models: the largest
+/// published one has 40 MB. What a damaged file makes the library allocate is
+/// a small multiple of the file's size, so this bounds it too (tdesktop's
+/// `kMaxDocumentSize` is four times as much).
+pub const MAX_FILE_SIZE: u64 = 128 * 1024 * 1024;
 const MAX_CODES: usize = 256;
 const MAX_CODE_LEN: usize = 64;
 
@@ -118,11 +120,14 @@ pub enum RowState {
     Outdated,
 }
 
+/// Words of letters and digits of any script (`no-Bokmål`), and the accents
+/// that follow a letter when they are written apart.
 fn safe_code(code: &str) -> bool {
+    let fits = |letter: char| letter.is_alphanumeric() || ('\u{300}'..='\u{36f}').contains(&letter);
     code.len() <= MAX_CODE_LEN
-        && code.split('-').all(|part| {
-            !part.is_empty() && part.chars().all(|letter| letter.is_ascii_alphanumeric())
-        })
+        && code
+            .split('-')
+            .all(|part| part.starts_with(char::is_alphanumeric) && part.chars().all(fits))
 }
 
 fn offer(file: &ParsedFile, kind: Kind, codes: Vec<String>, version: i32) -> Option<Offer> {

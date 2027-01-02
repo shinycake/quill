@@ -22,6 +22,10 @@ use std::time::Duration;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 
+/// The recorder captures, and hands over, samples at this rate (tdesktop
+/// `kCaptureFrequency`).
+pub const CAPTURE_RATE: u32 = 48_000;
+
 /// tdesktop voice waveform is a short run of 5-bit bars (often about 100).
 pub const WAVEFORM_BAR_CAP: usize = 64;
 

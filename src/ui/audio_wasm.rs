@@ -4,6 +4,17 @@ use std::fmt;
 use std::path::Path;
 
 use quill::connect::SoundResolution;
+use quill::dictation::transcript::NoText;
+
+/// No sound file is decoded in the browser.
+pub(in crate::ui) const MAX_SPEECH_SECONDS: usize = usize::MAX;
+
+pub(in crate::ui) fn speech_samples(
+    _path: &Path,
+    _stop: &std::sync::atomic::AtomicBool,
+) -> Result<Vec<i16>, NoText> {
+    Err(NoText::Broken)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::ui) enum EngineView {

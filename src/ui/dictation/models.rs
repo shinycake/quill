@@ -137,8 +137,16 @@ impl QuillApp {
         let Some(catalog) = self.speech_catalog(account) else {
             return;
         };
-        let wanted: Vec<Offer> = catalog
+        let asked: Vec<Offer> = catalog
             .wanted(id, dictation.installed())
+            .into_iter()
+            .cloned()
+            .collect();
+        for offer in &asked {
+            self.keep_unpacking(&offer.id);
+        }
+        let dictation = &self.preferences.dictation;
+        let wanted: Vec<Offer> = asked
             .into_iter()
             .filter(|offer| {
                 dictation
@@ -146,7 +154,6 @@ impl QuillApp {
                     .get(&offer.id)
                     .is_none_or(|job| matches!(job.stage, JobStage::Failed(_)))
             })
-            .cloned()
             .collect();
         let folder = models_folder();
         let room = store::has_room(
@@ -170,6 +177,19 @@ impl QuillApp {
         }
         self.poll_speech_downloads(cx);
         cx.notify();
+    }
+
+    /// Asked for again after a cancel, while it is still being unpacked: it
+    /// stays once it is there.
+    fn keep_unpacking(&mut self, id: &str) {
+        let jobs = &mut self.preferences.dictation.jobs;
+        if let Some(job) = jobs.remove(id) {
+            let stage = match job.stage {
+                JobStage::Dropping { _task } => JobStage::Unpacking { _task },
+                stage => stage,
+            };
+            jobs.insert(id.to_owned(), Job { stage, ..job });
+        }
     }
 
     fn send_speech_download(&mut self, account: AccountId, offer: &Offer) -> JobStage {

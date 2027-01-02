@@ -3,7 +3,7 @@
 use super::demo::{installed, listed, offer_models};
 use super::languages::LanguageOf;
 use super::live::Mode;
-use super::models::{RowProgress, Trouble};
+use super::models::{JobStage, RowProgress, Trouble};
 use super::{Jobs, Shelf, models_folder};
 use crate::ui::app::QuillApp;
 use crate::ui::recording_state::CaptureFor;
@@ -562,6 +562,58 @@ fn an_unpacked_model_is_found_by_every_account(cx: &mut TestAppContext) {
     );
     rig.act(|app, _, cx| app.delete_speech_models(cx));
     assert!(!models_folder().join(&model.name).exists());
+}
+
+#[gpui_kit::test]
+fn a_cancelled_unpacking_is_taken_up_again(cx: &mut TestAppContext) {
+    let mut rig = Rig::new(cx, english());
+    let account = rig.look(|app| app.main_session().unwrap().id);
+    rig.act(|app, _, cx| app.download_speech_model(account, "es-it-pt", cx));
+    let asked = rig.live.sent("downloadFile").len();
+    rig.act(|app, _, cx| {
+        let job = app.preferences.dictation.jobs.get_mut("es-it-pt");
+        job.expect("on its way").stage = JobStage::Unpacking {
+            _task: gpui_kit::Task::ready(()),
+        };
+        app.cancel_speech_download("es-it-pt", cx);
+    });
+    rig.look(|app| assert_eq!(app.speech_fetching("es-it-pt"), RowProgress::Still));
+    rig.act(|app, _, cx| app.download_speech_model(account, "es-it-pt", cx));
+    rig.look(|app| {
+        assert_eq!(app.speech_fetching("es-it-pt"), RowProgress::Downloaded(1.));
+        let job = app.preferences.dictation.jobs.get("es-it-pt");
+        let stage = &job.expect("still there").stage;
+        assert!(matches!(stage, JobStage::Unpacking { .. }), "it will stay");
+    });
+    assert_eq!(
+        rig.live.sent("downloadFile").len(),
+        asked,
+        "not fetched twice"
+    );
+}
+
+#[gpui_kit::test]
+fn the_keyboard_picks_the_variant_until_the_person_does(cx: &mut TestAppContext) {
+    let norwegian = installed("no", Kind::Speech, &["no-Bokm\u{e5}l", "no-Nynorsk"]);
+    let mut shelf = english();
+    shelf.push(norwegian);
+    let mut rig = Rig::new(cx, shelf);
+    let code = |rig: &mut Rig| {
+        rig.look(|app| {
+            app.preferences.dictation.library().models["no"]
+                .code
+                .clone()
+        })
+    };
+    rig.act(|app, _, _| app.preferences.dictation.keyboards = vec!["nb-NO".into()]);
+    assert_eq!(code(&mut rig), "no-Bokm\u{e5}l");
+    rig.act(|app, _, _| app.preferences.dictation.keyboards = vec!["nn-NO".into()]);
+    assert_eq!(code(&mut rig), "no-Nynorsk");
+    rig.act(|app, _, _| {
+        let prefs = &mut app.preferences.dictation.prefs;
+        prefs.variants.insert("no".into(), "no-Bokm\u{e5}l".into());
+    });
+    assert_eq!(code(&mut rig), "no-Bokm\u{e5}l", "the choice counts");
 }
 
 #[gpui_kit::test]

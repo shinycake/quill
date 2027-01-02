@@ -5,12 +5,19 @@
 #![deny(clippy::indexing_slicing)]
 
 mod demo;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod field_look_tests;
 mod hearing;
 mod hearing_demo;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 mod hearing_tests;
 mod languages;
+mod leaving;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod leaving_tests;
 pub(super) mod live;
 mod models;
 mod page;
@@ -40,6 +47,7 @@ use quill::dictation::prefs::DictationPrefs;
 use quill::dictation::store;
 use quill::dictation::worker::{Choice, Library, Recognizer};
 use quill::lang::{keys, tr, tr_with};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -110,8 +118,18 @@ impl DictationUi {
         Arc::new(library(
             &models_folder(),
             self.installed(),
-            &self.prefs.variants,
+            &self.variants(),
         ))
+    }
+
+    /// The variant each language is heard in: the picked one, else the one
+    /// of the person's keyboards and system.
+    fn variants(&self) -> BTreeMap<String, String> {
+        let tags = self.keyboards.iter().cloned();
+        let mut variants =
+            quill::dictation::language::variants_of(tags.chain(quill::emoji::system_locale()));
+        variants.extend(self.prefs.variants.clone());
+        variants
     }
 }
 

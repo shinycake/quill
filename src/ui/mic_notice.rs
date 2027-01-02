@@ -55,6 +55,14 @@ impl QuillApp {
         cx.notify();
     }
 
+    /// The microphone that seemed to be missing delivers after all.
+    pub(super) fn take_back_mic_missing(&mut self, cx: &mut Context<Self>) {
+        if self.chat_ui.mic_notice == Some(MicNotice::Missing) {
+            self.chat_ui.mic_notice = None;
+            cx.notify();
+        }
+    }
+
     /// The microphone did not open. At the message field a known reason is
     /// said there; anything else, and elsewhere, is the status note.
     pub(super) fn tell_mic_fault(

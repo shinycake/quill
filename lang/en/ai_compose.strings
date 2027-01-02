@@ -108,7 +108,8 @@
 "qll_ai_compose_menu_other_language" = "Translate to another language…";
 "qll_ai_compose_menu_all" = "All options…";
 "qll_ai_tools" = "AI tools";
-"qll_ai_tools_about" = "Rewriting, fixing, translating and styling what you write or dictate, and summaries of posts. Off, nothing is sent to Telegram's AI, also where a chat has an automatic style.";
+"qll_ai_tools_show" = "Show AI tools";
+"qll_ai_tools_about" = "Rewrite, fix, translate and style what you write or dictate, and summarize long posts. When this is off, nothing is sent to Telegram's AI, even in chats with an automatic style.";
 "qll_ai_tools_hide" = "Hide AI tools";
 "qll_ai_tools_hidden" = "AI tools are hidden. Bring them back in Settings, Chats.";
 "qll_ai_tools_are_off" = "AI tools are off.";

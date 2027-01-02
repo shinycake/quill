@@ -25,7 +25,7 @@ use quill::send_rights::SendKind;
 use std::time::Duration;
 
 /// The recorder hands over samples at this rate.
-const RECORDER_RATE: u32 = quill::voice_opus::RATE;
+const RECORDER_RATE: u32 = quill::voice::CAPTURE_RATE;
 /// The rewrite is given up after this long (tdesktop `kStyleTimeout`).
 const POLISH_TIMEOUT: Duration = Duration::from_secs(25);
 

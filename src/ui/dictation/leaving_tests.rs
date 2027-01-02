@@ -1,0 +1,357 @@
+//! Send was pressed, the last words are still coming, and the field is left
+//! or filled with something else: each way out.
+use super::tests::{Rig, english};
+use super::words::Then;
+use crate::ui::on_screen::Farewell as _;
+use crate::ui::recording_state::RecordingUi;
+use crate::ui::task_rig_tests::{CHANNEL, FORUM, GROUP, frames};
+use gpui_kit::TestAppContext;
+use quill::composer::{ComposerEdit, ComposerReplyTo};
+use quill::ids::{ChatId, MessageId};
+use serde_json::{Value, json};
+use std::time::Duration;
+
+/// Id, reply target and text of each message sent.
+type Sent = (i64, Option<i64>, String);
+
+const FIRST: i64 = 1 << 20;
+const SECOND: i64 = 2 << 20;
+
+impl Rig {
+    fn say_and_send(&mut self, text: &str) {
+        self.dictate();
+        self.hear(text);
+        self.press("enter");
+        assert!(self.sent_texts().is_empty(), "the last words may come");
+        self.look(|app| assert!(app.send_is_waiting()));
+    }
+
+    fn went(&mut self) -> Vec<Sent> {
+        self.live
+            .sent("sendMessage")
+            .iter()
+            .map(|ask| {
+                (
+                    ask["chat_id"].as_i64().unwrap_or_default(),
+                    ask["reply_to"]["message_id"].as_i64(),
+                    ask["input_message_content"]["text"]["text"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_owned(),
+                )
+            })
+            .collect()
+    }
+
+    /// Nothing more goes, however long it takes.
+    fn sends_no_more(&mut self) {
+        let sent = self.went();
+        quill::wake::DICTATION.poke();
+        self.live
+            .vcx
+            .executor()
+            .advance_clock(Duration::from_secs(20));
+        frames(&mut self.live.vcx);
+        assert_eq!(self.went(), sent, "once");
+        self.look(|app| assert!(!app.send_is_waiting()));
+    }
+
+    fn mine(&mut self, id: i64, text: &str) {
+        self.live.take(
+            json!({"@type": "updateNewMessage", "message": {"@type": "message",
+            "id": id, "chat_id": GROUP.0, "is_outgoing": true, "date": 1,
+            "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+            "content": {"@type": "messageText",
+                "text": {"@type": "formattedText", "text": text, "entities": []}}}}),
+        );
+    }
+
+    fn reply_to(&mut self, id: i64) {
+        self.act(|app, window, cx| {
+            app.begin_reply_to(ComposerReplyTo::new(GROUP, MessageId(id)), window, cx);
+        });
+    }
+
+    fn edit(&mut self, id: i64) {
+        self.act(|app, window, cx| {
+            let edit = app
+                .main_session()
+                .and_then(|session| session.loaded_message(GROUP, MessageId(id)))
+                .and_then(|row| {
+                    ComposerEdit::from_own_content(GROUP, row.id, true, false, &row.content)
+                })
+                .expect("editable");
+            app.begin_edit(edit, window, cx);
+        });
+    }
+
+    fn note(&mut self) -> String {
+        self.look(|app| app.connection.status_note().to_owned())
+    }
+
+    fn slow_mode(&mut self) {
+        self.live.take(
+            json!({"@type": "updateSupergroupFullInfo", "supergroup_id": 17,
+            "supergroup_full_info": {"@type": "supergroupFullInfo",
+                "slow_mode_delay": 60, "slow_mode_delay_expires_in": 50.0}}),
+        );
+    }
+}
+
+fn sent(chat: ChatId, text: &str) -> Vec<Sent> {
+    vec![(chat.0, None, text.to_owned())]
+}
+
+fn rig(cx: &mut TestAppContext) -> Rig {
+    let mut rig = Rig::new(cx, english());
+    rig.set_field("", 0..0);
+    rig
+}
+
+#[gpui_kit::test]
+fn another_chat_takes_the_screen(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    rig.say_and_send("see you at");
+    rig.live.open(CHANNEL);
+    assert_eq!(rig.went(), sent(GROUP, "see you at"));
+    assert_eq!(rig.composer(), "");
+    rig.sends_no_more();
+    rig.live.open(GROUP);
+    assert_eq!(rig.composer(), "", "it is no draft any more");
+}
+
+#[gpui_kit::test]
+fn a_search_result_takes_the_screen(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    rig.say_and_send("see you at");
+    rig.act(|app, window, cx| app.select_search_chat(CHANNEL, window, cx));
+    assert_eq!(rig.went(), sent(GROUP, "see you at"));
+    rig.sends_no_more();
+    rig.live.open(GROUP);
+    assert_eq!(rig.composer(), "");
+}
+
+#[gpui_kit::test]
+fn another_topic_takes_the_screen(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    for topic in [3, 4] {
+        rig.live.take(
+            json!({"@type": "updateForumTopicInfo", "info": {"@type": "forumTopicInfo",
+            "chat_id": FORUM.0, "forum_topic_id": topic, "name": format!("Topic {topic}"),
+            "icon": {"@type": "forumTopicIcon", "color": 1, "custom_emoji_id": "0"},
+            "is_general": false, "is_closed": false, "is_hidden": false}}),
+        );
+    }
+    rig.live.open(FORUM);
+    rig.act(|app, _, cx| app.select_topic_ui(3, cx));
+    rig.set_field("", 0..0);
+    rig.dictate();
+    rig.hear("for three");
+    rig.act(|app, window, cx| {
+        app.submit_from_send_button(Default::default(), window, cx);
+        assert!(app.send_is_waiting());
+    });
+    rig.act(|app, _, cx| app.select_topic_ui(4, cx));
+    let asks = rig.live.sent("sendMessage");
+    assert_eq!(asks.len(), 1);
+    assert_eq!(asks[0]["topic_id"]["forum_topic_id"], 3);
+    assert_eq!(rig.composer(), "");
+    rig.sends_no_more();
+}
+
+#[gpui_kit::test]
+fn another_account_takes_the_screen(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    rig.say_and_send("see you at");
+    rig.act(RecordingUi::farewell);
+    assert_eq!(rig.went(), sent(GROUP, "see you at"));
+    rig.sends_no_more();
+}
+
+#[gpui_kit::test]
+fn its_window_closes(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    rig.act(|app, window, cx| app.open_chat_in_new_window(CHANNEL, window, cx));
+    rig.live.vcx.run_until_parked();
+    let (view, (key, handle)) = rig
+        .look(|app| {
+            app.windows
+                .view_for(CHANNEL)
+                .zip(app.windows.open_windows().next())
+        })
+        .expect("the chat window");
+    rig.act(|app, _, cx| app.in_window_scope(key, cx, |app, cx| app.toggle_dictation(cx)));
+    rig.live.vcx.run_until_parked();
+    rig.act(|app, _, cx| {
+        app.in_window_scope(key, cx, |app, _| {
+            let words = app.words().expect("a dictation in the chat window");
+            words.recognizer.say(quill::dictation::worker::Output::of(
+                "from the window",
+                "en",
+                quill::dictation::worker::KnownBy::Speech,
+                quill::dictation::worker::Stage::Listening,
+            ));
+        })
+    });
+    quill::wake::DICTATION.poke();
+    rig.live.vcx.run_until_parked();
+    rig.act(|app, _, cx| {
+        app.in_window_scope(key, cx, |app, cx| {
+            app.finish_dictation(Then::Send(Default::default()), cx)
+        })
+    });
+    assert!(rig.went().is_empty());
+    handle
+        .update(&mut rig.live.vcx, |_, window, cx| {
+            view.update(cx, |view, cx| view.close(window, cx));
+        })
+        .expect("open until now");
+    frames(&mut rig.live.vcx);
+    assert_eq!(rig.went(), sent(CHANNEL, "from the window"));
+    rig.sends_no_more();
+}
+
+#[gpui_kit::test]
+fn an_edit_takes_the_field(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    rig.mine(FIRST, "Old text");
+    rig.say_and_send("see you at");
+    rig.edit(FIRST);
+    assert_eq!(rig.went(), sent(GROUP, "see you at"));
+    assert_eq!(rig.composer(), "Old text");
+    rig.sends_no_more();
+    assert!(
+        rig.live.sent("editMessageText").is_empty(),
+        "the other message stays as it is"
+    );
+    rig.act(|app, window, cx| app.clear_edit(window, cx));
+    assert_eq!(rig.composer(), "");
+}
+
+#[gpui_kit::test]
+fn a_save_goes_to_its_own_message(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    rig.mine(FIRST, "One");
+    rig.mine(SECOND, "Two");
+    for leave in [false, true] {
+        rig.edit(FIRST);
+        rig.say_and_send("more");
+        if leave {
+            rig.live.open(CHANNEL);
+        } else {
+            rig.edit(SECOND);
+            assert_eq!(rig.composer(), "Two");
+        }
+        let saved: Vec<(Value, Value)> = rig
+            .live
+            .sent("editMessageText")
+            .iter()
+            .map(|ask| {
+                let text = ask["input_message_content"]["text"]["text"].clone();
+                (ask["message_id"].clone(), text)
+            })
+            .collect();
+        let one = (json!(FIRST), json!("One more"));
+        assert_eq!(saved, vec![one; 1 + usize::from(leave)]);
+        rig.sends_no_more();
+        rig.act(|app, window, cx| {
+            if app.chat_ui.is_editing() {
+                app.clear_edit(window, cx);
+            }
+        });
+    }
+    assert!(rig.went().is_empty(), "and is no message of its own");
+}
+
+#[gpui_kit::test]
+fn closing_the_edit_calls_its_save_back(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    rig.mine(FIRST, "One");
+    rig.set_field("a draft", 7..7);
+    rig.edit(FIRST);
+    rig.say_and_send("more");
+    rig.act(|app, window, cx| app.clear_edit(window, cx));
+    assert_eq!(rig.composer(), "a draft");
+    rig.sends_no_more();
+    assert!(rig.went().is_empty(), "the draft was not sent for it");
+    assert!(rig.live.sent("editMessageText").is_empty());
+}
+
+#[gpui_kit::test]
+fn another_reply_target_takes_the_field(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    rig.mine(FIRST, "One");
+    rig.mine(SECOND, "Two");
+    rig.reply_to(FIRST);
+    rig.say_and_send("to the first");
+    rig.reply_to(SECOND);
+    assert_eq!(
+        rig.went(),
+        [(GROUP.0, Some(FIRST), "to the first".to_owned())]
+    );
+    assert_eq!(rig.composer(), "");
+    let reply = rig.look(|app| app.chat_ui.reply().map(|reply| reply.message_id));
+    assert_eq!(reply, Some(MessageId(SECOND)), "the new one stays");
+    rig.sends_no_more();
+}
+
+#[gpui_kit::test]
+fn another_draft_takes_the_field(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    rig.say_and_send("from here");
+    rig.act(|app, window, cx| app.prefill_link_draft("from a link", window, cx));
+    assert_eq!(rig.went(), sent(GROUP, "from here"));
+    assert_eq!(rig.composer(), "from a link");
+    rig.sends_no_more();
+}
+
+#[gpui_kit::test]
+fn a_draft_from_another_device_takes_the_field(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    rig.dictate();
+    rig.hear("from here");
+    // The draft is saved, and the save answered.
+    rig.act(|app, _, cx| app.note_open_draft(false, cx));
+    rig.live
+        .answer("setChatDraftMessage", json!({"@type": "ok"}));
+    rig.press("enter");
+    rig.look(|app| assert!(app.send_is_waiting()));
+    rig.live.take(
+        json!({"@type": "updateChatDraftMessage", "chat_id": GROUP.0, "positions": [],
+        "draft_message": {"@type": "draftMessage", "date": 4_000_000_000_i64,
+            "content": {"@type": "draftMessageContentText",
+                "text": {"@type": "formattedText", "text": "from a phone", "entities": []}}}}),
+    );
+    assert_eq!(rig.went(), sent(GROUP, "from here"));
+    assert_eq!(rig.composer(), "from a phone");
+    rig.sends_no_more();
+}
+
+#[gpui_kit::test]
+fn what_cannot_be_sent_stays_in_its_chat_and_is_told(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    rig.say_and_send("wait for me");
+    rig.slow_mode();
+    rig.live.open(CHANNEL);
+    assert!(rig.went().is_empty());
+    assert!(rig.note().contains("Chat 17"), "{}", rig.note());
+    assert_eq!(rig.composer(), "");
+    rig.sends_no_more();
+    rig.live.open(GROUP);
+    assert_eq!(rig.composer(), "wait for me");
+}
+
+#[gpui_kit::test]
+fn a_chat_that_goes_by_itself_is_told_too(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    rig.say_and_send("wait for me");
+    rig.act(|app, _, cx| {
+        if let Some(session) = app.main_session_mut() {
+            session.open_chat(CHANNEL);
+        }
+        cx.notify();
+    });
+    assert!(rig.went().is_empty());
+    assert!(rig.note().contains("Chat 17"), "{}", rig.note());
+    rig.sends_no_more();
+}

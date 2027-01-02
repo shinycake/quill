@@ -599,6 +599,24 @@ fn ai_corrects_what_was_heard_here(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_clean_up_and_the_language_share_a_line(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    quill::ai_compose::prefs::set_tools(true);
+    rig.voices(&[FIRST]);
+    rig.press_transcribe(FIRST);
+    rig.sounds("see you at the station", "en", Stage::Settled);
+    frames(&mut rig.live.vcx);
+    let fix = rig.live.vcx.debug_bounds("transcript-ai-fix-1048576");
+    let language = rig.live.vcx.debug_bounds("transcript-language-1048576");
+    let (fix, language) = fix.zip(language).expect("both are drawn");
+    assert!(
+        fix.top() < language.bottom() && language.top() < fix.bottom(),
+        "{fix:?} {language:?}"
+    );
+    assert!(fix.right() <= language.left());
+}
+
+#[gpui_kit::test]
 fn every_window_shows_the_same_state(cx: &mut TestAppContext) {
     let mut rig = rig(cx);
     rig.voices(&[FIRST]);

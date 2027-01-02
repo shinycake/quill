@@ -113,6 +113,21 @@ pub fn sha256_of(input: &mut impl Read) -> std::io::Result<String> {
 #[cfg(not(target_arch = "wasm32"))]
 pub use real::TinyAsr;
 
+/// The browser demo has no speech models.
+#[cfg(target_arch = "wasm32")]
+pub struct TinyAsr;
+
+#[cfg(target_arch = "wasm32")]
+impl Engine for TinyAsr {
+    fn load(&self, files: &ModelFiles) -> Result<Box<dyn Model>, LoadError> {
+        Err(LoadError::Unreadable(files.speech.path.clone()))
+    }
+
+    fn load_identifier(&self, files: &IdentifierFiles) -> Result<Box<dyn Identifier>, LoadError> {
+        Err(LoadError::Unreadable(files.language.path.clone()))
+    }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 mod real {
     use super::*;
@@ -121,6 +136,19 @@ mod real {
     /// thread: its extra threads would save a third of the wait for half as
     /// much processor time again.
     pub struct TinyAsr;
+
+    /// Whether the language model's header (after the magic and the version:
+    /// mel bands, width, heads, layers, languages) has no zero in it. The
+    /// library takes one and then divides by it or picks from no languages.
+    pub(super) fn has_dimensions(file: &[u8]) -> bool {
+        file.get(8..28).is_some_and(|header| {
+            header
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|number| number.iter().any(|byte| *byte != 0))
+        })
+    }
 
     fn read(file: &CheckedFile) -> Result<Vec<u8>, LoadError> {
         check(file)?;
@@ -154,7 +182,11 @@ mod real {
                 log::warn!("dictation: a language model was refused: {reason}");
                 LoadError::Damaged(file.path.clone())
             };
-            let mut model = tinyasr::lid::Model::from_bytes(&read(&files.language)?)
+            let language = read(&files.language)?;
+            if !has_dimensions(&language) {
+                return Err(refused(&files.language, "a dimension is zero"));
+            }
+            let mut model = tinyasr::lid::Model::from_bytes(&language)
                 .map_err(|reason| refused(&files.language, reason))?;
             model
                 .set_vad(&read(&files.voice)?)
@@ -213,5 +245,27 @@ mod real {
                 tinyasr::Event::Eou { .. } => None,
             })
             .collect()
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_language_model_without_dimensions_is_refused() {
+        let header = |numbers: [u32; 5]| {
+            let mut file = b"TLID".to_vec();
+            file.extend(1_u32.to_le_bytes());
+            file.extend(numbers.iter().flat_map(|number| number.to_le_bytes()));
+            file
+        };
+        assert!(real::has_dimensions(&header([80, 192, 4, 3, 37])));
+        for zero in 0..5 {
+            let mut numbers = [80, 192, 4, 3, 37];
+            numbers[zero] = 0;
+            assert!(!real::has_dimensions(&header(numbers)), "number {zero}");
+        }
+        assert!(!real::has_dimensions(b"TLID"));
     }
 }

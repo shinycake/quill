@@ -199,3 +199,89 @@ fn a_shipped_helper_is_downloaded_only_when_telegram_has_a_newer_one() {
     listed.voice_activity = Some(file(2, "telegrams-voice-2", 2_000_000));
     assert_eq!(wanted(&listed), ["telegrams-voice-2", "en"]);
 }
+
+/// The codes of every model in tinyasr's models.json on 1 January 2027, a
+/// model to a line.
+const PUBLISHED: &str = include_str!("../../tests/fixtures/speech/published-codes.txt");
+
+#[test]
+fn every_published_code_is_accepted_named_and_found() {
+    let lines: Vec<Vec<&str>> = PUBLISHED
+        .lines()
+        .map(|line| line.split_whitespace().collect())
+        .collect();
+    let names: Vec<String> = (0..lines.len()).map(|at| format!("model-{at}")).collect();
+    let models: Vec<(&str, &[&str], i32)> = names
+        .iter()
+        .zip(&lines)
+        .map(|(name, codes)| (name.as_str(), codes.as_slice(), 9))
+        .collect();
+    let catalog = Catalog::of(&listed(&models));
+    let rows = rows(Some(&catalog), &[]);
+    for code in lines.iter().flatten() {
+        let base = base_of(code);
+        let row = rows
+            .iter()
+            .find(|row| row.base == base)
+            .unwrap_or_else(|| panic!("{code} is not offered"));
+        assert!(
+            row.codes.iter().any(|one| one == code),
+            "{code} was dropped"
+        );
+        assert_eq!(variant(&row.codes, &base, Some(code)), Some(*code));
+        assert_ne!(crate::dictation::names::language(&base), base, "{code}");
+        assert_eq!(
+            crate::dictation::names::variant(code).is_some(),
+            code.contains('-'),
+            "{code}"
+        );
+    }
+    // What keyboards and systems call them.
+    for (tag, code) in [
+        ("nb-NO", "no-Bokm\u{e5}l"),
+        ("nb", "no-Bokm\u{e5}l"),
+        ("no", "no-Bokm\u{e5}l"),
+        ("nn_NO.UTF-8", "no-Nynorsk"),
+        ("nn", "no-Nynorsk"),
+        ("zh-Hant-TW", "zh-Hant"),
+        ("zh_HK", "zh-Hant"),
+        ("zh-Hans-CN", "zh-Hans"),
+        ("zh-CN", "zh-Hans"),
+        ("yue-Hant", "yue"),
+        ("sr-Latn-RS", "sr-Latn"),
+        ("sr-Cyrl-RS", "sr"),
+        ("uz-Cyrl-UZ", "uz-Cyrl"),
+        ("uz-Latn-UZ", "uz-Latn"),
+        ("ckb-IQ", "ku-Sorani"),
+        ("ku-Arab-IQ", "ku-Sorani"),
+        ("ku-TR", "ku-Kurmanji"),
+        ("iw-IL", "he"),
+        ("in-ID", "id"),
+        ("ar-EG", "ar"),
+        ("fa-AF", "fa"),
+        ("ja-JP", "ja"),
+        ("hi-IN", "hi"),
+        ("en-GB", "en"),
+        ("pt-BR", "pt"),
+    ] {
+        let base = base_of(tag);
+        let row = rows
+            .iter()
+            .find(|row| row.base == base)
+            .unwrap_or_else(|| panic!("{tag} finds no language"));
+        let picked = crate::dictation::language::variants_of([tag.to_owned()]);
+        let picked = picked.get(&base).map(String::as_str);
+        assert_eq!(variant(&row.codes, &base, picked), Some(code), "{tag}");
+    }
+}
+
+#[test]
+fn a_code_is_words_and_nothing_else() {
+    for code in [
+        "", "-", "no-", "../en", "en/it", "en it", "\u{301}a", "a\0b",
+    ] {
+        assert!(!safe_code(code), "{code:?}");
+    }
+    assert!(!safe_code(&"a".repeat(65)));
+    assert!(safe_code("no-Bokma\u{30a}l"), "the ring written apart");
+}

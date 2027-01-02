@@ -207,7 +207,7 @@ impl QuillApp {
         ink: Option<Hsla>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let variants = &self.preferences.dictation.prefs.variants;
+        let variants = self.preferences.dictation.variants();
         let mut entries: Vec<MenuEntry> = Vec::new();
         let mine = self.dictation_language_rows_of(account);
         let mut offered: Vec<LanguageRow> = mine.into_iter().map(|(_, row)| row).collect();
@@ -245,6 +245,7 @@ impl QuillApp {
         }
         let current = variants
             .get(base)
+            .filter(|picked| entries.iter().any(|entry| entry.code == **picked))
             .cloned()
             .or_else(|| {
                 let first = entries.iter().find(|entry| entry.base == base)?;
@@ -257,44 +258,48 @@ impl QuillApp {
             .map_or_else(|| language_label(base, false), |entry| entry.name.clone());
         let label = tr_with(keys::Q_DICTATION_LANGUAGE, &[("language", &name)]);
         let app = self.scoped_app(cx);
-        Button::new(match of {
-            LanguageOf::Words => SharedString::from("dictation-language"),
+        let id: SharedString = match of {
+            LanguageOf::Words => "dictation-language".into(),
             LanguageOf::Recording => "live-text-language".into(),
             LanguageOf::Message(at) => format!("transcript-language-{}", at.message.0).into(),
-        })
-        .label(name)
-        .map(|button| match ink {
-            Some(ink) => button.custom(on_bubble(ink, cx)),
-            None => button.ghost(),
-        })
-        .xsmall()
-        .dropdown_caret(true)
-        .tooltip(tr(keys::Q_DICTATION_CHANGE_LANGUAGE))
-        .accessibility_label(label)
-        .dropdown_menu(move |menu, _, _| {
-            let menu = menu.scrollable(true).max_h(px(360.));
-            let menu = entries.iter().fold(menu, |menu, entry| {
-                let (app, code) = (app.clone(), entry.code.clone());
-                menu.item(
-                    PopupMenuItem::new(entry.name.clone())
-                        .checked(entry.code == current)
-                        .on_click(move |_, _, cx| {
+        };
+        Button::new(id.clone())
+            .debug_selector(move || id.to_string())
+            .label(name)
+            .map(|button| match ink {
+                Some(ink) => button.custom(on_bubble(ink, cx)),
+                None => button.ghost(),
+            })
+            .xsmall()
+            .dropdown_caret(true)
+            .tooltip(tr(keys::Q_DICTATION_CHANGE_LANGUAGE))
+            .accessibility_label(label)
+            .dropdown_menu(move |menu, _, _| {
+                let menu = menu.scrollable(true).max_h(px(360.));
+                let menu = entries.iter().fold(menu, |menu, entry| {
+                    let (app, code) = (app.clone(), entry.code.clone());
+                    menu.item(
+                        PopupMenuItem::new(entry.name.clone())
+                            .checked(entry.code == current)
+                            .on_click(move |_, _, cx| {
+                                let _ = app.update(cx, |this, cx| {
+                                    this.pick_dictation_language(of, &code, cx);
+                                });
+                            }),
+                    )
+                });
+                let app = app.clone();
+                menu.separator().item(
+                    PopupMenuItem::new(tr(keys::Q_DICTATION_ADD_LANGUAGE)).on_click(
+                        move |_, _, cx| {
                             let _ = app.update(cx, |this, cx| {
-                                this.pick_dictation_language(of, &code, cx);
+                                this.open_settings(Some(Page::Dictation), cx);
                             });
-                        }),
+                        },
+                    ),
                 )
-            });
-            let app = app.clone();
-            menu.separator().item(
-                PopupMenuItem::new(tr(keys::Q_DICTATION_ADD_LANGUAGE)).on_click(move |_, _, cx| {
-                    let _ = app.update(cx, |this, cx| {
-                        this.open_settings(Some(Page::Dictation), cx);
-                    });
-                }),
-            )
-        })
-        .into_any_element()
+            })
+            .into_any_element()
     }
 
     /// The person says what language they spoke: this dictation is

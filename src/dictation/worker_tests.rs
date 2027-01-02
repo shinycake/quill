@@ -13,6 +13,9 @@ struct Fake {
     /// The language told from so many samples of speech, and how surely.
     told: Vec<(usize, &'static str, f32)>,
     damaged: Option<&'static str>,
+    /// Nobody speaks after this push of the first session.
+    quiet_after: Option<usize>,
+    sessions: AtomicUsize,
     during: Mutex<Option<During>>,
 }
 
@@ -47,6 +50,7 @@ impl Engine for FakeEngine {
 
 impl Model for FakeModel {
     fn listen<'m>(&'m self, code: &str) -> Option<Box<dyn Session + 'm>> {
+        self.0.sessions.fetch_add(1, Ordering::SeqCst);
         Some(Box::new(FakeSession {
             fake: self.0.clone(),
             code: code.to_owned(),
@@ -64,6 +68,15 @@ impl Session for FakeSession {
         };
         if let Some(During { act, .. }) = due {
             act();
+        }
+        if let Some(last) = self.fake.quiet_after {
+            let first = self.fake.sessions.load(Ordering::SeqCst) == 1;
+            return match self.pushes.cmp(&last) {
+                _ if !first => Vec::new(),
+                std::cmp::Ordering::Less => vec![Heard::Partial(vec![Word::new("hel", false)])],
+                std::cmp::Ordering::Equal => vec![Heard::Commit(vec![Word::new("Hello.", false)])],
+                std::cmp::Ordering::Greater => Vec::new(),
+            };
         }
         let words = (1..=self.pushes)
             .map(|at| Word::new(format!("{}{at}", self.code), false))
@@ -190,6 +203,33 @@ fn words_come_while_speaking_and_settle_when_the_stretch_ends() {
     let output = rig.work();
     assert_eq!(output.stage, Stage::Settled);
     assert_eq!(output.words.text(), "en:2.");
+}
+
+#[test]
+fn a_long_silence_is_not_kept_by_the_library() {
+    let fake = Fake {
+        quiet_after: Some(3),
+        ..Fake::default()
+    };
+    let mut rig = Rig::new(fake, picked("en"), library(&["en"]));
+    // Five minutes, of which one second is speech.
+    let steps = 300 * SAMPLE_RATE as usize / STEP;
+    rig.speak(steps);
+    rig.recognizer.end_stretch();
+    let output = rig.work();
+    assert_eq!(output.stage, Stage::Settled);
+    assert_eq!(rig.fake.sessions.load(Ordering::SeqCst), 6);
+    let text = output.words.text();
+    assert!(text.starts_with("Hello."), "{text}");
+    // What a session ended with names how often it was given audio.
+    let longest = text
+        .split("en:")
+        .filter_map(|part| part.trim().trim_end_matches('.').parse::<usize>().ok())
+        .max();
+    assert!(
+        longest.is_some_and(|pushes| pushes * STEP <= QUIET + 4 * STEP),
+        "{text}"
+    );
 }
 
 #[test]

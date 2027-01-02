@@ -69,6 +69,7 @@ src/ui/chat_window/mod.rs::new | - | the interceptor only notes the window an in
 src/ui/agent_takeover_state.rs::new | - | Esc ends an agent's takeover of the window: it gives control back to the user and shows nothing
 src/ui/keybindings/mod.rs::trace_keys | - | prints keys only with QUILL_TRACE_KEYS set, a debug switch
 src/ui/keybindings/pinned_chat_rows.rs::setup_app_menus | - | Hide, Hide Others and Show All: window management only
+src/ui/os_menus/mod.rs::register_hide | - | hides the app and closes a dictation's microphone; nothing opens
 src/ui/os_menus/mod.rs::register_actions | - | every Dock and menu-bar item runs through `on_app` into a method that tests the gate (`run_window_menu` through `os_menu_session_usable`, `open_dock_account`) or touches no account (notifications toggle, player, Quit, as tdesktop's Dock menu)
 src/ui/profile_photo_sources/mod.rs::run_ffmpeg | - | converts a photo or video the user picked into the profile picture; no device, no window
 src/composer/media_options.rs::photo_size_of | - | ffprobe on a file being sent: no device, no window

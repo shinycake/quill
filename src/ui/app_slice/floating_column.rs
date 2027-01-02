@@ -151,6 +151,7 @@ impl QuillApp {
             .child(MeasureHeight {
                 height: self.slices.window.top_height.clone(),
                 redraw: self.height_redraw(),
+                width: None,
                 child: div()
                     .flex_none()
                     .flex()

@@ -217,6 +217,8 @@ impl QuillApp {
                 self.set_note(StatusNote::silent(tr(keys::Q_CHAT_SAVING_EDIT)));
             }
         }
+        // A Send that waits for a dictation's last words had its own target.
+        self.send_waiting_words_in(window, cx);
         self.chat_ui.set_reply(Some(reply));
         self.note_open_draft(true, cx);
         self.composer
@@ -289,6 +291,10 @@ impl QuillApp {
             );
             return;
         }
+        // A Send that waits for a dictation's last words is the field's as it
+        // is now; what was dictated or rewritten there is not the edit's.
+        self.send_waiting_words_in(window, cx);
+        self.leave_field_pieces();
         // The rich editor holds markup, which an edit cannot go through: it
         // closes as its ✕ does, keeping a rich draft for after the edit.
         if self.chat_ui.rich.editor_open() {
@@ -331,8 +337,16 @@ impl QuillApp {
         cx.notify();
     }
 
+    /// The field is about to hold another text: a dictation into the one
+    /// before, the Send that waited for it and AI's rewrite of it end.
+    fn leave_field_pieces(&mut self) {
+        self.chat_ui.words = None;
+        self.chat_ui.touched = None;
+    }
+
     /// Leave edit mode, returning the edit and the stashed draft and reply.
     fn leave_edit_mode(&mut self) -> (Option<ComposerEdit>, String, Option<ComposerReplyTo>) {
+        self.leave_field_pieces();
         match self.chat_ui.leave_edit() {
             Some(mode) => {
                 if let EditStage::Sending { request, .. } | EditStage::Deleting { request } =
@@ -427,6 +441,38 @@ impl QuillApp {
             return;
         }
         self.send_edit(edit, asked, window, cx);
+    }
+
+    /// Save was pressed and its chat is being left: the text goes as it
+    /// stands. `false` when this cannot be done without asking or waiting;
+    /// the edit is kept for when the chat shows again.
+    pub(in crate::ui) fn save_edit_before_leaving(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(edit) = self.chat_ui.pending_edit().cloned() else {
+            return false;
+        };
+        let (text, markup) = (self.composer_formatted(cx), self.composer_markup(cx));
+        let busy = edit.media_edit.replacement.is_some()
+            || self.chat_ui.edit_sending().is_some()
+            || self.chat_ui.edit_deleting().is_some()
+            || self.media_save_running(&edit);
+        let editable = self.window_session().is_some_and(|session| {
+            !session.edit_target_gone(&edit)
+                && session
+                    .loaded_message(edit.chat_id, edit.message_id)
+                    .is_some_and(|message| !message.pending())
+        });
+        if busy || !editable || text.clone().trimmed().text.is_empty() {
+            return false;
+        }
+        let Some(live) = self.window_client_mut() else {
+            return false;
+        };
+        let Ok(request) = live.driver.edit_snapshot(&edit, &text) else {
+            return false;
+        };
+        live.driver.session.acks.expect(request);
+        self.chat_ui.mark_edit_sending(request, markup);
+        true
     }
 
     /// Send `edit` with what was asked of it, or wait for its file.

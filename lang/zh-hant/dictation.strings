@@ -38,3 +38,5 @@
 "qll_dictation_remove" = "移除{language}";
 "qll_dictation_my_languages" = "您的語言";
 "qll_dictation_enhance_about" = "修正聽錯的字詞。文字會傳送給 Telegram 的 AI。";
+"qll_dictation_about" = "按下聽寫按鈕並說話，文字就會出現在訊息輸入框中。";
+"qll_dictation_not_sent" = "訊息未傳送。文字保留在「{chat}」的輸入框中。";

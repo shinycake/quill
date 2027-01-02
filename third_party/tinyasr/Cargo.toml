@@ -4,7 +4,8 @@ version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
 description = "On-device speech recognition with small models, no dependencies."
-repository = "https://github.com/dkaraush/tinyasr"
+# QUILL: our own line, naming the very commit this is a copy of.
+repository = "https://github.com/dkaraush/tinyasr/tree/ded454fb883c967cbb970a866170ada4b7f85fc9"
 # QUILL: never published from here.
 publish = false
 

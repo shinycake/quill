@@ -253,7 +253,22 @@ fn field_refused(app: &mut QuillApp, window: &mut Window, cx: &mut Context<Quill
     in_field(app, "", "en", Stage::Listening, window, cx);
 }
 
+/// Written by hand: the AI button and the dictation button side by side.
+fn typed(app: &mut QuillApp, window: &mut Window, cx: &mut Context<QuillApp>) {
+    app.seed_dictation();
+    quill::ai_compose::prefs::update(|prefs| prefs.tooltip_hidden = true);
+    app.composer.update(cx, |input, cx| {
+        input.set_value(SPOKEN, window, cx);
+        input.focus(window, cx);
+    });
+}
+
 register_demos! {
+    DemoSpec::chats(
+        "ready-dictation-typed",
+        "screenshot demo — a message with the AI and the dictation button",
+    )
+    .setup(typed),
     DemoSpec::chats(
         "ready-dictation-field",
         "screenshot demo — dictation into the message field",

@@ -1,12 +1,11 @@
 //! Methods moved out of `conversation.rs` to keep files under 1000 lines.
 
+use super::composer_input_row::FieldRow;
 use super::*;
-use crate::ui::chrome::bars::{
-    BarLine, bar_padding, beside_field, field_button, field_row, in_field_place, over_emoji_button,
-};
+use crate::ui::chrome::bars::{BarLine, bar_padding, in_field_place, over_emoji_button};
 use crate::ui::chrome::frame::ConversationFrame;
 use quill::lang::{keys, tr};
-use quill::style::{EmojiPlace, KeyboardPlace};
+use quill::style::KeyboardPlace;
 
 impl QuillApp {
     /// One part of the open chat's column: the composer
@@ -307,12 +306,6 @@ impl QuillApp {
             KeyboardPlace::AboveField => (keyboard, None),
             KeyboardPlace::BelowField => (None, keyboard),
         };
-        let button = shape.composer_button();
-        let emoji = show_attach.then(|| field_button(self.composer_emoji_button(cx), button));
-        let (emoji_first, emoji_last) = match shape.composer_emoji_place {
-            EmojiPlace::First => (emoji, None),
-            EmojiPlace::Last => (None, emoji),
-        };
         div()
             .id("composer-file-drop")
             .test_support()
@@ -324,6 +317,7 @@ impl QuillApp {
                 // drawn by the conversation (`anim_layer`).
                 this.child(over_emoji_button(panel, &shape))
             })
+            .children(self.ai_hint(cx))
             // tdesktop shows the recording video message as a
             // camera circle over the chat.
             .when_some(self.round_record_overlay(cx), |this, circle| {
@@ -454,72 +448,16 @@ impl QuillApp {
             // it; no fixed height, no custom focus ring or
             // placeholder machinery), the voice/video record
             // button, and the round send button.
-            .child(
-                div()
-                    .id("composer-input-row")
-                    .test_support()
-                    .relative()
-                    .flex()
-                    .items_end()
-                    .gap(px(shape.composer_gap))
-                    .map(|row| field_row(row, show_attach, &shape))
-                    .when(show_attach, |row| {
-                        row.when_some(self.bot_menu_button(cx), |row, menu| {
-                            row.child(beside_field(menu, &shape))
-                        })
-                        .child(
-                            self.ai_compose_attach_column(
-                                self.attach_menu_button(polls_allowed, cx)
-                                    .into_any_element(),
-                                cx,
-                            ),
-                        )
-                        .children(emoji_first)
-                        .when(rich_preview.is_none() && shape.format_button(), |row| {
-                            row.child(self.format_menu_button(cx))
-                        })
-                    })
-                    .when_some(rich_preview, |row, preview| row.child(preview))
-                    // The field, or its empty seat while the
-                    // send box holds it.
-                    .child(if boxed {
-                        div().flex_1().min_w_0().into_any_element()
-                    } else {
-                        self.composer_field(cx).into_any_element()
-                    })
-                    // Scheduled-messages button while the chat has
-                    // any (`updateChatHasScheduledMessages`).
-                    .when_some(self.scheduled_messages_button(cx), |row, button| {
-                        row.child(button)
-                    })
-                    // Show / hide the bot's reply keyboard, or
-                    // tdesktop's `/` button.
-                    .when_some(self.composer_bot_button(cx), |row, bot| {
-                        row.child(field_button(bot, button))
-                    })
-                    .when_some(self.suggest_post_toggle(cx), |row, toggle| {
-                        row.child(field_button(toggle, button))
-                    })
-                    // "Send as" identity of the chat
-                    // (`chat.message_sender_id`).
-                    .when_some(self.send_as_button(cx), |row, sender| {
-                        row.child(beside_field(sender, &shape))
-                    })
-                    .children(emoji_last)
-                    // Telegram Desktop's round button: the mic
-                    // while there's nothing to send, Send once
-                    // there is, Save when editing, the slow-mode
-                    // countdown while the chat is rate-limited.
-                    .children((!boxed).then(|| self.ai_compose_button(cx)).flatten())
-                    .children((!boxed).then(|| self.dictation_button(cx)).flatten())
-                    .child(self.composer_send_button(show_attach, sendable, cx))
-                    // Emoji for `:word` or a pointed-at word,
-                    // as wide as the row.
-                    .when_some(
-                        (!boxed).then(|| self.emoji_bar_overlay(cx)).flatten(),
-                        |row, bar| row.child(bar),
-                    ),
-            )
+            .child(self.composer_input_row(
+                FieldRow {
+                    show_attach,
+                    sendable,
+                    boxed,
+                    polls_allowed,
+                },
+                rich_preview,
+                cx,
+            ))
             // M2: rich editor block bar + live block preview
             // under the textarea while the editor is open.
             .when(self.chat_ui.rich.editor_open(), |this| {

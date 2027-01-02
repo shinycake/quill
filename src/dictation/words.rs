@@ -35,6 +35,8 @@ pub enum Heard {
 pub struct Transcript {
     last: Vec<Word>,
     open: Vec<Word>,
+    /// How many of `last`, from the first, no later report replaces.
+    sealed: usize,
 }
 
 impl Transcript {
@@ -45,11 +47,23 @@ impl Transcript {
                 self.open.clear();
             }
             Heard::Replace(words) => {
-                self.last = words;
+                self.last.truncate(self.sealed);
+                self.last.extend(words);
                 self.open.clear();
             }
             Heard::Partial(words) => self.open = words,
         }
+    }
+
+    /// What is reported from now on comes from a new session, which knows
+    /// none of the words so far: they are final.
+    pub fn seal(&mut self) {
+        self.sealed = self.last.len();
+    }
+
+    /// No word may still change.
+    pub fn is_settled(&self) -> bool {
+        self.open.is_empty()
     }
 
     pub fn is_empty(&self) -> bool {

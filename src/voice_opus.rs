@@ -14,8 +14,8 @@ use std::io::Write;
 use ogg::writing::{PacketWriteEndInfo, PacketWriter};
 use rusty_opus::{Application, OpusEncoder};
 
-/// Capture and encode rate (tdesktop `kCaptureFrequency`).
-pub const RATE: u32 = 48_000;
+/// Capture and encode rate.
+pub const RATE: u32 = crate::voice::CAPTURE_RATE;
 /// One Opus frame: 20 ms.
 pub const FRAME: usize = 960;
 /// Samples per level (10 ms), tdesktop's `waveformEach` at this rate.

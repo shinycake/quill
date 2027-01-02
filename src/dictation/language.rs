@@ -4,6 +4,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::SAMPLE_RATE;
+use std::collections::BTreeMap;
 
 /// Speech heard (ms) at which the language is asked again: later answers
 /// are better and may correct an earlier one.
@@ -15,12 +16,67 @@ const FINAL_AT: f32 = 0.4;
 /// Less speech than this (ms) says nothing, even at the end.
 const FINAL_MIN: usize = 500;
 
-/// The language a code belongs to: `uz-Cyrl` is `uz`.
+/// The language a code belongs to, as the models name it: `uz-Cyrl` is `uz`,
+/// and a system's `nb-NO` is `no`.
 pub fn base_of(code: &str) -> String {
-    code.split(['-', '_'])
-        .next()
-        .unwrap_or(code)
-        .to_ascii_lowercase()
+    let mut parts = code.split(['-', '_']);
+    let first = parts.next().unwrap_or(code).to_ascii_lowercase();
+    match first.as_str() {
+        "nb" | "nn" => "no",
+        "iw" => "he",
+        "in" => "id",
+        "ckb" | "kmr" => "ku",
+        "prs" => "fa",
+        "zh" if parts
+            .next()
+            .is_some_and(|part| part.eq_ignore_ascii_case("yue")) =>
+        {
+            "yue"
+        }
+        "cmn" => "zh",
+        first => first,
+    }
+    .to_owned()
+}
+
+/// The variant a keyboard or the system asks for with `tag`, where its
+/// language has more than one. An Arabic region is no choice of a dialect.
+fn variant_of(tag: &str) -> Option<&'static str> {
+    let tag = tag.split(['.', '@']).next()?.to_ascii_lowercase();
+    let mut parts = tag.split(['-', '_']);
+    let first = parts.next()?;
+    let rest: Vec<&str> = parts.collect();
+    let has = |names: &[&str]| rest.iter().any(|part| names.contains(part));
+    Some(match first {
+        "nn" => "no-Nynorsk",
+        "nb" => "no-Bokmål",
+        "no" if has(&["nynorsk", "nyn"]) => "no-Nynorsk",
+        "no" => "no-Bokmål",
+        "zh" | "cmn" if has(&["hant", "tw", "hk", "mo"]) && !has(&["hans"]) => "zh-Hant",
+        "zh" | "cmn" => "zh-Hans",
+        "sr" if has(&["latn", "latin"]) => "sr-Latn",
+        "sr" => "sr",
+        "uz" if has(&["cyrl"]) => "uz-Cyrl",
+        "uz" => "uz-Latn",
+        "ckb" => "ku-Sorani",
+        "ku" if has(&["arab", "iq", "ir"]) => "ku-Sorani",
+        "ku" | "kmr" => "ku-Kurmanji",
+        _ => return None,
+    })
+}
+
+/// By language, the variant to start with: that of the first of `tags` (the
+/// keyboards', then the system's) which says one.
+pub fn variants_of(tags: impl IntoIterator<Item = String>) -> BTreeMap<String, String> {
+    let mut variants = BTreeMap::new();
+    for tag in tags {
+        if let Some(code) = variant_of(&tag) {
+            variants
+                .entry(base_of(&tag))
+                .or_insert_with(|| code.to_owned());
+        }
+    }
+    variants
 }
 
 /// An answer of the language model.

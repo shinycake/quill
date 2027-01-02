@@ -219,7 +219,19 @@ impl QuillApp {
     fn land_chat_open(&mut self, open: ChatOpen, cx: &mut Context<Self>) {
         self.select_conversation_ui(open.chat_id, open.topic, cx);
         if let Some(reply) = open.reply {
-            self.chat_ui.set_reply(Some(reply));
+            if self.send_is_waiting() {
+                // It had its own target, and goes first.
+                let here = self.windows.here();
+                self.in_own_window(cx, move |this, window, cx| {
+                    this.as_asked_by(here, |this| {
+                        this.send_waiting_words_in(window, cx);
+                    });
+                    this.chat_ui.set_reply(Some(reply));
+                    cx.notify();
+                });
+            } else {
+                self.chat_ui.set_reply(Some(reply));
+            }
         }
         if let Some(message_id) = open.open_at {
             self.jump_to_message_from_outside(message_id, cx);

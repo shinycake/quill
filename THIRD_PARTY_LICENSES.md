@@ -101,7 +101,7 @@ PERFORMANCE OF THIS SOFTWARE.
 ### Apache License 2.0
 
 Used by:
-- [tinyasr 0.1.0](https://github.com/dkaraush/tinyasr)
+- [tinyasr 0.1.0](https://github.com/dkaraush/tinyasr/tree/ded454fb883c967cbb970a866170ada4b7f85fc9)
 
 ````text
 

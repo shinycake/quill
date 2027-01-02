@@ -253,7 +253,8 @@ Added in 2026 for the formatted composer field
   (`EditIntent::Dictated`, `UndoTransaction::absorb`), without scrolling back
   to a caret the person scrolled away from, without continuing the span it
   follows (`Inserted::Within`), and draws the words that may still change with
-  the styler's `UNSETTLED_TAG` style.
+  the styler's `UNSETTLED_TAG` style. `settle_dictated` ends that for words
+  whose last report never came.
 - `src/input/base/text_spans.rs` (new): formatting spans, named tags over
   UTF-8 byte ranges (`TextSpan`), kept as part of the document of an `Input`
   or `Textarea`. Edits move them (text typed inside a span joins it, text

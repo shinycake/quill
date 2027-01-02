@@ -47,7 +47,7 @@ impl QuillApp {
     /// where the chat reopens) and its hashtags join the recent ones. A
     /// send that was refused (slow mode, rights, size, the paid box) did
     /// neither.
-    fn note_message_leaving(&mut self, text: &str) {
+    pub(in crate::ui) fn note_message_leaving(&mut self, text: &str) {
         self.forget_scroll_on_return_to_latest();
         self.remember_sent_hashtags(text);
     }

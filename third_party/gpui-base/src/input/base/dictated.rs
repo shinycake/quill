@@ -153,6 +153,14 @@ impl InputBaseState<super::TextareaMode> {
         self.apply_dictated(write, window, cx)
     }
 
+    /// No write follows: the words that could still change stay as they are.
+    pub fn settle_dictated(&mut self, cx: &mut Context<Self>) {
+        if !self.unsettled.ranges.is_empty() {
+            self.unsettled = Unsettled::default();
+            cx.notify();
+        }
+    }
+
     /// Whether a write would be taken now: no composition is open, and no
     /// mouse is selecting text.
     pub fn takes_dictation(&self) -> bool {

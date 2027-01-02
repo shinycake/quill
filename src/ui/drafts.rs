@@ -111,15 +111,18 @@ impl QuillApp {
         (content, reply)
     }
 
+    /// What a move to another chat saves for the slot being left. Call it
+    /// before the switch.
     pub(super) fn leaving_draft_parts(
-        &self,
-        cx: &Context<Self>,
+        &mut self,
+        cx: &mut Context<Self>,
     ) -> (DraftContent, Option<SendReply>, u64) {
+        let sent = self.send_waiting_words(cx);
         let now_ms = quill::clock::SystemTime::now()
             .duration_since(quill::clock::UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
-        let Some(chat_id) = self.open_chat_id() else {
+        let Some(chat_id) = self.open_chat_id().filter(|_| !sent) else {
             return (DraftContent::Text(String::new()), None, now_ms);
         };
         let (content, reply) = self.composer_draft_parts(chat_id, cx);
@@ -130,6 +133,9 @@ impl QuillApp {
     /// thread. Call it before the switch: the slot is read from the state
     /// as it is now (tdesktop `saveCurrentDraftToCloud` on leaving).
     pub(super) fn flush_leaving_draft(&mut self, cx: &mut Context<Self>) {
+        if self.send_waiting_words(cx) {
+            return;
+        }
         let Some(chat_id) = self.open_chat_id() else {
             return;
         };
@@ -214,6 +220,14 @@ impl QuillApp {
         };
         if !take {
             return;
+        }
+        // A Send that waited for the last words of a dictation goes first;
+        // what it clears is its own text, not this draft.
+        if self.send_is_waiting() {
+            self.send_waiting_words_in(window, cx);
+            if let Some(session) = self.window_session_mut() {
+                session.store_composer_draft(chat_id, topic, draft.clone());
+            }
         }
         // A draft that makes the message the field shows, in another
         // spelling (TDLib's, or the server's with trailing spaces cut),

@@ -521,6 +521,8 @@ impl QuillApp {
             })
             .map(|span| span.range())
             .collect();
+        // Dictated words that may still change are marked once they settled.
+        let changing = input.unsettled();
         let style = HighlightStyle {
             underline: Some(UnderlineStyle {
                 color: Some(danger().into()),
@@ -535,7 +537,10 @@ impl QuillApp {
             .found
             .iter()
             .filter(|m| text.get(m.range()) == Some(m.word.as_str()))
-            .filter(|m| !skip.iter().any(|r| r.start < m.end && m.start < r.end))
+            .filter(|m| {
+                let mut out = skip.iter().chain(changing);
+                !out.any(|r| r.start < m.end && m.start < r.end)
+            })
             .map(|m| TextDecoration::new(m.range(), style))
             .collect()
     }

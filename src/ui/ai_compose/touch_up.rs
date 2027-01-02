@@ -39,7 +39,17 @@ pub(in crate::ui) struct TouchedUp {
     extent: Extent,
     /// The piece as the person had it.
     original: ComposerDoc,
+    /// Who wrote what `field` holds.
+    author: Author,
     stage: TouchStage,
+}
+
+/// Who changed the field last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Author {
+    Ai,
+    /// The person, or dictation.
+    Hand,
 }
 
 /// How much of the field the piece is.
@@ -184,6 +194,7 @@ impl QuillApp {
             at,
             extent,
             original,
+            author: Author::Hand,
             stage,
         }));
         cx.notify();
@@ -199,6 +210,7 @@ impl QuillApp {
         }
         let followed = follow(touched.at.clone(), &touched.field, text, caret);
         touched.field = text.to_owned();
+        touched.author = Author::Hand;
         touched.at = followed.at;
         let here = text.get(touched.at.clone()).unwrap_or_default();
         let over = match &touched.stage {
@@ -301,6 +313,7 @@ impl QuillApp {
         let end = at.start + piece.text.len();
         if let Some(touched) = self.chat_ui.touched.as_deref_mut() {
             touched.field = text.clone();
+            touched.author = Author::Ai;
             touched.at = at.start..end;
         }
         self.composer.update(cx, |input, cx| {
@@ -331,7 +344,7 @@ impl QuillApp {
         self.chat_ui
             .touched
             .as_ref()
-            .is_some_and(|one| matches!(one.stage, TouchStage::Done) && one.field == text)
+            .is_some_and(|one| one.author == Author::Ai && one.field == text)
     }
 
     /// The entries of the AI button's menu. `dictated` text is enhanced
@@ -508,13 +521,14 @@ impl QuillApp {
             .items_center()
             .justify_between()
             .gap_2()
+            .p_3()
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .flex_1()
                     .min_w_0()
-                    .child(div().text_sm().child(tr(keys::Q_AI_TOOLS)))
+                    .child(div().text_sm().child(tr(keys::Q_AI_TOOLS_SHOW)))
                     .child(
                         div()
                             .text_xs()
@@ -525,7 +539,7 @@ impl QuillApp {
             .child(
                 switch::Switch::new("chats-ai-tools")
                     .checked(prefs::tools_on())
-                    .accessibility_label(tr(keys::Q_AI_TOOLS))
+                    .accessibility_label(tr(keys::Q_AI_TOOLS_SHOW))
                     .on_click(cx.listener(|this, on: &bool, _, cx| this.switch_ai_tools(*on, cx))),
             );
         self.setting_spot(&["chats.ai_tools"], row, cx)

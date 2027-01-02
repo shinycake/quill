@@ -32,6 +32,11 @@ pub const MAX_SAMPLES: usize = 600 * SAMPLE_RATE as usize;
 const STEP: usize = SAMPLE_RATE as usize * 320 / 1_000;
 /// Speech that waits longer than this was heard before, and is heard again.
 const BEHIND: usize = 2 * SAMPLE_RATE as usize;
+/// The library keeps all audio it hears while nobody speaks. After this much
+/// without a word it starts anew, and nothing is lost.
+const QUIET: usize = 60 * SAMPLE_RATE as usize;
+/// It then hears the last moment again: a word may just have begun.
+const ONCE_MORE: usize = 2 * SAMPLE_RATE as usize;
 /// The language is told from the first 30 s of speech; a minute of audio
 /// holds enough of it.
 const IDENTIFY_WITHIN: usize = 60 * SAMPLE_RATE as usize;
@@ -710,6 +715,8 @@ impl Worker<'_> {
         };
         let base = base_of(code);
         let mut cursor = plan.from;
+        // Where the last word was reported.
+        let mut spoke = cursor;
         loop {
             match self.shared.next(cursor, plan.revision, self.idle) {
                 Next::Closed => return Turn::Closed,
@@ -726,8 +733,23 @@ impl Worker<'_> {
                         .publish(plan.stretch, |output| output.known = known);
                 }
                 Next::Audio(pcm) => {
-                    self.deliver(plan.stretch, session.push(&pcm));
+                    let heard = session.push(&pcm);
                     cursor += pcm.len();
+                    if !heard.is_empty() {
+                        spoke = cursor;
+                    }
+                    self.deliver(plan.stretch, heard);
+                    if cursor - spoke >= QUIET
+                        && self.is_settled(plan.stretch)
+                        && let Some(fresh) = model.listen(code)
+                    {
+                        self.deliver(plan.stretch, session.finish());
+                        self.shared
+                            .publish(plan.stretch, |output| output.words.seal());
+                        session = fresh;
+                        cursor -= ONCE_MORE;
+                        spoke = cursor;
+                    }
                     if !self.shared.behind(cursor) {
                         self.caught_up(plan.stretch);
                     }
@@ -754,6 +776,11 @@ impl Worker<'_> {
                 output.stage = Stage::Listening;
             }
         });
+    }
+
+    fn is_settled(&self, stretch: Stretch) -> bool {
+        let output = self.shared.output.lock_or_recover();
+        output.stretch == stretch && output.words.is_settled()
     }
 
     fn deliver(&self, stretch: Stretch, heard: Vec<Heard>) {

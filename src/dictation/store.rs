@@ -60,13 +60,19 @@ pub fn scan(folder: &Path) -> Vec<Installed> {
     let Ok(entries) = fs::read_dir(folder) else {
         return Vec::new();
     };
-    let paths: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
+    clear(entries.flatten().map(|entry| entry.path()).collect())
+}
+
+/// [`scan`] of the files `paths`, in whatever order the disk lists them: a
+/// model that goes takes its note along.
+fn clear(paths: Vec<PathBuf>) -> Vec<Installed> {
     let mut installed = Vec::new();
     for path in &paths {
         match path.extension().and_then(|extension| extension.to_str()) {
             Some(MODEL) => match read_note(path) {
                 Some(note) => installed.push(note),
                 None => {
+                    let _ = fs::remove_file(path.with_extension(NOTE));
                     let _ = fs::remove_file(path);
                 }
             },

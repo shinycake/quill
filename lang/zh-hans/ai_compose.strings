@@ -3,7 +3,8 @@
 "qll_ai_compose_menu_other_language" = "翻译为其他语言…";
 "qll_ai_compose_menu_all" = "所有选项…";
 "qll_ai_tools" = "AI 工具";
-"qll_ai_tools_about" = "对您书写或听写的内容进行改写、修正、翻译和套用风格，以及帖子摘要。关闭后，不会向 Telegram 的 AI 发送任何内容，包括设有自动风格的聊天。";
+"qll_ai_tools_show" = "显示 AI 工具";
+"qll_ai_tools_about" = "改写、修正、翻译您输入或听写的内容并调整风格，还能总结长帖子。关闭后，不会向 Telegram 的 AI 发送任何内容，即使聊天设置了自动风格也一样。";
 "qll_ai_tools_hide" = "隐藏 AI 工具";
 "qll_ai_tools_hidden" = "AI 工具已隐藏。可在“设置 - 聊天”中恢复。";
 "qll_ai_tools_are_off" = "AI 工具已关闭。";

@@ -70,22 +70,9 @@ impl QuillApp {
                     })),
             );
         match shown.mode {
-            Mode::Speaking => {
-                row.children(self.live_text_language(shown, cx))
-                    .when(has_text, |row| {
-                        row.child(
-                            Button::new("live-text-send")
-                                .label(tr(keys::SEND_BUTTON))
-                                .outline()
-                                .small()
-                                .tooltip(tr(keys::Q_DICTATION_SEND_TEXT))
-                                .accessibility_label(tr(keys::Q_DICTATION_SEND_TEXT))
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.send_live_text(window, cx);
-                                })),
-                        )
-                    })
-            }
+            Mode::Speaking => row
+                .children(self.live_text_language(shown, cx))
+                .when(has_text, |row| row.child(Self::live_text_send(cx))),
             Mode::Paused { ai, restorable } => row
                 .children(self.live_text_language(shown, cx))
                 .when(ai && has_text, |row| {
@@ -114,7 +101,8 @@ impl QuillApp {
                                 this.restore_live_text(cx);
                             })),
                     )
-                }),
+                })
+                .when(has_text, |row| row.child(Self::live_text_send(cx))),
             Mode::Polishing => row.child(
                 Button::new("live-text-enhance")
                     .label(tr(keys::DICTATION_ENHANCING))
@@ -125,6 +113,20 @@ impl QuillApp {
             ),
         }
         .into_any_element()
+    }
+
+    /// Sends the recognized text and not the recording: it says so, beside
+    /// the recording's own Send and the message field's.
+    fn live_text_send(cx: &mut Context<Self>) -> Button {
+        Button::new("live-text-send")
+            .debug_selector(|| "live-text-send".into())
+            .label(tr(keys::Q_DICTATION_SEND_TEXT))
+            .outline()
+            .small()
+            .accessibility_label(tr(keys::Q_DICTATION_SEND_TEXT))
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.send_live_text(window, cx);
+            }))
     }
 
     /// The text while speaking, or its field while paused.
@@ -168,32 +170,11 @@ impl QuillApp {
                 .into_any_element();
         };
         surface
-            .flex()
-            .items_end()
-            .gap_1()
-            .pr_1()
-            .pb_1()
             .child(
-                div().flex_1().min_w_0().child(
-                    Textarea::new(field)
-                        .aria_label(tr(keys::Q_DICTATION_TEXT))
-                        .appearance(false),
-                ),
+                Textarea::new(field)
+                    .aria_label(tr(keys::Q_DICTATION_TEXT))
+                    .appearance(false),
             )
-            .when(has_text, |this| {
-                this.child(
-                    Button::new("live-text-send")
-                        .icon(IconName::Send)
-                        .primary()
-                        .small()
-                        .rounded_full()
-                        .tooltip(tr(keys::Q_DICTATION_SEND_TEXT))
-                        .accessibility_label(tr(keys::Q_DICTATION_SEND_TEXT))
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.send_live_text(window, cx);
-                        })),
-                )
-            })
             .into_any_element()
     }
 

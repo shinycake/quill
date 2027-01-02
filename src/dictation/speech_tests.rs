@@ -75,13 +75,17 @@ fn speech(name: &str) -> Vec<f32> {
 
 /// Recognize `name` on the real thread; returns once the text settled.
 fn recognize(name: &str) -> Output {
+    recognize_pcm(&speech(name))
+}
+
+fn recognize_pcm(pcm: &[f32]) -> Output {
     let choice = Choice::Auto {
         candidates: vec!["en".into(), "it".into(), "es".into()],
         start: "en".into(),
     };
     let recognizer = Recognizer::start(Arc::new(TinyAsr), choice, library(), || {}).unwrap();
     let mut tap = recognizer.tap(48_000);
-    for chunk in speech(name).chunks(480) {
+    for chunk in pcm.chunks(480) {
         tap.push(chunk);
     }
     recognizer.end_stretch();
@@ -122,6 +126,18 @@ fn italian_speech_is_told_from_english_and_recognized() {
         text.contains("la gente nel vedere un tanto ardire"),
         "{text}"
     );
+}
+
+#[test]
+#[ignore = "needs the speech models: scripts/fetch-speech-test-models.sh"]
+fn speech_on_both_sides_of_a_long_silence_is_recognized() {
+    let sentence = speech("en.wav");
+    let mut pcm = sentence.clone();
+    pcm.extend(std::iter::repeat_n(0.0, 150 * 48_000));
+    pcm.extend(&sentence);
+    let text = recognize_pcm(&pcm).words.text().to_lowercase();
+    let said = "another method of preventing crimes is to reward virtue";
+    assert_eq!(text.matches(said).count(), 2, "{text}");
 }
 
 #[test]

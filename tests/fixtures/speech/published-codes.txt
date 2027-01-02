@@ -1,0 +1,37 @@
+en ru uk
+es it pt
+fr de
+pl cs sk
+nl sv no-Bokmål no-Nynorsk da is af
+ro sq
+hu fi et
+el
+bg sr sr-Latn hr bs sl mk
+be
+lt lv
+hi hi-Deva mr mr-Deva ur
+bn
+gu pa si or as
+ta te kn ml
+zh-Hans zh-Hant
+ja ja-Hira ja-Kana
+yue
+ko
+ar ar-EG ar-Levantine ar-Gulf ar-IQ ar-MA ar-DZ ar-TN ar-LY ar-SD ar-YE ar-MR
+fa
+am
+ku-Kurmanji ku-Sorani
+he
+id ms
+vi
+th lo
+my
+km
+tr az
+uz-Latn uz-Latin-Russian uz-Cyrl
+kk ky
+tg
+tk
+mn
+tt ba
+ka hy

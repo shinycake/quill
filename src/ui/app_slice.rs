@@ -880,6 +880,10 @@ impl QuillApp {
                     .child(MeasureHeight {
                         height: self.slices.window.composer_height.clone(),
                         redraw,
+                        width: Some((
+                            self.slices.window.composer_width.clone(),
+                            self.slices.scope.get(),
+                        )),
                         child: div()
                             .flex_none()
                             .flex()

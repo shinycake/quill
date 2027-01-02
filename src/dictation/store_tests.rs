@@ -92,20 +92,25 @@ fn a_damaged_download_leaves_nothing_behind() {
 fn what_a_broken_off_install_left_is_cleared() {
     let (folder, from, offer) = download(&gzip(PAYLOAD));
     let installed = install(&folder, &offer, &from).unwrap();
-    fs::write(folder.join("speech-1.part"), b"half").unwrap();
-    fs::write(folder.join("speech-2.model"), b"no note").unwrap();
-    fs::write(folder.join("speech-3.json"), b"no model").unwrap();
-    fs::write(folder.join("speech-4.model"), b"bad note").unwrap();
-    fs::write(folder.join("speech-4.json"), b"{").unwrap();
-    assert_eq!(scan(&folder), std::slice::from_ref(&installed));
     let note = installed.name.replace(".model", ".json");
-    assert_eq!(
-        names(&folder),
-        ["speech-4.json".into(), note, installed.name.clone()]
-    );
-    // The note whose model just went is an orphan at the next look.
-    scan(&folder);
-    assert_eq!(names(&folder).len(), 2);
+    // Disks list files in different orders.
+    for backwards in [false, true] {
+        fs::write(folder.join("speech-1.part"), b"half").unwrap();
+        fs::write(folder.join("speech-2.model"), b"no note").unwrap();
+        fs::write(folder.join("speech-3.json"), b"no model").unwrap();
+        fs::write(folder.join("speech-4.model"), b"bad note").unwrap();
+        fs::write(folder.join("speech-4.json"), b"{").unwrap();
+        let mut paths: Vec<PathBuf> = names(&folder)
+            .iter()
+            .map(|name| folder.join(name))
+            .collect();
+        paths.sort();
+        if backwards {
+            paths.reverse();
+        }
+        assert_eq!(clear(paths), std::slice::from_ref(&installed));
+        assert_eq!(names(&folder), [note.clone(), installed.name.clone()]);
+    }
     // A model that lost its end is no model.
     fs::write(folder.join(&installed.name), b"short").unwrap();
     assert!(scan(&folder).is_empty());

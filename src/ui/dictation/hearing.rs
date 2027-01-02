@@ -135,7 +135,7 @@ pub(in crate::ui) enum TranscriptView {
 pub(in crate::ui) struct DeviceRow {
     pub(in crate::ui) so_far: TranscriptView,
     /// The language it was heard in, to change with one click.
-    pub(in crate::ui) language: Option<AnyElement>,
+    pub(in crate::ui) language: Vec<AnyElement>,
 }
 
 /// `samples` with silence before them where speech starts at once.
@@ -760,22 +760,12 @@ impl QuillApp {
             _ => (None, None),
         };
         let of = LanguageOf::Message(at);
-        let language = language.map(|base| {
-            let ink = Some(bubble_accent(message.is_outgoing, cx));
-            let button = self.language_button(of, account, base, ink, cx);
-            let offer =
-                missing.and_then(|base| self.missing_language_offer(of, account, base, ink, cx));
-            div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap_1()
-                // In line with the text, past the button's own padding.
-                .ml(px(-4.))
-                .children(offer)
-                .child(button)
-                .into_any_element()
-        });
+        let ink = Some(bubble_accent(message.is_outgoing, cx));
+        let button = language.map(|base| self.language_button(of, account, base, ink, cx));
+        let offer = missing
+            .and_then(|base| self.missing_language_offer(of, account, base, ink, cx))
+            .filter(|_| button.is_some());
+        let language = offer.into_iter().chain(button).collect();
         Some(DeviceRow {
             so_far: match held {
                 Some(Transcript::InLine { .. } | Transcript::Hearing { .. }) => {

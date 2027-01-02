@@ -9,7 +9,7 @@ use crate::ui::task_rig_tests::{CHANNEL, GROUP, frames};
 use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{EntityInputHandler as _, TestAppContext};
-use quill::dictation::mic::MicEnd;
+use quill::dictation::mic::{MicEnd, MicState};
 use quill::dictation::worker::{Choice, KnownBy, Output, Stage};
 use serde_json::json;
 use std::ops::Range;
@@ -218,6 +218,19 @@ fn send_takes_the_last_words_along_and_sends_once(cx: &mut TestAppContext) {
     assert_eq!(rig.state(), None);
     rig.pass(Duration::from_secs(10));
     assert_eq!(rig.sent_texts().len(), 1);
+}
+
+#[gpui_kit::test]
+fn words_that_never_settle_are_ordinary_text_in_the_end(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    rig.set_field("", 0..0);
+    rig.dictate();
+    rig.hear("see yuo");
+    assert!(rig.unsettled() > 0);
+    rig.dictate();
+    rig.pass(Duration::from_secs(6));
+    assert_eq!(rig.composer(), "see yuo");
+    assert_eq!(rig.unsettled(), 0, "spelling marks may show now");
 }
 
 #[gpui_kit::test]
@@ -444,7 +457,7 @@ fn a_microphone_that_goes_away_leaves_the_words(cx: &mut TestAppContext) {
     rig.hear("half a");
     rig.act(|app, _, _| {
         let mic = app.words().and_then(|words| words.mic()).expect("open");
-        mic.end_fixture(MicEnd::Lost);
+        mic.set_fixture(MicState::Ended(MicEnd::Lost));
     });
     frames(&mut rig.live.vcx);
     assert_eq!(rig.composer(), "half a");
@@ -452,6 +465,28 @@ fn a_microphone_that_goes_away_leaves_the_words(cx: &mut TestAppContext) {
         assert_eq!(app.chat_ui.mic_notice, Some(MicNotice::Missing));
         assert!(!app.recording_busy());
     });
+}
+
+#[gpui_kit::test]
+fn a_slow_microphone_is_missed_and_then_goes_on(cx: &mut TestAppContext) {
+    let mut rig = rig(cx);
+    rig.set_field("", 0..0);
+    rig.dictate();
+    let tell = |rig: &mut Rig, state| {
+        rig.act(|app, _, _| {
+            let mic = app.words().and_then(|words| words.mic()).expect("open");
+            mic.set_fixture(state);
+        });
+        frames(&mut rig.live.vcx);
+    };
+    tell(&mut rig, MicState::Silent);
+    rig.look(|app| assert_eq!(app.chat_ui.mic_notice, Some(MicNotice::Missing)));
+    assert_eq!(rig.state(), Some(WordsShown::Listening), "it waits on");
+    tell(&mut rig, MicState::Open);
+    rig.look(|app| assert_eq!(app.chat_ui.mic_notice, None, "taken back"));
+    rig.hear("here I am");
+    assert_eq!(rig.composer(), "here I am");
+    assert_eq!(rig.state(), Some(WordsShown::Listening));
 }
 
 #[gpui_kit::test]

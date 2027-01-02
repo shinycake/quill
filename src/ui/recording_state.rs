@@ -185,6 +185,10 @@ impl super::on_screen::Farewell for RecordingUi {
         _: &mut gpui_kit::Window,
         cx: &mut gpui_kit::Context<QuillApp>,
     ) {
+        // A Send that waits for a dictation's last words goes while this
+        // account's client is still here. The chat windows leave their own.
+        let main = app.windows.main();
+        app.in_window_scope(main, cx, |app, cx| app.send_waiting_words(cx));
         app.stop_dictation_anywhere(cx);
         if app.recording_busy() {
             app.cancel_recording(cx);
